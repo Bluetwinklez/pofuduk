@@ -308,7 +308,7 @@ func _boards(hub: Node3D, language: String) -> void:
 	var boards: Array[Array] = []
 	for gate: Node in hub.find_children("*", "Node3D", true, false):
 		if gate.get_script() == Portal:
-			boards.append([gate.get_node("NameLabel"), Portal.BOARD_WIDTH * Portal.SIZE])
+			boards.append([gate.get_node("NameLabel"), Portal.BOARD_WIDTH * Portal.SIZE * gate.get("sign_scale")])
 	for label: Label3D in hub.get_node("Board").get_children():
 		boards.append([label, NOTICE_WIDTH])
 	boards.append([hub.goal_board.texts, PAPER_WIDTH])

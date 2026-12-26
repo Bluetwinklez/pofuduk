@@ -16,9 +16,10 @@ const TAB := Vector2(184, 76)
 const ICON := 34  ## on a tab
 const GAP := 12.0
 const DOWN := 8.0
-const CONTROL := 322.0  ## width of a choice or a stepper
-const NAME_X := 58.0
-const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 10.0
+const CONTROL := 300.0  ## width of a choice or a stepper
+const NAME_X := 54.0
+const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 6.0  ## every name fits it in one size
+const STEP_BUTTON := 94.0
 const SWITCH_NAME_WIDTH := 292.0
 const PLATE := Color(1, 1, 1, 0.07)
 const SLIDE := 90.0
@@ -242,12 +243,12 @@ func _stepper(row: Control, key: String) -> Control:
 	var extra := Rows.COMFORT_STEPS.has(key)
 	var minus: Dictionary = _hud.comfort_minus if extra else _hud.minus_buttons
 	var plus: Dictionary = _hud.comfort_plus if extra else _hud.plus_buttons
-	minus[key] = _hud._button(bar.box, "−", Vector2(102, 86), func() -> void: _hud._step_setting(key, -1))
+	minus[key] = _hud._button(bar.box, "−", Vector2(STEP_BUTTON, 86), func() -> void: _hud._step_setting(key, -1))
 	bar.label = _hud._label(bar.box, "", 30, Color.WHITE, true)
-	bar.label.custom_minimum_size = Vector2(CONTROL - 204.0, 78)
+	bar.label.custom_minimum_size = Vector2(CONTROL - 2.0 * STEP_BUTTON, 78)
 	bar.label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_hud.value_labels[key] = bar.label
-	plus[key] = _hud._button(bar.box, "+", Vector2(102, 86), func() -> void: _hud._step_setting(key, 1))
+	plus[key] = _hud._button(bar.box, "+", Vector2(STEP_BUTTON, 86), func() -> void: _hud._step_setting(key, 1))
 	for button: Button in [minus[key], plus[key]]:
 		button.add_theme_font_size_override("font_size", 44)
 	return bar.box

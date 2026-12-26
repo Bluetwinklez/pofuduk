@@ -36,7 +36,9 @@ const PICTURE_HEIGHT := 3.4
 const SIGN_HEIGHT := 4.62
 ## Blue board of hub_sign between its side planks (model metres), and the widest a name may get.
 const BOARD_WIDTH := 5.48
-const NAME_WIDTH := 5.2
+const NAME_WIDTH := 4.9
+## The signs of the two middle gates are the farthest from the arrival: they are larger.
+const MIDDLE_SIGN := 1.15
 ## Size of the whole gate. The sign has to stay in the picture when the player stands before it.
 const SIZE := 0.86
 const SPOT := Vector3(0, 0, 1.9)
@@ -52,6 +54,8 @@ var stars := 0
 var treasures := 0
 var medal := 0
 var spot: Area3D
+## Size of this gate's sign, see MIDDLE_SIGN.
+var sign_scale := 1.0
 ## Shadow stand-ins in the space of the gate: the village draws those of all gates together.
 var shadows: Array[Array] = []
 
@@ -65,6 +69,8 @@ func _ready() -> void:
 	treasures = int(record.treasures)
 	medal = clampi(record.medal, 0, 3)
 	_open = Game.level_unlocked(entry.id)
+	if absf(index - (Game.LEVELS.size() - 1) * 0.5) < 1.0:
+		sign_scale = MIDDLE_SIGN
 	var theme := _theme()
 	var parts := HubParts.new(self, "Arch")
 	var arch := Parts.model(theme.arch)
@@ -73,7 +79,7 @@ func _ready() -> void:
 	parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
 	var plate := Parts.model("hub_sign")
 	if plate:
-		parts._look(plate, &"", Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
+		parts._look(plate, &"", _on_sign() * Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
 	for side: float in [-2.2, 2.2]:
 		parts.paint(Parts.box(Vector3(0.18, 0.7, 0.18)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(side, SIGN_HEIGHT - 1.0, -0.1)))
 		parts.solid_box(Vector3(side * 1.05, 1.9, 0) * SIZE, Vector3(1.4, 3.8, 1.3) * SIZE)
@@ -89,15 +95,21 @@ func _ready() -> void:
 	parts.give_shadows(shadows)
 	parts.finish()
 	_build_picture(theme)
-	var name_label := HubParts.label(entry.name, 0.94 * SIZE, NAME_WIDTH * SIZE)
+	var name_label := HubParts.label(entry.name, 0.82 * SIZE * sign_scale, NAME_WIDTH * SIZE * sign_scale)
 	name_label.name = "NameLabel"
-	name_label.position = Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
+	name_label.position = _on_sign() * Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
 	add_child(name_label)
 	spot = SpotScript.new()
 	spot.name = "Spot"
 	spot.position = SPOT
 	spot.chosen.connect(_enter)
 	add_child(spot)
+
+
+## Grows what stands on the sign around its middle.
+func _on_sign() -> Transform3D:
+	var middle := Vector3(0, SIGN_HEIGHT, 0.1)
+	return Transform3D(Basis.from_scale(Vector3.ONE * sign_scale), middle * (1.0 - sign_scale))
 
 
 func _theme() -> Dictionary:
@@ -126,7 +138,11 @@ func _build_picture(theme: Dictionary) -> void:
 			var flat := Vector3(1, 1, 0.05) * float(theme.size)
 			pieces.append([prop, &"", Parts.at(Vector3(-0.85, 0.62, z + 0.12), flat)])
 			pieces.append([prop, &"", Parts.at(Vector3(0.75, 0.42, z + 0.14), flat * 1.25)])
-	_add_marks(pieces)
+	var marks: Array[Array] = []
+	_add_marks(marks)
+	for piece in marks:
+		piece[2] = _on_sign() * piece[2]
+		pieces.append(piece)
 	var mesh := Parts.merge(pieces)
 	mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE if _open else Color(0.45, 0.48, 0.60), true))
 	var node := MeshInstance3D.new()

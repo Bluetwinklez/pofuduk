@@ -20,7 +20,7 @@ const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left
 	"haptics": "Titreşim", "fall_assist": "Düşünce yardım", "fixed_stick": "Sabit kumanda kolu",
 	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt",
 	"ghost": "Hayalet", "landing_ring": "İniş halkası", "show_clock": "Bölüm saati",
-	"auto_quality": "Kaliteyi kendisi ayarlasın", "shadows": "Gölgeler", "show_fps": "Kare sayacı",
+	"auto_quality": "Otomatik kalite", "shadows": "Gölgeler", "show_fps": "Kare sayacı",
 	"muted": "Bütün sesleri kapat"}
 ## Step of one press on - / + for each numeric setting, with its limits.
 const STEPS := {

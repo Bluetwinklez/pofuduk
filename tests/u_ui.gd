@@ -379,6 +379,15 @@ func _near_gates() -> void:
 	add_child(eye)
 	eye.make_current()
 	for label: Label3D in hub.signs:
+		# The goal board's writing comes close by; from afar only its heading shows.
+		if label == hub.goal_board.texts:
+			var seen: Array[bool] = []
+			for metres: float in [8.0, 4.0]:
+				eye.global_position = label.global_transform.orthonormalized() * Vector3(0, 0, metres)
+				await _frames()
+				seen.append_array([label.visible, hub.goal_board.heading.visible])
+			_check(seen == [false, true, true, false], "goal board: heading far, full text near %s" % [seen])
+			continue
 		var shown: Array[bool] = []
 		for offset: Vector3 in [Vector3(0, 0, 8), Vector3(0, 0, 1.2), Vector3(0, 0, -5), Vector3(8, 0, 0.5), Vector3(0, 0, 60)]:
 			eye.global_position = label.global_transform.orthonormalized() * offset

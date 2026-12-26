@@ -96,7 +96,7 @@ const SIGN_FAR := Vector2(24.0, 30.0)
 const GATE_FAR := Vector2(40.0, 48.0)
 ## The names of the stall and the tent only come near their building: farther off they were cut by
 ## the counter and the posts in front of them.
-const HANGING_FAR := Vector2(13.0, 15.5)
+const HANGING_FAR := Vector2(11.0, 13.0)
 ## The camera looks up a little more than in the levels and keeps a wider opening on screens that are
 ## not wide, so that the signs of all gates stand clear of the buttons at the top.
 const CAMERA_PITCH := deg_to_rad(-14.0)
