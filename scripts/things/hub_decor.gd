@@ -6,6 +6,26 @@ extends RefCounted
 const Parts := preload("res://scripts/level_parts.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const Portal := preload("res://scripts/things/level_portal.gd")
+const WATER_SHADER := preload("res://shaders/fountain.gdshader")
+
+const BASIN_RADIUS: float = 1.9
+const BASIN_Y: float = 0.48
+const BOWL_Y: float = 1.70
+const STREAMS: int = 8
+const STREAM_LANDING: float = 1.40
+const WATER_SPEED: float = 1.4
+const REDUCED_WATER_SPEED: float = 0.4
+const WATER_WAVELENGTH: float = 0.56
+## Sides of the water surfaces; the basin's corners lie under the sixteen corners of the stone rim.
+const _BOWLSIDE: int = 12
+const _BASINSIDE: int = 16
+const _STREAM_STEPS: int = 4
+const _JETS: int = 6
+const _JET_STEPS: int = 3
+const _SPRAY: int = 3
+
+static var _stone_fountain: ArrayMesh
+static var _water_geometry: ArrayMesh
 
 const STONE := Color(0.82, 0.76, 0.70)
 const WOOD := Color(0.66, 0.43, 0.26)
@@ -28,6 +48,148 @@ const SEAT_HEIGHT := 0.26
 ## Goal board: the plank wall that holds the papers.
 const WALL := Vector3(3.4, 3.0, 0.14)
 const WALL_MIDDLE := 1.85
+
+
+## Water and spray are baked into the source prop. Keep the warm stone, tile and gold
+## faces here, leaving the source model intact for the title picture.
+static func fountain_stone() -> ArrayMesh:
+	if _stone_fountain == null:
+		var source: ArrayMesh = Parts.model("hub_fountain")
+		if source == null:
+			return null
+		var arrays: Array = source.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var kept := PackedInt32Array()
+		for i: int in range(0, indices.size(), 3):
+			var shade: Color = colors[indices[i]]
+			if shade.b > shade.r and shade.g > shade.r:
+				continue
+			kept.append(indices[i])
+			kept.append(indices[i + 1])
+			kept.append(indices[i + 2])
+		_stone_fountain = Parts._colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, kept)
+	return _stone_fountain
+
+
+static func fountain_water() -> MeshInstance3D:
+	if _water_geometry == null:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_water_bowls(surface)
+		_water_streams(surface)
+		_water_jets(surface)
+		_water_spray(surface)
+		_water_geometry = surface.commit()
+	var water := MeshInstance3D.new()
+	water.name = "FountainWater"
+	water.mesh = _water_geometry
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = WATER_SHADER
+	material.set_shader_parameter(&"wavelength", WATER_WAVELENGTH)
+	water.material_override = material
+	return water
+
+
+static func stream_direction(stream: int) -> Vector3:
+	return Vector3.BACK.rotated(Vector3.UP, TAU * stream / STREAMS)
+
+
+## Fan in the basin and a shallow dome inside the upper bowl. Both edges end inside stone.
+static func _water_bowls(surface: SurfaceTool) -> void:
+	_water_fan(surface, 0, _BASINSIDE, BASIN_RADIUS, BASIN_Y, BASIN_Y, 0.0)
+	_water_fan(surface, 1 + _BASINSIDE, _BOWLSIDE, 0.84, BOWL_Y + 0.2, BOWL_Y + 0.02, 0.5)
+
+
+static func _water_fan(surface: SurfaceTool, first: int, sides: int, radius: float, middle: float, rim: float, part: float) -> void:
+	_water_vertex(surface, Vector3.UP * middle, Vector2.ZERO, part)
+	for i: int in sides:
+		var edge: Vector3 = Vector3.BACK.rotated(Vector3.UP, TAU * i / sides) * radius
+		_water_vertex(surface, edge + Vector3.UP * rim, Vector2(edge.x, edge.z), part)
+	for i: int in sides:
+		surface.add_index(first)
+		surface.add_index(first + 1 + (i + 1) % sides)
+		surface.add_index(first + 1 + i)
+
+
+## Each strip has a crease so that the stream still has some width seen from the side.
+## V measures the distance along the stream in metres, increasing from lip to basin.
+static func _water_streams(surface: SurfaceTool) -> void:
+	var first: int = 1 + _BASINSIDE + 1 + _BOWLSIDE
+	for stream: int in STREAMS:
+		var radial: Vector3 = stream_direction(stream)
+		var across: Vector3 = radial.cross(Vector3.UP)
+		var distance: float = 0.0
+		var previous := Vector3.ZERO
+		for step: int in range(_STREAM_STEPS + 1):
+			var t: float = float(step) / _STREAM_STEPS
+			var radius: float = lerpf(0.93, STREAM_LANDING, t)
+			var center: Vector3 = radial * radius + Vector3.UP * lerpf(BOWL_Y, BASIN_Y, t * t)
+			if step > 0:
+				distance += previous.distance_to(center)
+			previous = center
+			var width: float = lerpf(0.145, 0.11, t) + 0.06 * pow(t, 6.0)
+			_water_vertex(surface, center - across * width, Vector2(0.0, distance), 1.0)
+			# Flat at the lip, so that the crease does not stick out of the stone rim.
+			_water_vertex(surface, center + radial * width * 0.6 * minf(t * 4.0, 1.0), Vector2(0.5, distance), 1.0)
+			_water_vertex(surface, center + across * width, Vector2(1.0, distance), 1.0)
+			var here: int = first + step * 3
+			if step == 0:
+				continue
+			for side: int in 2:
+				var index: int = here + side
+				for corner: int in [index - 3, index, index + 1, index - 3, index + 1, index - 2]:
+					surface.add_index(corner)
+		first += (_STREAM_STEPS + 1) * 3
+
+
+## Small arcs from the spout under the star into the upper bowl.
+static func _water_jets(surface: SurfaceTool) -> void:
+	var first: int = 1 + _BASINSIDE + 1 + _BOWLSIDE + STREAMS * (_STREAM_STEPS + 1) * 3
+	for jet: int in _JETS:
+		var radial: Vector3 = Vector3.BACK.rotated(Vector3.UP, TAU * (jet + 0.25) / _JETS)
+		var across: Vector3 = radial.cross(Vector3.UP)
+		var distance: float = 0.0
+		var previous := Vector3.ZERO
+		for step: int in range(_JET_STEPS + 1):
+			var t: float = float(step) / _JET_STEPS
+			var center: Vector3 = radial * lerpf(0.09, 0.72, t) + Vector3.UP * (lerpf(2.17, 1.74, t * t) + 0.14 * sin(PI * t))
+			if step > 0:
+				distance += previous.distance_to(center)
+			previous = center
+			var width: float = lerpf(0.06, 0.10, t)
+			_water_vertex(surface, center - across * width, Vector2(0.0, distance), 1.0)
+			_water_vertex(surface, center + across * width, Vector2(1.0, distance), 1.0)
+			if step > 0:
+				var here: int = first + step * 2
+				for corner: int in [here - 2, here, here + 1, here - 2, here + 1, here - 1]:
+					surface.add_index(corner)
+		first += (_JET_STEPS + 1) * 2
+
+
+## A crown of three drops' points where each stream hits the basin; the shader makes them leap.
+static func _water_spray(surface: SurfaceTool) -> void:
+	var first: int = 1 + _BASINSIDE + 1 + _BOWLSIDE + STREAMS * (_STREAM_STEPS + 1) * 3 + _JETS * (_JET_STEPS + 1) * 2
+	for stream: int in STREAMS:
+		var foot: Vector3 = stream_direction(stream) * STREAM_LANDING + Vector3.UP * BASIN_Y
+		for k: int in _SPRAY:
+			var out: Vector3 = stream_direction(stream).rotated(Vector3.UP, TAU * k / _SPRAY)
+			var side: Vector3 = out.cross(Vector3.UP)
+			# Blue tells the crowns apart in time.
+			var beat: float = fposmod(stream * 0.375 + k / float(_SPRAY), 1.0)
+			_water_vertex(surface, foot + out * 0.07 - side * 0.085, Vector2(0.0, 0.0), 1.0, 1.0, beat)
+			_water_vertex(surface, foot + out * 0.07 + side * 0.085, Vector2(1.0, 0.0), 1.0, 1.0, beat)
+			_water_vertex(surface, foot + out * 0.23 + Vector3.UP * 0.21, Vector2(0.0, 1.0), 1.0, 1.0, beat)
+			for corner: int in 3:
+				surface.add_index(first + corner)
+			first += 3
+
+
+static func _water_vertex(surface: SurfaceTool, point: Vector3, uv: Vector2, part: float, spray: float = 0.0, beat: float = 0.0) -> void:
+	surface.set_color(Color(part, spray, beat))
+	surface.set_uv(uv)
+	surface.add_vertex(point)
 
 
 ## Shared shape: a round stone foot with the sign of the level on it.

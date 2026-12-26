@@ -30,6 +30,15 @@ const FLAGS: Array[Color] = [Color(0.96, 0.40, 0.42), Color(1.0, 0.82, 0.28), Co
 ## Models without the faces that nobody sees, see without().
 static var _trimmed := {}
 static var _bouquets := {}
+static var _distant_bouquets: Dictionary[int, ArrayMesh] = {}
+static var _distant_trees: Dictionary[String, ArrayMesh] = {}
+
+
+class DistanceLook:
+	var node: MeshInstance3D
+	var near: Mesh
+	var far: Mesh
+	var center: Vector3
 
 
 ## Flat-shaded faces, gathered into one mesh.
@@ -175,6 +184,21 @@ func give_shadows(into: Array[Array]) -> void:
 	_shadows.clear()
 
 
+## Take the visible geometry of a neighbouring section. Its solids stay in their original body.
+func give_looks(into: Array[Array]) -> void:
+	into.append_array(_pieces)
+	_pieces.clear()
+
+
+func distance_look(center: Vector3, distant: Array[Array]) -> DistanceLook:
+	var look := DistanceLook.new()
+	look.node = _root.get_node("Looks") as MeshInstance3D
+	look.near = look.node.mesh
+	look.far = merge(distant)
+	look.center = center
+	return look
+
+
 ## A turned solid block; `center` is its middle.
 func solid_turned(center: Vector3, size: Vector3, turn: Vector3) -> void:
 	solid_box(center, size)
@@ -224,7 +248,7 @@ func _grass_cap(top: Vector3, rx: float, rz: float) -> ArrayMesh:
 		var b := TAU * (i / STEPS + 1) / SIDES
 		outline.append(Vector3(sin(a) * rx, 0, cos(a) * rz).lerp(Vector3(sin(b) * rx, 0, cos(b) * rz), (i % STEPS) / float(STEPS)))
 	var count := outline.size()
-	var rings := clampi(ceili(maxf(rx, rz) / 1.8), 2, 11)
+	var rings := clampi(ceili(maxf(rx, rz) / 2.65), 2, 8)
 	var noise := FastNoiseLite.new()
 	noise.seed = 7
 	noise.frequency = 0.16
@@ -404,7 +428,7 @@ static func _tops(source: ArrayMesh) -> ArrayMesh:
 
 
 ## Clump of flowers in one of PETALS.
-func flowers(foot: Vector3, number: int, size := 1.0) -> void:
+func flowers(foot: Vector3, number: int, size: float, distant: Array[Array]) -> void:
 	var tint := number % PETALS.size()
 	if not _bouquets.has(tint):
 		var source := _tops(without(model("hub_flowers"), Vector3.DOWN, 0.3))
@@ -413,6 +437,17 @@ func flowers(foot: Vector3, number: int, size := 1.0) -> void:
 		var arrays := source.surface_get_arrays(0)
 		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var petals := PackedInt32Array()
+		for i: int in range(0, indices.size(), 3):
+			var shade: Color = colors[indices[i]]
+			# Keep the flower heads and centres at a distance. The green stems and leaves
+			# blend into the grass by the time the other mesh is used.
+			if shade.g > shade.r and shade.g > shade.b:
+				continue
+			petals.append(indices[i])
+			petals.append(indices[i + 1])
+			petals.append(indices[i + 2])
 		for i in colors.size():
 			if minf(colors[i].r, minf(colors[i].g, colors[i].b)) > 0.7:
 				colors[i] = colors[i] * PETALS[tint]
@@ -420,7 +455,58 @@ func flowers(foot: Vector3, number: int, size := 1.0) -> void:
 			var high := clampf(verts[i].y / 0.5, 0.0, 1.0)
 			colors[i].a = 0.97 - 0.21 * high * high
 		_bouquets[tint] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
-	_look(_bouquets[tint], &"", at(foot, Vector3.ONE * size, Vector3(0, number * 1.9, 0)))
+		_distant_bouquets[tint] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, petals)
+	var place: Transform3D = at(foot, Vector3.ONE * size, Vector3(0, number * 1.9, 0))
+	_look(_bouquets[tint], &"", place)
+	distant.append([_distant_bouquets[tint], &"", place])
+
+
+func village_tree(model_name: String, place: Transform3D, distant: Array[Array]) -> void:
+	var mesh: ArrayMesh = model(model_name)
+	if mesh == null:
+		return
+	_look(mesh, &"", place)
+	distant.append([_distance_tree(model_name), &"", place])
+	_cast(cylinder(0.2, 0.3, 2.2, 5), place.translated_local(Vector3.UP * 1.1))
+	var canopy: SphereMesh = ball(0.9, 7)
+	canopy.rings = 1
+	_cast(canopy, place.translated_local(Vector3.UP * 2.8))
+
+
+## The silhouette and separate clusters of the full trees, with coarser round meshes.
+static func _distance_tree(model_name: String) -> ArrayMesh:
+	if not _distant_trees.has(model_name):
+		var fruit: bool = model_name == "tree_fruit"
+		var pieces: Array[Array] = []
+		var trunk: CylinderMesh = cylinder(0.2, 0.34, 2.2, 6)
+		trunk.cap_bottom = false
+		pieces.append([painted(trunk, Color("8c5c38")), &"", at(Vector3.UP * 1.1)])
+		var clusters: Array[Vector4] = [Vector4(0, 2.85, 0, 1.31), Vector4(0.85, 2.45, -0.25, 0.8),
+			Vector4(-0.85, 2.55, 0.35, 0.75), Vector4(0.35, 3.75, -0.2, 0.82)]
+		var tones: Array[Color] = [Color("54ad4f"), Color("45964d"), Color("45964d"), Color("78c454")]
+		if fruit:
+			clusters = [Vector4(0, 2.9, 0, 1.31), Vector4(-0.8, 3.4, -0.3, 0.78), Vector4(0.8, 2.5, 0.3, 0.72)]
+			tones = [Color("85c247"), Color("a6d452"), Color("6ba845")]
+		for i: int in clusters.size():
+			var puff: Vector4 = clusters[i]
+			var shape: SphereMesh = ball(puff.w, 9 if i == 0 else 7)
+			shape.rings = 3 if i == 0 else 2
+			pieces.append([painted(shape, tones[i]), &"",
+				at(Vector3(puff.x, puff.y, puff.z), Vector3(1, 0.92 if i == 0 else 1.0, 1))])
+		if fruit:
+			var apple: SphereMesh = ball(0.17, 4)
+			apple.rings = 1
+			var red: ArrayMesh = painted(apple, Color("f24d45"))
+			for spot: Vector3 in [Vector3(0.55, 3.35, 1.05), Vector3(-0.95, 2.75, 0.75), Vector3(1.3, 2.6, 0.5),
+					Vector3(-0.5, 3.0, -1.2), Vector3(1.05, 3.2, -0.7)]:
+				pieces.append([red, &"", at(spot)])
+		var distant: ArrayMesh = merge(pieces)
+		var arrays: Array = distant.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		paint_model(model_name, verts, colors)
+		_distant_trees[model_name] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+	return _distant_trees[model_name]
 
 
 ## Model in the light of the village sun mixed with haze, for an unshaded mesh far away.
@@ -435,7 +521,7 @@ static func hazy(source: ArrayMesh, haze: Color, amount: float) -> ArrayMesh:
 	return _colored_mesh(arrays[Mesh.ARRAY_VERTEX], normals, colors, arrays[Mesh.ARRAY_INDEX])
 
 
-func house(foot: Vector3, yaw: float, roof: Color) -> void:
+func house(foot: Vector3, yaw: float, roof: Color, distant: Array[Array]) -> void:
 	var place := at(foot, Vector3.ONE, Vector3(0, yaw, 0))
 	solid_prism(foot + Vector3.UP * 2.3, 1.95, 1.95, 2.3)
 	solid_stump(foot + Vector3.UP * 2.25, 2.55, 0.72, 1.5)
@@ -443,13 +529,43 @@ func house(foot: Vector3, yaw: float, roof: Color) -> void:
 	var top := model("hub_roof")
 	if walls:
 		_look(walls, &"", place)
+		distant.append([_distance_house(walls), &"", place])
 	if top:
 		_look(painted(top, roof), &"", place)
+		# Keep the three overlapping courses, dropping the buried horizontal undersides.
+		distant.append([painted(without(top, Vector3.DOWN, 0.98), roof), &"", place])
 	_cast(cylinder(1.75, 1.75, 2.3, 10), at(foot + Vector3.UP * 1.15))
 	_cast(cylinder(0.6, 2.45, 1.35, 12), at(foot + Vector3.UP * 2.95))
 	# The crate is the step up to the roof: outside the eaves, so nothing is above the head.
 	var step := place * Vector3(3.35, 0, 0.5)
+	var crate_first: int = _pieces.size()
 	crate_step(step, yaw + 0.3)
+	distant.append_array(_pieces.slice(crate_first))
+
+
+static func _distance_house(source: ArrayMesh) -> ArrayMesh:
+	var key: Array = [source, &"distance_house"]
+	if not _trimmed.has(key):
+		var arrays: Array = source.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for i: int in range(0, indices.size(), 3):
+			var a: Vector3 = verts[indices[i]]
+			var b: Vector3 = verts[indices[i + 1]]
+			var c: Vector3 = verts[indices[i + 2]]
+			var min_y: float = minf(a.y, minf(b.y, c.y))
+			var max_y: float = maxf(a.y, maxf(b.y, c.y))
+			var shade: Color = colors[indices[i]]
+			# Flower boxes lose their individual blossoms. The shelves and round windows stay.
+			if min_y > 0.98 and max_y < 1.26 and shade.r > 0.65 and shade.b > shade.g * 0.8:
+				continue
+			kept.append(indices[i])
+			kept.append(indices[i + 1])
+			kept.append(indices[i + 2])
+		_trimmed[key] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, kept)
+	return _trimmed[key]
 
 
 func crate_step(foot: Vector3, yaw: float) -> void:
