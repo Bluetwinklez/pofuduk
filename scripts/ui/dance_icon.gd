@@ -1,8 +1,9 @@
 extends Control
-## A little animal in the middle of a dance (things/dance_list.gd), for buttons and stickers.
+## A little chick in the middle of a dance (things/dance_list.gd), for buttons and stickers.
 
 const CREAM := Color("fff8df")
 const INK := Color("23305c")
+const BEAK := Color("ff9a2e")
 
 var id := ""
 var locked := false
@@ -55,9 +56,9 @@ static func paint(on: CanvasItem, dance: String, centre: Vector2, side: float, c
 			hand_r = Vector2(29, 10)
 			marks = [[Vector2(-6, 20), 32.0, 2.5, 3.6], [Vector2(6, 20), 32.0, -0.5, 0.6]]
 		"cheer":
-			lift = -5.0
-			hand_l = Vector2(-34, -22)
-			hand_r = Vector2(34, -22)
+			lift = -2.0
+			hand_l = Vector2(-34, -20)
+			hand_r = Vector2(34, -18)
 		"":
 			pass
 	var body: Vector2 = at.call(0.0, 18.0 + lift)
@@ -69,12 +70,20 @@ static func paint(on: CanvasItem, dance: String, centre: Vector2, side: float, c
 		on.draw_line(from, to, color, limb, true)
 		on.draw_circle(to, limb * 0.62, color, true, -1.0, true)
 	on.draw_circle(body, 17.0 * u, color, true, -1.0, true)
-	for side_of: float in [-1.0, 1.0]:
-		on.draw_circle(head + Vector2(side_of * 15.0, -16.0) * u, 8.0 * u, color, true, -1.0, true)
+	# A tuft of three feathers and no ears.
+	for tip: Vector2 in [Vector2(-9, -30), Vector2(0, -34), Vector2(9, -30)]:
+		on.draw_line(head + Vector2(0, -18) * u, head + tip * u, color, 5.0 * u, true)
+		on.draw_circle(head + tip * u, 2.5 * u, color, true, -1.0, true)
 	on.draw_circle(head, 22.0 * u, color, true, -1.0, true)
 	var ink := Color(INK, color.a)
 	for eye: float in [-1.0, 1.0]:
 		on.draw_circle(head + Vector2(eye * 8.0, -1.0) * u, 3.0 * u, ink, true, -1.0, true)
-	on.draw_arc(head + Vector2(0, 4) * u, 5.0 * u, 0.3, PI - 0.3, 8, ink, 2.4 * u, true)
+	var beak := PackedVector2Array([head + Vector2(-7, 4) * u, head + Vector2(7, 4) * u, head + Vector2(0, 13) * u])
+	on.draw_colored_polygon(beak, Color(BEAK, color.a))
 	for mark in marks:
 		on.draw_arc(at.call(mark[0].x, mark[0].y), float(mark[1]) * u, mark[2], mark[3], 10, color, 4.5 * u, true)
+	if dance == "cheer":
+		# A music note above the raised wing: on the button it says "dance" at a glance.
+		on.draw_circle(at.call(33.0, -33.0), 6.0 * u, color, true, -1.0, true)
+		on.draw_line(at.call(37.5, -33.0), at.call(37.5, -50.0), color, 3.5 * u, true)
+		on.draw_line(at.call(37.5, -49.0), at.call(47.0, -43.0), color, 4.5 * u, true)
