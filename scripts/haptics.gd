@@ -14,6 +14,8 @@ const KINDS := {
 	&"hurt": [35, 0.9],
 	&"goal": [40, 0.8],
 }
+## Setting "haptic_strength" -> share of the time and of the strength (browsers only know the time).
+const STRENGTHS: Array[Array] = [[0.7, 0.6], [1.0, 1.0], [1.5, 1.4]]
 ## At least this long from the start of one vibration to the start of the next.
 const GAP_MSEC := 60
 
@@ -37,10 +39,13 @@ static func tap(kind: StringName) -> bool:
 		return false
 	_last = now
 	var entry: Array = KINDS[kind]
+	var share := STRENGTHS[clampi(int(Game.setting("haptic_strength")), 0, STRENGTHS.size() - 1)]
+	var msec := roundi(entry[0] * share[0])
+	var power := minf(entry[1] * share[1], 1.0)
 	if backend.is_valid():
-		backend.call(entry[0], entry[1])
+		backend.call(msec, power)
 	else:
-		Input.vibrate_handheld(entry[0], entry[1])
+		Input.vibrate_handheld(msec, power)
 	return true
 
 

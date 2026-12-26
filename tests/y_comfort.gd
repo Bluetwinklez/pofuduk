@@ -94,11 +94,11 @@ func _test_panel() -> void:
 	print("[page]")
 	_hud.settings_button.pressed.emit()
 	await _ticks(20)
-	_check(_hud.settings_grid.visible and not _hud.comfort_page.visible, "opens on the first page")
+	_check(_hud.settings_grid.visible and not _hud.control_grid.visible, "opens on the first page")
 	var before: Rect2 = _hud.settings_panel.get_global_rect()
-	await _press(_hud.settings_comfort_tab)
+	await _press(_hud.settings_controls_tab)
 	await _ticks(5)
-	_check(_hud.comfort_page.is_visible_in_tree() and not _hud.settings_grid.visible, "second page")
+	_check(_hud.control_grid.is_visible_in_tree() and not _hud.settings_grid.visible, "second page")
 	var after: Rect2 = _hud.settings_panel.get_global_rect()
 	_check(before.is_equal_approx(after), "the panel keeps its size: %s, %s" % [before, after])
 	var view := get_viewport().get_visible_rect()
@@ -107,6 +107,8 @@ func _test_panel() -> void:
 		if node.is_visible_in_tree() and not after.grow(0.5).encloses(node.get_global_rect()):
 			_check(false, "%s sticks out: %s" % [node, node.get_global_rect()])
 	for key: String in ["haptics", "fall_assist"]:
+		_hud.settings_view.show_row(key)
+		await _ticks(2)
 		var button: Button = _hud.toggle_buttons[key]
 		_check(button.text == "Açık", key + " starts on")
 		await _press(button)
@@ -118,6 +120,8 @@ func _test_panel() -> void:
 		Game.save.game_speed = 0
 		Game._load()
 		_check(Game.save.game_speed == i and _hud.speed_buttons[i].theme_type_variation == &"ChoiceOn", "speed %d chosen and saved" % i)
+	_hud.settings_view.show_row("pad_sensitivity")
+	await _ticks(2)
 	await _press(_hud.comfort_plus.pad_sensitivity)
 	_check(is_equal_approx(Game.setting("pad_sensitivity"), 1.2) and _hud.value_labels.pad_sensitivity.text == "1.2"
 			and is_equal_approx(Game.setting("sensitivity"), float(Game.save.sensitivity)), "pad camera %.1f" % Game.setting("pad_sensitivity"))

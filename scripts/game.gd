@@ -40,6 +40,7 @@ signal seconds_changed(seconds: int)
 signal assist_changed
 
 const I18n := preload("res://scripts/i18n.gd")
+const TouchPlaces := preload("res://scripts/ui/touch_places.gd")
 
 enum State { TITLE, PLAYING, PAUSED, WON }
 
@@ -130,7 +131,14 @@ const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "soun
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
 	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
 	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
-	"reduce_motion": false, "ghost": true}
+	"reduce_motion": false, "ghost": true,
+	"landing_ring": true, "show_clock": true, "stick_size": 1, "haptic_strength": 1, "pad_rest": 0.2,
+	"sensitivity_y": 1.0, "cam_distance": 1, "auto_quality": true, "fps_limit": 2, "shadows": true,
+	"particles": 1, "show_fps": false, "master": 1.0, "ui_sound": 1.0, "button_places": {}}
+## Setting "fps_limit": frames per second, 0 = as many as the screen shows.
+const FPS_LIMITS: Array[int] = [30, 60, 0]
+## Parts of the save that are neither settings nor progress: they outlive erase_progress().
+const KEPT: Array[String] = ["muted", "compass"]
 const GAME_SPEEDS: Array[float] = [1.0, 0.85, 0.7]
 ## Falls (or lost lives) since the last checkpoint after which help is offered.
 const SHIELD_FALLS := 3
@@ -173,6 +181,9 @@ var shield := false
 var assisted := false
 ## The player node, set by the player itself in _ready.
 var player: Node3D
+## Set by the challenges of the level (things/challenges.gd): asked with "was it a fall" before a hit
+## or a fall costs anything. True = it was dealt with there, the player is back at the post.
+var hit_taker := Callable()
 ## Language of the device, for players who have not picked one. Tests set it.
 var device_locale := OS.get_locale()
 ## True after "play again": the title screen is skipped.
@@ -190,10 +201,17 @@ var save := {
 	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
 	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
 	"reduce_motion": false, "ghost": true,
+	"landing_ring": true, "show_clock": true, "stick_size": 1, "haptic_strength": 1, "pad_rest": 0.2,
+	"sensitivity_y": 1.0, "cam_distance": 1, "auto_quality": true, "fps_limit": 2, "shadows": true,
+	"particles": 1, "show_fps": false, "master": 1.0, "ui_sound": 1.0, "button_places": {},
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
-	"goals": {}, "level_coins": {}, "hub_party": false,
+	# challenges: see scripts/things/challenge_list.gd. compass: the arrow to what is missing is on.
+	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
 }
+
+## The save of a new player.
+var _fresh: Dictionary = save.duplicate(true)
 
 const AUTOSAVE_MSEC := 4000
 
@@ -261,6 +279,7 @@ func reset_run() -> void:
 	_regen = 0.0
 	_preview = ""
 	player = null
+	hit_taker = Callable()
 	falls = 0
 	shield = false
 	assisted = false
@@ -330,6 +349,8 @@ func heal(amount := 1) -> void:
 func damage(amount := 1) -> bool:
 	if state != State.PLAYING or in_hub:
 		return true
+	if hit_taker.is_valid() and hit_taker.call(false):
+		return false
 	_regen = 0.0
 	if shield:
 		shield = false
@@ -352,6 +373,8 @@ func damage(amount := 1) -> bool:
 func fall_out() -> void:
 	if state != State.PLAYING:
 		respawn_requested.emit(checkpoint)
+		return
+	if hit_taker.is_valid() and hit_taker.call(true):
 		return
 	if damage(1):
 		_count_fall()
@@ -773,15 +796,46 @@ func setting(key: String) -> Variant:
 func set_setting(key: String, value: Variant) -> void:
 	if not SETTING_DEFAULTS.has(key):
 		return
-	match key:
-		"sensitivity", "pad_sensitivity": value = clampf(float(value), 0.4, 2.0)
-		"language": value = value if value in I18n.LANGUAGES else ""
-		"quality", "button_size", "game_speed", "button_opacity": value = clampi(int(value), 0, 2)
-		"shake", "cam_assist", "left_handed", "haptics", "fall_assist", "fixed_stick", "invert_x", "invert_y", "reduce_motion", "ghost": value = bool(value)
-		_: value = clampf(float(value), 0.0, 1.0)
-	save[key] = value
+	save[key] = _clean_setting(key, value)
 	_save()
 	apply_settings()
+
+
+## A value inside the limits of its setting.
+func _clean_setting(key: String, value: Variant) -> Variant:
+	match key:
+		"sensitivity", "pad_sensitivity": return clampf(float(value), 0.4, 2.0)
+		"sensitivity_y": return clampf(float(value), 0.5, 1.5)
+		"pad_rest": return clampf(float(value), 0.1, 0.4)
+		"language": return value if value in I18n.LANGUAGES else ""
+		"particles": return clampi(int(value), 0, 1)
+		"button_places": return TouchPlaces.clean(value)
+	match typeof(SETTING_DEFAULTS[key]):
+		TYPE_BOOL: return bool(value)
+		TYPE_INT: return clampi(int(value), 0, 2)
+	return clampf(float(value), 0.0, 1.0)
+
+
+## Puts these settings back to how the game came.
+func reset_settings(keys: Array) -> void:
+	for key: String in keys:
+		if key == "muted":
+			save.muted = false
+			Sfx.set_muted(false)
+		elif SETTING_DEFAULTS.has(key):
+			save[key] = _clean_setting(key, SETTING_DEFAULTS[key])
+	_save()
+	apply_settings()
+
+
+## Everything that was won, found and bought is gone, also from the backups; the settings stay. The
+## world is built again on the title screen.
+func erase_progress() -> void:
+	erase_save_files()
+	for key: String in _fresh:
+		if not SETTING_DEFAULTS.has(key) and key not in KEPT:
+			save[key] = _fresh[key].duplicate(true) if _fresh[key] is Dictionary or _fresh[key] is Array else _fresh[key]
+	set_level(save.level)
 
 
 ## Pushes the saved settings into the engine. Levels put their sun in the group "sun".
@@ -790,9 +844,10 @@ func apply_settings() -> void:
 	get_tree().root.scaling_3d_scale = QUALITY_SCALE[quality] * _dense_screen_factor()
 	for sun in get_tree().get_nodes_in_group("sun"):
 		if sun is DirectionalLight3D:
-			sun.shadow_enabled = quality > 0
+			sun.shadow_enabled = quality > 0 and bool(save.shadows)
+	Engine.max_fps = FPS_LIMITS[clampi(int(save.fps_limit), 0, FPS_LIMITS.size() - 1)]
 	apply_language()
-	Sfx.set_volumes(float(save.music), float(save.sound))
+	Sfx.set_volumes(float(save.music) * float(save.master), float(save.sound) * float(save.master), float(save.ui_sound))
 	_apply_speed()
 	settings_changed.emit()
 
@@ -960,6 +1015,8 @@ func _load() -> void:
 			_:
 				if typeof(value) == typeof(save[key]):
 					save[key] = value
+	for key: String in SETTING_DEFAULTS:
+		save[key] = _clean_setting(key, save[key])
 
 
 ## The contents of a save file, or null if it is missing or damaged.

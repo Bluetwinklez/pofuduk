@@ -21,7 +21,7 @@ static var _root: Node3D
 static var _emitters := {}  ## kind -> Array of CPUParticles3D
 static var _next := {}
 static var _low := false
-static var _calm := false  ## reduced motion, as the pool was made
+static var _share := 1.0  ## share of the particles, as the pool was made
 static var _steps := 0
 
 static var _meshes := {}
@@ -222,14 +222,14 @@ static func _take(from: Node, kind: StringName) -> CPUParticles3D:
 		return null
 	var low := int(Game.setting("quality")) == 0
 	if not is_instance_valid(_root) or not _root.is_inside_tree() or low != _low \
-			or Motion.reduced() != _calm:
+			or Motion.particle_share() != _share:
 		var scene := from.get_tree().current_scene
 		if scene == null or scene.is_queued_for_deletion():
 			return null
 		if is_instance_valid(_root):
 			_root.queue_free()
 		_low = low
-		_calm = Motion.reduced()
+		_share = Motion.particle_share()
 		_emitters.clear()
 		_next.clear()
 		_root = Node3D.new()

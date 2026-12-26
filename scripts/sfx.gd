@@ -19,6 +19,7 @@ const _EXACT_PITCH := {
 	&"friend": true, &"checkpoint": true, &"win": true, &"treasure": true,
 	&"ui_open": true, &"ui_close": true, &"star": true, &"medal": true,
 }
+const _UI_SOUNDS := {&"click": true, &"ui_open": true, &"ui_close": true}
 const _SOFT_JITTER := {
 	&"coin": 0.015, &"sparkle": 0.02, &"switch_on": 0.015, &"switch_off": 0.015,
 	&"gate": 0.015, &"door": 0.02, &"confetti": 0.025,
@@ -28,6 +29,8 @@ var muted := false
 ## Volume multipliers 0..1 from the settings.
 var music_volume := 1.0
 var sound_volume := 1.0
+## Share of sound_volume that the sounds of the menus have.
+var ui_volume := 1.0
 ## name -> AudioStreamWAV
 var streams: Dictionary = {}
 var music_stream: AudioStreamWAV
@@ -90,7 +93,8 @@ func _process(delta: float) -> void:
 
 
 func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
-	if muted or sound_volume <= 0.0 or not streams.has(sound):
+	var loud := sound_volume * (ui_volume if _UI_SOUNDS.has(sound) else 1.0)
+	if muted or loud <= 0.0 or not streams.has(sound):
 		return
 	var stream: AudioStreamWAV
 	if sound == &"step" and not _step_variants.is_empty():
@@ -108,13 +112,14 @@ func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
 	var player := _free_player()
 	player.stream = stream
 	player.pitch_scale = maxf(pitch * scale, 0.05)
-	player.volume_db = volume_db + linear_to_db(maxf(sound_volume, 0.001))
+	player.volume_db = volume_db + linear_to_db(maxf(loud, 0.001))
 	player.play()
 
 
-func set_volumes(music: float, sound: float) -> void:
+func set_volumes(music: float, sound: float, ui := 1.0) -> void:
 	music_volume = clampf(music, 0.0, 1.0)
 	sound_volume = clampf(sound, 0.0, 1.0)
+	ui_volume = clampf(ui, 0.0, 1.0)
 	_apply_music_volume()
 
 

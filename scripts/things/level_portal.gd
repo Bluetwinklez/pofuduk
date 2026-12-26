@@ -7,6 +7,7 @@ extends Node3D
 const Parts := preload("res://scripts/level_parts.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const SpotScript := preload("res://scripts/things/hub_spot.gd")
+const Challenges := preload("res://scripts/things/challenge_list.gd")
 
 ## arch: model; sky, glow: picture from top to bottom; far, near: its hills; prop: model standing in
 ## the picture with its size; tint: the ring on the ground.
@@ -35,7 +36,7 @@ const PICTURE_HEIGHT := 3.4
 const SIGN_HEIGHT := 4.62
 ## Blue board of hub_sign between its side planks (model metres), and the widest a name may get.
 const BOARD_WIDTH := 5.48
-const NAME_WIDTH := 4.9
+const NAME_WIDTH := 5.2
 ## Size of the whole gate. The sign has to stay in the picture when the player stands before it.
 const SIZE := 0.86
 const SPOT := Vector3(0, 0, 1.9)
@@ -88,7 +89,7 @@ func _ready() -> void:
 	parts.give_shadows(shadows)
 	parts.finish()
 	_build_picture(theme)
-	var name_label := HubParts.label(entry.name, 0.82 * SIZE, NAME_WIDTH * SIZE)
+	var name_label := HubParts.label(entry.name, 0.94 * SIZE, NAME_WIDTH * SIZE)
 	name_label.name = "NameLabel"
 	name_label.position = Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
 	add_child(name_label)
@@ -164,6 +165,13 @@ func _add_marks(pieces: Array[Array]) -> void:
 		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.34, MEDAL_COLORS[medal].darkened(0.35), 0.24), &"", Transform3D.IDENTITY])
 		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.28, MEDAL_COLORS[medal], 0.25), &"", Transform3D.IDENTITY])
 		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.13, MEDAL_COLORS[medal].lightened(0.5), 0.26), &"", Transform3D.IDENTITY])
+	# One small disc for every challenge of the level that was won, in the colour of its medal: pins
+	# on the upper edge of the sign.
+	var won: Array[int] = Challenges.medals(entry.id).filter(func(one: int) -> bool: return one > 0)
+	for i in won.size():
+		var at := Vector2((i - (won.size() - 1) * 0.5) * 0.52, y + 1.30)
+		pieces.append([HubParts.flat_disc(at, 0.21, MEDAL_COLORS[won[i]].darkened(0.35), 0.50, 8), &"", Transform3D.IDENTITY])
+		pieces.append([HubParts.flat_disc(at, 0.15, MEDAL_COLORS[won[i]], 0.51, 8), &"", Transform3D.IDENTITY])
 
 
 func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, held: bool) -> void:

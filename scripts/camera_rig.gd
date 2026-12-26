@@ -7,6 +7,7 @@ const PITCH_MIN := deg_to_rad(-70.0)
 const PITCH_MAX := deg_to_rad(12.0)
 const PITCH_DEFAULT := deg_to_rad(-20.0)
 const DISTANCE := 6.5
+const REACH: Array[float] = [0.9, 1.0, 1.15]
 const FOCUS_HEIGHT := 1.15
 const FOLLOW_RATE := 14.0
 const HEIGHT_RATE_GROUND := 7.0
@@ -179,6 +180,10 @@ var _recentre := 0.0  ## seconds left
 var _far := 0.0  ## metres added by the hint of this place
 var _hint_pitch := PITCH_DEFAULT
 var _boss: Node3D
+## A level may ask for a view of its own: `camera_view` = {pitch (radians), across (least horizontal
+## opening, degrees)}.
+var _rest_pitch := PITCH_DEFAULT
+var _least_across := MIN_HORIZONTAL_FOV
 
 
 func _ready() -> void:
@@ -191,6 +196,13 @@ func _ready() -> void:
 	camera.far = 400.0
 	add_child(camera)
 	camera.make_current()
+	var level := get_parent().get_node_or_null(^"Level")
+	var view: Variant = level.get(&"camera_view") if level else null
+	if view is Dictionary:
+		_rest_pitch = view.get("pitch", PITCH_DEFAULT)
+		_least_across = view.get("across", MIN_HORIZONTAL_FOV)
+		pitch = _rest_pitch
+		_hint_pitch = _rest_pitch
 	Game.look_input.connect(_on_look_input)
 	Game.recentre_requested.connect(recentre)
 	Game.shake.connect(_on_shake)
@@ -214,7 +226,7 @@ func _process(delta: float) -> void:
 		_title_time += delta
 		_blend = 0.0
 		yaw = target.global_rotation.y
-		pitch = PITCH_DEFAULT
+		pitch = _rest_pitch
 	else:
 		_blend = minf(_blend + delta / TITLE_BLEND_SECONDS, 1.0)
 	if Game.is_playing():
@@ -305,7 +317,7 @@ func _use_hint(delta: float) -> void:
 				hint = wants
 				break
 	_far = lerpf(_far, float(hint.get("distance", 0.0)), 1.0 - exp(-HINT_RATE * delta))
-	_hint_pitch = float(hint.get("pitch", PITCH_DEFAULT))
+	_hint_pitch = float(hint.get("pitch", _rest_pitch))
 
 
 ## Shows more of the way in front of a running player.
@@ -394,7 +406,7 @@ func _update_view(delta: float) -> void:
 	var moves := Motion.camera_move()  # no airborne tilt or pull-back with reduced motion
 	view_pitch = maxf(view_pitch - tilt * moves * t, PITCH_MIN)
 	var wide := smoothstep(1.4, 1.75, get_viewport().get_visible_rect().size.aspect())
-	var distance := lerpf(lerpf(TITLE_DISTANCE, TITLE_WIDE_DISTANCE, wide), DISTANCE + (PULL_BACK * _pull + AIR_BACK * _air) * moves + _far, t)
+	var distance := lerpf(lerpf(TITLE_DISTANCE, TITLE_WIDE_DISTANCE, wide), _reach() + (PULL_BACK * _pull + AIR_BACK * _air) * moves + _far, t)
 
 	# From the player's real position to the smoothed focus, then back along the arm.
 	var feet := target.get_global_transform_interpolated().origin
@@ -505,7 +517,7 @@ func _run_swing(delta: float) -> void:
 			_search_retry = SWING_RETRY
 			_search_position = target.global_position
 			return
-		var distance := DISTANCE + _far
+		var distance := _reach() + _far
 		var there := Basis.from_euler(Vector3(pitch, _swing, 0.0)).z
 		_swing_high = _room(target.global_position + Vector3.UP * FOCUS_HEIGHT, there, distance) < distance * LIFT_FROM
 	var left := angle_difference(yaw, _swing)
@@ -529,7 +541,7 @@ func _better_yaw() -> float:
 		_search_position = target.global_position
 		_search_yaw = yaw
 		_search_pitch = pitch
-		_search_distance = DISTANCE + _far
+		_search_distance = _reach() + _far
 		_search_most = _view_room(_search_position + Vector3.UP * FOCUS_HEIGHT, _search_yaw, _search_distance, _search_pitch) + SWING_GAIN
 		_search_best = NAN
 		_search_angle = 0
@@ -672,7 +684,7 @@ func _free_fraction(from: Vector3, to: Vector3) -> float:
 func _update_fov() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
-	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(MIN_HORIZONTAL_FOV) * 0.5) / aspect))
+	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(lerpf(MIN_HORIZONTAL_FOV, _least_across, smoothstep(0.0, 1.0, _blend))) * 0.5) / aspect))
 	camera.fov = clampf(needed, FOV, MAX_FOV) * lerpf(1.0, INTRO_FOV if Motion.camera_move() > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
 
 
@@ -692,6 +704,11 @@ func _update_shake(delta: float) -> void:
 	camera.rotation = Vector3(0.0, 0.0, sin(_shake_time * 1.1) * SHAKE_ROLL * amount)
 
 
+## Length of the arm: the setting "cam_distance".
+func _reach() -> float:
+	return DISTANCE * REACH[clampi(int(Game.setting("cam_distance")), 0, REACH.size() - 1)]
+
+
 func _on_look_input(delta: Vector2) -> void:
 	if not Game.is_playing():
 		return
@@ -700,7 +717,7 @@ func _on_look_input(delta: Vector2) -> void:
 	var turn: float = LOOK_SENSITIVITY * float(Game.setting("sensitivity"))
 	_recentre = 0.0
 	yaw = wrapf(yaw - delta.x * turn * (-1.0 if Game.setting("invert_x") else 1.0), -PI, PI)
-	pitch = clampf(pitch - delta.y * turn * (-1.0 if Game.setting("invert_y") else 1.0), PITCH_MIN, PITCH_MAX)
+	pitch = clampf(pitch - delta.y * turn * float(Game.setting("sensitivity_y")) * (-1.0 if Game.setting("invert_y") else 1.0), PITCH_MIN, PITCH_MAX)
 
 
 func _on_shake(amount: float) -> void:
@@ -720,9 +737,9 @@ func _on_impact(power: float) -> void:
 ## Cut to the checkpoint instead of sweeping across the level.
 func _on_respawn(xform: Transform3D) -> void:
 	yaw = xform.basis.get_euler().y
-	pitch = PITCH_DEFAULT
+	pitch = _rest_pitch
 	_focus = xform.origin
-	_arm = DISTANCE
+	_arm = _reach()
 	_since_look = 0.0
 	_fall_tilt = 0.0
 	_dip = Vector2.ZERO
@@ -738,8 +755,8 @@ func _on_respawn(xform: Transform3D) -> void:
 	_search_angle = -1
 	_search_position = Vector3.ZERO
 	_search_yaw = 0.0
-	_search_pitch = PITCH_DEFAULT
-	_search_distance = DISTANCE
+	_search_pitch = _rest_pitch
+	_search_distance = _reach()
 	_search_most = 0.0
 	_search_best = NAN
 	_search_retry = 0.0

@@ -268,15 +268,17 @@ func _pages() -> void:
 			get_window().size = phone
 			await _frames(6)
 			var heights: Array[float] = []
-			for tab: Button in [_hud.settings_general_tab, _hud.settings_controls_tab, _hud.settings_comfort_tab]:
+			for tab: Button in _hud.settings_view.tabs:
 				tab.pressed.emit()
 				await _ticks(20)
 				heights.append(_hud.settings_panel.size.y)
+			_hud.settings_view.show_row("reduce_motion")
+			await _ticks(5)
 			var view := get_viewport().get_visible_rect()
 			var problems: Array[String] = []
 			if not view.encloses(_hud.settings_panel.get_global_rect()):
 				problems.append("panel outside %s" % _hud.settings_panel.get_global_rect())
-			for control: Control in _hud.comfort_page.find_children("*", "Control", true, false) + [_hud.settings_back_button]:
+			for control: Control in _hud.settings_view.pages[_hud.Rows.page_of("reduce_motion")].find_children("*", "Control", true, false) + [_hud.settings_back_button]:
 				if not (control is Label or control is Button):
 					continue
 				if not view.encloses(control.get_global_rect()):

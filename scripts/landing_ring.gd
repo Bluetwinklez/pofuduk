@@ -1,7 +1,7 @@
 extends MeshInstance3D
 ## A ring on the ground under the player while in the air: it shows where the jump comes down and
 ## closes around the feet just before the landing. Nothing below = no ring, so a hole shows too.
-## Child of the player, which tells it the ground (ground_below, is_airborne).
+## The setting "landing_ring" turns it off. Child of the player, which tells it the ground (ground_below, is_airborne).
 
 const FROM_HEIGHT := 0.35  ## metres above the ground from which it is seen
 const FULL_HEIGHT := 1.0
@@ -34,7 +34,7 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var player := get_parent()
-	var ground: Dictionary = player.ground_below() if Game.is_playing() and player.is_airborne() else {}
+	var ground: Dictionary = player.ground_below() if Game.is_playing() and Game.setting("landing_ring") and player.is_airborne() else {}
 	var height: float = ground.get("height", 0.0)
 	var shown := height > FROM_HEIGHT
 	if shown:

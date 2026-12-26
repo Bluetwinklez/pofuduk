@@ -44,6 +44,8 @@ func _ready() -> void:
 	if Game.in_hub:
 		_hold_bubble(level)
 	add_child(hud)
+	if not Game.in_hub:
+		_add_extras(level, hud)
 
 	# The first particle burst would otherwise compile its shader in the middle of play.
 	# One speck inside the player's body makes that happen while the title is showing.
@@ -55,6 +57,15 @@ func _ready() -> void:
 	if Game.skip_title or Game.in_hub:
 		Game.start_level()
 		rig.play_intro(level)
+
+
+## The screen parts of the challenges and the compass. After the HUD, so they see a touch first.
+func _add_extras(level: Node3D, hud: CanvasLayer) -> void:
+	for script: Script in [preload("res://scripts/challenge_hud.gd"), preload("res://scripts/compass.gd")]:
+		var extra: CanvasLayer = script.new()
+		extra.setup(hud)
+		add_child(extra)
+		extra.follow(level.get_node("Challenges") if extra.name == &"ChallengeHud" else level)
 
 
 ## The speech bubble of the village gives way to a toast by moving down, onto the face of whoever

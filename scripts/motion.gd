@@ -6,6 +6,7 @@ extends RefCounted
 const FLASH_GAP_MSEC := 340  ## at most three flashes a second
 const TURN_SHARE := 0.45  ## of the speed of the automatic camera turning
 const PARTICLE_SHARE := 0.3
+const FEW_SHARE := 0.5  ## with the setting "particles" on less
 
 
 static func reduced() -> bool:
@@ -33,7 +34,11 @@ static func turn() -> float:
 
 ## Particles of one burst.
 static func count(amount: int) -> int:
-	return maxi(ceili(amount * PARTICLE_SHARE), 1) if reduced() else amount
+	return maxi(ceili(amount * particle_share()), 1)
+
+
+static func particle_share() -> float:
+	return PARTICLE_SHARE if reduced() else (FEW_SHARE if int(Game.setting("particles")) == 0 else 1.0)
 
 
 ## False when this node already flashed less than a third of a second ago.

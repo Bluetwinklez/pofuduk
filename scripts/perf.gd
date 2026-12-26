@@ -1,7 +1,8 @@
 extends Node
 ## Phone performance helper, added by main.gd after the world is built. Two jobs:
 ## 1. When the game stays below MIN_FPS during play, lower the picture quality one step
-##    (never raise it; stop for the session once the player picks a quality by hand).
+##    (never raise it; stop for the session once the player picks a quality by hand; the setting
+##    "auto_quality" turns it off).
 ## 2. Warm-up: the Compatibility renderer compiles a shader the first time it is drawn, so
 ##    every kind of material of the built world, and those that only appear in the middle
 ##    of play, is drawn once, far too small to be seen, right in front of the camera.
@@ -52,6 +53,8 @@ var _pause_left := 0.0
 var _long_before := false
 var _last_usec := 0
 var _quality := 1
+var _auto := true
+var _shadows := true
 var _lowering := false
 ## The warm-up under way: its node under the camera, frames left and when it started.
 var _holder: Node3D
@@ -63,6 +66,8 @@ func _ready() -> void:
 	name = "Perf"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_quality = int(Game.setting("quality"))
+	_auto = bool(Game.setting("auto_quality"))
+	_shadows = bool(Game.setting("shadows"))
 	Game.settings_changed.connect(_on_settings)
 	warm_up.call_deferred()
 
@@ -103,14 +108,15 @@ func feed(seconds: float) -> void:
 		_played += seconds
 		return
 	# The window that leads to the next step ends when the pause does.
-	if spike or manual or _quality <= 0 or _pause_left > WINDOW:
+	if spike or manual or not _auto or _quality <= 0 or _pause_left > WINDOW:
 		return
 	_sum += seconds
 	_times.append(seconds)
 	if _sum < WINDOW or _pause_left > 0.001:
 		return
 	var fps := _times.size() / _sum
-	var slow := fps < MIN_FPS and not (fps >= CAP_MIN_FPS and _is_capped())
+	# With the frame limit of 30 only what is under that limit is slow.
+	var slow := fps < (CAP_MIN_FPS if Engine.max_fps == 30 else MIN_FPS) and not (fps >= CAP_MIN_FPS and _is_capped())
 	_clear_window()
 	if slow:
 		_lower()
@@ -142,12 +148,18 @@ func _lower() -> void:
 
 
 func _on_settings() -> void:
+	var auto := bool(Game.setting("auto_quality"))
+	if auto and not _auto:
+		manual = false  # asked for again
+	_auto = auto
 	var now := int(Game.setting("quality"))
-	if now == _quality:
+	var shadows := bool(Game.setting("shadows"))
+	if now == _quality and shadows == _shadows:
 		return
-	_quality = now
-	if not _lowering:
+	if now != _quality and not _lowering:
 		manual = true
+	_quality = now
+	_shadows = shadows
 	_clear_window()
 	# Shadows on or off means other shader versions: compile them now, not one by one later.
 	warm_up.call_deferred()

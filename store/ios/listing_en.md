@@ -14,8 +14,8 @@ The Turkish texts and the shared fields (category, price, addresses, copyright) 
 
 Pofuduk is a small, round and very brave chick. The friends have been locked in cages. Hop from island to island, get past the obstacles and search the hidden corners to set them free.
 
-FIVE WORLDS, ONE VILLAGE
-Meadow Islands, Snowy Hills, Mushroom Forest, Desert Ruins and the Cloud Castle, each with its own obstacles and enemies. Walk around the village and step through a gate to choose where to go.
+SIX WORLDS, ONE VILLAGE
+Meadow Islands, Snowy Hills, Mushroom Forest, Desert Ruins, the Cloud Castle and the Lantern Valley, each with its own obstacles and enemies. Walk around the village and step through a gate to choose where to go.
 
 EASY TO PICK UP
 Walk with your thumb, jump, roll and dive through the air. Bounce off enemies. Leap from wall to wall and find the secret routes.

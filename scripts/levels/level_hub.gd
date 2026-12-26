@@ -92,12 +92,23 @@ const FEAST_LINES: Array[Vector2i] = [Vector2i(1, 8), Vector2i(2, 7), Vector2i(3
 const HANGING_NEAR := Vector2(3.0, 4.6)
 const PLATE_NEAR := Vector2(1.6, 2.6)
 const SIGN_FAR := Vector2(24.0, 30.0)
+## The names of the gates stay: the middle ones are read from the arrival.
+const GATE_FAR := Vector2(40.0, 48.0)
+## The names of the stall and the tent only come near their building: farther off they were cut by
+## the counter and the posts in front of them.
+const HANGING_FAR := Vector2(13.0, 15.5)
+## The camera looks up a little more than in the levels and keeps a wider opening on screens that are
+## not wide, so that the signs of all gates stand clear of the buttons at the top.
+const CAMERA_PITCH := deg_to_rad(-14.0)
+const CAMERA_ACROSS := 80.0
 ## Seen from the side a text fades between these (1 = straight from the front).
 const SIGN_FACING := Vector2(0.18, 0.42)
 ## Distance to the middle of a gate's ring at which its card appears, and goes away again.
 const CARD_NEAR := 3.4
 const CARD_LEFT := 4.0
 
+## Read by camera_rig.gd.
+var camera_view := {"pitch": CAMERA_PITCH, "across": CAMERA_ACROSS}
 var portals: Array[Node3D] = []
 var stall_spot: Area3D
 var tent_spot: Area3D
@@ -238,11 +249,16 @@ func _update_signs() -> void:
 		var hanging := label in hanging_signs
 		var near := HANGING_NEAR if hanging else PLATE_NEAR
 		var facing := label.global_basis.z.normalized().dot(way / maxf(far, 0.01))
-		var alpha := smoothstep(near.x, near.y, far) * (1.0 - smoothstep(SIGN_FAR.x, SIGN_FAR.y, far)) \
+		var away := HANGING_FAR if hanging else (GATE_FAR if label.name == &"NameLabel" else SIGN_FAR)
+		var alpha := smoothstep(near.x, near.y, far) * (1.0 - smoothstep(away.x, away.y, far)) \
 				* smoothstep(SIGN_FACING.x, SIGN_FACING.y, facing)
 		# The menus of the stall and the tent have headings of their own.
 		if hanging and Game.state == Game.State.TITLE:
 			alpha = 0.0
+		if label == goal_board.texts:
+			var close: float = goal_board.closeness(far)
+			goal_board.show_far(alpha, close)
+			alpha *= close
 		# Coarse steps: every change builds the text again.
 		alpha = snappedf(alpha, 0.125)
 		if label.visible != (alpha > 0.0):

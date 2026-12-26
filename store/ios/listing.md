@@ -25,8 +25,8 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 
 Pofuduk küçük, tombul ve çok cesur bir civciv. Arkadaşları kafeslere kapatılmış. Onları kurtarmak için adadan adaya zıpla, engelleri aş ve saklı köşeleri ara.
 
-BEŞ DÜNYA, BİR KÖY
-Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri ve Bulut Şatosu: her birinin kendi engelleri ve düşmanları var. Pofuduk Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
+ALTI DÜNYA, BİR KÖY
+Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu ve Fener Vadisi: her birinin kendi engelleri ve düşmanları var. Pofuduk Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
 
 KOLAY ÖĞRENİLİR
 Parmağınla yürü, zıpla, yuvarlan, havada dal. Düşmanların üstünden sek. Duvardan duvara sıçra, gizli yolları bul.

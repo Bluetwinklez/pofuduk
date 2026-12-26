@@ -167,7 +167,7 @@ func _panels() -> void:
 	hud._open_overlay("settings")
 	await _ticks(40)
 	await _screen("settings_general")
-	hud._show_settings_page(true)
+	hud.settings_view.show_row("reduce_motion")
 	await _ticks(20)
 	await _screen("settings_comfort")
 	hud.close_overlay()

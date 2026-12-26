@@ -8,8 +8,9 @@ extends Node
 ## The safe area may have moved (first layout of the app, phone turned to the other side).
 signal safe_area_changed
 
+## Rest zone of the right stick, at the normal value of the setting "pad_rest".
 const STICK_DEAD := 0.18
-## Rest zone of the left stick of a pad. The touch stick has its own, see touch_controls.gd.
+## Rest zone of the left stick of a pad, unless "pad_rest" says otherwise. The touch stick has its own, see touch_controls.gd.
 const MOVE_DEAD := 0.2
 ## Camera drag of the fully tilted right stick, in touch pixels per second.
 const STICK_LOOK := 900.0
@@ -66,7 +67,7 @@ func _process(delta: float) -> void:
 	var pace := STICK_LOOK * stick_pace(delta)
 	for pad in Input.get_connected_joypads():
 		var tilt := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
-		if tilt.length() > STICK_DEAD:
+		if tilt.length() > STICK_DEAD * float(Game.setting("pad_rest")) / MOVE_DEAD:
 			Game.look_input.emit(tilt * pace)
 
 
@@ -78,7 +79,7 @@ func _input(event: InputEvent) -> void:
 
 ## A second rest zone on top of the one of the touch stick would swallow its first third.
 func move_dead_zone() -> float:
-	return 0.0 if touch_stick or Input.get_connected_joypads().is_empty() else MOVE_DEAD
+	return 0.0 if touch_stick or Input.get_connected_joypads().is_empty() else float(Game.setting("pad_rest"))
 
 
 ## The camera turns every drag by the touch setting; the stick has a setting of its own. A slower

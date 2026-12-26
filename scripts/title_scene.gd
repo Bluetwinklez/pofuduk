@@ -232,6 +232,7 @@ func _on_settings() -> void:
 	_paint.set_shader_parameter("wind_amount", 0.0 if Motion.reduced() else 1.0)
 	_hold_petals.call_deferred()  # after look.gd, which shows them again
 	sun.light_energy = 0.78 * (1.55 if low else 1.0)
+	sun.shadow_enabled = bool(Game.setting("shadows"))
 	_environment.ambient_light_energy = 0.50 * (1.15 if low else 1.0)
 
 

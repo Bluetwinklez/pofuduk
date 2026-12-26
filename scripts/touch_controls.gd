@@ -2,12 +2,14 @@ extends Control
 ## On-screen controls: movement stick (left half), three round buttons (bottom right), camera drag
 ## (rest of the right half; a double tap there puts the camera behind the player). Multi-touch by
 ## touch index; a finger keeps one role from touch down to touch up. The mouse arrives here too
-## (emulated as touch). Settings: left_handed, button_size, button_opacity, fixed_stick.
+## (emulated as touch). Settings: left_handed, button_size, button_opacity, fixed_stick, stick_size
+## and button_places (see ui/touch_places.gd; the screen for it is ui/place_view.gd).
 ## The size on the glass is kept between limits, whatever the screen (see touch_scale.gd).
 ## With a game controller in use the controls hide; the next touch brings them back.
 
 const TouchScale := preload("res://scripts/touch_scale.gd")
 const Icons := preload("res://scripts/icons.gd")
+const Places := preload("res://scripts/ui/touch_places.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -37,6 +39,8 @@ const TAP_APART := 110.0
 const TAP_CLEAR := 70.0
 ## Setting "button_size" -> scale of the buttons and of the room between them.
 const SIZES: Array[float] = [0.82, 1.0, 1.2]
+## Setting "stick_size" -> size of the stick.
+const STICK_SIZES: Array[float] = [0.82, 1.0, 1.2]
 ## Smallest text in points, and the smallest side button that has room for it.
 const MIN_FONT := 11.0
 const MIN_SIDE_BUTTON := 0.9
@@ -72,6 +76,10 @@ var _unit := 1.0  ## correction for the size of the screen
 var _pad := false  ## a controller is in use
 var _tap_at := Vector2.INF
 var _tap_msec := 0
+## The buttons are being moved around: they are shown at `places` and hear no finger.
+var arranging := false
+var places := {}
+var _spots := {}  ## key -> middle in the right-handed layout, see touch_places.gd
 
 
 class Disc extends Control:
@@ -107,8 +115,12 @@ class RoundButton extends Disc:
 	var _font_size := 28  ## of the word alone on the face
 	var _min_font := 0
 	var _spring: Tween
+	var _wave := 1.0  ## the ring that runs outwards after a press: 0 start, 1 gone
+	var _wave_run: Tween
 
 	func _draw() -> void:
+		if _wave < 1.0:
+			draw_circle(size * 0.5, size.x * lerpf(0.5, 0.68, _wave), Color(color.lightened(0.45), 0.55 * (1.0 - _wave)), false, lerpf(12.0, 4.0, _wave), true)
 		super()
 		if not glyph:
 			return
@@ -166,10 +178,19 @@ class RoundButton extends Disc:
 			_spring = create_tween()
 			if down:
 				_spring.tween_property(self, "scale", Vector2.ONE * PRESSED_SCALE, 0.05)
+				_send_wave()
 			else:
 				_spring.tween_property(self, "scale", Vector2.ONE, 0.22) \
 						.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		queue_redraw()
+
+	func _send_wave() -> void:
+		if _wave_run:
+			_wave_run.kill()
+		_wave_run = create_tween()
+		_wave_run.tween_method(func(way: float) -> void:
+			_wave = way
+			queue_redraw(), 0.0, 1.0, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 
 	func resize_to(factor: float, min_font: int) -> void:
 		size = Vector2.ONE * base * factor
@@ -237,7 +258,7 @@ func left_handed() -> bool:
 
 func _layout() -> void:
 	_unit = TouchScale.correction(get_viewport(), 148.0 * get_global_transform().get_scale().x) if is_inside_tree() else 1.0
-	var k: float = SIZES[clampi(int(Game.setting("button_size")), 0, SIZES.size() - 1)] * _unit
+	var k := _button_scale()
 	var face: Array = FACES[clampi(int(Game.setting("button_opacity")), 0, FACES.size() - 1)]
 	for button: RoundButton in buttons.values():
 		var factor := k if button == buttons[&"jump"] else maxf(k, MIN_SIDE_BUTTON * _unit)
@@ -245,13 +266,85 @@ func _layout() -> void:
 		button.face = face
 		button.set_down(button.down)
 	stick_base.size = Vector2.ONE * stick_radius() * 2.0
-	stick_knob.size = Vector2.ONE * KNOB_RADIUS * _unit * 2.0
-	var jump_center := size - Vector2(SIDE + 74.0 * k, MARGIN + 74.0 * k)
-	_center_on(buttons[&"jump"], _side(jump_center))
-	_center_on(buttons[&"attack"], _side(jump_center + Vector2(-158.0, 14.0) * k))
-	_center_on(buttons[&"roll"], _side(jump_center + Vector2(-62.0, -150.0) * k))
+	stick_knob.size = Vector2.ONE * KNOB_RADIUS / STICK_RADIUS * stick_radius() * 2.0
+	if not arranging:
+		places = Game.setting("button_places")
+	_spots = _usual_spots()
+	if not places.is_empty():
+		var wanted := _spots.duplicate()
+		for key: String in places:
+			wanted[key] += Vector2(places[key][0], places[key][1]) * _place_unit(key)
+		var free := Places.settle(wanted, _radii(), size)
+		if not free.is_empty():
+			_spots = free
+	for action: StringName in buttons:
+		_center_on(buttons[action], _side(_spots[String(action)]))
 	if _finger_with(Role.STICK) < 0:
 		_show_idle_stick()
+
+
+func _button_scale() -> float:
+	return SIZES[clampi(int(Game.setting("button_size")), 0, SIZES.size() - 1)] * _unit
+
+
+## The places without a wish of the player, for the right hand.
+func _usual_spots() -> Dictionary:
+	var k := _button_scale()
+	var jump := size - Vector2(SIDE + 74.0 * k, MARGIN + 74.0 * k)
+	return {"jump": jump, "attack": jump + Vector2(-158.0, 14.0) * k, "roll": jump + Vector2(-62.0, -150.0) * k,
+		"stick": Vector2(SIDE + 130.0 * _unit, size.y - MARGIN - 130.0 * _unit)}
+
+
+## The saved distances grow with the buttons.
+func _place_unit(key: String) -> float:
+	return _unit if key == "stick" else _button_scale()
+
+
+func _radii() -> Dictionary:
+	var out := {"stick": stick_radius()}
+	for action: StringName in buttons:
+		out[String(action)] = buttons[action].size.x * 0.5
+	return out
+
+
+## Shows the controls for moving them (place_view.gd), or goes back to the saved places.
+func arrange(on: bool, from := {}) -> void:
+	release_all()
+	arranging = on
+	places = from.duplicate(true)
+	_layout()
+	_show()
+
+
+## What lies under a point while arranging, "" = nothing.
+func spot_at(point: Vector2) -> String:
+	var found := ""
+	var least := PRESS_SLOP * _unit
+	var radii := _radii()
+	for key: String in _spots:
+		var off: float = _side(point).distance_to(_spots[key]) - radii[key]
+		if off < least:
+			least = off
+			found = key
+	return found
+
+
+func spot(key: String) -> Vector2:
+	return _side(_spots[key])
+
+
+## Moves one of them as near to a point as it may stand. Returns whether it could.
+func move_spot(key: String, point: Vector2) -> bool:
+	var wanted := _spots.duplicate()
+	wanted[key] = _side(point)
+	var free := Places.settle(wanted, _radii(), size, key)
+	if free.is_empty():
+		return false
+	var off: Vector2 = (free[key] - _usual_spots()[key]) / _place_unit(key)
+	places[key] = [off.x, off.y]
+	places = Places.clean(places)
+	_layout()
+	return true
 
 
 ## A point of the right-handed layout, mirrored for the left-handed one.
@@ -260,21 +353,29 @@ func _side(point: Vector2) -> Vector2:
 
 
 func stick_radius() -> float:
-	return STICK_RADIUS * _unit
+	return STICK_RADIUS * _unit * STICK_SIZES[clampi(int(Game.setting("stick_size")), 0, STICK_SIZES.size() - 1)]
 
 
 ## Middle of the resting stick, for the side it is on.
 func stick_home() -> Vector2:
-	return _side(Vector2(SIDE + 130.0 * _unit, size.y - MARGIN - 130.0 * _unit))
+	return _side(_spots.stick if not places.is_empty() else _usual_spots().stick)
 
 
 ## Left and right end of the room between the resting stick and the buttons.
 func free_span() -> Vector2:
-	var stick := SIDE + 130.0 * _unit + stick_radius()
-	var attack: Control = buttons[&"attack"]
-	if left_handed():
-		return Vector2(attack.position.x + attack.size.x, size.x - stick)
-	return Vector2(stick, attack.position.x)
+	var stick := stick_home().x
+	var span := Vector2(0.0, stick - stick_radius()) if left_handed() else Vector2(stick + stick_radius(), size.x)
+	for button: Control in buttons.values():
+		if left_handed():
+			span.x = maxf(span.x, button.position.x + button.size.x)
+		else:
+			span.y = minf(span.y, button.position.x)
+	return span
+
+
+## Upper edge of the highest button.
+func buttons_top() -> float:
+	return buttons.values().map(func(button: Control) -> float: return button.position.y).min()
 
 
 ## Puts the middle of a control on a point.
@@ -289,6 +390,9 @@ func _show_idle_stick() -> void:
 	var strength: float = FACES[clampi(int(Game.setting("button_opacity")), 0, FACES.size() - 1)][3]
 	stick_base.modulate.a = 0.35 * strength
 	stick_knob.modulate.a = 0.3 * strength
+	if arranging:
+		stick_base.modulate.a = 1.0
+		stick_knob.modulate.a = 1.0
 
 
 func _on_pad_connection(_device: int, _connected: bool) -> void:
@@ -305,7 +409,7 @@ func _use_pad(pad: bool) -> void:
 
 
 func _show() -> void:
-	visible = Game.is_playing() and not _pad
+	visible = arranging or (Game.is_playing() and not _pad)
 
 
 func _input(event: InputEvent) -> void:
@@ -337,7 +441,7 @@ func _exit_tree() -> void:
 func _on_state_changed(state: int) -> void:
 	release_all()
 	_tap_at = Vector2.INF
-	visible = state == Game.State.PLAYING and not _pad
+	visible = arranging or (state == Game.State.PLAYING and not _pad)
 
 
 func release_all() -> void:
@@ -363,11 +467,11 @@ func _finger_with(role: Role) -> int:
 
 
 ## Distance of a point from the edge of a button; negative inside. The corner of the screen behind
-## the jump button belongs to it.
+## the jump button belongs to it, as long as it stands in that corner.
 func _off_button(action: StringName, point: Vector2) -> float:
 	var button: Control = buttons[action]
 	var away := point - (button.position + button.size * 0.5)
-	if action == &"jump":
+	if action == &"jump" and not places.has("jump"):
 		var outward := -away.x if left_handed() else away.x
 		if outward > 0.0 and away.y > 0.0:
 			return -1.0

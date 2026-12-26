@@ -99,7 +99,7 @@ func _ready() -> void:
 
 
 func _on_settings_changed() -> void:
-	_strength = STRENGTH if int(Game.setting("quality")) == 0 else STRENGTH_WITH_SUN
+	_strength = STRENGTH_WITH_SUN if int(Game.setting("quality")) > 0 and Game.setting("shadows") else STRENGTH
 
 
 func _physics_process(_delta: float) -> void:

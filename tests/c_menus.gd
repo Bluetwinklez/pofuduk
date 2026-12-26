@@ -176,6 +176,8 @@ func test_settings() -> void:
 	print("[settings]")
 	await tap(hud.settings_button)
 	check(hud.settings_screen.visible and not hud.title_screen.visible, "settings open from title")
+	hud.settings_view.show_row("sensitivity")
+	await get_tree().process_frame
 	await tap(hud.plus_buttons["sensitivity"])
 	check(is_equal_approx(Game.setting("sensitivity"), 1.2)
 			and hud.value_labels["sensitivity"].text == "1.2", "sensitivity + = %s" % Game.setting("sensitivity"))
@@ -183,11 +185,15 @@ func test_settings() -> void:
 		await tap(hud.minus_buttons["sensitivity"])
 	check(is_equal_approx(Game.setting("sensitivity"), 0.4)
 			and hud.minus_buttons["sensitivity"].disabled, "sensitivity stops at 0.4")
+	hud.settings_view.show_row("quality")
+	await get_tree().process_frame
 	for i in 3:
 		await tap(hud.quality_buttons[i])
 		check(Game.setting("quality") == i, "quality %d" % i)
 	await tap(hud.quality_buttons[0])
 	check(Game.setting("quality") == 0, "quality back to 0")
+	hud.settings_view.show_row("music")
+	await get_tree().process_frame
 	for key in ["music", "sound"]:
 		check(hud.plus_buttons[key].disabled, key + " + off at full")
 		for i in 3:

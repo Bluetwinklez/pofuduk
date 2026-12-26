@@ -443,7 +443,7 @@ func _test_cost() -> void:
 	for language: String in ["tr", "en"]:
 		Game.set_setting("language", language)
 		_main.get_node("Hud")._open_overlay("settings")
-		_main.get_node("Hud")._show_settings_page(true)
+		_main.get_node("Hud").settings_view.show_row("ghost")
 		await _frames(40)
 		await _measure("settings_" + language)
 	for level: String in ["forest", "meadow", "snow", "desert", "sky", "lantern"]:

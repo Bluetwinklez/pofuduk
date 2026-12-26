@@ -15,6 +15,7 @@ const CrateScript := preload("res://scripts/things/crate.gd")
 const EnemyScript := preload("res://scripts/things/enemy.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
+const ChallengesScript := preload("res://scripts/things/challenges.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
@@ -266,6 +267,7 @@ func _ready() -> void:
 	_collect_grounds()
 	Game.kill_y = _kill_height(SPAWN)
 	Game.respawn_requested.connect(_on_respawn)
+	ChallengesScript.add_to(self, "snow")
 
 
 func _physics_process(_delta: float) -> void:

@@ -36,7 +36,7 @@ func _ready() -> void:
 		await _wait(30)
 		_save("pause")
 		_hud._open_overlay("settings")
-		_hud._show_control_page()
+		_hud.settings_view.show_row("button_size")
 		await _wait(30)
 		_save("settings")
 		_hud.close_overlay()

@@ -10,6 +10,7 @@ extends Node
 signal changed
 signal completed(goal: Dictionary, coins: int)
 
+const Challenges := preload("res://scripts/things/challenge_list.gd")
 const ACTIVE := 3
 ## Everything there is to choose from, in the order it is offered.
 ## task: text on the board (%d = need, %s = animal). coins: reward. need: how often.
@@ -28,6 +29,7 @@ const POOL: Array[Dictionary] = [
 	{"kind": "village", "task": "%d gizli altın bul", "coins": 30, "need": 5, "each": "", "open": "_village_left", "on": "village", "done": "_village_found"},
 	{"kind": "coins", "task": "Bütün paraları topla", "coins": 80, "each": "level", "open": "_coins_left", "on": "coins", "done": "_all_coins"},
 	{"kind": "gold", "task": "Altın süreyi geç", "coins": 80, "each": "level", "open": "_gold_left", "on": "finish", "done": "_gold_time"},
+	{"kind": "challenge", "task": "Bir meydan okuma kazan", "coins": 40, "each": "level", "open": "_challenge_left", "on": "challenge", "done": "_always"},
 ]
 ## How many coins the village hides (level_hub.gd, coin_places()).
 const VILLAGE_COINS := 20
@@ -376,6 +378,11 @@ func _gold_left(level: String) -> bool:
 func _coins_left(level: String) -> bool:
 	var found: Vector2i = Game.level_coins(level)
 	return _finished(level) and (found.y == 0 or found.x < found.y)
+
+
+## A challenge of the level that was never won (told by things/challenges.gd after a win).
+func _challenge_left(level: String) -> bool:
+	return Challenges.won(level) < Challenges.of(level).size()
 
 
 func _village_coins() -> int:

@@ -19,6 +19,7 @@ const MovingPlatformScript := preload("res://scripts/things/meadow_raft.gd")
 const SpringScript := preload("res://scripts/things/spring.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
+const ChallengesScript := preload("res://scripts/things/challenges.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HazardScript := preload("res://scripts/things/hazard.gd")
@@ -243,6 +244,7 @@ func _ready() -> void:
 	_scatter_plants()
 	_build_clouds()
 	_build_backdrop()
+	ChallengesScript.add_to(self, "meadow")
 
 
 ## The windmill turns; the waterfall grows thin while the player is in the cave behind it.

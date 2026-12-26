@@ -217,8 +217,7 @@ func _settings() -> void:
 	_hud.settings_button.pressed.emit()
 	await _ticks(20)
 	for key: String in ["shake", "cam_assist", "left_handed", "fixed_stick", "invert_x", "invert_y"]:
-		if key == "left_handed":
-			await _tap(_hud.settings_controls_tab)
+		await _tap(_hud.settings_view.tabs[_hud.Rows.page_of(key)])
 		var normal: bool = Game.SETTING_DEFAULTS[key]
 		var button: Button = _hud.toggle_buttons[key]
 		_check(Game.setting(key) == normal and button.text == ("Açık" if normal else "Kapalı"), "%s starts %s" % [key, normal])
@@ -230,6 +229,7 @@ func _settings() -> void:
 	for key: String in ["left_handed", "fixed_stick", "invert_x", "invert_y"]:
 		Game.save[key] = false
 	Game.settings_changed.emit()
+	await _tap(_hud.settings_controls_tab)
 	await _frames()
 	var touch: Control = _hud.touch
 	var discs: Array = touch.buttons.values() + [touch.stick_base]

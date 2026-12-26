@@ -342,12 +342,14 @@ func test_layout(window: Vector2i) -> void:
 	check(not blocked, "shop leaves the middle clear")
 	hud.close_overlay()
 	hud._open_overlay("settings")
-	await frames(3)
-	var settings: Array = [hud.settings_back_button]
-	settings.append_array(hud.quality_buttons)
-	settings.append_array(hud.minus_buttons.values())
-	settings.append_array(hud.plus_buttons.values())
-	check_rects("settings", settings, view)
+	await frames(30)  # the panel has popped up
+	for i in hud.settings_view.pages.size():
+		hud.settings_view.turn_to(i)
+		await frames(3)
+		var settings: Array = [hud.settings_back_button]
+		settings.append_array(hud.settings_view.tabs)
+		settings.append_array(hud.settings_view.pages[i].find_children("*", "Button", true, false))
+		check_rects("settings %d" % (i + 1), settings, view)
 	check_rects("settings panel", [hud.settings_panel], view)
 	hud.close_overlay()
 	Game.start_level()
