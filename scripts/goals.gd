@@ -279,6 +279,8 @@ func _on_coins_changed(count: int) -> void:
 
 
 func _on_level_completed(stats: Dictionary) -> void:
+	if stats.get("brave", false):
+		return
 	_stats = stats
 	_check("finish")
 	_stats = {}

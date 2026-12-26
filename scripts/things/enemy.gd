@@ -121,7 +121,8 @@ func _patrol(delta: float) -> void:
 			if is_on_floor() and not _ground_ahead(direction):
 				_turn_back()
 				direction = Vector3.ZERO
-	velocity = Vector3(direction.x * SPEED, velocity.y - GRAVITY * delta, direction.z * SPEED)
+	var speed := SPEED * Game.danger_speed()
+	velocity = Vector3(direction.x * speed, velocity.y - GRAVITY * delta, direction.z * speed)
 	move_and_slide()
 	if direction != Vector3.ZERO:
 		if is_on_wall() and get_wall_normal().dot(direction) < -0.6:

@@ -197,6 +197,9 @@ func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, 
 
 
 func _enter() -> void:
+	# A card choice may already have queued the next scene before this ring's last tick.
+	if not Game.in_hub:
+		return
 	if not _open:
 		Game.toast.emit(tr("Önce: %s") % Game.level_name(entry.needs))
 		return

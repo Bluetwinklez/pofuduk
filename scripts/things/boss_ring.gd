@@ -37,7 +37,7 @@ func _resize() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	radius += SPEED * delta
+	radius += SPEED * Game.danger_speed() * delta
 	if radius > REACH:
 		queue_free()
 		return
