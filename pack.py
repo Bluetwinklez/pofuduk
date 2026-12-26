@@ -1,10 +1,62 @@
 # Makes the web build small enough to share: the engine is stored compressed and unpacked in the page.
 # Usage (from the project folder, after the Web export):  python pack.py <output folder> [<export folder, default build/web>]
 import gzip, json, os, re, shutil, sys
+from pathlib import Path
 
 TITLE = 'Pofuduk'
 THEME_COLOR = '#78c2f5'
 
+
+def instrument_baseline():
+    """Insert the same clock and hooks into a clean baseline working copy."""
+    source = Path(__file__).resolve().parent
+    target = Path.cwd()
+    if source == target:
+        sys.exit('Run this option from a separate baseline working copy.')
+    begin = '# --- Boot timing '
+    end = '# --- End boot timing '
+    game = (source / 'scripts/game.gd').read_text(encoding='utf-8')
+    clock = game[game.index(begin):game.index(end)].rstrip()
+    hooks = {
+        'scripts/game.gd': [
+            ('func _ready() -> void:\n', 'func _ready() -> void:\n\tboot_begin()\n'),
+            ('\n\n\nfunc set_paused(paused: bool)', '\n\tboot_started_play()\n\n\n' + clock
+             + '\n\n\nfunc set_paused(paused: bool)'),
+        ],
+        'scripts/main.gd': [
+            ('func _ready() -> void:\n', 'func _ready() -> void:\n'
+             '\tvar title := not Game.skip_title and not Game.in_hub\n\tGame.boot_main_start(title)\n'),
+            ('\t\trig.play_intro(level)\n', '\t\trig.play_intro(level)\n\tGame.boot_main_end(title)\n'),
+        ],
+        'scripts/hud.gd': [
+            ('func _go_to_village() -> void:\n\tif not _leaving:\n\t\t_leaving = true\n',
+             'func _go_to_village() -> void:\n\tif not _leaving:\n\t\t_leaving = true\n\t\tGame.boot_pressed()\n'),
+        ],
+        'scripts/perf.gd': [
+            ('\twarmed.emit()\n', '\tGame.boot_warmed()\n\twarmed.emit()\n'),
+        ],
+    }
+    files = {}
+    for name, replacements in hooks.items():
+        file = target / name
+        original = file.read_bytes().decode('utf-8')
+        contents = original.replace('\r\n', '\n')
+        for before, after in replacements:
+            if contents.count(before) != 1 or 'func boot_begin()' in original:
+                sys.exit(f'{name} does not match the clean baseline.')
+            contents = contents.replace(before, after, 1)
+        files[file] = contents.replace('\n', '\r\n') if '\r\n' in original else contents
+    for file, contents in files.items():
+        file.write_bytes(contents.encode('utf-8'))
+
+
+if sys.argv[1:] == ['--instrument-baseline']:
+    instrument_baseline()
+    sys.exit()
+
+baseline_shell = '--baseline-shell' in sys.argv[1:]
+if baseline_shell:
+    sys.argv.remove('--baseline-shell')
 out = sys.argv[1]
 W = sys.argv[2].rstrip('/\\') + '/' if len(sys.argv) > 2 else 'build/web/'
 
@@ -165,14 +217,93 @@ s = re.sub(r'<img id="status-splash"[^>]*>',
            f'<p id="status-splash" style="color:#fff;font:700 44px system-ui">{TITLE}</p>', s)
 s = s.replace('background-color: black', f'background-color: {THEME_COLOR}')
 s = re.sub(r'(#status \{\s*background-color: )#[0-9a-f]+', rf'\1{THEME_COLOR}', s)
+if not baseline_shell:
+    notice = '<div id="status-notice"></div>'
+    assert notice in s
+    s = s.replace(notice, notice + '''
+<div id="boot-load">
+  <progress id="boot-progress" value="0" max="1" aria-label="Oyun yükleniyor…"></progress>
+  <div id="boot-text" role="status">Oyun yükleniyor…</div>
+</div>''', 1)
+    s = s.replace('</style>', '''
+#status-progress { display: none !important; }
+#status-notice:not(:empty) ~ #boot-load { visibility: hidden; }
+#boot-load {
+	position: absolute;
+	bottom: max(8%, env(safe-area-inset-bottom, 0px));
+	left: 50%;
+	transform: translateX(-50%);
+	width: min(72vw, 380px);
+	color: #10243b;
+	font: 600 16px system-ui, sans-serif;
+	text-align: center;
+}
+#boot-progress {
+	display: block;
+	width: 100%;
+	height: 12px;
+	accent-color: #174881;
+}
+#boot-text { margin-top: 10px; min-height: 1.5em; }
+</style>''', 1)
+
+download_sizes = {
+    name: os.path.getsize(os.path.join(out, name)) for name in ('engine.bin', 'index.pck')
+}
 i = s.index('<script src="index.js">')
-s = s[:i] + '''<script>
+s = s[:i] + '<script>\nwindow.pofudukDownloadSizes = ' + json.dumps(download_sizes) + ';</script>\n' + '''<script>
 {
   const get = window.fetch.bind(window);
+  const sizes = window.pofudukDownloadSizes;
+  const received = { 'engine.bin': 0, 'index.pck': 0 };
+  const completed = new Set();
+  const bar = document.getElementById('boot-progress');
+  const status = document.getElementById('boot-text');
+  const turkish = /^tr\\b/i.test(navigator.language || '');
+  const loading = turkish ? 'Oyun yükleniyor…' : 'Loading game…';
+  const preparing = turkish ? 'Oyun hazırlanıyor…' : 'Preparing game…';
+  if (bar && status) {
+    bar.setAttribute('aria-label', loading);
+    bar.max = sizes['engine.bin'] + sizes['index.pck'];
+    status.textContent = loading;
+  }
+
+  function observe(response, name) {
+    received[name] = 0;
+    completed.delete(name);
+    return response.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        received[name] += chunk.byteLength;
+        if (bar) bar.value = received['engine.bin'] + received['index.pck'];
+        controller.enqueue(chunk);
+      },
+      flush() {
+        completed.add(name);
+        if (completed.size === 2) {
+          window.pofudukDownloadEndMs = performance.now();
+          if (bar && status) {
+            bar.value = bar.max;
+            status.textContent = preparing;
+          }
+        }
+      }
+    }));
+  }
+
   window.fetch = async (url, options) => {
-    if (!/index\\.wasm(\\?|$)/.test(String(url.url ?? url))) return get(url, options);
-    const packed = await get('engine.bin', options);
-    return packed.ok ? new Response(packed.body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } }) : packed;
+    const path = new URL(String(url.url ?? url), document.baseURI).pathname;
+    if (path.endsWith('/index.wasm')) {
+      const packed = await get('engine.bin', options);
+      return packed.ok && packed.body
+        ? new Response(observe(packed, 'engine.bin').pipeThrough(new DecompressionStream('gzip')),
+          { headers: { 'Content-Type': 'application/wasm' } })
+        : packed;
+    }
+    const response = await get(url, options);
+    if (!path.endsWith('/index.pck') || !response.ok || !response.body) return response;
+    return new Response(observe(response, 'index.pck'), {
+      status: response.status, statusText: response.statusText, headers: response.headers
+    });
   };
 }
 (function () {
