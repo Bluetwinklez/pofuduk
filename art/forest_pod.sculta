@@ -1,5 +1,5 @@
 # Falling seed pod, about 1.1 across, centre at the origin.
-pod = sphere(0.5,segs=10,rings=6) | scale(1,1,1.12) | mat("pod", color=(0.96,0.56,0.24)) | smooth(60)
+pod = sphere(0.5,segs=8,rings=6) | scale(1,0.95105654,1.12) | mat("pod", color=(0.96,0.56,0.24)) | smooth(60)
 def seam(a) = torus(0.50,0.045,segs=12,rings=3) | rot(90,0,0) | scale(1,1,1.12) | rot(0,0,a)
 seams = seam(0) | add([seam(60), seam(120)]) | mat("seam", color=(0.62,0.26,0.24))
 leaf = cone(0.34,0.05,0.26,segs=6,z0=0.44) | mat("leaf", color=(0.25,0.62,0.52))

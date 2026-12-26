@@ -1,71 +1,45 @@
-# "Homur", the boss of the mushroom forest: a big grumpy horned beetle with a mushroom cap as its shell.
-# Z-up, metres, feet at z = 0. The animal looks along +Y, which becomes Godot -Z.
-# Objects are named <Part> or <Part>_<detail>; player_model.gd joins them by that first word into the
-# parts Body, Head, Tail, FootL, FootR, EarL, EarR, ArmL, ArmR (L is x < 0). Shapes overlap instead
-# of being united, so every colour edge stays clean and no triangle is spent on seams.
-# Q scales the number of segments: 1 for the player's animal, less for friends (see export_characters.sh).
+# Metres; Z up, front +Y. Runtime parts share the ground origin.
 Q = 1.0
 def seg(n) = max(6, floor(n * Q / 2 + 0.5) * 2)
-# blob(): round body from its full size. k > 0 makes the lower half wider, b (0..1) makes it boxier.
-def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
-def blob(sx, sy, sz, k=0, b=0, n=20, m=10) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
-# front(): an elliptic bar towards +Y, to cut a clean patch out of a shape that is a little larger.
-def front(x, z, w, h, n=18, tilt=0) = cyl(0.5, 1, segs=n, axis=y) | scale(w, 1, h) | rot(0, tilt, 0) | move(x, 0.5, z)
-# leaf(): flat lens outline for stripes, along the first axis.
-def leaf(l, w, n=4) = [(-l / 2 + l * i / n, w / 2 * sin(pi * i / n)) for i in range(n)] + [(l / 2 - l * i / n, -w / 2 * sin(pi * i / n)) for i in range(n)]
-def spot(s, x, z, w, h, y0, y1, n) = revolve([(0, 0.1 * s), (0.5, y0 * s), (0, y1 * s)], segs=n) | rot(-90, 0, 0) | scale(w * s, 1, h * s) | move(x * s, 0, z * s)
-def put(m, x, y, z, yaw, pitch) = m | rot(pitch, 0, -yaw) | move(x, y, z)
-_white = (1.0, 0.985, 0.95)
-_ink = (0.12, 0.09, 0.17)
-_pink = (1.0, 0.56, 0.62)
-# One eye of size s in four layers: white, iris, pupil, two highlights. `side` is -1 or 1.
-def eye_white(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.5, s * 1.2, 0, 0, seg(12), 5) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(60)
-def eye_iris(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, -0.01, 0.84, 0.98, 0.20, 0.31, seg(14)) | put(side * x, y, z, side * yaw, pitch) | smooth(50)
-def eye_pupil(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, 0.03, 0.63, 0.82, 0.26, 0.325, seg(12)) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(50)
-def eye_light(s, side, x, y, z, yaw, pitch) = spot(s, 0.09 - side * 0.03, 0.23, 0.26, 0.31, 0.29, 0.34, 7) | add(spot(s, -0.11 - side * 0.03, -0.21, 0.13, 0.14, 0.27, 0.32, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
-# A plain dark eye: one glossy ball with its highlights.
-def eye_ball(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.44, s * 1.22, 0, 0.05, seg(14), 6) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(60)
-def eye_gleam(s, side, x, y, z, yaw, pitch) = spot(s, 0.12 - side * 0.04, 0.25, 0.32, 0.36, 0.18, 0.245, 8) | add(spot(s, -0.14 - side * 0.04, -0.22, 0.15, 0.16, 0.19, 0.24, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
-# Mitten arm hanging from the shoulder (x, y, z); `out` is how far it stands off the body.
-def limb(m, side, x, z, out) = m | rot(8, side * -out, 0) | move(side * x, 0, z)
-# Short leg on a round shoe.
-def leg(w, z) = blob(w, w, z * 1.5, 0, 0.3, seg(8), 4) | move(0, -0.01, z * 0.75)
-
-# About 3.4 wide, 3.6 long, 2.8 high. scripts/things/boss.gd moves the parts Body, Cap, Head, EyesOpen,
-# EyesDizzy, FeetA, FeetB; all of them turn around the ground point (0, 0, 0).
+def ring_r(a,k,b) = 0.5*(cos(a)*(1-b)+sqrt(abs(cos(a)))*b)*(1-k*sin(a))
+def blob(sx,sy,sz,k=0,b=0,n=20,m=10) = revolve([(0 if i == 0 or i == m else ring_r(pi*i/m-pi/2,k,b),0.5*sin(pi*i/m-pi/2)) for i in range(m+1)],segs=n) | scale(sx,sy,sz)
+def front(x,z,w,h,n=18,tilt=0) = cyl(0.5,1,segs=n,axis=y) | scale(w,1,h) | rot(0,tilt,0) | move(x,0.5,z)
+_white = (1.0,0.985,0.95)
+_ink = (0.12,0.09,0.17)
 _hide = (0.47, 0.30, 0.68)
 _dark = (0.25, 0.13, 0.42)
 _face = (0.66, 0.46, 0.86)
-_pale = (0.95, 0.80, 0.90)
-_body = blob(2.6, 2.7, 1.5, 0.12, 0.2, 22, 9)
+_pale = (1.0, 0.65, 0.76)
+_body = blob(2.73, 2.75, 1.55, 0.12, 0.2, 18, 8)
 Body = _body | move(0, -0.1, 0.95) | mat("hide", color=_hide) | smooth(60)
 Body_belly = _body | scale(1.02) | intersect(front(0, -0.10, 1.7, 1.0, 14)) | move(0, -0.1, 0.95) | mat("belly", color=_pale) | smooth(60)
 Body_band = torus(1.2, 0.12, segs=22, rings=5) | scale(1, 1.04, 0.9) | move(0, -0.1, 1.10) | mat("band", color=_dark) | smooth(60)
 
 # The cap: a wide crimson dome with cream spots, a pale rolled rim and gills, leaning back.
 def lean(m) = m | move(0, 0, -1.4) | scale(0.97, 0.97, 1.04) | rot(13, 0, 0) | move(0, -0.42, 1.50)
-_dome = revolve([(0, 1.36), (1.30, 1.32), (1.66, 1.20), (1.80, 1.24), (1.84, 1.38), (1.77, 1.66), (1.56, 2.04), (1.20, 2.40), (0.68, 2.66), (0, 2.76)], segs=26)
+_dome = revolve([(0, 1.36), (1.30, 1.32), (1.66, 1.20), (1.80, 1.20), (1.84, 1.40), (1.77, 1.66), (1.56, 2.04), (1.20, 2.40), (0.68, 2.66), (0, 2.76)], segs=22)
 Cap = lean(_dome) | mat("cap", color=(0.93, 0.20, 0.27)) | smooth(55)
-Cap_gill = lean(revolve([(0, 1.02), (0.90, 1.04), (1.50, 1.16), (1.62, 1.27), (0, 1.40)], segs=20)) | mat("gill", color=(1.0, 0.84, 0.70)) | smooth(40)
-def dot(a, t, s) = cyl(s, 3, segs=12, z0=0) | scale(1, 1.0, 1) | rot(0, t, 0) | rot(0, 0, a) | move(0, 0, 1.30)
+Cap_rim = lean(_dome | scale(1.004) | intersect(box(5,5,0.16) | move(0,0,1.32))) | mat("rim", color=(1.0,0.84,0.66)) | smooth(45)
+Cap_gill = lean(revolve([(0, 1.02), (0.90, 1.04), (1.50, 1.16), (1.62, 1.27), (0, 1.40)], segs=18)) | mat("gill", color=(1.0, 0.84, 0.70)) | smooth(40)
+def dot(a, t, s) = cyl(s * 1.12, 3, segs=10, z0=0) | scale(1, 1.0, 1) | rot(0, t, 0) | rot(0, 0, a) | move(0, 0, 1.30)
 Cap_spots = lean(_dome | move(0, 0, -1.3) | scale(1.012) | move(0, 0, 1.3) | intersect([dot(20, 50, 0.27), dot(78, 36, 0.21), dot(135, 56, 0.28), dot(195, 34, 0.23), dot(245, 58, 0.27), dot(300, 44, 0.24), dot(345, 70, 0.17), dot(100, 72, 0.17), dot(270, 10, 0.27), dot(172, 74, 0.16), dot(275, 76, 0.15)])) | mat("spot", color=(1.0, 0.95, 0.82)) | smooth(55)
 
 # Head: wide cheeks, a pale muzzle with two lower teeth, one golden horn.
 def big(m) = m | move(0, -1.12, -0.92) | scale(1.14) | move(0, 1.32, 1.0)
-_skull = blob(1.80, 1.36, 1.38, 0.18, 0.25, 22, 10)
+_skull = blob(1.90, 1.38, 1.42, 0.18, 0.25, 18, 8)
 Head = big(_skull | move(0, 1.12, 0.92)) | mat("face", color=_face) | smooth(60)
 Head_muzzle = big(blob(1.24, 0.76, 0.64, 0.1, 0.25, 16, 7) | move(0, 1.56, 0.70)) | mat("muzzle", color=_pale) | smooth(60)
 def ringp(y, r) = [(r * cos(2 * pi * i / 10), y + r * 1.1 * sin(2 * pi * i / 10)) for i in range(10)]
 Head_horn = big(loft([(0.86, ringp(1.78, 0.27)), (1.05, ringp(1.97, 0.235)), (1.28, ringp(2.13, 0.185)), (1.55, ringp(2.21, 0.12)), (1.86, ringp(2.18, 0.03))])) | mat("horn", color=(1.0, 0.78, 0.26)) | smooth(60)
 Head_mouth = big(tube([(-0.44, 1.80, 0.50), (-0.23, 1.915, 0.59), (0, 1.95, 0.62), (0.23, 1.915, 0.59), (0.44, 1.80, 0.50)], r=0.036, segs=6)) | mat("dark", color=(0.24, 0.08, 0.28)) | smooth(60)
-Head_teeth = big([cone(0.085, 0.03, 0.20, segs=8) | move(0.27, 1.88, 0.63), cone(0.085, 0.03, 0.20, segs=8) | move(-0.27, 1.88, 0.63)]) | mat("tooth", color=(1.0, 0.98, 0.92)) | smooth(40)
+Head_teeth = big([cone(0.10, 0.03, 0.24, segs=8) | move(0.27, 1.88, 0.63), cone(0.10, 0.03, 0.24, segs=8) | move(-0.27, 1.88, 0.63)]) | mat("tooth", color=(1.0, 0.98, 0.92)) | smooth(40)
 Head_blush = big(_skull | scale(1.015) | intersect(front(0.66, -0.20, 0.28, 0.20, 12)) | mirror(x) | move(0, 1.12, 0.92)) | mat("cheek", color=(1.0, 0.50, 0.66)) | smooth(60)
 
 _lid = box(2, 2, 1) | move(0, 0, 0.5)
-def eye(s) = blob(0.50, 0.30, 0.58, 0, 0, 16, 8) | cut(_lid | rot(0, s * -22, 0) | move(0, 0, 0.09)) | rot(0, 0, s * -18) | move(s * 0.38, 1.62, 1.16)
-def pupil(s) = blob(0.27, 0.22, 0.37, 0, 0, 12, 7) | cut(_lid | rot(0, s * -22, 0) | move(s * 0.03, 0, 0.075)) | rot(0, 0, s * -18) | move(s * 0.33, 1.705, 1.145)
-def gleam(s) = blob(0.09, 0.06, 0.11, 0, 0, 7, 4) | move(s * 0.35 + 0.02, 1.81, 1.165)
-def brow(s) = blob(0.66, 0.30, 0.19, 0, 0.35, 10, 5) | rot(0, s * -22, s * -18) | move(s * 0.38, 1.66, 1.35)
+def eye(s) = blob(0.64, 0.32, 0.67, 0, 0, 12, 6) | cut(_lid | rot(0, s * -22, 0) | move(0, 0, 0.09)) | rot(0, 0, s * -18) | move(s * 0.47, 1.65, 1.16)
+def pupil(s) = blob(0.26, 0.22, 0.38, 0, 0, 10, 5) | cut(_lid | rot(0, s * -22, 0) | move(s * 0.03, 0, 0.075)) | rot(0, 0, s * -18) | move(s * 0.435, 1.75, 1.12)
+def gleam(s) = blob(0.09, 0.06, 0.11, 0, 0, 7, 4) | move(s * 0.44 + 0.02, 1.86, 1.165)
+def brow(s) = blob(0.73, 0.32, 0.21, 0, 0.35, 10, 5) | rot(0, s * -22, s * -18) | move(s * 0.47, 1.71, 1.39)
 EyesOpen = big(eye(1) | add(eye(-1))) | mat("white", color=_white) | smooth(50)
 EyesOpen_pupil = big(pupil(1) | add(pupil(-1))) | mat("ink", color=_ink) | smooth(50)
 EyesOpen_light = big(gleam(1) | add(gleam(-1))) | mat("light", color=_white) | smooth(50)
@@ -74,10 +48,10 @@ EyesOpen_brow = big(brow(1) | add(brow(-1))) | mat("brow", color=_dark) | smooth
 # Knocked out: wide white eyes with a cross, brows lifted.
 _bar = blob(0.42, 0.10, 0.10, 0, 0.4, 6, 4)
 _cross = _bar | rot(0, 45, 0) | add(_bar | rot(0, -45, 0))
-def wide(s) = blob(0.56, 0.32, 0.62, 0, 0, 16, 8) | rot(0, 0, s * -18) | move(s * 0.39, 1.60, 1.20)
-def lifted(s) = blob(0.56, 0.26, 0.16, 0, 0.35, 10, 5) | rot(0, s * 18, s * -18) | move(s * 0.42, 1.56, 1.60)
+def wide(s) = blob(0.62, 0.34, 0.68, 0, 0, 12, 6) | rot(0, 0, s * -18) | move(s * 0.45, 1.60, 1.20)
+def lifted(s) = blob(0.56, 0.26, 0.16, 0, 0.35, 10, 5) | rot(0, s * 18, s * -18) | move(s * 0.48, 1.56, 1.60)
 EyesDizzy = big(wide(1) | add(wide(-1))) | mat("white", color=_white) | smooth(50)
-EyesDizzy_cross = big(_cross | rot(0, 0, -18) | move(0.435, 1.755, 1.20) | add(_cross | rot(0, 0, 18) | move(-0.435, 1.755, 1.20))) | mat("ink", color=_ink) | smooth(50)
+EyesDizzy_cross = big(_cross | rot(0, 0, -18) | move(0.495, 1.755, 1.20) | add(_cross | rot(0, 0, 18) | move(-0.495, 1.755, 1.20))) | mat("ink", color=_ink) | smooth(50)
 EyesDizzy_brow = big(lifted(1) | add(lifted(-1))) | mat("brow", color=_dark) | smooth(60)
 
 def claw(x, y, a) = blob(0.19, 0.24, 0.20, 0, 0.2, 7, 4) | rot(0, 0, a) | move(x, y, 0.12)
