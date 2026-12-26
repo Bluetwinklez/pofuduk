@@ -6,6 +6,7 @@ signal coins_changed(count: int)
 signal friends_changed(rescued: int, total: int)
 signal hearts_changed(hearts: int, max_hearts: int)
 signal state_changed(state: int)
+signal preparing_saved_level
 ## The player must move to this transform (after a fall or losing all hearts).
 signal respawn_requested(xform: Transform3D)
 ## The camera should go behind the player (double tap on the camera side, right stick pressed).
@@ -198,6 +199,8 @@ var device_locale := OS.get_locale()
 var skip_title := false
 ## The village is built instead of the level in the save. Survives scene reloads.
 var in_hub := false
+## The village already built behind the opening picture, until either route leaves the title.
+var title_village: Node3D
 ## Only this run; restarting keeps it, leaving the level clears it.
 var brave := false
 ## Saved between sessions. `levels` is level id -> {best_time, best_friends, medal, done, stars, treasures}.
@@ -238,6 +241,7 @@ var _speed_set := 1.0  ## the time scale this node set last
 
 
 func _ready() -> void:
+	boot_begin()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	_load()
@@ -313,11 +317,14 @@ func reset_run() -> void:
 
 
 func start_level() -> void:
+	if state == State.TITLE and not in_hub:
+		preparing_saved_level.emit()
 	cancel_preview()
 	_set_state(State.PLAYING)
 	coins_changed.emit(coins)
 	friends_changed.emit(friends_rescued, friends_total)
 	hearts_changed.emit(hearts, max_hearts)
+	boot_started_play()
 
 
 func set_paused(paused: bool) -> void:
@@ -630,9 +637,9 @@ func next_level_id() -> String:
 	return ""
 
 
-## Switches to another level and rebuilds the world. With `start` the title screen is skipped.
+## Switches to another level. Title cards only save the selection; other callers rebuild the world.
 ## Returns false when the level is unknown or locked.
-func set_level(id: String, start := false, as_brave := false) -> bool:
+func set_level(id: String, start := false, as_brave := false, title_card := false) -> bool:
 	if not _level_exists(id) or not level_unlocked(id):
 		return false
 	if as_brave and (not start or not level_record(id).done):
@@ -641,6 +648,8 @@ func set_level(id: String, start := false, as_brave := false) -> bool:
 	save.level = id
 	save.best_time = level_record().best_time
 	_save()
+	if title_card and not start:
+		return true
 	skip_title = start
 	in_hub = false
 	get_tree().paused = false
@@ -670,14 +679,130 @@ func _level_exists(id: String) -> bool:
 
 # --- Village ---
 
-## Leaves the title or the level and rebuilds the world as the village, ready to walk.
-func enter_hub() -> void:
+func _has_title_village() -> bool:
+	return state == State.TITLE and not in_hub and not skip_title \
+			and is_instance_valid(title_village) and title_village.is_inside_tree() \
+			and not title_village.is_queued_for_deletion()
+
+
+## Reuses the village behind the title when available. Returns true for an in-place start.
+func enter_hub() -> bool:
+	var body: CharacterBody3D = player as CharacterBody3D if is_instance_valid(player) else null
+	var reuse := _has_title_village() and body != null and body.is_inside_tree()
 	brave = false
-	_save()
 	in_hub = true
 	skip_title = true
 	get_tree().paused = false
+	if reuse:
+		title_village = null
+		_save_if_changed()
+		body.global_transform = checkpoint
+		body.velocity = Vector3.ZERO
+		body.reset_physics_interpolation()
+		start_level()
+		return true
+	_save()
 	get_tree().reload_current_scene.call_deferred()
+	return false
+
+
+# --- Boot timing ---------------------------------------------------------------------------------
+
+var _boot_enabled := false
+var _boot_title_origin_ms := 0
+var _boot_web_draw_ms := -1.0
+var _boot_ms: Dictionary[String, int] = {}
+
+
+func boot_begin() -> void:
+	_boot_ms["game_ready_ms"] = Time.get_ticks_msec()
+	_boot_enabled = "--boot-log" in OS.get_cmdline_user_args()
+	if OS.has_feature("web"):
+		_boot_enabled = _boot_enabled or JavaScriptBridge.eval(
+				"new URLSearchParams(location.search).has('--boot-log')", true) == true
+
+
+func boot_main_start(title: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if title:
+		var game_ready: int = _boot_ms["game_ready_ms"]
+		_boot_title_origin_ms = now if _boot_ms.has("main_start_ms") else 0
+		_boot_ms.clear()
+		_boot_ms["game_ready_ms"] = game_ready
+		_boot_ms["main_start_ms"] = now
+	elif _boot_ms.has("press_ms") and not _boot_ms.has("play_frame_ms"):
+		_boot_ms["play_main_start_ms"] = now
+
+
+func boot_main_end(title: bool) -> void:
+	if title and not _boot_ms.has("main_end_ms"):
+		_boot_ms["main_end_ms"] = Time.get_ticks_msec()
+		_boot_after_draw("first_draw_ms")
+	elif _boot_ms.has("play_main_start_ms") and not _boot_ms.has("play_main_end_ms"):
+		_boot_ms["play_main_end_ms"] = Time.get_ticks_msec()
+
+
+func boot_pressed() -> void:
+	if state == State.TITLE and not in_hub and _boot_ms.has("main_end_ms") and not _boot_ms.has("press_ms"):
+		_boot_ms["press_ms"] = Time.get_ticks_msec()
+
+
+func boot_started_play() -> void:
+	if _boot_ms.has("press_ms") and not _boot_ms.has("play_frame_ms"):
+		var stamp := _boot_after_draw.bind("play_frame_ms")
+		if not get_tree().physics_frame.is_connected(stamp):
+			get_tree().physics_frame.connect(stamp, CONNECT_ONE_SHOT)
+
+
+func boot_warmed() -> void:
+	var key := "play_warmed_ms" if _boot_ms.has("play_main_end_ms") else "warmed_ms"
+	if not _boot_ms.has(key):
+		_boot_ms[key] = Time.get_ticks_msec()
+		_boot_report()
+
+
+func boot_elapsed() -> Vector2i:
+	var first: int = _boot_ms.get("first_draw_ms", -1)
+	var play: int = _boot_ms.get("play_frame_ms", -1)
+	return Vector2i(first - _boot_title_origin_ms if first >= 0 else -1,
+			play - _boot_ms["press_ms"] if play >= 0 else -1)
+
+
+func _boot_after_draw(key: String) -> void:
+	var stamp := _boot_drawn.bind(key)
+	if DisplayServer.get_name() == "headless":
+		get_tree().process_frame.connect(stamp, CONNECT_ONE_SHOT)
+	else:
+		RenderingServer.frame_post_draw.connect(stamp, CONNECT_ONE_SHOT)
+
+
+func _boot_drawn(key: String) -> void:
+	_boot_ms[key] = Time.get_ticks_msec()
+	if key == "first_draw_ms" and _boot_enabled and OS.has_feature("web"):
+		_boot_web_draw_ms = float(JavaScriptBridge.eval("performance.now()", true))
+	_boot_report()
+
+
+func _boot_report() -> void:
+	if not _boot_enabled or not _boot_ms.has("first_draw_ms") or not _boot_ms.has("play_frame_ms"):
+		return
+	if not _boot_ms.has("warmed_ms") and not _boot_ms.has("play_warmed_ms"):
+		return
+	if _boot_ms.has("play_main_end_ms") and not _boot_ms.has("play_warmed_ms"):
+		return
+	_boot_enabled = false
+	var elapsed := boot_elapsed()
+	var line := "BOOT %s title_ready_ms=%d play_to_control_ms=%d" % [
+		JSON.stringify(_boot_ms), elapsed.x, elapsed.y]
+	if OS.has_feature("web"):
+		var download: Variant = JavaScriptBridge.eval("window.pofudukDownloadEndMs ?? -1", true)
+		line += " download_end_ms=%.1f web_title_ready_ms=%.1f" % [float(download), _boot_web_draw_ms]
+		JavaScriptBridge.eval("console.log(%s)" % JSON.stringify(line), true)
+	else:
+		print(line)
+
+
+# --- End boot timing -----------------------------------------------------------------------------
 
 
 ## Opens a menu in the village. The player stands still meanwhile and the camera turns to its

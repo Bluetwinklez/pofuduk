@@ -7,59 +7,98 @@ const HudScript := preload("res://scripts/hud.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const TitleScene := preload("res://scripts/title_scene.gd")
 const I18n := preload("res://scripts/i18n.gd")
+const Look := preload("res://scripts/look.gd")
+const PerfScript := preload("res://scripts/perf.gd")
+
+var _level: Node3D
+var _player: CharacterBody3D
+var _hud: HudScript
+var _perf: PerfScript
 
 
 func _ready() -> void:
+	var title := not Game.skip_title and not Game.in_hub
+	Game.boot_main_start(title)
 	Game.reset_run()
+	Game.title_village = null
+	var village := title or Game.in_hub
+	_level = _build_level(village)
+	if title:
+		Game.title_village = _level
+		Game.preparing_saved_level.connect(_prepare_saved_level)
 
-	var level_script: Script = load(Game.HUB.script if Game.in_hub else Game.level_entry().script)
+	_player = PlayerScript.new()
+	_player.name = "Player"
+	# Placed before it enters the tree: entering at the origin would touch whatever is there.
+	_player.transform = Game.checkpoint
+	add_child(_player)
+	_player.reset_physics_interpolation()
+
+	var rig: CameraRigScript = CameraRigScript.new()
+	rig.name = "CameraRig"
+	rig.target = _player
+	add_child(rig)
+
+	_hud = HudScript.new()
+	_hud.name = "Hud"
+	if title:
+		var picture: TitleScene = TitleScene.new()
+		picture.name = "TitleScene"
+		picture.setup(_level, rig.camera)
+		add_child(picture)
+		_hud.diorama = picture
+	if village:
+		_hold_bubble(_level)
+	add_child(_hud)
+	if not village:
+		_add_extras(_level, _hud)
+	var dances: CanvasLayer = preload("res://scripts/dance_hud.gd").new()
+	dances.setup(_hud)
+	add_child(dances)
+
+	# The first particle burst would otherwise compile its shader in the middle of play.
+	# One speck inside the player's body makes that happen while the title is showing.
+	Parts.puff(_level, Game.checkpoint.origin + Vector3(0.0, 0.45, 0.0), Color.WHITE, 1, 0.0)
+
+	Sfx.set_muted(Game.save.muted)
+	# Coming from the pause menu, the music is still held; nothing else tells it about the title.
+	if title:
+		Sfx.music_player.stream_paused = false
+	Game.apply_settings()
+	_perf = PerfScript.new()
+	_perf.draw_title_first = title
+	add_child(_perf)
+	if not title:
+		Game.start_level()
+		rig.play_intro(_level)
+	Game.boot_main_end(title)
+
+
+func _build_level(village: bool) -> Node3D:
+	var level_script: Script = load(Game.HUB.script if village else Game.level_entry().script)
 	if level_script == null:
 		level_script = load(Game.LEVELS[0].script)
 	var level: Node3D = level_script.new()
 	level.name = "Level"
 	add_child(level)
-	preload("res://scripts/look.gd").apply(level)
+	Look.apply(level, "hub" if village else "")
 	I18n.fit_signs(level)
+	return level
 
-	var player: CharacterBody3D = PlayerScript.new()
-	player.name = "Player"
-	# Placed before it enters the tree: entering at the origin would touch whatever is there.
-	player.transform = Game.checkpoint
-	add_child(player)
-	player.reset_physics_interpolation()
 
-	var rig: Node3D = CameraRigScript.new()
-	rig.name = "CameraRig"
-	rig.target = player
-	add_child(rig)
-
-	var hud: CanvasLayer = HudScript.new()
-	hud.name = "Hud"
-	if not Game.skip_title and not Game.in_hub:
-		var picture: Node3D = TitleScene.new()
-		picture.name = "TitleScene"
-		picture.setup(level, rig.camera)
-		add_child(picture)
-		hud.diorama = picture
-	if Game.in_hub:
-		_hold_bubble(level)
-	add_child(hud)
-	if not Game.in_hub:
-		_add_extras(level, hud)
-	var dances: CanvasLayer = preload("res://scripts/dance_hud.gd").new()
-	dances.setup(hud)
-	add_child(dances)
-
-	# The first particle burst would otherwise compile its shader in the middle of play.
-	# One speck inside the player's body makes that happen while the title is showing.
-	Parts.puff(level, Game.checkpoint.origin + Vector3(0.0, 0.45, 0.0), Color.WHITE, 1, 0.0)
-
-	Sfx.set_muted(Game.save.muted)
+## Explicit starts of the saved level can still use the current player, camera and HUD.
+## The title Play button enters the prepared village instead.
+func _prepare_saved_level() -> void:
+	if not is_instance_valid(_level) or Game.title_village != _level:
+		return
+	Game.title_village = null
+	_level.free()
+	_level = _build_level(false)
+	move_child(_level, 0)
+	Game.respawn_requested.emit(Game.checkpoint)
+	_add_extras(_level, _hud)
 	Game.apply_settings()
-	add_child(preload("res://scripts/perf.gd").new())  # auto quality drop and shader warm-up
-	if Game.skip_title or Game.in_hub:
-		Game.start_level()
-		rig.play_intro(level)
+	_perf.refresh_world_warm_up()
 
 
 ## The screen parts of the challenges and the compass. After the HUD, so they see a touch first.

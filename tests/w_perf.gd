@@ -160,7 +160,7 @@ func _warm_checks() -> void:
 		Game.in_hub = id == "hub"
 		if not Game.in_hub:
 			Game.save.level = id
-		Game.skip_title = false
+		Game.skip_title = true
 		var main: Node = load("res://main.tscn").instantiate()
 		tree.root.add_child(main)
 		# Effects made at the start are gone after this.
@@ -185,6 +185,7 @@ func _warm_checks() -> void:
 		for i in 3:
 			await tree.process_frame
 	Game.in_hub = false
+	Game.skip_title = false
 
 
 ## The node goes away in the middle of a warm-up: nothing may stay behind, and no error may

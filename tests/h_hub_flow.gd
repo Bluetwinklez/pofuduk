@@ -44,7 +44,9 @@ func _ready() -> void:
 func _title_to_village() -> void:
 	print("[title to village]")
 	_check(Game.state == Game.State.TITLE and not Game.in_hub, "starts on the title")
-	await _tap_and_reload(_hud().play_button)
+	var old := get_tree().current_scene.get_instance_id()
+	await _tap(_hud().play_button)
+	_check(get_tree().current_scene.get_instance_id() == old, "Oyna keeps the scene")
 	_check(Game.in_hub and Game.state == Game.State.PLAYING and _level().portals.size() == Game.LEVELS.size(), "Oyna leads to the village")
 	var hud := _hud()
 	_check(hud.wallet.is_visible_in_tree() and hud.pause_button.is_visible_in_tree() and hud.touch.visible, "wallet, pause button and touch controls shown")

@@ -198,6 +198,7 @@ var pause_heading: Label
 var _pause_rows: Array[Control] = []  ## the column, the first row, the last one, and one for a narrow screen
 ## Goals and treasures of the level; not shown in the village.
 var pause_level_info: Control
+var _pause_leave: Control
 var pause_hub_button: Button
 var pause_menu_button: Button
 var resume_button: Button
@@ -244,10 +245,8 @@ const PREVIEW_LAYER := 1 << 10
 var _dialogs: Array[Array] = []
 ## An empty panel that shrinks away after a dialog has closed.
 var _leaving_panel: Control
-## The title slides in only once per run of the game; after a step to another level its card comes
-## from the side of the arrow (the scene has been loaded again by then).
+## The title slides in only once per run of the game.
 static var _title_seen := false
-static var _level_step := 0
 var _animal_step := 0
 var _preview_light: DirectionalLight3D  ## exists only while the menus show the animal
 ## The one running size animation of a control.
@@ -784,7 +783,7 @@ func _build_top_bar() -> void:
 	fps_label = _label(top_bar, "", 24, CREAM, true)
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fps_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	fps_label.offset_left = -SIDE - 140.0
+	fps_label.offset_left = -SIDE - 320.0
 	fps_label.offset_right = -SIDE
 	fps_label.offset_top = MARGIN + 94.0
 	fps_label.offset_bottom = MARGIN + 124.0
@@ -813,6 +812,10 @@ func _build_top_bar() -> void:
 
 func _count_frames() -> void:
 	fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	var elapsed := Game.boot_elapsed()
+	if elapsed.x >= 0:
+		var play := "%d ms" % elapsed.y if elapsed.y >= 0 else "—"
+		fps_label.text += "\nPofuduk %d ms · %s %s" % [elapsed.x, tr("Oyna"), play]
 
 
 ## The card of a level in the village: name, stars, treasures, best time.
@@ -1171,9 +1174,7 @@ func _build_pause() -> void:
 	pause_menu_button = _button(column, "Ana menü", Vector2(718, 86),
 			func() -> void: _change_level(Game.level_id(), false))
 	# The village has no goals and nothing to restart; its way out is the title screen.
-	pause_level_info.visible = not Game.in_hub
-	leave.visible = not Game.in_hub
-	pause_menu_button.visible = Game.in_hub
+	_pause_leave = leave
 	_pause_rows = [column, first, extra, _row(column, 12)]
 	for row: Control in [first, leave, extra, _pause_rows[3]]:
 		for button: Control in row.get_children():
@@ -1387,7 +1388,7 @@ func _show_dialogs(shown: Dictionary) -> void:
 				_leaving_panel = Anim.leave(root, dim, parts[1])
 
 
-## The title comes in softly the first time; after a step its card comes from the arrow's side.
+## The title comes in softly the first time.
 func _slide_title() -> void:
 	if not _title_seen:
 		_title_seen = true
@@ -1399,9 +1400,6 @@ func _slide_title() -> void:
 		Anim.slide_in(title_picker, Vector2(0, 50), 0.35, 0.15)
 		for corner: Control in [total_panel, wallet]:
 			Anim.slide_in(corner, Vector2(0, -40), 0.3, 0.2)
-	elif _level_step != 0:
-		_slide_card(_level_lines, _level_step)
-	_level_step = 0
 
 
 ## The texts of a card change in the direction of the arrow.
@@ -1459,8 +1457,7 @@ func _step_level(step: int) -> void:
 	_level_shown = posmod(_level_shown + step, Game.LEVELS.size())
 	var id: String = Game.LEVELS[_level_shown].id
 	if id != Game.level_id() and Game.level_unlocked(id):
-		_level_step = step
-		_change_level(id, false)
+		Game.set_level(id, false, false, true)
 	_refresh_level()
 	_slide_card(_level_lines, step)
 
@@ -1473,7 +1470,9 @@ func _change_level(id: String, start: bool) -> void:
 func _go_to_village() -> void:
 	if not _leaving:
 		_leaving = true
-		Game.enter_hub()
+		Game.boot_pressed()
+		if Game.enter_hub():
+			_leaving = false
 
 
 func _next_level() -> void:
@@ -1734,6 +1733,13 @@ func _on_state_changed(state: int) -> void:
 	var before := _last_state
 	_last_state = state
 	_overlay = ""
+	run_row.visible = not Game.in_hub
+	treasure_view.visible = not Game.in_hub
+	pause_level_info.visible = not Game.in_hub
+	_pause_leave.visible = not Game.in_hub
+	pause_menu_button.visible = Game.in_hub
+	pause_heading.text = Game.HUB.name if Game.in_hub else "Duraklatıldı"
+	_place_toast()
 	_show_screens()
 	top_bar.visible = state == Game.State.PLAYING or state == Game.State.PAUSED
 	if state != Game.State.WON:
