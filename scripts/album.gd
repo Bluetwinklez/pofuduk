@@ -123,9 +123,14 @@ func page_full(page: int) -> bool:
 
 ## True when a full page has given this dance ("dance"), hat ("hat") or thing to wear ("acc").
 func has_reward(kind: String, id: String) -> bool:
+	return earns(won(), kind, id)
+
+
+## The same for any list of won stickers, also one that is not in the save.
+static func earns(list: Array, kind: String, id: String) -> bool:
 	for i in PAGES.size():
 		if PAGES[i].reward == [kind, id]:
-			return page_full(i)
+			return _full(i, list)
 	return false
 
 
@@ -173,6 +178,12 @@ func check(quiet := false) -> void:
 			fresh.append(sticker.id)
 	if not fresh.is_empty():
 		_put_in(have, fresh, quiet)
+
+
+## Another progress was put in place: what waits to be told belongs to the old one.
+func reload() -> void:
+	_late.clear()
+	check(true)
 
 
 ## For stickers that an event gives.
@@ -224,7 +235,7 @@ func _watch_boss() -> void:
 			node.beaten.connect(win.bind("boss"))
 
 
-static func _full(page: int, list: Array[String]) -> bool:
+static func _full(page: int, list: Array) -> bool:
 	return PAGES[page].stickers.all(func(sticker: Dictionary) -> bool: return sticker.id in list)
 
 

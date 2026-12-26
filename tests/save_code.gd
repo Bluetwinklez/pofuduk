@@ -5,6 +5,7 @@ extends Node
 const Code := preload("res://scripts/save_code.gd")
 const Brave := preload("res://scripts/brave.gd")
 const Rows := preload("res://scripts/ui/setting_rows.gd")
+const Album := preload("res://scripts/album.gd")
 
 var _fails := 0
 var _sample := {}
@@ -40,6 +41,8 @@ func _run() -> void:
 	_types()
 	_old_saves()
 	_backup()
+	_game_saves()
+	_album()
 	await _screens()
 	get_tree().paused = false
 	if get_tree().current_scene != self:
@@ -186,6 +189,132 @@ func _backup() -> void:
 	before = Game.save.duplicate(true)
 	_check(not Code.replace(_sample) and Game.save == before, "failed write leaves progress and backup intact")
 	Game.SAVE_PATH = path
+
+
+## A code can be made for every save the game itself writes, and it brings all of it back.
+func _exports(what: String) -> void:
+	Game._save()
+	var code := Code.encode(Game.save)
+	var back := Code.decode(code)
+	_check(not code.is_empty() and code.length() < Code.MAX_CODE and back == Code.validate(Code.progress(Game.save)),
+			"a code for a %s save (%d letters)" % [what, code.length()])
+	# The same after the save has been read from disk, where whole numbers are floats.
+	Game.save = Game._fresh.duplicate(true)
+	Game._load()
+	_check(Code.decode(Code.encode(Game.save)) == back and not back.is_empty(), what + " save: the same after loading")
+
+
+func _finish(level: String, seconds: float, friends: int, brave := false) -> void:
+	Game.save.level = level
+	Game.brave = brave
+	Game.reset_run()
+	Game.start_level()
+	Game.friends_total = 5
+	Game.friends_rescued = friends
+	Game.time = seconds
+	Game.complete_level()
+	Game.brave = false
+	Game.reset_run()
+
+
+func _game_saves() -> void:
+	Game.save = Game._fresh.duplicate(true)
+	_exports("fresh")
+	# Half way: some levels, treasures, bought things, goals on the board, a village coin.
+	Game.goals.fill()
+	for id: String in ["meadow", "snow", "forest"]:
+		Game.save.level = id
+		Game.collect_treasure(0)
+		Game.collect_treasure(1)
+		Game.note_level_coins(0, 80)
+		_finish(id, 201.37, 3)
+	Game.reward_coins(500)
+	Game.buy_hat("cap")
+	Game.buy_acc("bowtie")
+	Game.mark_hub_coin(0)
+	Game.mark_hub_coin(19)
+	Game.set_character("frog")
+	Game.goals.fill()
+	Game.album.check(true)
+	_exports("half finished")
+	# Everything: all times, treasures, challenges, goals, village coins, brave records, stickers,
+	# every bought thing, and the earned hat and medal worn.
+	Game.reward_coins(100000)
+	for level in Game.LEVELS:
+		Game.save.level = level.id
+		for i in Game.TREASURES_PER_LEVEL:
+			Game.collect_treasure(i)
+		Game.note_level_coins(0, 90)
+		Game.save.level_coins[level.id] = [90, 90]
+		_finish(level.id, 20.0, 5)
+		_finish(level.id, 31.119, 5, true)
+		for one: Dictionary in Code.Challenges.of(level.id):
+			Code.Challenges.note(level.id, one.id, 1.004)
+	for i in Code.Goals.VILLAGE_COINS:
+		Game.mark_hub_coin(i)
+	Game.save.hub_party = true
+	for entry in Game.HATS:
+		Game.buy_hat(entry.id)
+	for entry in Game.ACCS:
+		Game.buy_acc(entry.id)
+	for i in 40:
+		Game.goals.fill()
+		var open: Array = Game.goals.active()
+		if not open.is_empty():
+			Game.goals._complete(open[0])
+	Game.goals._late.clear()
+	Game.album.win("photo")
+	Game.album.win("dance")
+	Game.album.check(true)
+	Game.album._late.clear()
+	Game.set_character("penguin")
+	Game.set_hat("nest")
+	Game.set_acc("medal")
+	_check(Game.album.won().size() == Album.all().size() and Game.save.hat == "nest" and Game.save.acc == "medal"
+			and not Game.save.hats.has("nest") and Game.save.character == "penguin" and Game.save.brave.size() == 6,
+			"everything is reached and the earned things are worn")
+	_exports("finished")
+
+
+func _album() -> void:
+	var data := Code.validate(Code.progress(_sample))
+	var page: Array = Album.PAGES[2].stickers.map(func(one: Dictionary) -> String: return one.id)
+	data.hat = "nest"
+	_reject(Code.pack(data), "earned hat without the album")
+	data.album = {"won": page.slice(0, 4)}
+	_reject(Code.pack(data), "earned hat with a page that is not full")
+	data.album = {"won": page}
+	_check(not Code.decode(Code.pack(data)).is_empty(), "earned hat with its full page")
+	data.acc = "medal"
+	_reject(Code.pack(data), "earned medal without its page")
+	data.acc = ""
+	data.hats = ["nest"]
+	_reject(Code.pack(data), "an earned hat is never in the bought ones")
+	data.hats = []
+	for bad: Variant in [[], {"won": 5}, {"won": ["meadow", "meadow"]}, {"won": ["gone"]}, {"won": [3]}, {"lost": []}]:
+		data.hat = ""
+		data.album = bad
+		_reject(Code.pack(data), "album %s" % [bad])
+	var older := Code.progress(_sample)
+	older.erase("album")
+	var decoded := Code.decode(Code.pack(older))
+	_check(not decoded.is_empty() and decoded.album.is_empty(), "a code without an album is good")
+	# Imported progress shows its stickers at once, without a word.
+	var told: Array[String] = []
+	var hear := func(text: String) -> void: told.append(text)
+	Game.toast.connect(hear)
+	Game.save = Game._fresh.duplicate(true)
+	Game.album._late.assign(["old"])
+	Game.goals._late.assign(["old"])
+	_check(Code.replace(decoded) and Game.album.has("meadow") and Game.album.has("treasure")
+			and Game.album._late.is_empty() and Game.goals._late.is_empty() and told.is_empty(),
+			"after an import the album is filled quietly, old messages are dropped")
+	_check(Game.goals.done_count() == 2 and Game._read_save(Game.SAVE_PATH).album.won == Game.album.won(),
+			"goals follow the import and the stickers are on disk")
+	Game.album._late.assign(["old"])
+	_check(Code.restore() and Game.album.won().is_empty() and Game.album._late.is_empty() and told.is_empty(),
+			"after undo the old album is back, quietly")
+	Game.toast.disconnect(hear)
 
 
 func _frames(count := 12) -> void:

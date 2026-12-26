@@ -488,6 +488,7 @@ func _fit_root() -> void:
 	settings_view.lay_out(root.size, columns == 1)
 	help_grid.columns = columns
 	_lay_pause(columns == 1)
+	save_code_view.lay_out.call_deferred()
 	photo_page.lay_out(columns == 1)
 	album_view.lay_out(columns == 1)
 	_place_gate_card.call_deferred()
@@ -876,14 +877,17 @@ func _build_title() -> void:
 	for i in 3:
 		title_stars.append(_star(star_row, 34.0))
 	_treasure_row(record_row, 28.0, 2, title_treasures)
-	brave_view.add_title(record_row)
 	best_label = _label(_row(lines, 0), "", 23)
 	level_next_button = _arrow_button(levels, 1, Vector2(88, 118), func() -> void: _step_level(1))
-	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _go_to_village)
+	# Brave mode stands beside "Oyna", so that the title grows neither wider nor higher for it.
+	var main_row := _row(title_controls, 12)
+	play_button = _button(main_row, "Oyna", Vector2(440, 124), _go_to_village)
+	play_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_button.add_theme_font_size_override("font_size", 60)
 	_make_primary(play_button)
 	MainGlow.add(play_button)
 	_shake_when_locked(play_button)
+	brave_view.add_title(main_row)
 	title_play_row = _row(title_controls, 12)
 	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), func() -> void: _open_overlay("shop"))
 	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))

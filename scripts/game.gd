@@ -577,7 +577,7 @@ func max_stars() -> int:
 ## Marks a treasure (0..2) of the current level as found and saves at once.
 ## Returns false when it was found before or does not exist.
 func collect_treasure(index: int) -> bool:
-	if in_hub or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
+	if in_hub or brave or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
 		return false
 	var before := total_treasures()
 	var record := level_record()

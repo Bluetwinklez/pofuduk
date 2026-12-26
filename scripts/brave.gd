@@ -1,6 +1,9 @@
 extends RefCounted
 ## Rules only: the same level, two hearts, its own finish and time. No challenge or normal medal.
 ## The forest keeps every warning and dizzy window; only movement is a little faster there.
+## What is picked up in a brave run: coins go into the wallet as in every run; freed friends count
+## for this run only; hidden treasures that were not found yet stay away until a normal run, so
+## nothing is lost. Stars, medals, times, the ghost, goals and level_coins do not notice the run.
 
 const REWARD := 60
 

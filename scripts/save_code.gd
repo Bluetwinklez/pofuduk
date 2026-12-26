@@ -5,13 +5,15 @@ extends RefCounted
 
 const Challenges := preload("res://scripts/things/challenge_list.gd")
 const Goals := preload("res://scripts/goals.gd")
+const Album := preload("res://scripts/album.gd")
 const VERSION := "PF1"
 const MAX_CODE := 24000
 const MAX_RAW := 48000
 const MAX_BANK := 10000000
 const MAX_TIME := 604800.0
 const KEYS: Array[String] = ["best_time", "best_friends", "bank", "character", "level", "levels",
-	"hat", "hats", "acc", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave"]
+	"hat", "hats", "acc", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
+	"album"]
 
 
 ## Missing fields of older saves keep their defaults; the first single-level record migrates too.
@@ -90,11 +92,15 @@ static func validate(data: Variant) -> Dictionary:
 		out[key] = float(out[key]) if key == "best_time" else int(out[key])
 	if not out.hub_party is bool or not _id(out.level, Game.LEVELS) or not _id(out.character, Game.CHARACTERS):
 		return {}
-	if not _owned(out.hats, Game.HATS) or not _owned(out.accs, Game.ACCS):
+	if not _owned(out.hats, Game.HATS) or not _owned(out.accs, Game.ACCS) or not _album(out.album):
 		return {}
 	if not out.hat is String or not out.acc is String:
 		return {}
-	if (out.hat != "" and not out.hat in out.hats) or (out.acc != "" and not out.acc in out.accs):
+	# What a full album page gives is worn without ever being in the lists of bought things.
+	var won: Array = out.album.get("won", [])
+	if out.hat != "" and not out.hat in out.hats and not Album.earns(won, "hat", out.hat):
+		return {}
+	if out.acc != "" and not out.acc in out.accs and not Album.earns(won, "acc", out.acc):
 		return {}
 	var ids: Array = Game.LEVELS.map(func(one: Dictionary) -> String: return one.id)
 	for key: String in ["levels", "brave", "level_coins", "challenges"]:
@@ -188,10 +194,17 @@ static func _owned(value: Variant, list: Array) -> bool:
 	return true
 
 
+## {} (nothing won) or {won: known sticker ids, each once}.
+static func _album(value: Variant) -> bool:
+	if not _keys(value, ["won"]):
+		return false
+	return value.is_empty() or _owned(value.won, Album.all())
+
+
 static func _goal_key(key: Variant, treasures: int) -> bool:
 	if not key is String or key.length() > 100:
 		return false
-	var parts := key.split(":")
+	var parts: PackedStringArray = key.split(":")
 	if parts.size() != 3:
 		return false
 	var entry := Goals.pool_entry(parts[0])
@@ -268,5 +281,9 @@ static func _store(data: Dictionary, backup: Dictionary) -> bool:
 		Game.save = before
 		return false
 	Game._unsaved = false
+	# What caches progress starts over: stickers the new progress already earned go in without a
+	# word, and messages of the old run are dropped. The world itself is built again by the caller.
 	Game.ghost.forget()
+	Game.goals.forget_messages()
+	Game.album.reload()
 	return true
