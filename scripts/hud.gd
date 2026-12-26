@@ -14,6 +14,8 @@ const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const HeartRow := preload("res://scripts/ui/heart_row.gd")
 const MainGlow := preload("res://scripts/ui/main_glow.gd")
 const ConfirmCard := preload("res://scripts/ui/confirm_card.gd")
+const PhotoPage := preload("res://scripts/ui/photo_page.gd")
+const PhotoView := preload("res://scripts/ui/photo_view.gd")
 const PlaceView := preload("res://scripts/ui/place_view.gd")
 const ResultShow := preload("res://scripts/ui/result_show.gd")
 const Rows := preload("res://scripts/ui/setting_rows.gd")
@@ -145,6 +147,10 @@ var settings_grid: GridContainer
 ## Asks before settings or progress are thrown away; the screen for moving the touch buttons.
 var confirm_card: ConfirmCard
 var place_view: PlaceView
+## The photo mode (from the pause menu) and the page with the pictures.
+var photo_view: PhotoView
+var photo_page: PhotoPage
+var photo_button: Button
 var language_buttons: Dictionary = {}  # language code -> Button
 var settings_general_tab: Button
 var settings_controls_tab: Button
@@ -180,6 +186,7 @@ var gate_hint: Label
 var pause_screen: Control
 var pause_panel: PanelContainer
 var pause_heading: Label
+var _pause_rows: Array[Control] = []  ## the column, the first row, the last one, and one for a narrow screen
 ## Goals and treasures of the level; not shown in the village.
 var pause_level_info: Control
 var pause_hub_button: Button
@@ -237,8 +244,9 @@ var _preview_light: DirectionalLight3D  ## exists only while the menus show the 
 ## The one running size animation of a control.
 var _pops: Dictionary = {}
 ## Menu opened on top of the title or pause screen: "", "shop", "settings", "help" or "animals" (village),
-## and over the settings "confirm" or "place".
+## and over the settings "confirm" or "place"; "photo" is the photo mode, "photos" the page with the pictures.
 var _overlay := ""
+var _photos_from := ""  ## the menu under the page with the pictures
 var _sub_from: Button  ## the row of the settings that opened "confirm" or "place"
 var _last_state := -1
 ## The picture behind the title (title_scene.gd), set by main.gd; gone once play has started.
@@ -363,10 +371,15 @@ func _ready() -> void:
 	confirm_card.build(self)
 	place_view = PlaceView.new()
 	place_view.build(self)
+	photo_view = PhotoView.new()
+	photo_view.build(self)
+	photo_page = PhotoPage.new()
+	photo_page.build(self)
 	_build_wallet()
 	flash = _full(EdgeFlash.new(), root)
 	flash.modulate.a = 0.0
 	_edge_to_edge.append(flash)
+	root.move_child(_toast_holder, -1)  # a menu may answer with a toast too
 	touch.pause_button = pause_button
 	# Above the touch controls, so that it sees a touch first; below every menu.
 	var assist := AssistScript.new()
@@ -459,6 +472,8 @@ func _fit_root() -> void:
 	var columns := 1 if factor > 1.0 else 2
 	settings_view.lay_out(root.size, columns == 1)
 	help_grid.columns = columns
+	_lay_pause(columns == 1)
+	photo_page.lay_out(columns == 1)
 	_place_gate_card.call_deferred()
 	_lay_title()
 	_place_toast()
@@ -1110,6 +1125,7 @@ func _build_pause() -> void:
 	_set_icon(resume_button, &"play", 40)
 	MainGlow.add(resume_button)
 	unstuck_button = _button(first, "Takıldım", Vector2(242, 90), func() -> void: Game.unstuck())
+	photo_button = _button(first, "Fotoğraf", Vector2(200, 90), open_photo)
 	var leave := _row(column, 12)
 	restart_button = _button(leave, "Yeniden başla", Vector2(353, 86), func() -> void: Game.restart_level())
 	pause_hub_button = _button(leave, "Köye dön", Vector2(353, 86), _go_to_village)
@@ -1119,9 +1135,9 @@ func _build_pause() -> void:
 	sound_button = _button(extra, "", Vector2(230, 86), _toggle_sound)
 	_set_icon(restart_button, &"restart", 40)
 	_set_icon(pause_hub_button, &"home", 42)
-	for pair: Array in [[pause_settings_button, &"gear"], [pause_help_button, &"help"]]:
+	for pair: Array in [[pause_settings_button, &"gear"], [pause_help_button, &"help"], [photo_button, &"camera"]]:
 		_set_icon(pair[0], pair[1], 34)
-	for button: Button in [pause_settings_button, pause_help_button, sound_button]:
+	for button: Button in [pause_settings_button, pause_help_button, sound_button, photo_button]:
 		button.add_theme_font_size_override("font_size", 25)
 	pause_menu_button = _button(column, "Ana menü", Vector2(718, 86),
 			func() -> void: _change_level(Game.level_id(), false))
@@ -1129,6 +1145,17 @@ func _build_pause() -> void:
 	pause_level_info.visible = not Game.in_hub
 	leave.visible = not Game.in_hub
 	pause_menu_button.visible = Game.in_hub
+	_pause_rows = [column, first, extra, _row(column, 12)]
+	for row: Control in [first, leave, extra, _pause_rows[3]]:
+		for button: Control in row.get_children():
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## The photo button is a third one in its row, or stands below on a high and narrow screen.
+func _lay_pause(upright: bool) -> void:
+	_pause_rows[0].custom_minimum_size.x = 718.0 if upright else 930.0
+	photo_button.reparent(_pause_rows[3 if upright else 1], false)
+	_pause_rows[3].visible = upright
 
 
 func _build_result() -> void:
@@ -1192,7 +1219,8 @@ func _open_overlay(overlay: String) -> void:
 	_show_screens()
 	if overlay == "shop":
 		_slide_shop()
-	var buttons := {"shop": hat_action_button, "animals": animals_done_button, "help": help_back_button}
+	var buttons := {"shop": hat_action_button, "animals": animals_done_button, "help": help_back_button,
+			"photo": photo_view.shoot_button, "photos": photo_page.first_button()}
 	_focus_later.call_deferred(buttons.get(overlay, settings_back_button))
 
 
@@ -1214,7 +1242,27 @@ func erase_progress() -> void:
 		Game.erase_progress()
 
 
+## The photo mode, unless something is going on that must end first.
+func open_photo() -> void:
+	var why := PhotoView.refusal()
+	if why != "":
+		Sfx.play(&"click", 0.7)
+		Anim.shake(photo_button)
+		Game.toast.emit(why)
+		return
+	_open_overlay("photo")
+
+
+## The page with the pictures, or one of them, over the menu `from`.
+func open_photos(from: String, number := 0) -> void:
+	_photos_from = from
+	photo_page.open(number)
+	_open_overlay("photos")
+
+
 func close_overlay() -> void:
+	if photo_view.busy or (_overlay == "photos" and photo_page.step_back()):
+		return
 	var from := _overlay
 	_overlay = ""
 	if from != "":
@@ -1223,6 +1271,11 @@ func close_overlay() -> void:
 		_overlay = "settings"
 		_show_screens()
 		_focus_later.call_deferred(_sub_from)
+		return
+	if from == "photos":
+		_overlay = _photos_from
+		_show_screens()
+		_focus_later.call_deferred(photo_view.pages_button)
 		return
 	if Game.in_hub and Game.state == Game.State.TITLE:
 		Game.close_hub_menu()
@@ -1233,6 +1286,8 @@ func close_overlay() -> void:
 	elif from == "settings":
 		_focus_later.call_deferred(pause_settings_button if Game.state == Game.State.PAUSED
 				else settings_button)
+	elif from == "photo":
+		_focus_later.call_deferred(photo_button)
 	elif from == "help":
 		_focus_later.call_deferred(pause_help_button if Game.state == Game.State.PAUSED else help_button)
 
@@ -1248,9 +1303,13 @@ func _show_screens() -> void:
 	shop_screen.visible = _overlay == "shop"
 	_show_dialogs({pause_screen: state == Game.State.PAUSED and _overlay == "",
 			settings_screen: _overlay == "settings", help_screen: _overlay == "help",
-			confirm_card.screen: _overlay == "confirm"})
+			confirm_card.screen: _overlay == "confirm", photo_page.screen: _overlay == "photos"})
 	place_view.set_open(_overlay == "place")
-	wallet.visible = title_screen.visible or shop_screen.visible or Game.in_hub
+	photo_view.set_open(_overlay == "photo" or (_overlay == "photos" and _photos_from == "photo"))
+	photo_view.set_covered(_overlay == "photos")
+	if _overlay != "photos":
+		photo_page.close()
+	wallet.visible = not photo_view.visible and (title_screen.visible or shop_screen.visible or Game.in_hub)
 	if is_instance_valid(diorama):
 		# The shop tries hats on the real player, so it needs the level again.
 		diorama.set_shown(state == Game.State.TITLE and _overlay != "shop" and not picking)
@@ -1324,7 +1383,7 @@ func _step_animal(step: int) -> void:
 ## onto the animal alone. It adds no draw call and is gone during play.
 func _update_preview_light() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var shown: bool = Game.state == Game.State.TITLE or Game.state == Game.State.WON
+	var shown: bool = Game.state == Game.State.TITLE or Game.state == Game.State.WON or photo_view.visible
 	if not shown or camera == null or not is_instance_valid(Game.player):
 		if is_instance_valid(_preview_light):
 			_preview_light.queue_free()

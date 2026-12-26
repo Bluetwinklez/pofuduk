@@ -8,6 +8,7 @@ extends Node3D
 
 const PlayerModel := preload("res://scripts/player_model.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const Calm := preload("res://scripts/motion.gd")
 const Talk := preload("res://scripts/things/hub_talk.gd")
 const BubbleScript := preload("res://scripts/things/hub_bubble.gd")
 
@@ -15,6 +16,9 @@ const BubbleScript := preload("res://scripts/things/hub_bubble.gd")
 const FAR := 9.4
 const MOST_OF_LEVEL := 3
 const GREET := 3.6
+## While the player dances everybody this near joins in: some raise both paws, some clap.
+const JOIN := 6.5
+const JOIN_SECONDS := 0.8
 ## A line stays this long; when all were said the villager is quiet until the player went away.
 const LINE_SECONDS := 4.5
 const SIZE := 0.92
@@ -55,6 +59,7 @@ var _groups: Array[Dictionary] = []
 var _paws: MultiMesh
 var _time := 0.0
 var _line_time := 0.0
+var _joined := 0.0  ## how long somebody has danced along
 static var _meshes := {}
 
 
@@ -93,7 +98,7 @@ func _ready() -> void:
 	_paws.transform_format = MultiMesh.TRANSFORM_3D
 	_paws.use_colors = true
 	_paws.mesh = _paw_mesh()
-	_paws.instance_count = _folk.size()
+	_paws.instance_count = _folk.size() * 2
 	_paws.visible_instance_count = 0
 	_node("Paws", _paws)
 	_dress()
@@ -180,11 +185,17 @@ func _process(delta: float) -> void:
 	var nearest := _nearest(here)
 	_speak(nearest, delta)
 	var waving := 0
+	var together := false
 	for i in _folk.size():
 		var one := _folk[i]
-		var greets := i == nearest
+		var joins: bool = Game.dance != "" and here.distance_to(one.pos) < JOIN
+		together = together or joins
+		var greets := i == nearest or joins
 		var place := _sit(one, i) if one.habit == Habit.SIT else _stand(one, i, greets, here, delta)
 		_groups[one.group].multi.set_instance_transform(one.slot, place)
+		if joins:
+			waving = _dance_along(one, i, place, waving, delta)
+			continue
 		# Waves to the player, and now and then just so.
 		var wants: bool = greets or (one.habit != Habit.WALK and fposmod(_time * 0.13 + i * 0.37, 1.0) < 0.2)
 		one.wave = move_toward(one.wave, 1.0 if wants else 0.0, delta * 4.0)
@@ -195,7 +206,34 @@ func _process(delta: float) -> void:
 			_paws.set_instance_color(waving, PAWS.get(_groups[one.group].animal, Color.WHITE))
 			waving += 1
 	_paws.visible_instance_count = waving
+	_count_dance(together, delta)
 	_choose_meshes()
+
+
+## Both paws up and swinging, or clapping before the chest. Returns the number of paws so far.
+func _dance_along(one: Dictionary, i: int, place: Transform3D, paws: int, delta: float) -> int:
+	one.wave = move_toward(one.wave, 1.0, delta * 5.0)
+	var beat := _time * (5.0 if Calm.reduced() else 9.0) + i
+	for side: float in [-1.0, 1.0]:
+		var at := Vector3(side * (0.09 + 0.17 * absf(sin(beat))), 0.52, -0.40)
+		var size := Vector3(0.8, 1.3, 0.8)
+		var turn := Basis(Vector3.BACK, side * 0.4)
+		if i % 2 == 1 or one.habit == Habit.WALK:
+			var swing := 0.4 * sin(beat)
+			turn = Basis(Vector3.BACK, -side * 0.6 + swing)
+			at = Vector3(side * 0.42, 0.68, -0.06) + turn.y * 0.13
+			size = Vector3(0.85, 2.1, 0.85)
+		_paws.set_instance_transform(paws, place * Transform3D(turn * Basis.from_scale(size * maxf(one.wave, 0.01)), at))
+		_paws.set_instance_color(paws, PAWS.get(_groups[one.group].animal, Color.WHITE))
+		paws += 1
+	return paws
+
+
+func _count_dance(together: bool, delta: float) -> void:
+	var before := _joined
+	_joined = _joined + delta if together else 0.0
+	if before < JOIN_SECONDS and _joined >= JOIN_SECONDS:
+		Game.villagers_danced.emit()
 
 
 func _choose_meshes() -> void:

@@ -38,6 +38,12 @@ signal gate_near(id: String)
 signal seconds_changed(seconds: int)
 ## Another fall, a new checkpoint, or help taken or used up: see assist_offer() and shield.
 signal assist_changed
+## The player's animal began a dance (things/dance_list.gd) or stopped ("").
+signal dance_changed(id: String)
+## Villagers have joined in the dance for a moment.
+signal villagers_danced
+## A picture of the photo mode has been kept.
+signal photo_taken
 
 const I18n := preload("res://scripts/i18n.gd")
 const TouchPlaces := preload("res://scripts/ui/touch_places.gd")
@@ -184,6 +190,8 @@ var player: Node3D
 ## Set by the challenges of the level (things/challenges.gd): asked with "was it a fall" before a hit
 ## or a fall costs anything. True = it was dealt with there, the player is back at the post.
 var hit_taker := Callable()
+## The dance the player's animal does now, "" = none.
+var dance := ""
 ## Language of the device, for players who have not picked one. Tests set it.
 var device_locale := OS.get_locale()
 ## True after "play again": the title screen is skipped.
@@ -280,6 +288,7 @@ func reset_run() -> void:
 	_preview = ""
 	player = null
 	hit_taker = Callable()
+	dance = ""
 	falls = 0
 	shield = false
 	assisted = false
@@ -485,6 +494,12 @@ func next_checkpoint() -> Area3D:
 	return next
 
 
+func set_dance(id: String) -> void:
+	if dance != id:
+		dance = id
+		dance_changed.emit(id)
+
+
 func set_muted(muted: bool) -> void:
 	save.muted = muted
 	_save()
@@ -672,6 +687,8 @@ func mark_hub_coin(index: int) -> void:
 
 ## The optional goals of the notice board (scripts/goals.gd).
 var goals: Node
+## The sticker album, see scripts/album.gd.
+var album: Node
 ## Records the runs and shows the best one, see scripts/things/ghost.gd.
 var ghost: MeshInstance3D
 

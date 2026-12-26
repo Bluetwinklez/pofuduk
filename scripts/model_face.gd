@@ -4,6 +4,7 @@ extends Node3D
 ## The lids are one mesh lying over both eyes, a child of Head called "Lids"; hidden most of the time.
 
 const IdlePose := preload("res://scripts/things/idle_pose.gd")
+const DancePose := preload("res://scripts/things/dance_pose.gd")
 const BLINK_TIME := 0.11
 const PAUSE_MIN := 1.8
 const PAUSE_MAX := 4.6
@@ -14,6 +15,7 @@ var lids: MeshInstance3D
 var mood := &""
 ## Only under the player, else null.
 var idle: IdlePose
+var moves: DancePose  ## the dances, only under the player too
 
 var _wait := 1.0
 var _left := 0.0
@@ -28,16 +30,33 @@ func _ready() -> void:
 		above = above.get_parent()
 	if above and above.has_method(&"is_invulnerable"):
 		idle = IdlePose.new(self, above)
+		moves = DancePose.new(self, above)
+		tree_exiting.connect(moves.stop)
 		process_physics_priority = 1  # after the player has posed the parts
 		Game.look_input.connect(func(_turn: Vector2) -> void: idle.wake())
-		Game.state_changed.connect(func(_state: int) -> void: idle.wake(true))
-		Game.respawn_requested.connect(func(_place: Transform3D) -> void: idle.wake(true))
+		Game.state_changed.connect(func(_state: int) -> void: _stand())
+		Game.respawn_requested.connect(func(_place: Transform3D) -> void: _stand())
 	set_physics_process(idle != null)
 	set_process_input(idle != null)
 
 
 func _physics_process(delta: float) -> void:
+	if moves.dance_tick(delta):
+		idle.wake()
+		return
 	idle.tick(delta)
+
+
+## A cut: no pose is left over.
+func _stand() -> void:
+	idle.wake(true)
+	moves.stop()
+
+
+## Starts a dance of things/dance_list.gd, see dance_pose.gd.
+func perform(id: String) -> bool:
+	idle.wake(true)
+	return moves.start(id)
 
 
 ## A finger or a button anywhere, also one that no action uses.
