@@ -471,11 +471,6 @@ static func _ruddy(kind: String) -> Mesh:
 	return _red[kind]
 
 
-## Broken column on the edge of the way: only to look at, so it stands where nobody walks.
-func broken_column(foot: Vector3, size: float, yaw: float) -> void:
-	_look(_ruddy("column_broken"), &"", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0)))
-
-
 ## Star of stiff leaves, close to the ground.
 func agave(foot: Vector3, size: float, color: Color) -> void:
 	var tool := SurfaceTool.new()

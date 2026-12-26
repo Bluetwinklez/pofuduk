@@ -31,10 +31,10 @@ const COLORS := {
 }
 const ICE_KEYS: Array[StringName] = [&"ice", &"ice_edge", &"ice_scratch", &"icicle"]
 const SIDES := 14
-## Blocks along the way: distance from its middle, and from one to the next.
+## Kerb stones along the way: distance from its middle, and from one to the next.
 const EDGE_OUT := 1.95
 const EDGE_STEP := 1.45
-## The blocks along the way: two tones of ice for the sides, snow on top.
+## The kerb stones along the way: two tones of ice for the sides, snow on top.
 const EDGE_ICE: Array[Color] = [Color(0.50, 0.70, 0.93, Parts.MODEL_ALPHA), Color(0.60, 0.79, 0.96, Parts.MODEL_ALPHA)]
 const EDGE_SNOW := Color(0.88, 0.89, 0.95, Parts.MODEL_ALPHA)
 
@@ -481,8 +481,8 @@ func prop(model_name: String, foot: Vector3, yaw: float, size := 1.0) -> void:
 	_solid.prop(model_name, Parts.at(foot, Vector3.ONE * size, Vector3(0, yaw, 0)))
 
 
-## Low cut blocks as the edge of a way: [middle on the ground, yaw, size]. Looks only, they are
-## lower than a step. Two tones for the sides, one for the bevelled top.
+## Low kerb stones as the edge of a way: [middle on the ground, yaw, size]. Looks only: they have no
+## collision, so they are low enough for feet to pass over. Two tones for the sides, one for the top.
 static func edge_mesh(blocks: Array[Array], sides: Array[Color], cap: Color) -> ArrayMesh:
 	var facets := Shapes.Facets.new()
 	for block in blocks:
@@ -527,7 +527,7 @@ static func edge_places(legs: Array[PackedVector3Array], y: float, free: Callabl
 
 static func edge_block(spot: Vector3, yaw: float) -> Array:
 	var mix := absf(sin(spot.x * 12.9 + spot.z * 78.2))
-	return [spot, yaw + (mix - 0.5) * 0.35, Vector3(1.0 + mix * 0.35, 0.30 + 0.16 * fposmod(mix * 7.0, 1.0), 0.5 + 0.14 * mix)]
+	return [spot, yaw + (mix - 0.5) * 0.35, Vector3(0.95 + mix * 0.3, 0.09 + 0.045 * fposmod(mix * 7.0, 1.0), 0.34 + 0.1 * mix)]
 
 
 ## Distance from this place to the line from `a` to `b`, seen from above.

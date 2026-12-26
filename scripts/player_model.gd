@@ -15,7 +15,8 @@ extends RefCounted
 ##    head, in WEAR_SPOTS where the neck is, and in FACES where the eyes are (for blinking).
 ## Vertex colours, or else plain material colours, end up in one mesh per part (one draw call each);
 ## surfaces with a texture keep their own material. A hat is models/hat_<id>.glb: origin in the middle of
-## its lower edge, front to -Z, opening about 0.5 m wide. A thing worn on the body is
+## its lower edge, front to -Z, opening about 0.5 m wide. A mesh called Blades in it turns about the
+## middle of the hat (player.gd) and becomes a node "Blades" beside "Hat". A thing worn on the body is
 ## models/acc_<id>.glb: origin in the middle of a neck about 0.42 m wide (glasses: between the eyes).
 ## If a file is missing or a part has the wrong name, the simple built-in animal at the end of
 ## this script is used instead.
@@ -137,7 +138,8 @@ static var _models := {}
 ## Returns a Node3D with the animal standing on y = 0, facing -Z, about 1.1 m tall, with the
 ## children Body, Head, Tail, FootL and FootR placed at their pivots, and EarL, EarR, ArmL, ArmR
 ## for the animals that have them. The root blinks by itself and has set_mood() (model_face.gd).
-## Unknown ids give the chick. `hat` is a Game.HATS id ("" = none); the hat is a child of Head.
+## Unknown ids give the chick. `hat` is a Game.HATS id ("" = none); the hat is a child of Head, and
+## so are the blades of a hat that has them.
 ## `acc` is a thing worn on the body (scarf, cape, backpack, bowtie, bandana, glasses; "" = none):
 ## a node "Acc", child of Body, or of Head for glasses.
 static func build(id: String, hat := "", acc := "") -> Node3D:
@@ -178,6 +180,17 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> void:
 	node.rotation_degrees = spot.tilt
 	node.scale = Vector3.ONE * float(spot.size)
 	head.add_child(node)
+	var parts := model_parts("hat_" + hat)
+	if parts.has("Blades"):
+		node.mesh = parts.Hat
+		# Beside the hat, not under it: whoever joins the head's children gets the whole hat.
+		var blades := MeshInstance3D.new()
+		blades.name = "Blades"
+		blades.mesh = parts.Blades
+		blades.transform = node.transform
+		# No shadow of its own: the hat costs one draw call more, not two.
+		blades.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(blades)
 	if not hat in OPEN_HATS:
 		_make_room(root, id, head)
 

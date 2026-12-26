@@ -5,6 +5,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const TitleScene := preload("res://scripts/title_scene.gd")
 const I18n := preload("res://scripts/i18n.gd")
 
 
@@ -34,6 +35,14 @@ func _ready() -> void:
 
 	var hud: CanvasLayer = HudScript.new()
 	hud.name = "Hud"
+	if not Game.skip_title and not Game.in_hub:
+		var picture: Node3D = TitleScene.new()
+		picture.name = "TitleScene"
+		picture.setup(level, rig.camera)
+		add_child(picture)
+		hud.diorama = picture
+	if Game.in_hub:
+		_hold_bubble(level)
 	add_child(hud)
 
 	# The first particle burst would otherwise compile its shader in the middle of play.
@@ -46,6 +55,17 @@ func _ready() -> void:
 	if Game.skip_title or Game.in_hub:
 		Game.start_level()
 		rig.play_intro(level)
+
+
+## The speech bubble of the village gives way to a toast by moving down, onto the face of whoever
+## speaks. The HUD shows its toasts above the bubbles there, so the bubble stays where it is.
+func _hold_bubble(level: Node3D) -> void:
+	var villagers: Node3D = level.get("villagers")
+	if villagers == null:
+		return
+	for link: Dictionary in Game.toast.get_connections():
+		if link.callable.get_object() == villagers.bubble:
+			Game.toast.disconnect(link.callable)
 
 
 func _notification(what: int) -> void:

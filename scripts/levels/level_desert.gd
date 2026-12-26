@@ -452,8 +452,8 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		parts.finish()
 
 
-## Low red stones along both sides of the way over this table of rock, here and there a broken
-## column or a plant behind them. All of it is only to look at, and it leaves out everything that
+## Low red stones along both sides of the way over this table of rock, here and there a plant
+## behind them. All of it is only to look at, and it leaves out everything that
 ## stands, rolls or walks there and the rim where a jump lands.
 func _edge(parts: DesertParts, key: String) -> void:
 	if key in ["shelf", "islet"]:
@@ -469,7 +469,6 @@ func _edge(parts: DesertParts, key: String) -> void:
 	if blocks.is_empty():
 		return
 	parts._look(SnowParts.edge_mesh(blocks, [DesertParts.STONE_LOW.lightened(0.06), DesertParts.STONE.darkened(0.04)] as Array[Color], DesertParts.STONE.lightened(0.08)), &"", Transform3D.IDENTITY)
-	var columns := 0
 	for i in blocks.size():
 		var here: Vector3 = blocks[i][0]
 		var nearest := here
@@ -485,11 +484,7 @@ func _edge(parts: DesertParts, key: String) -> void:
 			continue
 		if parts.route.any(func(leg: PackedVector3Array) -> bool: return absf(leg[0].y - top.y) < 0.15 and SnowParts.off_line(spot, leg[0], leg[1]) < 2.8):
 			continue
-		if i % 3 == 0 and columns < 1:
-			columns += 1
-			parts.broken_column(spot, 0.8 + 0.15 * sin(i), i * 1.3)
-		else:
-			parts.agave(spot, 0.95 + 0.2 * sin(i * 2.0), Color(0.13, 0.52, 0.43, Parts.MODEL_ALPHA) if i % 2 else Color(0.95, 0.70, 0.18, Parts.MODEL_ALPHA))
+		parts.agave(spot, 0.95 + 0.2 * sin(i * 2.0), Color(0.13, 0.52, 0.43, Parts.MODEL_ALPHA) if i % 2 else Color(0.95, 0.70, 0.18, Parts.MODEL_ALPHA))
 
 
 func _edge_free(spot: Vector3, room: float) -> bool:

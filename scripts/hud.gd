@@ -124,6 +124,8 @@ var total_panel: PanelContainer
 var total_label: Label
 ## Title parts that are hidden while the title's animal picker is used in the village.
 var title_top: Control
+var title_controls: VBoxContainer
+var title_picker: VBoxContainer
 var title_play_row: Control
 var animals_heading: Label
 var animals_done_button: Button
@@ -227,6 +229,7 @@ var _edge_to_edge: Array[Control] = []
 var _toast_queue: Array[String] = []
 var _toast_left := 0.0
 var toast_star: StarIcon
+var _toast_holder: CenterContainer
 var _all_friends_told := false
 var _hearts_shown := 0
 ## Extra render layer of the animal that the menus show: only PreviewLight lights it.
@@ -237,6 +240,8 @@ var _pops: Dictionary = {}
 ## Menu opened on top of the title or pause screen: "", "shop", "settings", "help" or "animals" (village).
 var _overlay := ""
 var _last_state := -1
+## The picture behind the title (title_scene.gd), set by main.gd; gone once play has started.
+var diorama: Node3D
 ## Level named on the gate card, "" = no card.
 var _gate_shown := ""
 var _display_font: FontVariation
@@ -481,6 +486,8 @@ func _fit_root() -> void:
 	settings_foot.columns = columns
 	help_grid.columns = columns
 	_place_gate_card.call_deferred()
+	_lay_title()
+	_place_toast()
 
 
 # --- building --------------------------------------------------------------
@@ -642,6 +649,8 @@ func _scale_to(control: Control, goal: float, seconds: float, spring: bool) -> v
 		return
 	if control is BaseButton:
 		control.modulate = Color.WHITE
+		if control.size.x > 400.0:
+			goal = minf(goal, 1.015)  # a wide button would grow past the safe area
 	control.pivot_offset = control.size * 0.5
 	var tween := control.create_tween()
 	tween.tween_property(control, "scale", Vector2.ONE * goal, seconds) \
@@ -811,8 +820,7 @@ func _build_toast() -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holder)
 	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	holder.offset_top = 124.0
-	holder.offset_bottom = 194.0
+	_toast_holder = holder
 	toast_panel = PanelContainer.new()
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_panel.add_theme_stylebox_override("panel", _plate(30))
@@ -825,37 +833,49 @@ func _build_toast() -> void:
 	toast_star.visible = false
 
 
+## Name and controls stand in a column on the left, the animal picker on the right under the animals
+## of the picture (title_scene.gd). _lay_title() puts the pieces in place.
 func _build_title() -> void:
 	title_screen = _full(Control.new(), root)
 
-	var top := _column(title_screen, 4)
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 4.0
+	var top := _column(title_screen, 0)
 	title_top = top
-	var title := _heading(top, "Pofuduk", 82)
-	title.add_theme_constant_override("outline_size", 22)
+	var title := _heading(top, "Pofuduk", 104)
+	title.add_theme_constant_override("outline_size", 26)
 	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var levels := _row(top, 16)
-	level_prev_button = _arrow_button(levels, -1, Vector2(96, 92), func() -> void: _step_level(-1))
-	var lines := _column(_card(levels, Vector2(490, 92)), -4)
+
+	title_controls = _column(title_screen, 12)
+	var levels := _row(title_controls, 12)
+	level_prev_button = _arrow_button(levels, -1, Vector2(88, 118), func() -> void: _step_level(-1))
+	var card := _card(levels, Vector2(0, 118))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lines := _column(card, -2)
 	var name_row := _row(lines, 10)
 	lock_icon = _icon(name_row, LockIcon.new(), Vector2(36, 40))
 	level_label = _label(name_row, "", 32, Color.WHITE, true)
-	var record_row := _row(lines, 12)
+	var record_row := _row(lines, 14)
 	var star_row := _row(record_row, 2)
 	for i in 3:
 		title_stars.append(_star(star_row, 34.0))
 	_treasure_row(record_row, 28.0, 2, title_treasures)
-	best_label = _label(record_row, "", 24)
-	level_next_button = _arrow_button(levels, 1, Vector2(96, 92), func() -> void: _step_level(1))
+	best_label = _label(_row(lines, 0), "", 23)
+	level_next_button = _arrow_button(levels, 1, Vector2(88, 118), func() -> void: _step_level(1))
+	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _go_to_village)
+	play_button.add_theme_font_size_override("font_size", 60)
+	_make_primary(play_button)
+	title_play_row = _row(title_controls, 12)
+	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), func() -> void: _open_overlay("shop"))
+	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
+	for button: Button in [shop_button, settings_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 30)
+	help_button = _button(title_controls, "Nasıl oynanır?", Vector2(440, 72), func() -> void: _open_overlay("help"))
+	help_button.add_theme_font_size_override("font_size", 26)
 
-	var bottom := _column(title_screen, 10)
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -300.0
-	bottom.offset_bottom = -14.0
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var picker := _row(bottom, 16)
+	title_picker = _column(title_screen, 10)
+	title_picker.alignment = BoxContainer.ALIGNMENT_END
+	title_picker.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var picker := _row(title_picker, 16)
 	prev_button = _arrow_button(picker, -1, Vector2(96, 88), func() -> void: Game.cycle_character(-1))
 	var animal := _column(_card(picker, Vector2(290, 88)), -4)
 	var animal_row := _row(animal, 8)
@@ -865,17 +885,7 @@ func _build_title() -> void:
 	_treasure(character_need_row, 28.0).set_filled(true)
 	character_need = _label(character_need_row, "", 24, ACCENT)
 	next_button = _arrow_button(picker, 1, Vector2(96, 88), func() -> void: Game.cycle_character(1))
-	var play_row := _row(bottom, 16)
-	title_play_row = play_row
-	shop_button = _button(play_row, "Şapkalar", Vector2(190, 100), func() -> void: _open_overlay("shop"))
-	play_button = _button(play_row, "Oyna", Vector2(290, 100), _go_to_village)
-	play_button.add_theme_font_size_override("font_size", 50)
-	_make_primary(play_button)
-	settings_button = _button(play_row, "Ayarlar", Vector2(190, 100), func() -> void: _open_overlay("settings"))
-	help_button = _button(bottom, "Nasıl oynanır?", Vector2(290, 72), func() -> void: _open_overlay("help"))
-	help_button.add_theme_font_size_override("font_size", 26)
-	help_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	animals_done_button = _button(bottom, "Tamam", Vector2(290, 96), close_overlay)
+	animals_done_button = _button(title_picker, "Tamam", Vector2(290, 96), close_overlay)
 	animals_done_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_make_primary(animals_done_button)
 	animals_heading = _heading(title_screen, "Hayvanını seç", 56)
@@ -884,20 +894,69 @@ func _build_title() -> void:
 	animals_heading.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	animals_heading.offset_top = 12.0
 
-	# Stars of all levels together, quietly in the top right corner.
-	total_panel = _card(title_screen, Vector2.ZERO, 28)
-	total_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	total_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	total_panel.offset_left = -SIDE
-	total_panel.offset_right = -SIDE
-	total_panel.offset_top = MARGIN
-	var totals := _column(total_panel, 2)
-	var total_row := _row(totals, 8)
-	_star(total_row, 36.0).set_star(true)
-	total_label = _label(total_row, "", 28, Color.WHITE, true)
-	var treasure_row := _row(totals, 8)
-	_treasure(treasure_row, 36.0).set_filled(true)
-	total_treasure_label = _label(treasure_row, "", 28, Color.WHITE, true)
+	# Stars and treasures of all levels together, quietly in the top right corner.
+	total_panel = _card(title_screen, Vector2(0, 60), 30)
+	var style := _plate(30)
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	total_panel.add_theme_stylebox_override("panel", style)
+	var totals := _row(total_panel, 8)
+	_star(totals, 36.0).set_star(true)
+	total_label = _label(totals, "", 28, Color.WHITE, true)
+	_icon(totals, Control.new(), Vector2(6, 0))
+	_treasure(totals, 36.0).set_filled(true)
+	total_treasure_label = _label(totals, "", 28, Color.WHITE, true)
+
+
+## Places the parts of the title for the size of the screen, and gives the picture behind it the
+## room that stays free, so that nothing ever lies over an animal.
+func _lay_title() -> void:
+	var room := root.size
+	var upright := room.y > room.x
+	var picking := _overlay == "animals"
+	var width := minf(room.x - 2.0 * SIDE, 680.0) if upright else clampf(room.x * 0.36, 480.0, 540.0)
+	width = maxf(width, title_controls.get_combined_minimum_size().x)  # a long level name
+	var left := (room.x - width) * 0.5 if upright else SIDE
+	var high := title_controls.get_combined_minimum_size().y
+	var name_high := title_top.get_combined_minimum_size().y
+	var low := room.y - MARGIN
+	title_controls.position = Vector2(left, low - high)
+	title_top.position = Vector2(left, 100.0)
+	if not upright:
+		# Name and controls together in the middle of the height.
+		title_top.position.y = maxf((room.y - high - name_high) * 0.42, 0.0)
+		title_controls.position.y = minf(title_top.position.y + name_high + 4.0, low - high)
+	title_controls.size = Vector2(width, high)
+	title_top.size = Vector2(width, name_high)
+
+	var totals := total_panel.get_combined_minimum_size()
+	total_panel.size = totals
+	total_panel.position = Vector2(room.x - SIDE - totals.x, MARGIN)
+	# On the title the coins stand beside the totals; the name has the left side for itself.
+	var coins := wallet.get_combined_minimum_size()
+	wallet.size = coins
+	var on_title := title_screen.visible and not picking
+	wallet.position = Vector2(total_panel.position.x - 12.0 - coins.x if on_title else SIDE, MARGIN)
+
+	var picker := title_picker.get_combined_minimum_size()
+	var free := Rect2(0, 0, room.x, room.y - 14.0)
+	if not picking:
+		if upright:
+			free = Rect2(0, 0, room.x, title_controls.position.y - 16.0)
+		else:
+			var from := left + width + 20.0
+			free = Rect2(from, 0, room.x - from - SIDE + 20.0, low)
+	title_picker.size = picker
+	title_picker.position = Vector2(free.get_center().x - picker.x * 0.5, free.end.y - picker.y)
+	if is_instance_valid(diorama):
+		var above := title_top.position.y + name_high if upright else MARGIN + 60.0
+		var stage := Rect2(free.position.x, above + 24.0, free.size.x, title_picker.position.y - above - 38.0)
+		if upright:
+			stage = stage.grow_individual(-SIDE, 0, -SIDE, 0)  # for the waving arms
+		diorama.frame(Rect2(root.position + stage.position * root.scale, stage.size * root.scale))
+		# On a high screen the picker follows the animals up.
+		var feet: float = (diorama.screen_rect(Game.shown_character_id()).end.y - root.position.y) / root.scale.y
+		title_picker.position.y = minf(title_picker.position.y, feet + 40.0)
 
 
 ## Coin and wallet total, top left (title screen and shop).
@@ -1230,7 +1289,7 @@ func _show_screens() -> void:
 	var state: int = Game.state
 	var picking := _overlay == "animals"
 	title_screen.visible = picking or (state == Game.State.TITLE and _overlay == "" and not Game.in_hub)
-	for part: Control in [title_top, title_play_row, help_button, total_panel]:
+	for part: Control in [title_top, title_controls, total_panel]:
 		part.visible = not picking
 	animals_heading.visible = picking
 	animals_done_button.visible = picking
@@ -1239,6 +1298,13 @@ func _show_screens() -> void:
 	settings_screen.visible = _overlay == "settings"
 	help_screen.visible = _overlay == "help"
 	wallet.visible = title_screen.visible or shop_screen.visible or Game.in_hub
+	if is_instance_valid(diorama):
+		# The shop tries hats on the real player, so it needs the level again.
+		diorama.set_shown(state == Game.State.TITLE and _overlay != "shop" and not picking)
+		if state != Game.State.TITLE:
+			diorama.queue_free()
+			diorama = null
+	_lay_title()
 	_update_preview_light()
 
 
@@ -1258,11 +1324,17 @@ func _update_preview_light() -> void:
 		_preview_light.name = "PreviewLight"
 		_preview_light.rotation_degrees = Vector3(-12.0, 18.0, 0.0)
 		_preview_light.light_color = Color(1.0, 0.97, 0.92)
-		_preview_light.light_energy = Look.PLACES.get(Look.current_place(), Look.PLACES.meadow).fill
 		_preview_light.light_specular = 0.0
 		_preview_light.light_cull_mask = PREVIEW_LAYER
 		_preview_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		camera.add_child(_preview_light)
+	elif _preview_light.get_parent() != camera:
+		_preview_light.reparent(camera, false)
+	var on_title := is_instance_valid(diorama) and diorama.visible
+	var place := "hub" if on_title else Look.current_place()
+	_preview_light.light_energy = Look.PLACES.get(place, Look.PLACES.meadow).fill
+	if on_title:
+		diorama.light_front(PREVIEW_LAYER)
 	for part: VisualInstance3D in Game.player.find_children("*", "VisualInstance3D", true, false):
 		part.layers |= PREVIEW_LAYER
 
@@ -1319,6 +1391,7 @@ func _refresh_level() -> void:
 		best_label.text = "Henüz bitmedi"
 	best_label.add_theme_color_override("font_color", color)
 	_refresh_play()
+	_lay_title()
 
 
 ## A locked level or a locked animal cannot be started.
@@ -1526,6 +1599,14 @@ func _place_gate_card() -> void:
 	gate_card.pivot_offset = box * 0.5
 
 
+## Toasts stand below the counters; in the village, where the villagers' speech bubbles are, they
+## stand in the top row between the coins and the pause button if there is room.
+func _place_toast() -> void:
+	var up := Game.in_hub and root.size.x > root.size.y
+	_toast_holder.offset_top = MARGIN - 5.0 if up else 124.0
+	_toast_holder.offset_bottom = _toast_holder.offset_top + 70.0
+
+
 # --- reactions -------------------------------------------------------------
 
 func show_result(stats: Dictionary) -> void:
@@ -1623,6 +1704,7 @@ func _on_character_changed(_id: String) -> void:
 	# A locked animal is only looked at: the button then goes back without a change.
 	animals_done_button.text = "Tamam" if missing == 0 else "Geri"
 	_refresh_play()
+	_lay_title()
 
 
 func _on_treasure_collected(index: int, count: int) -> void:

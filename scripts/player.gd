@@ -101,6 +101,11 @@ const FOOT_REACH := 0.26  ## a planted foot goes from this far ahead to this far
 const FOOT_LIFT := 0.17
 const STEP_SOUND_DB := -21.0
 const TURN_SQUASH_PAUSE := 0.3
+# Blades of the propeller hat, radians a second
+const BLADES_IDLE := 2.5
+const BLADES_RUN := 14.0
+const BLADES_AIR := 22.0
+const BLADES_PICKUP := 40.0  ## how fast they speed up and run down
 const HURT_STOP := 0.07  ## seconds
 const FLASH_TIME := 0.07
 const Calm := preload("res://scripts/motion.gd")
@@ -172,6 +177,9 @@ var _limbs: Array[Motion.Limb] = []
 var _cape: Motion.Limb  ## or null
 var _cape_rest := Transform3D.IDENTITY
 var _hat: Motion.Limb  ## or null
+var _blades: Node3D  ## of the propeller hat, or null
+var _blade_angle := 0.0
+var _blade_rate := BLADES_IDLE
 var _drive := Motion.Drive.new()
 var _flash := 0.0
 var _tint: StandardMaterial3D  ## the soft hurt tint of reduced motion
@@ -982,6 +990,7 @@ func _find_limbs() -> void:
 	_limbs.clear()
 	_cape = null
 	_hat = null
+	_blades = _model.get_node_or_null("Head/Blades") as Node3D
 	_drive.forget()
 	var worn := Game.acc_id()
 	if worn == "cape" and _model.has_node("Body/Acc"):
@@ -1260,8 +1269,8 @@ func _footfall(is_left: bool, reach: float) -> void:
 		Sfx.play(&"land", 1.75 if is_left else 1.95, STEP_SOUND_DB)
 
 
-## Tail, ears, arms, cape and hat swing after the body on springs (limb_motion.gd). Nothing is
-## computed while the model is hidden.
+## Tail, ears, arms, cape and hat swing after the body on springs (limb_motion.gd), and the blades of
+## a propeller hat turn. Nothing is computed while the model is hidden.
 func _animate_limbs(delta: float, running: float) -> void:
 	if not _visual.is_visible_in_tree():
 		return
@@ -1293,6 +1302,23 @@ func _animate_limbs(delta: float, running: float) -> void:
 	if _hat:
 		_hat.advance(_drive, 0.0, 0.0, delta)
 		_hat.node.position = _hat.at + Vector3.UP * _hat.bend_angle()
+	if _blades:
+		_turn_blades(delta, running)
+
+
+## Slowly while standing, fast on the run, fastest in the air; with reduced motion always slowly.
+func _turn_blades(delta: float, running: float) -> void:
+	var goal := BLADES_IDLE
+	if Calm.reduced():
+		_blade_rate = BLADES_IDLE
+	elif is_airborne():
+		goal = BLADES_AIR
+	else:
+		goal = lerpf(BLADES_IDLE, BLADES_RUN, running)
+	_blade_rate = move_toward(_blade_rate, goal, BLADES_PICKUP * delta)
+	_blade_angle = fposmod(_blade_angle + _blade_rate * delta, TAU)
+	var hat := _hat.node.transform
+	_blades.transform = Transform3D(hat.basis * Basis(Vector3.UP, _blade_angle), hat.origin)
 
 
 ## With reduced motion, instead of the hurt blink and flash: a tint over the animal that fades.
