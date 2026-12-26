@@ -15,9 +15,11 @@ const Parts := preload("res://scripts/level_parts.gd")
 const ForestParts := preload("res://scripts/levels/parts_forest.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
+const BlobShadows := preload("res://scripts/things/blob_shadows.gd")
 const RingScript := preload("res://scripts/things/boss_ring.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
+const Calm := preload("res://scripts/motion.gd")
 const PodScript := preload("res://scripts/things/boss_pod.gd")
 
 enum State { WAIT, INTRO, CHASE, WARN_CHARGE, CHARGE, DIZZY, RECOVER, HURT, WARN_SLAM, SLAM, WARN_PODS, PODS, BEATEN }
@@ -97,6 +99,7 @@ func _ready() -> void:
 	node.position.y = 1.0
 	add_child(node)
 	_build_visual()
+	BlobShadows.follow(self, _look, 2.3)
 	_build_hearts()
 	_build_stars()
 	Game.respawn_requested.connect(_on_respawn)
@@ -207,7 +210,7 @@ func _animate(delta: float) -> void:
 			goal_scale = Vector3(1.05, 0.92, 0.92)
 			head_pitch = -0.35
 			step = 26.0
-			_set_flash(WARN_COLOR, 0.55 * absf(sin(_age * 11.0)))
+			_set_flash(WARN_COLOR, Calm.warn_amount(_age, 0.55))
 		State.CHARGE:
 			goal_pitch = -0.14
 			head_pitch = -0.25
@@ -219,14 +222,14 @@ func _animate(delta: float) -> void:
 			head_pitch = -0.1
 		State.WARN_SLAM:
 			goal_scale = Vector3(1.18, 0.68, 1.18)
-			_set_flash(WARN_COLOR, 0.55 * absf(sin(_age * 11.0)))
+			_set_flash(WARN_COLOR, Calm.warn_amount(_age, 0.55))
 		State.SLAM:
 			goal_scale = Vector3(0.9, 1.15, 0.9)
 		State.WARN_PODS, State.PODS:
 			goal_pitch = 0.2
 			head_pitch = 0.4
 			if state == State.WARN_PODS:
-				_set_flash(Color(0.6, 0.9, 1.0), 0.5 * absf(sin(_age * 11.0)))
+				_set_flash(Color(0.6, 0.9, 1.0), Calm.warn_amount(_age, 0.5))
 		State.HURT:
 			goal_scale = Vector3(1.0, 0.8 + 0.25 * sin(_age * 20.0), 1.0)
 	var blend := 1.0 - exp(-12.0 * delta)

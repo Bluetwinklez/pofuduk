@@ -12,7 +12,7 @@ const Talk := preload("res://scripts/things/hub_talk.gd")
 const BubbleScript := preload("res://scripts/things/hub_bubble.gd")
 
 ## Beyond this a group is drawn with the far mesh.
-const FAR := 10.5
+const FAR := 9.4
 const MOST_OF_LEVEL := 3
 const GREET := 3.6
 ## A line stays this long; when all were said the villager is quiet until the player went away.

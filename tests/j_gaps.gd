@@ -19,9 +19,11 @@ const PlayerScript := preload("res://scripts/player.gd")
 const LEVELS := {
 	"meadow": "res://scripts/level.gd", "snow": "res://scripts/levels/level_snow.gd",
 	"forest": "res://scripts/levels/level_forest.gd", "desert": "res://scripts/levels/level_desert.gd",
+	"sky": "res://scripts/levels/level_sky.gd",
 }
+## In the sky the pads and the windmills are left out as well: what moves is not audited.
 ## Taken out before the search. Gates, doors, cages and crates stay.
-const MECHANICS := ["Mover", "Plate", "Wind", "Slab", "Bounce", "Spin", "Spring", "Enemy", "Boss", "Thorns", "Lane", "Balls", "Checkpoint", "Goal", "Treasure", "Coins", "Hint", "Grow", "Switch"]
+const MECHANICS := ["Mover", "Plate", "Wind", "Slab", "Bounce", "Spin", "Spring", "Enemy", "Boss", "Thorns", "Lane", "Balls", "Checkpoint", "Goal", "Treasure", "Coins", "Hint", "Grow", "Switch", "Pad", "Wheel"]
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
 const CELL := 0.5
 const CROWD := 160
@@ -35,9 +37,10 @@ const WATCH := {
 	"snow": [[27, 29], ["shelf", "floe"], ["floe", "camp"]],
 	"forest": [[10, 11], [13, 14]],
 	"desert": [[8, 9], [17, 19], [24, 26], [35, 36], [Vector3(51, 7.6, -91), Vector3(65, 7.6, -91)]],
+	"sky": [],
 }
 ## Treasures that need more than plain jumps (index).
-const GUARDED := {"meadow": [2], "snow": [], "forest": [1], "desert": [2]}
+const GUARDED := {"meadow": [2], "snow": [], "forest": [1], "desert": [2], "sky": []}
 
 
 ## The real player without its looks, so that many can jump at once.

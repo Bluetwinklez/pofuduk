@@ -16,12 +16,16 @@ var _had_file := false
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_had_file = FileAccess.file_exists(Game.SAVE_PATH)
 	if _had_file:
 		_file = FileAccess.get_file_as_string(Game.SAVE_PATH)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"level": "forest", "character": "chick", "hat": "", "hats": ["cap"], "acc": "", "accs": [], "bank": 12345, "hub_coins": 0}, true)
+	Game.save.merge({"level": "forest", "character": "chick", "hat": "", "hats": ["cap"], "acc": "", "accs": [], "bank": 12345, "hub_coins": 0, "level_coins": {}, "goals": {}}, true)
 	Game.save.merge(Game.SETTING_DEFAULTS, true)
 	Game.save.levels = {
 		"meadow": {"best_time": 80.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 5},
@@ -57,7 +61,7 @@ func _ready() -> void:
 	if _had_file:
 		FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE).store_string(_file)
 	else:
-		DirAccess.remove_absolute(Game.SAVE_PATH)
+		Game.erase_save_files()
 	print("RESULT u_ui: ", "ok" if _fails == 0 else "FAIL (%d)" % _fails)
 	get_tree().quit(mini(_fails, 1))
 
@@ -212,7 +216,9 @@ func _settings() -> void:
 	Game._set_state(Game.State.TITLE)
 	_hud.settings_button.pressed.emit()
 	await _ticks(20)
-	for key: String in ["shake", "cam_assist", "left_handed"]:
+	for key: String in ["shake", "cam_assist", "left_handed", "fixed_stick", "invert_x", "invert_y"]:
+		if key == "left_handed":
+			await _tap(_hud.settings_controls_tab)
 		var normal: bool = Game.SETTING_DEFAULTS[key]
 		var button: Button = _hud.toggle_buttons[key]
 		_check(Game.setting(key) == normal and button.text == ("Açık" if normal else "Kapalı"), "%s starts %s" % [key, normal])
@@ -221,7 +227,8 @@ func _settings() -> void:
 		Game.save[key] = normal
 		Game._load()
 		_check(typeof(Game.save[key]) == TYPE_BOOL and Game.save[key] == not normal, "%s comes back from the file" % key)
-	Game.save.left_handed = false
+	for key: String in ["left_handed", "fixed_stick", "invert_x", "invert_y"]:
+		Game.save[key] = false
 	Game.settings_changed.emit()
 	await _frames()
 	var touch: Control = _hud.touch
@@ -239,7 +246,7 @@ func _settings() -> void:
 		await _tap(_hud.size_buttons[i])
 		_check(Game.save.button_size == i and int(_on_disk("button_size")) == i and _hud.size_buttons[i].theme_type_variation == &"ChoiceOn", "button size %d chosen and saved" % i)
 		widths.append(touch.buttons[&"jump"].size.x)
-	_check(widths[0] < widths[1] * 0.9 and widths[2] > widths[1] * 1.1 and is_equal_approx(widths[1], 148.0), "jump button sizes %s" % [widths])
+	_check(widths[0] < widths[1] * 0.9 and widths[2] > widths[1] * 1.1 and absf(widths[1] * get_window().size.x / touch.get_viewport_rect().size.x - 80.0) < 0.5, "jump button sizes %s" % [widths])
 	Game.save.button_size = 1
 	Game._load()
 	_check(typeof(Game.save.button_size) == TYPE_INT and Game.save.button_size == 2, "button size comes back from the file")
@@ -313,11 +320,12 @@ func _stick() -> void:
 		_check((touch.stick_base.position + touch.stick_base.size * 0.5).is_equal_approx(spot), "stick under the thumb, left-handed %s" % left)
 		touch._touch_move(0, spot + Vector2(400, 0))
 		var knob: Vector2 = touch.stick_knob.position + touch.stick_knob.size * 0.5
-		_check(is_equal_approx(knob.distance_to(spot), touch.STICK_RADIUS) and Input.is_action_pressed(&"move_right"), "knob stays within the radius")
+		_check(is_equal_approx(knob.distance_to(touch.stick_base.position + touch.stick_base.size * 0.5), touch.stick_radius())
+				and knob.is_equal_approx(spot + Vector2(400, 0)) and Input.is_action_pressed(&"move_right"), "knob under the thumb, base follows within the radius")
 		touch._touch_up(0, spot, false)
-		_check(touch.stick_base.position == home and not Input.is_action_pressed(&"move_right"), "stick goes home")
+		_check(touch.stick_base.position.is_equal_approx(home) and not Input.is_action_pressed(&"move_right"), "stick goes home")
 		touch._touch_down(0, Vector2(touch.size.x - spot.x, spot.y))
-		_check(touch.stick_base.position == home, "the other half moves the camera")
+		_check(touch.stick_base.position.is_equal_approx(home), "the other half moves the camera")
 		touch.release_all()
 	Game.save.left_handed = false
 	Game.settings_changed.emit()

@@ -68,7 +68,7 @@ func hit(_from: Node3D, _kind: StringName) -> void:
 	broken = true
 	set_deferred("collision_layer", 0)
 	# Before rescue_friend(), so that the gate's "open" message comes last.
-	Game.toast.emit("Arkadaşını kurtardın! %d/%d" % [Game.friends_rescued + 1, Game.friends_total])
+	Game.toast.emit(tr("Arkadaşını kurtardın! %d/%d") % [Game.friends_rescued + 1, Game.friends_total])
 	Game.rescue_friend()
 	Sfx.play(&"cage")
 	Haptics.tap(&"friend")

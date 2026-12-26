@@ -297,7 +297,7 @@ func _test_intro() -> void:
 				Input.parse_input_event(key)
 			"touch":
 				var touch := InputEventScreenTouch.new()
-				touch.position = Vector2(700, 300)
+				touch.position = get_viewport().get_final_transform() * Vector2(900, 300)
 				touch.pressed = true
 				Input.parse_input_event(touch)
 			"walk":
@@ -308,7 +308,7 @@ func _test_intro() -> void:
 			ticks += 1
 		await _ticks(2)
 		var right: bool = ticks >= 130 and ticks <= 160 if way == "whole" else ticks <= 30
-		_check(right and absf(rad_to_deg(rig.global_rotation.x) + 20.0) < 2.0, "%s: normal view after %.1f s" % [way, ticks / 60.0])
+		_check(right and absf(rad_to_deg(rig.global_rotation.x) + 20.0) < 2.0, "%s: normal view after %.1f s, %.1f degrees" % [way, ticks / 60.0, rad_to_deg(rig.global_rotation.x)])
 		await _release()
 		await _drop(main)
 	main = await _main()

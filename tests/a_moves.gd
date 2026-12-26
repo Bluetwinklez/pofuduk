@@ -477,6 +477,8 @@ func _test_characters() -> void:
 		await _place(Vector3.ZERO)
 		var box := AABB()
 		for child in p._model.get_children():
+			if not child is MeshInstance3D:
+				continue  # the silhouette behind scenery is not a body part
 			var part := (child as MeshInstance3D).get_aabb()
 			part.position += child.position
 			box = part if box.size == Vector3.ZERO else box.merge(part)

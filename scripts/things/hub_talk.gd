@@ -20,22 +20,22 @@ static func hints() -> Array[String]:
 		if line != "" and out.size() < 3:
 			out.append(line)
 	if out.size() < 3 and Game.all_levels_done():
-		out.append("Bütün adaları dolaştın! Köyümüz artık bayram yeri gibi.")
+		out.append(Game.tr("Bütün adaları dolaştın! Köyümüz artık bayram yeri gibi."))
 	if out.is_empty():
-		out.append("Köyümüze hoş geldin!")
+		out.append(Game.tr("Köyümüze hoş geldin!"))
 	return out
 
 
 ## Lines of a freed friend from this level: thanks, then a hint, another one for every villager.
 static func lines_of(level: String, number: int) -> Array[String]:
 	var all := hints()
-	return [HOME[level] if Game.level_record(level).done and HOME.has(level) else THANKS, all[number % all.size()]]
+	return [Game.tr(HOME[level] if Game.level_record(level).done and HOME.has(level) else THANKS), all[number % all.size()]]
 
 
 static func _next_level() -> String:
 	for entry in Game.LEVELS:
 		if Game.level_unlocked(entry.id) and not Game.level_record(entry.id).done:
-			return "Sıradaki durak: %s! Kapısının önündeki halkada biraz bekle." % entry.name
+			return Game.tr("Sıradaki durak: %s! Kapısının önündeki halkada biraz bekle.") % Game.level_name(entry.id)
 	return ""
 
 
@@ -44,7 +44,7 @@ static func _friends() -> String:
 	for entry in Game.LEVELS:
 		var record := Game.level_record(entry.id)
 		if record.done and int(record.stars) & Game.STAR_FRIENDS == 0:
-			return "%s bölümünde hâlâ kafeste dostlarımız var. Hepsini tek koşuda bulabilir misin?" % entry.name
+			return Game.tr("%s bölümünde hâlâ kafeste dostlarımız var. Hepsini tek koşuda bulabilir misin?") % Game.level_name(entry.id)
 	return ""
 
 
@@ -52,9 +52,9 @@ static func _treasure() -> String:
 	for entry in Game.LEVELS:
 		var left: int = Game.TREASURES_PER_LEVEL - Game.level_treasures(entry.id)
 		if left == 1:
-			return "Bir hazine hâlâ %s bölümünde saklı!" % entry.name
+			return Game.tr("Bir hazine hâlâ %s bölümünde saklı!") % Game.level_name(entry.id)
 		if left > 1:
-			return "%s bölümünde %d gizli hazine varmış. Köşelere iyi bak!" % [entry.name, left]
+			return Game.tr("%s bölümünde %d gizli hazine varmış. Köşelere iyi bak!") % [Game.level_name(entry.id), left]
 	return ""
 
 
@@ -62,9 +62,9 @@ static func _medal() -> String:
 	for entry in Game.LEVELS:
 		var record := Game.level_record(entry.id)
 		if record.done and record.medal < 3:
-			return "%s: biraz daha hızlı koşarsan %s madalya senin!" % [entry.name, MEDALS[record.medal + 1]]
+			return Game.tr("%s: biraz daha hızlı koşarsan %s madalya senin!") % [Game.level_name(entry.id), Game.tr(MEDALS[record.medal + 1])]
 	return ""
 
 
 static func _goals() -> String:
-	return "Panoda %d hedef asılı. Bitirene altın var!" % Game.goals.active().size() if not Game.goals.active().is_empty() else ""
+	return Game.tr("Panoda %d hedef asılı. Bitirene altın var!") % Game.goals.active().size() if not Game.goals.active().is_empty() else ""

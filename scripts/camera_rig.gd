@@ -22,6 +22,33 @@ const PROBE_RADIUS := 0.25
 const PROBE_START_HEIGHT := 0.35
 const MIN_DISTANCE := 0.6
 const EASE_OUT_RATE := 4.0
+const EASE_IN_RATE := 22.0  ## toward the player, as long as the camera itself stays in the open
+
+## Something between camera and player: look over it from higher up when that shows more.
+const LIFT := deg_to_rad(26.0)
+const LIFT_GAIN := 1.2  ## metres of arm it must win
+const LIFT_FROM := 0.75  ## only when less than this share of the arm is free
+const LIFT_RATE := 3.5
+
+## In the air the view goes back and tips down a little: the landing spot stays in sight.
+const AIR_TILT := deg_to_rad(8.0)
+const AIR_BACK := 0.9
+const HIGH_TILT := deg_to_rad(16.0)  ## more, high above the ground
+const HIGH_FROM := 3.0
+const HIGH_TO := 6.5
+const AIR_AFTER := 0.1  ## seconds in the air before it starts
+const AIR_RATE := 4.0
+
+const RECENTRE_RATE := 11.0
+const RECENTRE_SECONDS := 0.7
+
+## Places with a view of their own: nodes in this group with the meta "camera" =
+## {radius, distance (added metres), pitch (radians, used while the camera helps)}.
+const HINT_GROUP := &"camera_hint"
+const HINT_RATE := 1.5
+## The fight with a boss (level child "Boss"): farther, steeper, and the camera keeps to the boss.
+const BOSS_HINT := {"distance": 2.4, "pitch": deg_to_rad(-29.0)}
+const BOSS_TURN_RATE := 1.5
 
 const FOV := 55.0
 const MIN_HORIZONTAL_FOV := 58.0  ## keeps a portrait screen from becoming a slit
@@ -76,6 +103,7 @@ static var intro_mode: int = Intro.AUTO
 static var _intro_shown := ""  ## the last world built: "again" in the same level shows no intro
 
 const Fx := preload("res://scripts/fx.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 var target: Node3D
 var camera: Camera3D
@@ -100,6 +128,14 @@ var _intro_wait := 0.0
 var _intro_time := INTRO_EASE
 var _landmark := Vector3.ZERO
 var _probe := SphereShape3D.new()
+var _lift := 0.0  ## 0..1
+var _air := 0.0  ## 0..1
+var _air_time := 0.0
+var _high := 0.0  ## 0..1
+var _recentre := 0.0  ## seconds left
+var _far := 0.0  ## metres added by the hint of this place
+var _hint_pitch := PITCH_DEFAULT
+var _boss: Node3D
 
 
 func _ready() -> void:
@@ -112,6 +148,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	Game.look_input.connect(_on_look_input)
+	Game.recentre_requested.connect(recentre)
 	Game.shake.connect(_on_shake)
 	Game.respawn_requested.connect(_on_respawn)
 	Game.state_changed.connect(_on_state_changed)
@@ -137,14 +174,20 @@ func _process(delta: float) -> void:
 	else:
 		_blend = minf(_blend + delta / TITLE_BLEND_SECONDS, 1.0)
 	if Game.is_playing():
+		_use_hint(delta)
+		_run_recentre(delta)
 		_auto_turn(delta)
 	elif Game.state == Game.State.WON:
-		yaw += 0.25 * delta
+		yaw += 0.25 * Motion.turn() * delta
 	var body := target as CharacterBody3D
 	var falling := Game.is_playing() and body != null and not body.is_on_floor() and body.velocity.y < -FALL_TILT_SPEED
 	_fall_tilt = move_toward(_fall_tilt, 1.0 if falling else 0.0, delta * (2.5 if falling else 3.5))
 	var pace := Vector2(body.velocity.x, body.velocity.z).length() if body and Game.is_playing() else 0.0
 	_pull = lerpf(_pull, smoothstep(PULL_FROM, PULL_TO, pace), 1.0 - exp(-3.0 * delta))
+	_air_time = _air_time + delta if Game.is_playing() and body and not body.is_on_floor() else 0.0
+	_air = lerpf(_air, 1.0 if _air_time > AIR_AFTER else 0.0, 1.0 - exp(-AIR_RATE * delta))
+	var ground: Dictionary = target.ground_below() if _air_time > AIR_AFTER and target.has_method(&"ground_below") else {}
+	_high = lerpf(_high, smoothstep(HIGH_FROM, HIGH_TO, ground.get("height", 0.0)), 1.0 - exp(-AIR_RATE * delta))
 	_look_ahead(delta, body)
 	_run_intro(delta, pace)
 	_follow(delta)
@@ -172,11 +215,51 @@ func _auto_turn(delta: float) -> void:
 	if body == null or _since_look < AUTO_TURN_DELAY:
 		return
 	var flat := Vector2(body.velocity.x, body.velocity.z)
+	if _boss:
+		var to := _boss.global_position - target.global_position
+		if Vector2(to.x, to.z).length() > 2.0:
+			yaw += sin(angle_difference(yaw, atan2(-to.x, -to.z)) * 0.5) * 2.0 * BOSS_TURN_RATE * Motion.turn() * delta
+		pitch = lerpf(pitch, _hint_pitch, 1.0 - exp(-AUTO_PITCH_RATE * Motion.turn() * 2.0 * delta))
+		return
 	if flat.length() < 2.0:
 		return
 	var diff := angle_difference(yaw, atan2(-flat.x, -flat.y))
-	yaw += sin(diff) * AUTO_TURN_RATE * minf(flat.length() / 7.0, 1.0) * delta
-	pitch = lerpf(pitch, PITCH_DEFAULT, 1.0 - exp(-AUTO_PITCH_RATE * delta))
+	yaw += sin(diff) * AUTO_TURN_RATE * Motion.turn() * minf(flat.length() / 7.0, 1.0) * delta
+	pitch = lerpf(pitch, _hint_pitch, 1.0 - exp(-AUTO_PITCH_RATE * Motion.turn() * delta))
+
+
+## Behind the player, quickly but without a cut.
+func recentre() -> void:
+	if Game.is_playing():
+		_recentre = RECENTRE_SECONDS
+
+
+func _run_recentre(delta: float) -> void:
+	if _recentre <= 0.0:
+		return
+	_recentre -= delta
+	var share := 1.0 - exp(-RECENTRE_RATE * delta)
+	yaw = wrapf(lerp_angle(yaw, target.global_rotation.y, share), -PI, PI)
+	pitch = lerpf(pitch, _hint_pitch, share)
+
+
+## Reads what the place asks for: the boss that is fought, else a node in HINT_GROUP in reach.
+func _use_hint(delta: float) -> void:
+	var hint := {}
+	_boss = null
+	var level := get_parent().get_node_or_null(^"Level")
+	var boss: Node3D = level.get_node_or_null(^"Boss") if level else null
+	if boss and boss.has_method(&"is_fighting") and boss.is_fighting():
+		_boss = boss
+		hint = BOSS_HINT
+	else:
+		for place: Node3D in get_tree().get_nodes_in_group(HINT_GROUP):
+			var wants: Dictionary = place.get_meta(&"camera", {})
+			if place.global_position.distance_to(target.global_position) < float(wants.get("radius", 0.0)):
+				hint = wants
+				break
+	_far = lerpf(_far, float(hint.get("distance", 0.0)), 1.0 - exp(-HINT_RATE * delta))
+	_hint_pitch = float(hint.get("pitch", PITCH_DEFAULT))
 
 
 ## Shows more of the way in front of a running player.
@@ -227,6 +310,8 @@ func _run_intro(delta: float, pace: float) -> void:
 	var step := minf(delta, 0.05)
 	if _intro_wait > 0.0:
 		_intro_wait -= step
+	elif Motion.reduced():
+		_intro = 0.0  # no flight back: a cut after the look at the landmark
 	else:
 		_intro = maxf(_intro - step / _intro_time, 0.0)
 
@@ -247,28 +332,32 @@ static func _is_test_run() -> bool:
 
 func _update_view(delta: float) -> void:
 	if Game.state == Game.State.TITLE:
-		_title_yaw = target.global_rotation.y + PI + sin(_title_time * TITLE_SWING_SPEED) * TITLE_SWING
+		_title_yaw = target.global_rotation.y + PI + sin(_title_time * TITLE_SWING_SPEED * Motion.turn()) * TITLE_SWING
 	var t := smoothstep(0.0, 1.0, _blend)
 	var view_yaw := lerp_angle(_title_yaw, yaw, t)
 	var view_pitch := lerpf(TITLE_PITCH, pitch, t)
-	view_pitch = maxf(view_pitch - FALL_TILT * smoothstep(0.0, 1.0, _fall_tilt) * t, PITCH_MIN)
+	var tilt := maxf(FALL_TILT * smoothstep(0.0, 1.0, _fall_tilt), AIR_TILT * _air + HIGH_TILT * _high)
+	var moves := Motion.camera_move()  # no airborne tilt or pull-back with reduced motion
+	view_pitch = maxf(view_pitch - tilt * moves * t, PITCH_MIN)
 	var wide := smoothstep(1.4, 1.75, get_viewport().get_visible_rect().size.aspect())
-	var distance := lerpf(lerpf(TITLE_DISTANCE, TITLE_WIDE_DISTANCE, wide), DISTANCE + PULL_BACK * _pull, t)
-	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
+	var distance := lerpf(lerpf(TITLE_DISTANCE, TITLE_WIDE_DISTANCE, wide), DISTANCE + (PULL_BACK * _pull + AIR_BACK * _air) * moves + _far, t)
 
 	# From the player's real position to the smoothed focus, then back along the arm.
 	var feet := target.get_global_transform_interpolated().origin
 	var start := feet + Vector3.UP * PROBE_START_HEIGHT
 	var pivot := _focus + Vector3.UP * lerpf(lerpf(TITLE_HEIGHT, TITLE_WIDE_HEIGHT, wide), FOCUS_HEIGHT, t) + _ahead * t
 	pivot = start + (pivot - start) * _free_fraction(start, pivot)
-	var free := distance * _free_fraction(pivot, pivot + look.z * distance)
-	var room := free
-	free = maxf(free, MIN_DISTANCE)
-	if free < _arm or delta <= 0.0 or t < 1.0:
+	view_pitch = _look_over(pivot, view_pitch, view_yaw, distance, delta, t)
+	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
+	var room := distance * _free_fraction(pivot, pivot + look.z * distance)
+	var free := maxf(room, MIN_DISTANCE)
+	if delta <= 0.0 or t < 1.0:
 		_arm = free
 	else:
-		_arm = lerpf(_arm, free, 1.0 - exp(-EASE_OUT_RATE * delta))
-	var place := pivot + look.z * minf(_arm, room)  # never into the wall
+		_arm = lerpf(_arm, free, 1.0 - exp(-(EASE_IN_RATE if free < _arm else EASE_OUT_RATE) * delta))
+	if _arm > room and not _in_the_open(pivot, pivot + look.z * _arm):
+		_arm = free
+	var place := pivot + look.z * (_arm if _arm > free else minf(_arm, room))
 	var close := smoothstep(CLOSE_FROM, CLOSE_TO, _arm) * t
 	_close = close if delta <= 0.0 else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
 	if _close > 0.001:
@@ -283,6 +372,39 @@ func _update_view(delta: float) -> void:
 	global_transform = Transform3D(look, place)
 	_update_fov()
 	_update_shake(delta)
+
+
+## Raises the view over something that takes most of the arm, if there is more room up there.
+func _look_over(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float, delta: float, t: float) -> float:
+	var goal := 0.0
+	if t >= 1.0 and delta > 0.0 and _intro <= 0.0:
+		var level_look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
+		var room := distance * _free_fraction(pivot, pivot + level_look.z * distance)
+		if room < distance * LIFT_FROM:
+			var high := Basis.from_euler(Vector3(maxf(view_pitch - LIFT, PITCH_MIN), view_yaw, 0.0))
+			if distance * _free_fraction(pivot, pivot + high.z * distance) > room + LIFT_GAIN:
+				goal = 1.0
+	_lift = lerpf(_lift, goal, 1.0 - exp(-LIFT_RATE * delta))
+	return maxf(view_pitch - LIFT * _lift, minf(view_pitch, PITCH_MIN))
+
+
+## True when a camera beyond an obstacle is neither inside it nor touching it: then it may take a
+## moment to come in. Seen from inside, walls have no front side.
+func _in_the_open(pivot: Vector3, place: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(place, pivot, Game.WORLD)
+	ray.hit_back_faces = false
+	var back := PhysicsRayQueryParameters3D.create(pivot, place, Game.WORLD)
+	if target is CollisionObject3D:
+		ray.exclude = [(target as CollisionObject3D).get_rid()]
+		back.exclude = ray.exclude
+	if space.intersect_ray(ray).is_empty() and not space.intersect_ray(back).is_empty():
+		return false
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _probe
+	query.transform = Transform3D(Basis.IDENTITY, place)
+	query.collision_mask = Game.WORLD
+	return space.intersect_shape(query, 1).is_empty()
 
 
 ## How much of the way from `from` to `to` is free of world geometry, 0..1.
@@ -302,7 +424,7 @@ func _update_fov() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
 	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(MIN_HORIZONTAL_FOV) * 0.5) / aspect))
-	camera.fov = clampf(needed, FOV, MAX_FOV) * lerpf(1.0, INTRO_FOV, smoothstep(0.0, 1.0, _intro))
+	camera.fov = clampf(needed, FOV, MAX_FOV) * lerpf(1.0, INTRO_FOV if Motion.camera_move() > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
 
 
 func _update_shake(delta: float) -> void:
@@ -312,6 +434,10 @@ func _update_shake(delta: float) -> void:
 	_dip = Fx.spring(_dip, 0.0, 3.6, 0.6, delta)
 	if absf(_dip.x) < 0.0005 and absf(_dip.y) < 0.02:
 		_dip = Vector2.ZERO
+	if Motion.reduced():
+		_trauma = 0.0  # also what was running when the setting was switched
+		_dip = Vector2.ZERO
+		amount = 0.0
 	camera.position = Vector3(sin(_shake_time * 1.7), sin(_shake_time * 2.3), 0.0) * SHAKE_OFFSET * amount \
 			+ Vector3(0.0, _dip.x, 0.0)
 	camera.rotation = Vector3(0.0, 0.0, sin(_shake_time * 1.1) * SHAKE_ROLL * amount)
@@ -322,19 +448,20 @@ func _on_look_input(delta: Vector2) -> void:
 		return
 	_since_look = 0.0
 	var turn: float = LOOK_SENSITIVITY * float(Game.setting("sensitivity"))
-	yaw = wrapf(yaw - delta.x * turn, -PI, PI)
-	pitch = clampf(pitch - delta.y * turn, PITCH_MIN, PITCH_MAX)
+	_recentre = 0.0
+	yaw = wrapf(yaw - delta.x * turn * (-1.0 if Game.setting("invert_x") else 1.0), -PI, PI)
+	pitch = clampf(pitch - delta.y * turn * (-1.0 if Game.setting("invert_y") else 1.0), PITCH_MIN, PITCH_MAX)
 
 
 func _on_shake(amount: float) -> void:
-	if not Game.setting("shake"):
+	if not Motion.shake():
 		return
 	_trauma = minf(_trauma + amount, 1.0)
 
 
 ## A landing pushes the picture down once; the spring brings it back.
 func _on_impact(power: float) -> void:
-	if not Game.setting("shake"):
+	if not Motion.shake():
 		return
 	# Half of the start speed is lost to the damping before the lowest point.
 	_dip.y -= maxf(power - DIP_FROM, 0.0) / (1.0 - DIP_FROM) * DIP * TAU * 3.6 * 2.0
@@ -352,6 +479,11 @@ func _on_respawn(xform: Transform3D) -> void:
 	_pull = 0.0
 	_ahead = Vector3.ZERO
 	_close = 0.0
+	_lift = 0.0
+	_air = 0.0
+	_air_time = 0.0
+	_high = 0.0
+	_recentre = 0.0
 
 
 func _on_state_changed(state: int) -> void:

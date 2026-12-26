@@ -90,7 +90,7 @@ func _refresh() -> void:
 		_finger = -1
 		return
 	var pad := "  (Y)" if not Input.get_connected_joypads().is_empty() else ""
-	button.text = TEXTS[offer][0] + pad
+	button.text = tr(TEXTS[offer][0]) + pad
 	note.text = TEXTS[offer][1]
 
 

@@ -33,7 +33,7 @@ func _ready() -> void:
 		out.store_string(file)
 		out.close()
 	elif FileAccess.file_exists(Game.SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+		Game.erase_save_files()
 	Game.apply_settings()
 	print("RESULT k_look: ", "ok" if _fails == 0 else "FAIL")
 	get_tree().quit(mini(_fails, 1))

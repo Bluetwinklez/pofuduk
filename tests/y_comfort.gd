@@ -13,6 +13,10 @@ var _look := Vector2.ZERO
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
 	Game.level_completed.connect(func(stats: Dictionary) -> void: _stats = stats)

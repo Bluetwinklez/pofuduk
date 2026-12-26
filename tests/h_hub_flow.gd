@@ -8,6 +8,10 @@ var _toasts: Array[String] = []
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().size = Vector2i(1688, 780)
 	var saved := Game.save.duplicate(true)

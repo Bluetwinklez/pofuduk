@@ -27,6 +27,14 @@ const WORLD_SHADER := preload("res://shaders/world.gdshader")
 const PLAIN_SHADER := preload("res://shaders/world_plain.gdshader")
 ## Vertex alpha of Sculta models: tells the shader to leave their colours without ground detail.
 const MODEL_ALPHA := 0.98
+## Plants that bend in the wind: how far their top goes (1 = about 14 cm). It is kept in the vertex
+## alpha, from 0.97 (still) down to 0.5; see shaders/world.gdshader.
+const SWAY := {
+	"grass_tuft": 0.45, "flower": 0.45, "bush": 0.35, "leaf_puff": 0.35, "tree_round": 0.8, "tree_fruit": 0.8,
+	"tree_pine": 0.7, "forest_fern": 0.6, "desert_palm": 1.0, "desert_tuft": 0.45,
+}
+## Models with these beginnings are round things: their facets are shaded as one soft surface.
+const ROUND: Array[String] = ["tree_", "bush", "leaf_puff", "rock_", "pebble", "log", "mushroom", "cloud", "forest_", "grass_tuft", "desert_rock", "desert_palm", "desert_cactus", "sky_", "nest", "egg"]
 
 static var _materials := {}
 ## Loaded Sculta models by name: one vertex-coloured surface each, null when missing.
@@ -75,6 +83,25 @@ static func use_shadow_proxy(root: Node3D, looks: MeshInstance3D, pieces: Array[
 	proxy.mesh = merge(pieces)
 	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	root.add_child(proxy)
+
+
+## Neighbouring sections share one shadow mesh, which saves a draw call in the shadow pass for each
+## of the others. `groups` are lists of section names; the sections stand at the origin of the level.
+static func share_shadows(level: Node3D, groups: Array) -> void:
+	for names: Array in groups:
+		var pieces: Array[Array] = []
+		var first: MeshInstance3D = null
+		for section_name: String in names:
+			var proxy := level.get_node_or_null(section_name + "/Shadows") as MeshInstance3D
+			if proxy == null:
+				continue
+			pieces.append([proxy.mesh, &"", Transform3D.IDENTITY])
+			if first == null:
+				first = proxy
+			else:
+				proxy.free()
+		if pieces.size() > 1:
+			first.mesh = merge(pieces)
 
 
 func _cast(mesh: Mesh, xform: Transform3D) -> void:
@@ -204,7 +231,77 @@ static func _load_model(path: String) -> ArrayMesh:
 			for index: int in part[Mesh.ARRAY_INDEX]:
 				indices.append(index + first)
 	root.free()
-	return null if verts.is_empty() else _colored_mesh(verts, normals, colors, indices)
+	if verts.is_empty():
+		return null
+	var model_name := path.get_file().get_basename()
+	if model_name != "coin":  # it has a shader of its own
+		normals = soft_normals(verts, normals, indices, 64.0 if is_round(model_name) else 40.0)
+		paint_model(model_name, verts, colors)
+	return _colored_mesh(verts, normals, colors, indices)
+
+
+static func is_round(model_name: String) -> bool:
+	return ROUND.any(func(start: String) -> bool: return model_name.begins_with(start))
+
+
+## Normals averaged over the triangles that meet in a point, as far as they lie within `limit`
+## degrees of each other: round things become smooth, real edges stay.
+static func soft_normals(verts: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, limit: float) -> PackedVector3Array:
+	var weights := PackedFloat32Array()
+	weights.resize(verts.size())
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var area := (verts[b] - verts[a]).cross(verts[c] - verts[a]).length()
+		weights[a] += area
+		weights[b] += area
+		weights[c] += area
+	# Points in the same place, as chains: the last one of each place and the one before each.
+	var last := {}
+	var before := PackedInt32Array()
+	before.resize(verts.size())
+	for i in verts.size():
+		var key := Vector3i((verts[i] * 2000.0).round())
+		before[i] = last.get(key, -1)
+		last[key] = i
+	var out := normals.duplicate()
+	var near := cos(deg_to_rad(limit))
+	for end: int in last.values():
+		if before[end] < 0:
+			continue
+		var i := end
+		while i >= 0:
+			var own := normals[i]
+			var sum := Vector3.ZERO
+			var k := end
+			while k >= 0:
+				if own.dot(normals[k]) > near:
+					sum += normals[k] * weights[k]
+				k = before[k]
+			if sum.length_squared() > 0.0:
+				out[i] = sum.normalized()
+			i = before[i]
+	return out
+
+
+## Darker and cooler at the foot, lighter at the top, and how far each point bends in the wind.
+static func paint_model(model_name: String, verts: PackedVector3Array, colors: PackedColorArray) -> void:
+	var low := INF
+	var high := -INF
+	for point in verts:
+		low = minf(low, point.y)
+		high = maxf(high, point.y)
+	var foot := Color(0.76, 0.78, 0.90) if is_round(model_name) else Color(0.86, 0.86, 0.94)
+	var top := Color(1.07, 1.06, 1.0)
+	var sway: float = SWAY.get(model_name, 0.0)
+	for i in verts.size():
+		var part := (verts[i].y - low) / maxf(high - low, 0.001)
+		var shade := foot.lerp(top, smoothstep(0.0, 0.9, part))
+		var alpha := colors[i].a
+		if sway > 0.0:
+			alpha = 0.97 - 0.47 * sway * part * part
+		colors[i] = Color(minf(colors[i].r * shade.r, 1.0), minf(colors[i].g * shade.g, 1.0), minf(colors[i].b * shade.b, 1.0), alpha)
 
 
 ## Adds a model to the section's merged mesh. False when the model is missing.
@@ -271,7 +368,7 @@ static func at(pos: Vector3, scale := Vector3.ONE, euler := Vector3.ZERO) -> Tra
 static func puff(parent: Node, pos: Vector3, color := Color.WHITE, count := 10, speed := 4.0) -> void:
 	var burst := CPUParticles3D.new()
 	burst.mesh = _puff_mesh()
-	burst.amount = count
+	burst.amount = preload("res://scripts/motion.gd").count(count)
 	burst.lifetime = 0.6
 	burst.one_shot = true
 	burst.explosiveness = 1.0

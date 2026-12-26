@@ -89,10 +89,13 @@ func _place(place: String, before: bool) -> void:
 		for view: Array in views:
 			plain.append(await _view(player, view, ""))
 		var look: Node = load(LOOK).apply(level)
+		# Drifting petals (meadow, village) are the one thing the look may add: one draw call, two triangles each.
+		var petals := look.get_node_or_null("Petals") as CPUParticles3D
+		var spare := Vector2i(petals.amount * 2, 1) if petals else Vector2i.ZERO
 		for i in views.size():
 			var cost := await _view(player, views[i], "")
 			print("%s view %d: look off %s, on %s (triangles, draw calls)" % [place, i, plain[i], cost])
-			if cost.y > plain[i].y or cost.x > plain[i].x:
+			if cost.y > plain[i].y + spare.y or cost.x > plain[i].x + spare.x:
 				_fails += 1
 				print("FAIL the look costs draw calls or triangles")
 		level.process_mode = Node.PROCESS_MODE_INHERIT

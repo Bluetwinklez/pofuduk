@@ -18,6 +18,10 @@ func _check(ok: bool, text: String) -> void:
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	# complete_level() writes the save file: put the owner's save back at the end.
 	var saved := Game.save.duplicate()
 	Game.reset_run()

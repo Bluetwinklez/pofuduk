@@ -284,3 +284,24 @@ Owners:
 - Audio (agy, writes only, the main session runs and checks): `scripts/sfx.gd`, `tests/s_audio.gd`, `tests/s_audio.tscn`.
 - UI (round 7): `scripts/hud.gd`, `scripts/touch_controls.gd`, settings and save fields in `scripts/game.gd`, hub files except `villagers.gd` visuals (`scripts/levels/level_hub.gd`, `parts_hub.gd`, `scripts/things/hub_spot.gd`, `level_portal.gd`), tests `u_*`, and the existing `c_*`, `t_menus`, `h_*` tests.
 - Web shell (agy, writes only): `pack.py`.
+
+## State after round 11 (2026-12-26)
+
+Hub village + 5 levels (meadow, snow, forest, desert, sky), 15 stars, 15 treasures. Suite: `tests/all_tests.sh`.
+
+New shared modules, use them instead of a second solution:
+- `scripts/i18n.gd`: the key is the exact Turkish text, `EN` holds the English one. Every new text on
+  screen needs an entry, or `i_i18n` fails. Text on boards in the world is fitted by `I18n.fit_signs`.
+- `scripts/motion.gd` ("Reduce motion"): every shake, hit-stop, flash, zoom, burst or pop asks here.
+- `scripts/landing_ring.gd`: ring on the ground while the player is in the air.
+- `scripts/things/blob_shadows.gd`: one MultiMesh with the spots of all enemies and bosses of a level.
+- `scripts/silhouette.gd`: the player behind scenery, by stencil. Figures and coins write stencil in
+  their shaders so that they are not tinted; a new shader for a figure must do the same. The node is
+  a child of the model that is not a MeshInstance3D.
+- Saving: only through `Game`; tests remove saves with `Game.erase_save_files()` (main, backup, tmp).
+- `scripts/native.gd`: safe area for the app and, through `#safe-probe` of `pack.py`, for the browser.
+- `pack.py` patches the engine's sound copy (godot issue 116750) and stops when the text is not found.
+
+Ledges: no hanging with the floor within `LEDGE_FLOOR` (0.6 m) under the feet.
+Draw calls (worst view / limit): meadow 68/72, snow 73/83, forest 92/97, desert 72/76, sky 75/80,
+hub 77/80. Forest triangles are within 1 % of the limit: free some before adding anything there.

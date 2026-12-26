@@ -4,7 +4,8 @@ render_mode specular_disabled;
 // above on level surfaces, wall detail from the side on steep ones, a soft two-step light and a
 // thin light rim. One texture holds both details (red ground, green wall), 0.5 = no change.
 // Positions are the mesh's own, so the paint sticks to things that move.
-// A vertex alpha below 1 marks a Sculta model: it keeps its plain colours.
+// A vertex alpha below 1 marks a Sculta model: it keeps its plain colours. From 0.97 down to 0.5
+// it also bends in the wind, the more the lower the alpha (LevelParts.SWAY).
 
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform float ground_amount = 0.0;
@@ -16,6 +17,8 @@ uniform vec3 dark_tint : source_color = vec3(1.0);
 uniform vec3 light_tint : source_color = vec3(1.0);
 uniform vec3 under_tint : source_color = vec3(1.0);
 uniform vec3 rim_color : source_color = vec3(0.0);
+uniform float broad = 0.0; // large warm and cool patches on the ground, they also hide the repeats
+uniform float pale_soft = 0.4; // how much less sun pale surfaces take, so that they keep their form
 
 varying vec3 place;
 varying vec3 facing;
@@ -26,6 +29,12 @@ void vertex() {
 		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
 	}
 	place = VERTEX;
+	float bend = COLOR.a < 0.975 ? clamp((0.97 - COLOR.a) / 0.47, 0.0, 1.0) : 0.0;
+	if (bend > 0.0) {
+		vec3 spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float gust = sin(TIME * 1.7 + spot.x * 0.35 + spot.z * 0.28) + 0.4 * sin(TIME * 4.1 + spot.x * 1.3 + spot.y);
+		VERTEX.xz += vec2(0.10, 0.06) * gust * bend;
+	}
 	facing = NORMAL;
 	painted = step(0.99, COLOR.a);
 }
@@ -44,6 +53,8 @@ void fragment() {
 	vec3 color = COLOR.rgb * mix(under_tint, vec3(1.0), clamp(n.y * 0.5 + 0.6, 0.0, 1.0));
 	color *= 1.0 + d * 2.0;
 	color *= mix(vec3(1.0), d < 0.0 ? dark_tint : light_tint, min(abs(d) * 6.0, 1.0));
+	float patch_tone = (texture(detail, place.zx / (ground_size * 6.3)).r - 0.5) * broad * up * painted;
+	color *= vec3(1.0) + patch_tone * vec3(1.3, 0.95, 0.5);
 	ALBEDO = color;
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION = rim_color * (color + 0.08) * edge * edge * edge * (1.0 - up);
@@ -53,5 +64,6 @@ void light() {
 	float l = dot(NORMAL, LIGHT);
 	// Full light a little earlier than in nature, with a soft step at the edge of the shade.
 	float ramp = mix(clamp(l, 0.0, 1.0), smoothstep(-0.05, 0.4, l) * 0.8, 0.6);
+	ramp *= 1.0 - pale_soft * smoothstep(0.25, 0.8, dot(ALBEDO, vec3(0.3, 0.6, 0.1)));
 	DIFFUSE_LIGHT += ramp * ATTENUATION * LIGHT_COLOR / PI;
 }

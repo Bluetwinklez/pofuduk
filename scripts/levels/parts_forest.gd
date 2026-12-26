@@ -146,6 +146,14 @@ static func _load_nodes(path: String, cap_color: Color) -> Dictionary:
 	return out
 
 
+## The matt part of a model with soft normals and shades, like Parts.model.
+static func _softened(model_name: String, mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	Parts.paint_model(model_name, arrays[Mesh.ARRAY_VERTEX], colors)
+	return Parts._colored_mesh(arrays[Mesh.ARRAY_VERTEX], Parts.soft_normals(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX], 64.0), colors, arrays[Mesh.ARRAY_INDEX])
+
+
 ## A whole model: [matt mesh or null, glow mesh or null].
 static func model_pair(model_name: String, cap_color := Color.TRANSPARENT) -> Array:
 	var id := "%s|%s" % [model_name, cap_color.to_html()]
@@ -157,7 +165,7 @@ static func model_pair(model_name: String, cap_color := Color.TRANSPARENT) -> Ar
 				matt.append([pair[0], &"", Transform3D.IDENTITY])
 			if pair[1]:
 				glow.append([pair[1], &"", Transform3D.IDENTITY])
-		_whole[id] = [null if matt.is_empty() else Parts.merge(matt), null if glow.is_empty() else Parts.merge(glow)]
+		_whole[id] = [null if matt.is_empty() else _softened(model_name, Parts.merge(matt)), null if glow.is_empty() else Parts.merge(glow)]
 	return _whole[id]
 
 

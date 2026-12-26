@@ -47,12 +47,17 @@ func _ready() -> void:
 ## Text of one paper, two lines.
 static func paper_text(goal: Dictionary) -> String:
 	var count: String = Game.goals.progress_text(goal)
-	return "%s  •  +%d altın\n%s%s" % [Game.goals.place_name(goal), Game.goals.reward(goal), Game.goals.task_text(goal),
-		"" if count == "" else "  %s" % count]
+	return Game.tr("%s  •  +%d altın") % [Game.goals.place_name(goal), Game.goals.reward(goal)] \
+			+ "\n" + Game.goals.task_text(goal) + ("" if count == "" else "  %s" % count)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		refresh()
 
 
 func refresh() -> void:
-	var lines := PackedStringArray([HEADING])
+	var lines := PackedStringArray([tr(HEADING)])
 	for goal: Dictionary in Game.goals.active():
 		lines.append(paper_text(goal))
 	while lines.size() <= Game.goals.ACTIVE:

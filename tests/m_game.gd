@@ -11,6 +11,10 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	var saved: Dictionary = Game.save.duplicate(true)
 	Game.save.levels = {}
 	Game.save.bank = 0

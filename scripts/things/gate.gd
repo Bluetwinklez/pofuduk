@@ -114,10 +114,15 @@ func _build_sign() -> void:
 	add_child(_sign)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_on_friends_changed(Game.friends_rescued, Game.friends_total)
+
+
 func _on_friends_changed(rescued: int, _total: int) -> void:
 	if opened:
 		return
-	_sign.text = "Arkadaş %d/%d" % [mini(rescued, Game.friends_needed), Game.friends_needed]
+	_sign.text = tr("Arkadaş %d/%d") % [mini(rescued, Game.friends_needed), Game.friends_needed]
 	if rescued >= Game.friends_needed:
 		_open()
 
@@ -142,4 +147,4 @@ func _on_near(_body: Node3D) -> void:
 	if opened or Time.get_ticks_msec() < _next_toast:
 		return
 	_next_toast = Time.get_ticks_msec() + 3000
-	Game.toast.emit("Kapı için %d arkadaş gerek" % Game.friends_needed)
+	Game.toast.emit(tr("Kapı için %d arkadaş gerek") % Game.friends_needed)

@@ -59,6 +59,10 @@ func real_tap(pos: Vector2, index := 0) -> void:
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	had_file = FileAccess.file_exists(Game.SAVE_PATH)
 	if had_file:
@@ -92,7 +96,7 @@ func _ready() -> void:
 	if had_file:
 		FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE).store_string(saved_file)
 	else:
-		DirAccess.remove_absolute(Game.SAVE_PATH)
+		Game.erase_save_files()
 	print("C_UI done, failures: ", fails)
 	get_tree().quit(1 if fails else 0)
 
@@ -195,7 +199,11 @@ func test_touch() -> void:
 	drag(0, origin + Vector2(-200, 0) * k)
 	check(is_equal_approx(Input.get_action_strength("move_left"), 1.0)
 			and not Input.is_action_pressed("move_right"), "drag left = full move_left")
-	drag(0, origin + Vector2(45, -45) * k)
+	# The base has followed the thumb: a new touch starts from its own place again.
+	touch(0, origin, false)
+	touch(0, origin, true)
+	k *= tc._unit
+	drag(0, origin + Vector2(40, -40) * k)
 	var right := Input.get_action_strength("move_right")
 	check(right > 0.3 and right < 0.6 and Input.get_action_strength("move_forward") > 0.3
 			and not Input.is_action_pressed("move_left"), "analog up-right %.2f" % right)

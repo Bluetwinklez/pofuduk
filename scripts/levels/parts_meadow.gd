@@ -529,7 +529,7 @@ static func pond(center: Vector3, rx: float, rz: float) -> ArrayMesh:
 		var pb := Vector3(sin(b) * rx, 0, cos(b) * rz) * (1.0 + 0.06 * sin(((i + 1) % CORNERS) * 2.6))
 		var deep := Color(0, 0, 0)
 		var edge := Color(1, 0, 0)
-		facets.tri(center, center + pa * 0.8, center + pb * 0.8, Vector3.UP, deep, deep, deep)
+		facets.tri(center, center + pa * 0.8, center + pb * 0.8, Vector3.UP, Color(0, 1, 0), deep, deep)
 		facets.tri(center + pa * 0.8, center + pa, center + pb, Vector3.UP, deep, edge, edge)
 		facets.tri(center + pa * 0.8, center + pb, center + pb * 0.8, Vector3.UP, deep, edge, deep)
 	return _colored_mesh(facets.verts, facets.normals, facets.colors, PackedInt32Array(range(facets.verts.size())))
@@ -561,10 +561,14 @@ void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float wave = sin(place.x * 1.7 + TIME * 0.9 + sin(place.z * 1.3 + TIME * 0.6) * 1.6) * sin(place.z * 2.1 - TIME * 0.7);
-	vec3 color = mix(vec3(0.24, 0.66, 0.86), vec3(0.42, 0.80, 0.92), smoothstep(0.1, 0.9, wave));
-	color = mix(color, vec3(0.93, 0.99, 1.0), smoothstep(0.86, 0.95, wave));
-	color = mix(color, vec3(0.88, 0.97, 0.98), smoothstep(0.55, 0.75, COLOR.r + wave * 0.12));
+	// red: 1 at the bank, green: 1 in the middle. Two bent waves meet in a net of soft light lines.
+	vec2 bent = place.xz + 0.45 * sin(place.zx * 1.9 + vec2(TIME * 0.7, -TIME * 0.6));
+	float net = 1.0 - abs(sin(bent.x * 1.5 + bent.y * 0.7 + TIME * 0.35) + sin(bent.y * 1.7 - bent.x * 0.6 - TIME * 0.3)) * 0.5;
+	vec3 color = mix(vec3(0.42, 0.84, 0.90), vec3(0.12, 0.52, 0.80), smoothstep(-0.7, 0.8, COLOR.g - COLOR.r));
+	color = mix(color, vec3(0.66, 0.93, 0.97), smoothstep(0.80, 1.0, net) * 0.6);
+	float lap = COLOR.r + 0.10 * sin(place.x * 2.6 + TIME * 1.1) * sin(place.z * 2.3 - TIME * 0.8) + 0.06 * sin(TIME * 1.4);
+	color = mix(color, vec3(0.80, 0.96, 0.98), smoothstep(0.28, 0.34, lap) * (1.0 - smoothstep(0.38, 0.48, lap)) * 0.7);
+	color = mix(color, vec3(0.94, 0.99, 1.0), smoothstep(0.58, 0.68, lap));
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));
 	}

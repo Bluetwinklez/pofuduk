@@ -30,6 +30,9 @@ const THEMES := {
 const PICTURE_WIDTH := 3.9
 const PICTURE_HEIGHT := 3.4
 const SIGN_HEIGHT := 4.62
+## Blue board of hub_sign between its side planks (model metres), and the widest a name may get.
+const BOARD_WIDTH := 5.48
+const NAME_WIDTH := 4.9
 ## Size of the whole gate. The sign has to stay in the picture when the player stands before it.
 const SIZE := 0.86
 const SPOT := Vector3(0, 0, 1.9)
@@ -79,7 +82,7 @@ func _ready() -> void:
 	SpotScript.add_ring(parts, SPOT, theme.tint)
 	parts.finish()
 	_build_picture(theme)
-	var name_label := HubParts.label(entry.name, 0.82 * SIZE, 5.3 * SIZE)
+	var name_label := HubParts.label(entry.name, 0.82 * SIZE, NAME_WIDTH * SIZE)
 	name_label.name = "NameLabel"
 	name_label.position = Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
 	add_child(name_label)
@@ -165,7 +168,7 @@ func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, 
 
 func _enter() -> void:
 	if not _open:
-		Game.toast.emit("Önce: %s" % Game.level_name(entry.needs))
+		Game.toast.emit(tr("Önce: %s") % Game.level_name(entry.needs))
 		return
 	Sfx.play(&"gate")
 	Game.set_level(entry.id, true)

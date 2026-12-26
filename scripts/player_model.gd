@@ -20,7 +20,9 @@ extends RefCounted
 ## If a file is missing or a part has the wrong name, the simple built-in animal at the end of
 ## this script is used instead.
 
+const FIGURE_SHADER := preload("res://shaders/figure.gdshader")
 const FaceScript := preload("res://scripts/model_face.gd")
+const Silhouette := preload("res://scripts/silhouette.gd")
 const PARTS: Array[String] = ["Body", "Head", "Tail", "FootL", "FootR"]
 const EXTRA_PARTS: Array[String] = ["EarL", "EarR", "ArmL", "ArmR"]
 
@@ -112,7 +114,7 @@ const CAPE_FITS := {"cat": {"drop": 0.8, "flare": 0.3}, "fox": {"drop": 0.62, "f
 const GLASSES_FITS := {"frog": {"size": Vector3(1.05, 1.2, 1.0), "move": Vector3(0, 0, 0.01)}}
 const INK_LINE := Color(0.12, 0.09, 0.17)
 
-static var _material: StandardMaterial3D
+static var _material: ShaderMaterial
 ## Animal id -> Array of { name, pivot, mesh }.
 static var _cache := {}
 ## Hat id -> Mesh, or null when the file cannot be used.
@@ -152,6 +154,7 @@ static func build(id: String, hat := "", acc := "") -> Node3D:
 	_attach_hat(root, id, hat)
 	_attach_wear(root, id, acc)
 	_attach_lids(root, id)
+	Silhouette.attach(root, "%s/%s/%s" % [id, hat, acc])
 	return root
 
 
@@ -387,7 +390,7 @@ static func friend(id: String) -> Array:
 	if not _friends.has(id):
 		var parts := model_parts("friend_" + id)
 		if parts.has("Near") and parts.has("Far"):
-			_friends[id] = [parts.Near, parts.Far]
+			_friends[id] = [parts.Near, _join([[_softened(parts.Far), Vector3.ZERO], [_far_eyes(FACES[id], id == "penguin"), Vector3.ZERO]])]
 		else:
 			var root := build(id)
 			var whole: Array[Array] = []
@@ -401,6 +404,52 @@ static func friend(id: String) -> Array:
 			root.free()
 			_friends[id] = [_join(whole), blobs.to_mesh(_shared_material())]
 	return _friends[id]
+
+
+## The few big facets of a far mesh shaded as one soft surface.
+static func _softened(mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	arrays[Mesh.ARRAY_NORMAL] = load("res://scripts/level_parts.gd").soft_normals(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX], 75.0)
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
+
+
+## Two dark eyes with a light in them for the far mesh, 20 triangles: a face still reads from afar.
+## `patch` adds the pale fur around them (8 triangles each).
+static func _far_eyes(face: Dictionary, patch: bool) -> ArrayMesh:
+	const RIM := 8
+	var arrays := _empty_arrays()
+	var size: float = face.size
+	var depth: float = float(face.far) * size
+	for side: float in [-1.0, 1.0]:
+		var at := Vector3(face.at.x * side, face.at.y, face.at.z)
+		var turn := Basis.from_euler(Vector3(deg_to_rad(face.pitch), -deg_to_rad(face.yaw) * side, 0))
+		var base: int = arrays[Mesh.ARRAY_VERTEX].size()
+		var points: Array[Vector3] = [Vector3(0, 0, -depth)]
+		for i in RIM:
+			var angle := TAU * i / RIM
+			points.append(Vector3(cos(angle) * size * 0.5, sin(angle) * size * 0.6, -depth * 0.35))
+			arrays[Mesh.ARRAY_INDEX].append_array(PackedInt32Array([base, base + 1 + i, base + 1 + (i + 1) % RIM]))
+		if patch:
+			var around: int = base + points.size()
+			points.append(Vector3(0, -size * 0.15, -depth * 0.5))
+			for i in RIM:
+				var angle := TAU * i / RIM
+				points.append(Vector3(cos(angle) * size * 0.95, sin(angle) * size * 1.15 - size * 0.15, depth * 0.1))
+				arrays[Mesh.ARRAY_INDEX].append_array(PackedInt32Array([around, around + 1 + i, around + 1 + (i + 1) % RIM]))
+		# The light, up and to the same side in both eyes.
+		var light := base + points.size()
+		for corner: Vector2 in [Vector2(-0.02, 0.18), Vector2(0.11, 0.05), Vector2(0.24, 0.18), Vector2(0.11, 0.31)]:
+			points.append(Vector3(corner.x * size, corner.y * size, -depth * 1.06))
+		arrays[Mesh.ARRAY_INDEX].append_array(PackedInt32Array([light, light + 1, light + 2, light, light + 2, light + 3]))
+		for i in points.size():
+			arrays[Mesh.ARRAY_VERTEX].append(at + turn * points[i])
+			arrays[Mesh.ARRAY_NORMAL].append(turn * Vector3.FORWARD)
+			arrays[Mesh.ARRAY_COLOR].append(Color(0.13, 0.09, 0.14) if i <= RIM else (face.lid if i < light - base else Color.WHITE))
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Joins [mesh, place] pairs that already have vertex colours.
@@ -494,13 +543,12 @@ static func _transform_in(node: Node3D, scene: Node) -> Transform3D:
 	return xform
 
 
-## One material for every animal and hat: the colours are in the vertices.
-static func _shared_material() -> StandardMaterial3D:
+## One material for every animal and hat: the colours are in the vertices. scripts/look.gd gives it
+## the light edge of the place, and the plain shader on the lowest quality.
+static func _shared_material() -> ShaderMaterial:
 	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.85
+		_material = ShaderMaterial.new()
+		_material.shader = FIGURE_SHADER
 	return _material
 
 

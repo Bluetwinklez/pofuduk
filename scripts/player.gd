@@ -9,6 +9,7 @@ const PlayerModel := preload("res://scripts/player_model.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const Motion := preload("res://scripts/limb_motion.gd")
+const LandingRing := preload("res://scripts/landing_ring.gd")
 
 # Ground and air movement
 const RUN_SPEED := 7.0
@@ -72,6 +73,7 @@ const LEDGE_MIN := 0.9  ## height of a reachable edge above the feet
 const LEDGE_MAX := 1.7
 const LEDGE_HANG := 1.15  ## the feet hang this far below the edge
 const LEDGE_MAX_RISE := 3.0
+const LEDGE_FLOOR := 0.6  ## no hanging with the floor this near under the feet (a cage on a terrace)
 const LEDGE_COOLDOWN := 0.3
 const CLIMB_TIME := 0.28
 
@@ -101,6 +103,7 @@ const STEP_SOUND_DB := -21.0
 const TURN_SQUASH_PAUSE := 0.3
 const HURT_STOP := 0.07  ## seconds
 const FLASH_TIME := 0.07
+const Calm := preload("res://scripts/motion.gd")
 
 enum Move { NORMAL, ATTACK, DIVE, SLIDE, ROLL, POUND_HANG, POUND_FALL, POUND_LAND, HURT, LEDGE, CLIMB }
 
@@ -109,6 +112,7 @@ var move: int = Move.NORMAL
 var _move_time := 0.0
 var _grounded := false
 var _on_ice := false
+var _below := {}  ## the last look straight down, see ground_below
 var _force_air := false  ## set by bounce, launch and knockback until the next move
 var _heading := Vector3.FORWARD
 var _carry := Vector3.ZERO  ## platform speed kept while in the air
@@ -170,6 +174,8 @@ var _cape_rest := Transform3D.IDENTITY
 var _hat: Motion.Limb  ## or null
 var _drive := Motion.Drive.new()
 var _flash := 0.0
+var _tint: StandardMaterial3D  ## the soft hurt tint of reduced motion
+var _tinted: Array[MeshInstance3D] = []
 var _flash_kept := {}  ## mesh node -> its own material override
 var _clock := 0.0
 var _shadow: MeshInstance3D
@@ -192,6 +198,7 @@ func _ready() -> void:
 	_build_visual()
 	_build_shadow()
 	_build_dust()
+	add_child(LandingRing.new())
 	_rebuild_model(Game.character_id())
 	Game.character_changed.connect(_rebuild_model)
 	Game.hat_changed.connect(func(_hat: String) -> void: _rebuild_model(Game.character_id()))
@@ -220,7 +227,8 @@ func take_hit(from_pos: Vector3, amount := 1) -> void:
 	_set_move(Move.HURT)
 	_leave_ground()
 	_squash = -0.3
-	_start_flash()
+	if not Calm.reduced():
+		_start_flash()
 	Fx.hit_stop(self, HURT_STOP)
 
 
@@ -253,6 +261,18 @@ func is_pounding() -> bool:
 
 func is_rolling() -> bool:
 	return move == Move.ROLL
+
+
+func is_airborne() -> bool:
+	return not _grounded and move != Move.LEDGE and move != Move.CLIMB
+
+
+## The ground straight under the feet: {position, normal, height above it}. Empty over a hole
+## or higher than SHADOW_RANGE.
+func ground_below() -> Dictionary:
+	if _below.is_empty():
+		return {}
+	return {"position": _below.position, "normal": _below.normal, "height": global_position.y - _below.position.y}
 
 
 # --- Main loop ---
@@ -313,7 +333,7 @@ func _read_input() -> Vector3:
 		_attack_buffer = BUFFER_TIME
 	if Input.is_action_just_pressed("roll"):
 		_roll_buffer = BUFFER_TIME
-	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back", Native.move_dead_zone())
 	if stick == Vector2.ZERO:
 		return Vector3.ZERO
 	var back := Vector3.BACK
@@ -776,7 +796,7 @@ func _try_ledge(wish: Vector3) -> bool:
 	hang.y = edge.y - LEDGE_HANG
 	if not _has_headroom(edge + into * 0.3) or not _has_headroom(Vector3(hang.x, edge.y, hang.z)):
 		return false
-	if not _ray(hang + Vector3.UP * 0.5, hang + Vector3.DOWN * 0.2).is_empty():
+	if not _ray(hang + Vector3.UP * 0.5, hang + Vector3.DOWN * LEDGE_FLOOR).is_empty():
 		return false  # the floor is right below: stepping down is better than hanging
 	_ledge_body = top.collider
 	var to_local := _ledge_body.global_transform.affine_inverse()
@@ -940,6 +960,7 @@ func _build_visual() -> void:
 
 func _rebuild_model(id: String) -> void:
 	_end_flash()
+	_soft_tint(0.0)
 	if _model:
 		_spin.remove_child(_model)
 		_model.queue_free()
@@ -1081,7 +1102,9 @@ func _animate(delta: float) -> void:
 	_animate_body(delta, running)
 	_animate_feet(delta, speed, running)
 	_animate_limbs(delta, running)
-	_visual.visible = _invulnerable <= 0.0 or fmod(_invulnerable, 0.16) < 0.1
+	var calm := Calm.reduced()
+	_visual.visible = calm or _invulnerable <= 0.0 or fmod(_invulnerable, 0.16) < 0.1
+	_soft_tint(Calm.hurt_alpha(_invulnerable, INVULNERABLE_TIME) if calm else 0.0)
 	if _flash > 0.0:
 		_flash -= delta
 		if _flash <= 0.0:
@@ -1272,6 +1295,26 @@ func _animate_limbs(delta: float, running: float) -> void:
 		_hat.node.position = _hat.at + Vector3.UP * _hat.bend_angle()
 
 
+## With reduced motion, instead of the hurt blink and flash: a tint over the animal that fades.
+func _soft_tint(alpha: float) -> void:
+	if alpha <= 0.0:
+		for node: MeshInstance3D in _tinted:
+			if is_instance_valid(node):
+				node.material_overlay = null
+		_tinted.clear()
+		return
+	if _tint == null:
+		_tint = StandardMaterial3D.new()
+		_tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tint.albedo_color = Color(1.0, 0.42, 0.42, alpha)
+	if _tinted.is_empty() and _model:
+		for node: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+			if node.material_overlay == null:
+				node.material_overlay = _tint
+				_tinted.append(node)
+
+
 ## One frame or two in a plain light colour: the hit is seen even when the sound is off.
 func _start_flash() -> void:
 	_end_flash()
@@ -1303,6 +1346,7 @@ func _pose(part: String, offset: Vector3, turn := Vector3.ZERO) -> void:
 func _update_shadow() -> void:
 	var from := global_position + Vector3.UP * 0.3
 	var hit := _ray(from, from + Vector3.DOWN * SHADOW_RANGE)
+	_below = hit
 	_shadow.visible = not hit.is_empty()
 	_on_ice = not hit.is_empty() and global_position.y - hit.position.y < 0.3 and (hit.collider as Node).is_in_group(ICE_GROUP)
 	if hit.is_empty():

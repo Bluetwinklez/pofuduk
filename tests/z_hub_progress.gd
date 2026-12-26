@@ -32,6 +32,10 @@ static func apply_save(state: String) -> void:
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	var saved := Game.save.duplicate(true)
 	Game.in_hub = true
 	Game.toast.connect(func(text: String) -> void: _toasts.append(text))

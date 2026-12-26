@@ -7,6 +7,7 @@ extends Node
 
 const PlayerScript := preload("res://scripts/player.gd")
 const HubShot := preload("res://tests/h_hub_shot.gd")
+const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
 ## Per level: most triangles in the whole level, in one view, most draw calls in one view. About 5 %
 ## above what was measured; no view may go past 110000 triangles.
 const BUDGETS := {
@@ -15,7 +16,7 @@ const BUDGETS := {
 	"forest": [150500, 102500, 97],
 	"desert": [102000, 56000, 76],
 	"sky": [100000, 60000, 80],
-	"hub": [90000, 90000, 90],
+	"hub": [90000, 80000, 80],
 }
 const SPOTS := 10
 ## Player position and camera direction. The other levels use evenly spaced spots of their path.
@@ -97,6 +98,15 @@ func _level(entry: Dictionary, windowed: bool) -> void:
 		for i in views.size():
 			var found := await _view(player, views[i], "%s_%d" % [id, i])
 			worst = Vector2i(maxi(worst.x, found.x), maxi(worst.y, found.y))
+		if Game.in_hub:
+			# The feast of a finished village, seen from the arrival: three bursts in the air.
+			var show: Node3D = FireworksScript.new()
+			level.add_child(show)
+			await get_tree().create_timer(1.7).timeout
+			var found := await _view(player, views[0], "%s_fireworks" % id)
+			worst = Vector2i(maxi(worst.x, found.x), maxi(worst.y, found.y))
+			_check(show.shots >= 3, "fireworks were running")
+			show.free()
 		print("%s worst view: %d triangles (budget %d), %d draw calls (budget %d)" % [id, worst.x, budget[1], worst.y, budget[2]])
 		_check(worst.x <= budget[1], "%s view triangles" % id)
 		_check(worst.y <= budget[2], "%s view draw calls" % id)

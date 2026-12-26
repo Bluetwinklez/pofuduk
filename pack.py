@@ -1,16 +1,32 @@
 # Makes the web build small enough to share: the engine is stored compressed and unpacked in the page.
-# Usage (from the project folder, after the Web export):  python pack.py <output folder>
+# Usage (from the project folder, after the Web export):  python pack.py <output folder> [<export folder, default build/web>]
 import gzip, json, os, re, shutil, sys
 
 TITLE = 'Pofuduk'
 THEME_COLOR = '#78c2f5'
 
 out = sys.argv[1]
+W = sys.argv[2].rstrip('/\\') + '/' if len(sys.argv) > 2 else 'build/web/'
+
+# iPhone Safari memory: the engine copies the whole sound before every playback (godot issue 116750,
+# fix not merged yet: godot PR 118271). An AudioBuffer may be shared by any number of source nodes and
+# nothing writes into it after it is filled, so the packed copy plays the one that exists.
+# Checked before anything is written: an engine update must not drop the fix without a word.
+AUDIO_COPY = 'getAudioBuffer(){return this._duplicateAudioBuffer()}'
+AUDIO_SHARE = 'getAudioBuffer(){return this._audioBuffer}'
+with open(W + 'index.js', encoding='utf-8', newline='') as f:
+    engine_js = f.read()
+found = engine_js.count(AUDIO_COPY)
+if found != 1:
+    sys.exit(f'pack.py: expected exactly one "{AUDIO_COPY}" in {W}index.js, found {found}. '
+             'The engine changed: check whether the sound memory fix is still needed, then update pack.py.')
+
 os.makedirs(out, exist_ok=True)
-W = 'build/web/'
 with open(W + 'index.wasm', 'rb') as f:
     open(out + '/engine.bin', 'wb').write(gzip.compress(f.read(), 9, mtime=0))
-for name in ('index.js', 'index.pck', 'index.audio.worklet.js', 'index.audio.position.worklet.js'):
+with open(out + '/index.js', 'w', encoding='utf-8', newline='') as f:
+    f.write(engine_js.replace(AUDIO_COPY, AUDIO_SHARE))
+for name in ('index.pck', 'index.audio.worklet.js', 'index.audio.position.worklet.js'):
     shutil.copy(W + name, out + '/' + name)
 
 # Optional home-screen icons if icon_512.png sits next to pack.py.
@@ -73,6 +89,17 @@ html, body {{
 	-webkit-tap-highlight-color: transparent;
 	overscroll-behavior: none;
 }}
+/* Read by scripts/native.gd: the browser turns the notch and home indicator into padding here. */
+#safe-probe {{
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	visibility: hidden;
+	pointer-events: none;
+	padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}}
 #turn {{
 	display: none;
 	position: fixed;
@@ -122,10 +149,18 @@ html, body {{
 	#turn:not(.off) {{ display: flex; }}
 }}
 ''', 1)
-s = s.replace('<canvas id="canvas">', '''<div id="turn"><span>&#128241;</span>Telefonu yan çevir
+s = s.replace('<canvas id="canvas">', '''<div id="turn"><span>&#128241;</span><b id="turn-text">Telefonu yan çevir</b>
 <button type="button" onclick="document.getElementById('turn').classList.add('off')">Böyle oyna</button></div>
+<script>
+if (!/^tr\\b/i.test(navigator.language || '')) {
+  document.documentElement.lang = 'en';
+  document.getElementById('turn-text').textContent = 'Turn your phone sideways';
+  document.querySelector('#turn button').textContent = 'Play like this';
+}
+</script>
+<div id="safe-probe" aria-hidden="true"></div>
 <canvas id="canvas">''', 1)
-assert 'id="turn"' in s and 'viewport-fit=cover' in s and 'rel="manifest"' in s
+assert 'id="turn"' in s and 'id="safe-probe"' in s and 'viewport-fit=cover' in s and 'rel="manifest"' in s
 s = re.sub(r'<img id="status-splash"[^>]*>',
            f'<p id="status-splash" style="color:#fff;font:700 44px system-ui">{TITLE}</p>', s)
 s = s.replace('background-color: black', f'background-color: {THEME_COLOR}')
@@ -307,7 +342,8 @@ s = s[:i] + '''<script>
       hint.id = 'a2hs-hint';
       hint.setAttribute('role', 'status');
       hint.setAttribute('aria-live', 'polite');
-      hint.textContent = 'Tam ekran için: Paylaş → Ana Ekrana Ekle';
+      hint.textContent = /^tr\\b/i.test(navigator.language || '') ? 'Tam ekran için: Paylaş → Ana Ekrana Ekle'
+        : 'For full screen: Share → Add to Home Screen';
       let dismissed = false;
       let hideTimer = 0;
       const dismiss = (e) => {

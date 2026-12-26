@@ -1,8 +1,12 @@
 extends Control
-## On-screen controls: floating movement stick (left half), three round buttons (bottom right),
-## camera drag (rest of the right half). The setting "left_handed" swaps the sides, "button_size"
-## scales the three buttons. Multi-touch by touch index; a finger keeps one role from touch down
-## to touch up. The mouse arrives here too (emulated as touch).
+## On-screen controls: movement stick (left half), three round buttons (bottom right), camera drag
+## (rest of the right half; a double tap there puts the camera behind the player). Multi-touch by
+## touch index; a finger keeps one role from touch down to touch up. The mouse arrives here too
+## (emulated as touch). Settings: left_handed, button_size, button_opacity, fixed_stick.
+## The size on the glass is kept between limits, whatever the screen (see touch_scale.gd).
+## With a game controller in use the controls hide; the next touch brings them back.
+
+const TouchScale := preload("res://scripts/touch_scale.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -12,14 +16,32 @@ const TOP_BAR := 110.0
 const STICK_AREA := 0.5
 const STICK_RADIUS := 90.0
 const KNOB_RADIUS := 40.0
-const DEAD_ZONE := 0.12
+## Share of the radius without effect, share with the full value, and the bend between them: above 1
+## is finer near the middle. The player runs at full speed from 0.893 on (STICK_GAIN), which is a
+## push of 85 % of the radius.
+const DEAD_ZONE := 0.10
+const FULL_ZONE := 0.92
+const CURVE := 1.25
+## In the fixed place the stick can be grabbed this many radii from its middle.
+const FIXED_REACH := 1.8
 ## Extra reach around a button for touching it, and for staying on it.
-const PRESS_SLOP := 8.0
-const HOLD_SLOP := 28.0
+const PRESS_SLOP := 24.0
+const HOLD_SLOP := 48.0
+## A double tap: longest touch, longest pause between the two, farthest slide and distance apart,
+## and how far from the buttons it must be (a missed button is no double tap).
+const TAP_MSEC := 220
+const TAP_PAUSE_MSEC := 320
+const TAP_SLIDE := 16.0
+const TAP_APART := 110.0
+const TAP_CLEAR := 70.0
 ## Setting "button_size" -> scale of the buttons and of the room between them.
 const SIZES: Array[float] = [0.82, 1.0, 1.2]
-const MIN_FONT := 21
+## Smallest text in points, and the smallest side button that has room for it.
+const MIN_FONT := 11.0
+const MIN_SIDE_BUTTON := 0.9
 const PRESSED_SCALE := 0.92
+## Setting "button_opacity" -> strength of the button face, its rim and its text, and of the resting stick.
+const FACES: Array[Array] = [[0.28, 0.45, 0.7, 0.6], [0.62, 0.75, 1.0, 1.0], [0.92, 1.0, 1.0, 1.7]]
 
 enum Role { NONE, STICK, BUTTON, CAMERA, PAUSE }
 
@@ -35,6 +57,10 @@ var _fingers: Dictionary = {}
 ## actions this node is currently pressing (never release what the keyboard holds)
 var _pressed: Dictionary = {}
 var _stick_origin := Vector2.ZERO
+var _unit := 1.0  ## correction for the size of the screen
+var _pad := false  ## a controller is in use
+var _tap_at := Vector2.INF
+var _tap_msec := 0
 
 
 class Disc extends Control:
@@ -60,6 +86,7 @@ class Disc extends Control:
 class RoundButton extends Disc:
 	var color := Color.WHITE
 	var down := false
+	var face: Array = FACES[1]
 	## Diameter and text size at the normal button size.
 	var base := 100.0
 	var base_font := 28
@@ -69,13 +96,18 @@ class RoundButton extends Disc:
 	func set_down(value: bool) -> void:
 		var changed := down != value
 		down = value
-		fill = Color(color, 0.95) if down else Color(color, 0.62)
-		rim = Color(1, 1, 1, 1.0 if down else 0.75)
+		fill = Color(color.lightened(0.15), 0.95) if down else Color(color, face[0])
+		rim = Color(1, 1, 1, 1.0 if down else face[1])
+		label.modulate.a = 1.0 if down else face[2]
 		underside = 0.06 if down else 0.15
 		pivot_offset = size * 0.5
 		if changed and is_inside_tree():
 			if _spring:
 				_spring.kill()
+			if preload("res://scripts/motion.gd").reduced():
+				scale = Vector2.ONE  # the colour and rim above already show the press
+				queue_redraw()
+				return
 			_spring = create_tween()
 			if down:
 				_spring.tween_property(self, "scale", Vector2.ONE * PRESSED_SCALE, 0.05)
@@ -84,10 +116,10 @@ class RoundButton extends Disc:
 						.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		queue_redraw()
 
-	func resize_to(factor: float) -> void:
+	func resize_to(factor: float, min_font: int) -> void:
 		size = Vector2.ONE * base * factor
 		pivot_offset = size * 0.5
-		label.add_theme_font_size_override("font_size", maxi(roundi(base_font * factor), MIN_FONT))
+		label.add_theme_font_size_override("font_size", maxi(roundi(base_font * factor), min_font))
 		queue_redraw()
 
 
@@ -105,8 +137,10 @@ func _ready() -> void:
 	resized.connect(_layout)
 	Game.state_changed.connect(_on_state_changed)
 	Game.settings_changed.connect(_layout)
+	Input.joy_connection_changed.connect(_on_pad_connection)
+	_pad = not Input.get_connected_joypads().is_empty()
 	_layout()
-	visible = Game.is_playing()
+	_show()
 
 
 func _disc(diameter: float) -> Disc:
@@ -146,9 +180,16 @@ func left_handed() -> bool:
 
 
 func _layout() -> void:
-	var k: float = SIZES[clampi(int(Game.setting("button_size")), 0, SIZES.size() - 1)]
+	_unit = TouchScale.correction(get_viewport(), 148.0 * get_global_transform().get_scale().x) if is_inside_tree() else 1.0
+	var k: float = SIZES[clampi(int(Game.setting("button_size")), 0, SIZES.size() - 1)] * _unit
+	var face: Array = FACES[clampi(int(Game.setting("button_opacity")), 0, FACES.size() - 1)]
 	for button: RoundButton in buttons.values():
-		button.resize_to(k)
+		var factor := k if button == buttons[&"jump"] else maxf(k, MIN_SIDE_BUTTON * _unit)
+		button.resize_to(factor, ceili(MIN_FONT * minf(TouchScale.units_per_point(get_viewport()), 2.1)))
+		button.face = face
+		button.set_down(button.down)
+	stick_base.size = Vector2.ONE * stick_radius() * 2.0
+	stick_knob.size = Vector2.ONE * KNOB_RADIUS * _unit * 2.0
 	var jump_center := size - Vector2(SIDE + 74.0 * k, MARGIN + 74.0 * k)
 	_center_on(buttons[&"jump"], _side(jump_center))
 	_center_on(buttons[&"attack"], _side(jump_center + Vector2(-158.0, 14.0) * k))
@@ -162,9 +203,18 @@ func _side(point: Vector2) -> Vector2:
 	return Vector2(size.x - point.x, point.y) if left_handed() else point
 
 
+func stick_radius() -> float:
+	return STICK_RADIUS * _unit
+
+
+## Middle of the resting stick, for the side it is on.
+func stick_home() -> Vector2:
+	return _side(Vector2(SIDE + 130.0 * _unit, size.y - MARGIN - 130.0 * _unit))
+
+
 ## Left and right end of the room between the resting stick and the buttons.
 func free_span() -> Vector2:
-	var stick := SIDE + 130.0 + STICK_RADIUS
+	var stick := SIDE + 130.0 * _unit + stick_radius()
 	var attack: Control = buttons[&"attack"]
 	if left_handed():
 		return Vector2(attack.position.x + attack.size.x, size.x - stick)
@@ -177,14 +227,37 @@ func _center_on(control: Control, center: Vector2) -> void:
 
 
 func _show_idle_stick() -> void:
-	var rest := _side(Vector2(SIDE + 130.0, size.y - MARGIN - 130.0))
+	var rest := stick_home()
 	_center_on(stick_base, rest)
 	_center_on(stick_knob, rest)
-	stick_base.modulate.a = 0.35
-	stick_knob.modulate.a = 0.25
+	var strength: float = FACES[clampi(int(Game.setting("button_opacity")), 0, FACES.size() - 1)][3]
+	stick_base.modulate.a = 0.35 * strength
+	stick_knob.modulate.a = 0.3 * strength
+
+
+func _on_pad_connection(_device: int, _connected: bool) -> void:
+	_use_pad(not Input.get_connected_joypads().is_empty())
+
+
+func _use_pad(pad: bool) -> void:
+	if _pad == pad:
+		return
+	_pad = pad
+	if pad:
+		release_all()
+	_show()
+
+
+func _show() -> void:
+	visible = Game.is_playing() and not _pad
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_use_pad(false)
+	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		_use_pad(true)
 	if not Game.is_playing():
 		return
 	if event is InputEventScreenTouch:
@@ -207,13 +280,15 @@ func _exit_tree() -> void:
 
 func _on_state_changed(state: int) -> void:
 	release_all()
-	visible = state == Game.State.PLAYING
+	_tap_at = Vector2.INF
+	visible = state == Game.State.PLAYING and not _pad
 
 
 func release_all() -> void:
 	for action: StringName in _pressed.keys():
 		_release(action)
 	_fingers.clear()
+	Native.touch_stick = false
 	for button: RoundButton in buttons.values():
 		button.set_down(false)
 	if stick_base:
@@ -231,35 +306,58 @@ func _finger_with(role: Role) -> int:
 	return -1
 
 
-func _on_button(button: Control, point: Vector2, slop: float) -> bool:
-	return point.distance_to(button.position + button.size * 0.5) <= button.size.x * 0.5 + slop
+## Distance of a point from the edge of a button; negative inside. The corner of the screen behind
+## the jump button belongs to it.
+func _off_button(action: StringName, point: Vector2) -> float:
+	var button: Control = buttons[action]
+	var away := point - (button.position + button.size * 0.5)
+	if action == &"jump":
+		var outward := -away.x if left_handed() else away.x
+		if outward > 0.0 and away.y > 0.0:
+			return -1.0
+	return away.length() - button.size.x * 0.5
+
+
+## The button a new finger means: the nearest one in reach. &"" = none.
+func button_at(point: Vector2, slop := PRESS_SLOP) -> StringName:
+	var found := &""
+	var least := slop * _unit
+	for action: StringName in buttons:
+		var off := _off_button(action, point)
+		if off <= least:
+			least = off
+			found = action
+	return found
 
 
 func _touch_down(index: int, screen: Vector2) -> void:
 	if _fingers.has(index):
 		_touch_up(index, screen, true)
 	var point := _to_local_point(screen)
-	var finger := {"role": Role.NONE, "action": &"", "last": screen}
+	var finger := {"role": Role.NONE, "action": &"", "last": screen, "from": screen, "since": Time.get_ticks_msec()}
 	_fingers[index] = finger
 	if pause_button and pause_button.is_visible_in_tree() \
 			and pause_button.get_global_rect().grow(10.0).has_point(screen):
 		finger.role = Role.PAUSE
 		return
-	for action: StringName in buttons:
-		if _on_button(buttons[action], point, PRESS_SLOP):
-			finger.role = Role.BUTTON
-			finger.action = action
-			buttons[action].set_down(true)
-			_press(action, 1.0)
-			return
+	var hit := button_at(point)
+	if hit != &"":
+		finger.role = Role.BUTTON
+		finger.action = hit
+		buttons[hit].set_down(true)
+		_press(hit, 1.0)
+		return
 	if _side(point).x < size.x * STICK_AREA:
 		if point.y > TOP_BAR and _finger_with(Role.STICK) < 0:
+			var fixed := bool(Game.setting("fixed_stick"))
+			if fixed and point.distance_to(stick_home()) > stick_radius() * FIXED_REACH:
+				return
 			finger.role = Role.STICK
-			_stick_origin = point
-			_center_on(stick_base, point)
-			_center_on(stick_knob, point)
+			Native.touch_stick = true
+			_stick_origin = stick_home() if fixed else point
 			stick_base.modulate.a = 1.0
 			stick_knob.modulate.a = 1.0
+			_move_stick(point)
 	else:
 		finger.role = Role.CAMERA
 
@@ -278,7 +376,7 @@ func _touch_move(index: int, screen: Vector2) -> void:
 				Game.look_input.emit(delta)
 		Role.BUTTON:
 			var action: StringName = finger.action
-			if not _on_button(buttons[action], _to_local_point(screen), HOLD_SLOP):
+			if _off_button(action, _to_local_point(screen)) > HOLD_SLOP * _unit:
 				finger.role = Role.NONE
 				_let_go_button(action)
 
@@ -292,12 +390,32 @@ func _touch_up(index: int, screen: Vector2, canceled: bool) -> void:
 		Role.STICK:
 			for action: StringName in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
 				_release(action)
+			Native.touch_stick = false
 			_show_idle_stick()
+		Role.CAMERA:
+			if not canceled:
+				_notice_tap(finger, screen)
 		Role.BUTTON:
 			_let_go_button(finger.action)
 		Role.PAUSE:
 			if not canceled and pause_button.get_global_rect().grow(10.0).has_point(screen):
 				pause_button.pressed.emit()
+
+
+## Two quick taps at one place of the camera side: the camera goes behind the player.
+func _notice_tap(finger: Dictionary, screen: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	var point := _to_local_point(screen)
+	if now - int(finger.since) > TAP_MSEC or screen.distance_to(finger.from) > TAP_SLIDE \
+			or button_at(point, TAP_CLEAR) != &"":
+		_tap_at = Vector2.INF
+		return
+	if int(finger.since) - _tap_msec <= TAP_PAUSE_MSEC and screen.distance_to(_tap_at) < TAP_APART:
+		_tap_at = Vector2.INF
+		Game.recentre_requested.emit()
+		return
+	_tap_at = screen
+	_tap_msec = now
 
 
 func _let_go_button(action: StringName) -> void:
@@ -308,15 +426,23 @@ func _let_go_button(action: StringName) -> void:
 	_release(action)
 
 
+## Strength for a push of this share of the radius.
+static func curve(push: float) -> float:
+	return pow(clampf((push - DEAD_ZONE) / (FULL_ZONE - DEAD_ZONE), 0.0, 1.0), CURVE)
+
+
+## The base follows a thumb that goes past the edge, so turning back works at once. In its fixed
+## place it stays.
 func _move_stick(point: Vector2) -> void:
-	var offset := (point - _stick_origin).limit_length(STICK_RADIUS)
+	var radius := stick_radius()
+	var offset := point - _stick_origin
+	if offset.length() > radius:
+		offset = offset.limit_length(radius)
+		if not Game.setting("fixed_stick"):
+			_stick_origin = point - offset
+	_center_on(stick_base, _stick_origin)
 	_center_on(stick_knob, _stick_origin + offset)
-	var value := offset / STICK_RADIUS
-	var length := value.length()
-	if length < DEAD_ZONE:
-		value = Vector2.ZERO
-	else:
-		value = value / length * ((length - DEAD_ZONE) / (1.0 - DEAD_ZONE))
+	var value := offset.normalized() * curve(offset.length() / radius)
 	_axis(&"move_left", &"move_right", value.x)
 	_axis(&"move_forward", &"move_back", value.y)
 

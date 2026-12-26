@@ -21,7 +21,8 @@ Dokunmatik ekran (telefon, yatay):
 - Sol yarıda parmağınızı bastırıp kaydırın: hareket.
 - Sağ alttaki üç düğme: "Zıpla" (basılı tutarsanız daha yükseğe), "Vur" ve "Yuvarlan".
 - Sağ yarının geri kalanında sürükleyin: kamera döner.
-- Ayarlarda sol el düzeni ve düğme boyutu seçilebilir.
+- Ayarlarda sol el düzeni, düğme boyutu ve netliği, sabit kumanda kolu ve ters kamera seçilebilir.
+- "Rahatlık" sekmesinde oyun hızı ve "Hareketi azalt" vardır. Oyun Türkçe ve İngilizcedir.
 
 Klavye: hareket W A S D veya yön tuşları; zıplama Boşluk; vurma J veya Enter; yuvarlanma K veya Shift; duraklatma Esc veya P. Oyun kumandasını da destekler.
 
@@ -33,7 +34,7 @@ Klavye: hareket W A S D veya yön tuşları; zıplama Boşluk; vurma J veya Ente
 ### Testler
 
 - Testler `tests/` klasöründeki başsız (headless) Godot sahneleridir.
-- Hepsini çalıştırmak için: `bash build/all_tests.sh`. Özet `build/all_tests.log` dosyasına yazılır.
+- Hepsini çalıştırmak için: `bash tests/all_tests.sh`. Özet `build/all_tests.log` dosyasına yazılır.
 - Godot `tools_g.sh` üzerinden çalıştırılır. Bu dosyadaki Godot yolu (`G=`) bu bilgisayara özeldir ve başka bir makinede düzeltilmelidir.
 
 ### Klasör yapısı
@@ -78,7 +79,7 @@ Pofuduk is an original 3D platformer for phones, built with Godot 4.7.2. The pla
 
 ### Controls
 
-Touch (landscape): floating stick on the left half; round buttons at the bottom right for jump, attack and roll; drag the rest of the right half to turn the camera. Settings allow a left-handed layout and button size.
+Touch (landscape): floating stick on the left half; round buttons at the bottom right for jump, attack and roll; drag the rest of the right half to turn the camera. Settings offer a left-handed layout, button size and opacity, a fixed stick, inverted camera, game speed and reduced motion. The game is in Turkish and English.
 
 Keyboard: W A S D or arrow keys to move; Space to jump; J or Enter to attack; K or Shift to roll; Esc or P to pause. Gamepads are also supported.
 
@@ -89,7 +90,7 @@ Keyboard: W A S D or arrow keys to move; Space to jump; J or Enter to attack; K 
 
 ### Tests
 
-Headless test scenes are in `tests/`. Run them all with `bash build/all_tests.sh`; the summary goes to `build/all_tests.log`. `tools_g.sh` contains a machine-specific Godot path (`G=`) that must be adjusted on another computer.
+Headless test scenes are in `tests/`. Run them all with `bash tests/all_tests.sh`; the summary goes to `build/all_tests.log`. `tools_g.sh` contains a machine-specific Godot path (`G=`) that must be adjusted on another computer.
 
 ### Folder map
 

@@ -85,14 +85,14 @@ static func reward(goal: Dictionary) -> int:
 
 ## Where the goal is played.
 static func place_name(goal: Dictionary) -> String:
-	return Game.HUB.name if goal.level == "" else Game.level_name(goal.level)
+	return Game.tr(Game.HUB.name) if goal.level == "" else Game.level_name(goal.level)
 
 
 static func task_text(goal: Dictionary) -> String:
 	var entry := pool_entry(goal.kind)
 	if entry.has("need"):
-		return entry.task % _need(goal)
-	return entry.task % Game.character_name(goal.animal) if goal.animal != "" else entry.task
+		return Game.tr(entry.task) % _need(goal)
+	return Game.tr(entry.task) % Game.character_name(goal.animal) if goal.animal != "" else Game.tr(entry.task)
 
 
 ## "2/5" for goals that are counted, otherwise "".
@@ -333,7 +333,7 @@ func _complete(goal: Dictionary) -> void:
 	var coins := reward(goal)
 	Sfx.play(&"friend", 1.2)
 	# The closing star is drawn by the HUD.
-	var text := "Hedef tamam: +%d altın ★" % coins
+	var text := tr("Hedef tamam: +%d altın ★") % coins
 	if Game.state == Game.State.WON:
 		_late.append(text)
 	else:

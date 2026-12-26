@@ -6,6 +6,8 @@ extends CanvasLayer
 const TouchControlsScript := preload("res://scripts/touch_controls.gd")
 const Look := preload("res://scripts/look.gd")
 const AssistScript := preload("res://scripts/assist.gd")
+const I18n := preload("res://scripts/i18n.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -21,21 +23,25 @@ const TOAST_FADE := 0.4
 const CHOICES := {
 	"quality": {"name": "Görüntü", "values": ["Düşük", "Orta", "Yüksek"]},
 	"button_size": {"name": "Düğme boyutu", "values": ["Küçük", "Normal", "Büyük"]},
+	"button_opacity": {"name": "Düğme netliği", "values": ["Soluk", "Normal", "Net"]},
 	"game_speed": {"name": "Oyun hızı", "values": ["%100", "%85", "%70"]},
 }
 const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el",
-	"haptics": "Titreşim", "fall_assist": "Düşünce yardım"}
+	"haptics": "Titreşim", "fall_assist": "Düşünce yardım", "fixed_stick": "Sabit kumanda kolu",
+	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt"}
 ## Order on the settings page, left column and right column in turn.
-const SETTING_ORDER: Array[String] = ["sensitivity", "cam_assist", "music", "shake", "sound", "left_handed", "quality", "button_size"]
+const SETTING_ORDER: Array[String] = ["sensitivity", "cam_assist", "music", "shake", "sound", "quality"]
+## The page of the touch controls and the camera directions.
+const CONTROL_ORDER: Array[String] = ["button_size", "button_opacity", "fixed_stick", "left_handed", "invert_x", "invert_y"]
 ## The second page of the settings, and what its rows mean.
-const COMFORT_ORDER: Array[String] = ["game_speed", "haptics", "pad_sensitivity", "fall_assist"]
+const COMFORT_ORDER: Array[String] = ["game_speed", "haptics", "pad_sensitivity", "fall_assist", "reduce_motion"]
 const COMFORT_NOTES: Array[String] = [
 	"Oyun hızı: yalnız oynarken yavaşlar, bölüm saati de. Madalyalar aynı kalır.",
 	"Kol kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.",
 	"Düşünce yardım: 3 düşüşten sonra bir kalkan, 5 düşüşten sonra yer atlama önerilir.",
 ]
 const SETTING_NAME_WIDTH := 212.0
-const SETTING_WIDTH := 328.0
+const SETTING_WIDTH := 332.0
 ## Step of one press on - / + for each numeric setting, with its limits.
 const STEPS := {
 	"sensitivity": {"name": "Kamera hızı", "step": 0.2, "min": 0.4, "max": 2.0},
@@ -138,11 +144,19 @@ var settings_screen: Control
 var settings_panel: PanelContainer
 var settings_back_button: Button
 var pause_settings_button: Button
+var unstuck_button: Button
 var settings_grid: GridContainer
 var comfort_page: VBoxContainer
 var comfort_grid: GridContainer
+## Language and "Geri", under both pages.
+var settings_foot: GridContainer
+var language_buttons: Dictionary = {}  # language code -> Button
 var settings_general_tab: Button
 var settings_comfort_tab: Button
+var settings_heading: Label
+var settings_controls_tab: Button
+var control_grid: GridContainer
+var opacity_buttons: Array[Button] = []
 var speed_buttons: Array[Button] = []
 var comfort_minus: Dictionary = {}  # setting key -> Button
 var comfort_plus: Dictionary = {}
@@ -202,6 +216,7 @@ var result_goal_labels: Array[Label] = []
 var result_treasures: Array[TreasureIcon] = []
 var result_treasure_label: Label
 var _star_tween: Tween
+var _result_stats := {}
 
 var flash: EdgeFlash
 ## Dimmers and the red flash: they reach the screen edges, past the safe area.
@@ -475,6 +490,11 @@ func _ready() -> void:
 	Game.hat_changed.connect(func(_id: String) -> void: _update_preview_light())
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_retranslate()
+
+
 func _process(delta: float) -> void:
 	_update_toast(delta)
 
@@ -518,6 +538,9 @@ func _fit_root() -> void:
 	var columns := 1 if factor > 1.0 else 2
 	settings_grid.columns = columns
 	comfort_grid.columns = columns
+	control_grid.columns = columns
+	settings_heading.visible = columns == 2  # no room beside three tabs in portrait
+	settings_foot.columns = columns
 	help_grid.columns = columns
 	_place_gate_card.call_deferred()
 
@@ -671,6 +694,16 @@ func _scale_to(control: Control, goal: float, seconds: float, spring: bool) -> v
 	var old: Tween = _pops.get(control)
 	if old:
 		old.kill()
+	if Motion.reduced():
+		# No sink or spring: a button only darkens a little while it is held.
+		control.scale = Vector2.ONE
+		if control is BaseButton:
+			var dim := control.create_tween()
+			dim.tween_property(control, "modulate", Color(0.75, 0.75, 0.75) if goal < 1.0 else Color.WHITE, 0.1)
+			_pops[control] = dim
+		return
+	if control is BaseButton:
+		control.modulate = Color.WHITE
 	control.pivot_offset = control.size * 0.5
 	var tween := control.create_tween()
 	tween.tween_property(control, "scale", Vector2.ONE * goal, seconds) \
@@ -680,7 +713,7 @@ func _scale_to(control: Control, goal: float, seconds: float, spring: bool) -> v
 
 ## A panel that has just been shown grows into place.
 func _appear(panel: Control) -> void:
-	panel.scale = Vector2.ONE * 0.94
+	panel.scale = Vector2.ONE * (1.0 if Motion.reduced() else 0.94)
 	_scale_to(panel, 1.0, 0.2, true)
 	panel.modulate.a = 0.0
 	panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.12)
@@ -972,23 +1005,38 @@ func _build_settings() -> void:
 	var column: VBoxContainer = parts[2]
 	column.add_theme_constant_override("separation", 14)
 	var tabs := _row(column, 12)
-	_heading(tabs, "Ayarlar", 42).custom_minimum_size = Vector2(SETTING_NAME_WIDTH, 0)
+	settings_heading = _heading(tabs, "Ayarlar", 42)
+	settings_heading.custom_minimum_size = Vector2(SETTING_NAME_WIDTH, 0)
 	settings_general_tab = _button(tabs, "Genel", Vector2(210, 76), func() -> void: _show_settings_page(false))
+	settings_controls_tab = _button(tabs, "Kontroller", Vector2(210, 76), _show_control_page)
 	settings_comfort_tab = _button(tabs, "Rahatlık", Vector2(210, 76), func() -> void: _show_settings_page(true))
 	settings_grid = _grid(column, 24, 12)
 	for key in SETTING_ORDER:
 		_build_setting(settings_grid, key)
-	comfort_page = _column(column, 14)
+	control_grid = _grid(column, 24, 12)
+	for key in CONTROL_ORDER:
+		_build_setting(control_grid, key)
+	comfort_page = _column(column, 10)
 	comfort_page.alignment = BoxContainer.ALIGNMENT_BEGIN
 	comfort_grid = _grid(comfort_page, 24, 12)
 	for key in COMFORT_ORDER:
 		_build_setting(comfort_grid, key)
+	var notes := _column(comfort_page, 2)
 	for text in COMFORT_NOTES:
-		var note := _label(comfort_page, text, 23, CREAM)
+		var note := _label(notes, text, 23, CREAM)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	comfort_page.visible = false
-	settings_back_button = _back_button(column)
+	settings_foot = _grid(column, 24, 12)
+	var languages := _row(settings_foot, 10)
+	_setting_name(languages, "Dil / Language")
+	for code in I18n.LANGUAGES:
+		var button := _button(languages, I18n.LANGUAGE_NAMES[code], Vector2((SETTING_WIDTH - 10.0) * 0.5, 86),
+				func() -> void: Game.set_setting("language", code))
+		button.theme_type_variation = &"Choice"
+		language_buttons[code] = button
+	settings_back_button = _back_button(settings_foot)
+	settings_back_button.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 
 
 func _build_setting(grid: GridContainer, key: String) -> void:
@@ -1006,14 +1054,26 @@ func _build_setting(grid: GridContainer, key: String) -> void:
 				func() -> void: Game.set_setting(key, not Game.setting(key)))
 
 
-## Turns to a page of the settings. The panel keeps the size of the first page, so that the tabs
-## and "Geri" stay where they are.
 func _show_settings_page(comfort: bool) -> void:
-	comfort_page.custom_minimum_size = settings_grid.get_combined_minimum_size()
-	settings_grid.visible = not comfort
-	comfort_page.visible = comfort
-	settings_general_tab.theme_type_variation = &"" if comfort else &"Primary"
-	settings_comfort_tab.theme_type_variation = &"Primary" if comfort else &""
+	_turn_to_page(comfort_page if comfort else settings_grid)
+
+
+func _show_control_page() -> void:
+	_turn_to_page(control_grid)
+
+
+## Turns to a page of the settings. The panel keeps its size, so that the tabs
+## and "Geri" stay where they are.
+func _turn_to_page(page: Control) -> void:
+	var tabs := {settings_grid: settings_general_tab, control_grid: settings_controls_tab, comfort_page: settings_comfort_tab}
+	# Four rows of two: the comfort page needs the room for its notes.
+	@warning_ignore("integer_division")
+	var rows := 8 / settings_grid.columns
+	var room := Vector2(settings_grid.columns * (SETTING_NAME_WIDTH + 10.0 + SETTING_WIDTH + 24.0) - 24.0, rows * 98.0 + 4.0)
+	for each: Control in tabs:
+		each.custom_minimum_size = room
+		each.visible = each == page
+		tabs[each].theme_type_variation = &"Primary" if each == page else &""
 
 
 func _step_info(key: String) -> Dictionary:
@@ -1024,6 +1084,7 @@ func _choice_buttons(key: String) -> Array[Button]:
 	match key:
 		"quality": return quality_buttons
 		"game_speed": return speed_buttons
+		"button_opacity": return opacity_buttons
 	return size_buttons
 
 
@@ -1078,7 +1139,15 @@ func _build_help() -> void:
 func _setting_name(row: HBoxContainer, text: String) -> void:
 	var label := _label(row, text, 26)
 	label.custom_minimum_size = Vector2(SETTING_NAME_WIDTH, 0)
+	# Long names get a smaller font, the same in both languages.
+	var wide := maxf(_text_width(text), _text_width(I18n.EN.get(text, "")))
+	if wide > SETTING_NAME_WIDTH:
+		label.add_theme_font_size_override("font_size", floori(26.0 * SETTING_NAME_WIDTH / wide))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _text_width(text: String) -> float:
+	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 
 
 func _build_stepper(row: HBoxContainer, key: String, minus: Dictionary, plus: Dictionary) -> void:
@@ -1123,7 +1192,7 @@ func _build_pause() -> void:
 	pause_screen = parts[0]
 	pause_panel = parts[1]
 	var column: VBoxContainer = parts[2]
-	column.custom_minimum_size = Vector2(626, 0)
+	column.custom_minimum_size = Vector2(702, 0)
 	pause_heading = _heading(column, Game.HUB.name if Game.in_hub else "Duraklatıldı", 42)
 	pause_level_info = _column(column, 10)
 	_goals(pause_level_info, 42.0, 22, 204.0, pause_stars, pause_goal_labels)
@@ -1131,17 +1200,18 @@ func _build_pause() -> void:
 	_treasure_row(found, 34.0, 6, pause_treasures)
 	pause_treasure_label = _label(found, "", 25)
 	var first := _row(column, 12)
-	resume_button = _button(first, "Devam", Vector2(388, 90), func() -> void: Game.set_paused(false))
+	resume_button = _button(first, "Devam", Vector2(464, 90), func() -> void: Game.set_paused(false))
 	_make_primary(resume_button)
 	resume_button.add_theme_font_size_override("font_size", 38)
-	sound_button = _button(first, "", Vector2(226, 90), _toggle_sound)
+	unstuck_button = _button(first, "Takıldım", Vector2(226, 90), func() -> void: Game.unstuck())
 	var leave := _row(column, 12)
-	restart_button = _button(leave, "Yeniden başla", Vector2(307, 86), func() -> void: Game.restart_level())
-	pause_hub_button = _button(leave, "Köye dön", Vector2(307, 86), _go_to_village)
+	restart_button = _button(leave, "Yeniden başla", Vector2(345, 86), func() -> void: Game.restart_level())
+	pause_hub_button = _button(leave, "Köye dön", Vector2(345, 86), _go_to_village)
 	var extra := _row(column, 12)
-	pause_settings_button = _button(extra, "Ayarlar", Vector2(307, 86), func() -> void: _open_overlay("settings"))
-	pause_help_button = _button(extra, "Nasıl oynanır?", Vector2(307, 86), func() -> void: _open_overlay("help"))
-	pause_menu_button = _button(column, "Ana menü", Vector2(626, 86),
+	pause_settings_button = _button(extra, "Ayarlar", Vector2(190, 86), func() -> void: _open_overlay("settings"))
+	pause_help_button = _button(extra, "Nasıl oynanır?", Vector2(262, 86), func() -> void: _open_overlay("help"))
+	sound_button = _button(extra, "", Vector2(226, 86), _toggle_sound)
+	pause_menu_button = _button(column, "Ana menü", Vector2(702, 86),
 			func() -> void: _change_level(Game.level_id(), false))
 	# The village has no goals and nothing to restart; its way out is the title screen.
 	pause_level_info.visible = not Game.in_hub
@@ -1301,11 +1371,11 @@ func _refresh_level() -> void:
 	var medal: int = clampi(record.medal, 0, 3)
 	var color := Color.WHITE
 	if not open:
-		best_label.text = "Önce: %s" % Game.level_name(Game.level_entry(id).needs)
+		best_label.text = tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
 	elif record.best_time > 0.0:
-		best_label.text = "En iyi: %s" % format_time(record.best_time)
+		best_label.text = tr("En iyi: %s") % format_time(record.best_time)
 		if medal > 0:
-			best_label.text += "  •  %s" % MEDAL_NAMES[medal]
+			best_label.text += "  •  %s" % tr(MEDAL_NAMES[medal])
 			color = MEDAL_COLORS[medal]
 	else:
 		best_label.text = "Henüz bitmedi"
@@ -1328,7 +1398,7 @@ func _fill_treasures(icons: Array[TreasureIcon], id := "") -> void:
 
 
 func _treasure_text() -> String:
-	return "Gizli hazine: %d/%d" % [Game.level_treasures(), Game.TREASURES_PER_LEVEL]
+	return tr("Gizli hazine: %d/%d") % [Game.level_treasures(), Game.TREASURES_PER_LEVEL]
 
 
 ## Fills the stars whose bit (Game.STAR_*, in order) is set.
@@ -1348,6 +1418,7 @@ func _show_result_stars(held: int, fresh: int) -> void:
 		var bit := 1 << i
 		var is_new := fresh & bit != 0
 		star.set_star(held & bit != 0, is_new)
+		star.modulate.a = 1.0
 		var color := Color.WHITE
 		if is_new:
 			color = Color("ffe36e")
@@ -1363,10 +1434,16 @@ func _show_result_stars(held: int, fresh: int) -> void:
 		order += 1
 		_star_tween.tween_callback(func() -> void:
 			star.reveal()
-			star.scale = Vector2(1.9, 1.9)
+			if Motion.reduced():
+				star.modulate.a = 0.0
+			else:
+				star.scale = Vector2(1.9, 1.9)
 			Sfx.play(&"star", pitch))
-		_star_tween.tween_property(star, "scale", Vector2.ONE, 0.35) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if Motion.reduced():
+			_star_tween.tween_property(star, "modulate:a", 1.0, 0.35)
+		else:
+			_star_tween.tween_property(star, "scale", Vector2.ONE, 0.35) \
+					.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Turns to a page of the shop, at what is worn now.
@@ -1404,10 +1481,10 @@ func _refresh_shop() -> void:
 		hat_price_label.text = "Senin"
 		hat_action_button.text = "Tak" if item.id != "" else "Çıkar"
 	elif Game.bank() >= price:
-		hat_price_label.text = "Fiyat: %d altın" % price
-		hat_action_button.text = "Satın al: %d" % price
+		hat_price_label.text = tr("Fiyat: %d altın") % price
+		hat_action_button.text = tr("Satın al: %d") % price
 	else:
-		hat_price_label.text = "Fiyat: %d  •  %d eksik" % [price, price - Game.bank()]
+		hat_price_label.text = tr("Fiyat: %d  •  %d eksik") % [price, price - Game.bank()]
 		hat_action_button.text = "Yetersiz altın"
 		hat_action_button.disabled = true
 
@@ -1441,7 +1518,7 @@ func _step_setting(key: String, direction: int) -> void:
 func _refresh_settings() -> void:
 	for key: String in STEPS:
 		var value := float(Game.setting(key))
-		value_labels[key].text = "%.1f" % value if key == "sensitivity" else "%%%d" % roundi(value * 100.0)
+		value_labels[key].text = "%.1f" % value if key == "sensitivity" else tr("%%%d") % roundi(value * 100.0)
 		minus_buttons[key].disabled = value <= STEPS[key].min + 0.001
 		plus_buttons[key].disabled = value >= STEPS[key].max - 0.001
 	for key: String in COMFORT_STEPS:
@@ -1457,7 +1534,21 @@ func _refresh_settings() -> void:
 		var buttons := _choice_buttons(key)
 		for i in buttons.size():
 			buttons[i].theme_type_variation = &"ChoiceOn" if int(Game.setting(key)) == i else &"Choice"
+	for code: String in language_buttons:
+		language_buttons[code].theme_type_variation = &"ChoiceOn" if Game.language() == code else &"Choice"
 	_place_gate_card.call_deferred()
+
+
+## Another language: plain texts change by themselves, those with numbers and names are made again.
+func _retranslate() -> void:
+	_refresh_level()
+	_on_character_changed(Game.character_id())
+	_refresh_shop()
+	_refresh_sound_button()
+	pause_treasure_label.text = _treasure_text()
+	_fill_result_texts()
+	if _gate_shown != "":
+		show_gate(_gate_shown)
 
 
 ## Fills the card of a level in the village and shows it; "" hides it.
@@ -1474,12 +1565,12 @@ func show_gate(id: String) -> void:
 	if Game.level_coins_text(id) != "":
 		gate_treasure_label.text += "   " + Game.level_coins_text(id)
 	var medal: int = clampi(record.medal, 0, 3)
-	gate_best.text = "En iyi süre: %s" % format_time(record.best_time) if record.best_time > 0.0 else "Henüz bitmedi"
+	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else "Henüz bitmedi"
 	if record.best_time > 0.0 and medal > 0:
-		gate_best.text += "  •  %s" % MEDAL_NAMES[medal]
+		gate_best.text += "  •  %s" % tr(MEDAL_NAMES[medal])
 	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
 	gate_hint.text = "Girmek için halkada bekle" if Game.level_unlocked(id) \
-			else "Önce: %s" % Game.level_name(Game.level_entry(id).needs)
+			else tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
 	_place_gate_card()
 	_appear(gate_card)
 
@@ -1500,6 +1591,8 @@ func _place_gate_card() -> void:
 # --- reactions -------------------------------------------------------------
 
 func show_result(stats: Dictionary) -> void:
+	_result_stats = stats
+	_fill_result_texts()
 	var medal: int = clampi(stats.get("medal", 0), 0, 3)
 	medal_disc.visible = medal > 0
 	medal_disc.color = MEDAL_COLORS[medal]
@@ -1507,15 +1600,10 @@ func show_result(stats: Dictionary) -> void:
 	medal_label.visible = medal > 0
 	medal_label.text = MEDAL_NAMES[medal]
 	medal_label.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
-	result_time.text = "Süre: %s" % format_time(stats.get("time", 0.0))
-	result_coins.text = "Altın para: %d" % stats.get("coins", 0)
-	result_friends.text = "Kurtarılan dostlar: %d/%d" % [stats.get("friends", 0), stats.get("friends_total", 0)]
 	var best: float = stats.get("best_time", 0.0)
 	result_best.visible = best > 0.0
-	result_best.text = "En iyi: %s" % format_time(best)
 	record_label.visible = stats.get("new_best", false)
 	_fill_treasures(result_treasures)
-	result_treasure_label.text = _treasure_text()
 	var fresh: int = stats.get("new_stars", 0)
 	_show_result_stars(int(stats.get("stars_best", 0)) | int(stats.get("stars", 0)) | fresh, fresh)
 	_overlay = ""
@@ -1527,7 +1615,7 @@ func show_result(stats: Dictionary) -> void:
 	result_screen.visible = true
 	result_screen.modulate.a = 0.0
 	result_panel.pivot_offset = result_panel.get_combined_minimum_size() * 0.5
-	result_panel.scale = Vector2(0.6, 0.6)
+	result_panel.scale = Vector2.ONE if Motion.reduced() else Vector2(0.6, 0.6)
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(result_screen, "modulate:a", 1.0, 0.25)
 	tween.tween_property(result_panel, "scale", Vector2.ONE, 0.45) \
@@ -1536,6 +1624,14 @@ func show_result(stats: Dictionary) -> void:
 	tween.chain().tween_interval(0.5)
 	tween.chain().tween_callback(func() -> void:
 		_focus_later(next_level_button if next_level_button.visible else again_button))
+
+
+func _fill_result_texts() -> void:
+	result_time.text = tr("Süre: %s") % format_time(_result_stats.get("time", 0.0))
+	result_coins.text = tr("Altın para: %d") % _result_stats.get("coins", 0)
+	result_friends.text = tr("Kurtarılan dostlar: %d/%d") % [_result_stats.get("friends", 0), _result_stats.get("friends_total", 0)]
+	result_best.text = tr("En iyi: %s") % format_time(_result_stats.get("best_time", 0.0))
+	result_treasure_label.text = _treasure_text()
 
 
 func _on_state_changed(state: int) -> void:
@@ -1585,7 +1681,7 @@ func _on_character_changed(_id: String) -> void:
 	character_label.add_theme_color_override("font_color", Color.WHITE if missing == 0 else Color("b8c2d6"))
 	character_lock.visible = missing > 0
 	character_need_row.visible = missing > 0
-	character_need.text = "%d hazine daha" % missing
+	character_need.text = tr("%d hazine daha") % missing
 	# A locked animal is only looked at: the button then goes back without a change.
 	animals_done_button.text = "Tamam" if missing == 0 else "Geri"
 	_refresh_play()
@@ -1594,11 +1690,11 @@ func _on_character_changed(_id: String) -> void:
 func _on_treasure_collected(index: int, count: int) -> void:
 	_fill_treasures(treasure_slots)
 	_pop(treasure_slots[index], 2.2)
-	Game.toast.emit("Gizli hazine! %d/%d" % [count, Game.TREASURES_PER_LEVEL])
+	Game.toast.emit(tr("Gizli hazine! %d/%d") % [count, Game.TREASURES_PER_LEVEL])
 
 
 func _on_character_unlocked(id: String) -> void:
-	Game.toast.emit("Yeni hayvan: %s!" % Game.character_name(id))
+	Game.toast.emit(tr("Yeni hayvan: %s!") % Game.character_name(id))
 
 
 func _on_bank_changed(bank: int) -> void:
@@ -1643,15 +1739,41 @@ func _on_hearts_changed(value: int, maximum: int) -> void:
 	if value != _hearts_shown:
 		_pop(hearts_view, 1.15)
 		if value < _hearts_shown:
-			flash.modulate.a = 1.0
-			create_tween().tween_property(flash, "modulate:a", 0.0, 0.5)
+			_damage_flash()
 	_hearts_shown = value
+
+
+## The red edge of the screen after a hit. With reduced motion it swells and leaves softly.
+func _damage_flash() -> void:
+	var calm := Motion.reduced()
+	if calm and not Motion.may_flash(flash):
+		return
+	var old: Tween = _pops.get(flash)
+	if old:
+		old.kill()
+	var tween := create_tween()
+	if calm:
+		tween.tween_property(flash, "modulate:a", 0.4, 0.25)
+		tween.tween_property(flash, "modulate:a", 0.0, 0.7)
+	else:
+		flash.modulate.a = 1.0
+		tween.tween_property(flash, "modulate:a", 0.0, 0.5)
+	_pops[flash] = tween
 
 
 func _pop(control: Control, from := 1.25) -> void:
 	var old: Tween = _pops.get(control)
+	if Motion.reduced():
+		control.scale = Vector2.ONE
+		var soft := Motion.fade(control)
+		if soft:
+			if old:
+				old.kill()
+			_pops[control] = soft
+		return
 	if old:
 		old.kill()
+	control.modulate.a = 1.0
 	control.pivot_offset = control.size * 0.5
 	control.scale = Vector2(from, from)
 	var tween := create_tween()
@@ -1660,7 +1782,9 @@ func _pop(control: Control, from := 1.25) -> void:
 	_pops[control] = tween
 
 
+## `text` is a key or already translated.
 func _on_toast(text: String) -> void:
+	text = tr(text)
 	if text.is_empty():
 		return
 	var last: String = _toast_queue.back() if not _toast_queue.is_empty() \

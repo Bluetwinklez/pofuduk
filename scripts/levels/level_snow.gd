@@ -63,12 +63,13 @@ const ICE_SLABS: Array[Array] = [
 const POND: Array = [Vector3(0, 0.06, -3), 4.6]
 ## Cracked plates (square, 3 m unless listed in PLATE_SIZES): centre of the top.
 const PLATES: Array[Vector3] = [
-	Vector3(-30.7, 1.8, -43), Vector3(-34.1, 1.8, -43), Vector3(-37.5, 1.8, -43),
+	Vector3(-30.7, 1.8, -43), Vector3(-34.25, 1.8, -43), Vector3(-37.5, 1.8, -43),
 	Vector3(-48, 2.4, -56.55), Vector3(-42.4, 3.0, -60.35), Vector3(-48, 3.6, -64.2),
 	Vector3(15.15, 17, -91),
 ]
-## Wider plates, where a running jump needs the room: index into PLATES -> width.
-const PLATE_SIZES := {3: 3.6, 4: 3.6, 5: 3.6, 6: 3.6}
+## Wider plates, where a running jump needs the room: index -> width. The ones after PLATES are
+## those of the climb.
+const PLATE_SIZES := {1: 3.5, 3: 3.6, 4: 3.6, 5: 3.6, 6: 3.6, 7: 3.6, 8: 3.6}
 ## Wind: foot of the column, height the player is carried to, radius.
 const WINDS: Array[Array] = [
 	[Vector3(-47, 4.2, -80), 11.9, 1.9],
@@ -81,7 +82,7 @@ const WINDS: Array[Array] = [
 ]
 ## Steps around the summit: kind of each step, from the ground up. The last wind follows them.
 const CLIMB: Array[StringName] = [&"ice", &"plate", &"ice", &"plate", &"snow"]
-const CLIMB_RING := {"radius": 9.5, "first_angle": -40.0, "angle_step": -35.0, "rise": 1.5, "size": 1.9}
+const CLIMB_RING := {"radius": 9.5, "first_angle": -28.0, "angle_step": -38.0, "rise": 1.5, "size": 1.9, "first_size": 2.35}
 const SUMMIT := Vector3(21, 37, -143)
 const SUMMIT_RADIUS := 6.3
 const MOUNTAIN_FOOT := 7.2
@@ -389,7 +390,7 @@ func _build_climb(parts: SnowParts) -> void:
 		match CLIMB[i]:
 			&"ice":
 				# The first step stands on the ground, the others float.
-				parts.ice_disc(climb_step(i), CLIMB_RING.size, CLIMB_RING.rise if i == 0 else 0.6, i == 0)
+				parts.ice_disc(climb_step(i), CLIMB_RING.first_size if i == 0 else CLIMB_RING.size, CLIMB_RING.rise if i == 0 else 0.6, i == 0)
 			&"snow":
 				parts.step(climb_step(i), CLIMB_RING.size)
 

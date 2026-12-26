@@ -7,6 +7,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
+const BlobShadows := preload("res://scripts/things/blob_shadows.gd")
 const RADIUS := 0.55
 const HEIGHT := 0.9
 const SPEED := 1.8
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_look = MeshInstance3D.new()
 	_look.mesh = beetle_mesh(spiky)
 	add_child(_look)
+	BlobShadows.follow(self, _look, 0.95, 0.45)
 	_build_touch_zone()
 
 

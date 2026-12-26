@@ -27,4 +27,4 @@ func on_collected(index: int, pos: Vector3) -> void:
 	if found == _all:
 		Game.toast.emit("Köydeki bütün altınları buldun!")
 	else:
-		Game.toast.emit("Gizli altın: %d/%d" % [found, _all])
+		Game.toast.emit(tr("Gizli altın: %d/%d") % [found, _all])

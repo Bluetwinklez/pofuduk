@@ -8,6 +8,8 @@ signal hearts_changed(hearts: int, max_hearts: int)
 signal state_changed(state: int)
 ## The player must move to this transform (after a fall or losing all hearts).
 signal respawn_requested(xform: Transform3D)
+## The camera should go behind the player (double tap on the camera side, right stick pressed).
+signal recentre_requested
 signal checkpoint_reached(xform: Transform3D)
 signal level_completed(stats: Dictionary)
 ## Pixels dragged on the camera area of the screen. Emitted by the touch controls, used by the camera.
@@ -36,6 +38,8 @@ signal gate_near(id: String)
 signal seconds_changed(seconds: int)
 ## Another fall, a new checkpoint, or help taken or used up: see assist_offer() and shield.
 signal assist_changed
+
+const I18n := preload("res://scripts/i18n.gd")
 
 enum State { TITLE, PLAYING, PAUSED, WON }
 
@@ -116,9 +120,15 @@ const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün arkadaşları kur
 ## left_handed: stick right, buttons left. button_size: touch buttons, 0 small, 1 normal, 2 large.
 ## haptics: vibration. game_speed: index into GAME_SPEEDS. pad_sensitivity: like sensitivity, for
 ## the right stick of a controller. fall_assist: offer help after several falls.
+## language: "tr", "en" or "" = as the device, see language().
+## fixed_stick: the movement stick stays in its corner. button_opacity: 0 faint, 1 normal, 2 solid.
+## invert_x, invert_y: the camera turns against the finger (and against the right stick of a pad).
+## reduce_motion: calmer effects and camera, see scripts/motion.gd.
 const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
-	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true}
+	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
+	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
+	"reduce_motion": false}
 const GAME_SPEEDS: Array[float] = [1.0, 0.85, 0.7]
 ## Falls (or lost lives) since the last checkpoint after which help is offered.
 const SHIELD_FALLS := 3
@@ -161,6 +171,8 @@ var shield := false
 var assisted := false
 ## The player node, set by the player itself in _ready.
 var player: Node3D
+## Language of the device, for players who have not picked one. Tests set it.
+var device_locale := OS.get_locale()
 ## True after "play again": the title screen is skipped.
 var skip_title := false
 ## The village is built instead of the level in the save. Survives scene reloads.
@@ -173,7 +185,9 @@ var save := {
 	"level": "meadow", "levels": {}, "hat": "", "hats": [], "acc": "", "accs": [], "hub_coins": 0,
 	"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
-	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true,
+	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
+	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
+	"reduce_motion": false,
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	"goals": {}, "level_coins": {}, "hub_party": false,
@@ -194,6 +208,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	_load()
+	I18n.install()
+	apply_language()
 	if not _level_exists(save.level):
 		save.level = LEVELS[0].id
 	# A save from before levels existed has only one record: it belongs to the first level.
@@ -338,6 +354,12 @@ func fall_out() -> void:
 		respawn_requested.emit(checkpoint)
 
 
+## "Takıldım" in the pause menu: back to the checkpoint, no heart and no fall counted.
+func unstuck() -> void:
+	set_paused(false)
+	respawn_requested.emit(checkpoint)
+
+
 func set_checkpoint(xform: Transform3D, announce := true) -> void:
 	checkpoint = xform
 	falls = 0
@@ -458,7 +480,7 @@ func level_entry(id := "") -> Dictionary:
 
 
 func level_name(id := "") -> String:
-	return level_entry(id).name
+	return tr(level_entry(id).name)
 
 
 ## {best_time (0 = none), best_friends, medal (0..3), done, stars, treasures (both bits)} of a level (default: the current one).
@@ -651,7 +673,7 @@ func note_level_coins(count: int, all: int) -> void:
 ## "Para 57/94" for the card of a level, "" before it was played once.
 func level_coins_text(id := "") -> String:
 	var found := level_coins(id)
-	return "Para %d/%d" % [found.x, found.y] if found.y > 0 else ""
+	return tr("Para %d/%d") % [found.x, found.y] if found.y > 0 else ""
 
 
 func all_levels_done() -> bool:
@@ -747,8 +769,9 @@ func set_setting(key: String, value: Variant) -> void:
 		return
 	match key:
 		"sensitivity", "pad_sensitivity": value = clampf(float(value), 0.4, 2.0)
-		"quality", "button_size", "game_speed": value = clampi(int(value), 0, 2)
-		"shake", "cam_assist", "left_handed", "haptics", "fall_assist": value = bool(value)
+		"language": value = value if value in I18n.LANGUAGES else ""
+		"quality", "button_size", "game_speed", "button_opacity": value = clampi(int(value), 0, 2)
+		"shake", "cam_assist", "left_handed", "haptics", "fall_assist", "fixed_stick", "invert_x", "invert_y", "reduce_motion": value = bool(value)
 		_: value = clampf(float(value), 0.0, 1.0)
 	save[key] = value
 	_save()
@@ -762,9 +785,21 @@ func apply_settings() -> void:
 	for sun in get_tree().get_nodes_in_group("sun"):
 		if sun is DirectionalLight3D:
 			sun.shadow_enabled = quality > 0
+	apply_language()
 	Sfx.set_volumes(float(save.music), float(save.sound))
 	_apply_speed()
 	settings_changed.emit()
+
+
+## The language on screen, "tr" or "en": the player's choice, otherwise that of the device.
+func language() -> String:
+	return save.language if save.language in I18n.LANGUAGES else I18n.device_language(device_locale)
+
+
+## Everything on screen follows by itself or on NOTIFICATION_TRANSLATION_CHANGED.
+func apply_language() -> void:
+	if TranslationServer.get_locale() != language():
+		TranslationServer.set_locale(language())
 
 
 ## Speed of the world now: the setting during play, 1 in every menu.
@@ -845,7 +880,7 @@ func cycle_character(step: int) -> void:
 func character_name(id := "") -> String:
 	for entry in CHARACTERS:
 		if entry.id == (save.character if id == "" else id):
-			return entry.name
+			return tr(entry.name)
 	return ""
 
 
@@ -888,26 +923,89 @@ static func _is_test_run() -> bool:
 	return false
 
 
+## Next to the save: ".bak" is the save before the last one, ".tmp" one being written,
+## ".broken" a copy of a save that could not be read.
 func _load() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if data is Dictionary:
-		for key: String in save:
-			if not data.has(key):
-				continue
-			# JSON has only one number type, so whole numbers come back as floats.
-			var value: Variant = data[key]
-			match typeof(save[key]):
-				TYPE_INT:
-					if value is float or value is int:
-						save[key] = int(value)
-				TYPE_FLOAT:
-					if value is float or value is int:
-						save[key] = float(value)
-				_:
-					if typeof(value) == typeof(save[key]):
-						save[key] = value
+	var data: Variant = _read_save(SAVE_PATH)
+	if data == null:
+		if FileAccess.file_exists(SAVE_PATH):
+			push_warning("Save cannot be read, trying the backup")
+			DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".broken")
+		data = _read_save(SAVE_PATH + ".bak")
+		if data == null:
+			data = _read_save(SAVE_PATH + ".tmp")
+			if data == null:
+				return
+			# The only good copy: keep it before the next save writes over the temporary file.
+			DirAccess.copy_absolute(SAVE_PATH + ".tmp", SAVE_PATH + ".bak")
+		_unsaved = true  # write a good main file again soon
+	for key: String in save:
+		if not data.has(key):
+			continue
+		# JSON has only one number type, so whole numbers come back as floats.
+		var value: Variant = data[key]
+		match typeof(save[key]):
+			TYPE_INT:
+				if value is float or value is int:
+					save[key] = int(value)
+			TYPE_FLOAT:
+				if value is float or value is int:
+					save[key] = float(value)
+			_:
+				if typeof(value) == typeof(save[key]):
+					save[key] = value
+
+
+## The contents of a save file, or null if it is missing or damaged.
+func _read_save(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()  # unlike JSON.parse_string, quiet about damaged text
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		return null
+	return json.data
+
+
+## Writes a file and reads it back.
+func _write_checked(path: String, text: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var stored := file.store_string(text)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	return stored and error == OK and FileAccess.get_file_as_string(path) == text \
+			and _read_save(path) != null
+
+
+## `by_rename` false is for the web, where the files live in IndexedDB and are copied there after
+## a written file is closed: there the backup is copied and the save written in place.
+func _write_save(by_rename := not OS.has_feature("web")) -> bool:
+	var text := JSON.stringify(save)
+	var backup := SAVE_PATH + ".bak"
+	# A damaged main file never replaces the backup.
+	var main_good := _read_save(SAVE_PATH) != null
+	if not main_good and FileAccess.file_exists(SAVE_PATH):
+		DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".broken")
+	if not by_rename:
+		if main_good and not _write_checked(backup, FileAccess.get_file_as_string(SAVE_PATH)):
+			return false
+		return _write_checked(SAVE_PATH, text)
+	var temp := SAVE_PATH + ".tmp"
+	if not _write_checked(temp, text):
+		return false
+	if main_good and DirAccess.rename_absolute(SAVE_PATH, backup) != OK:
+		return false
+	return DirAccess.rename_absolute(temp, SAVE_PATH) == OK
+
+
+## For a "reset progress": removes every copy, so that old progress cannot come back.
+func erase_save_files() -> void:
+	_unsaved = false
+	for suffix: String in ["", ".bak", ".tmp", ".broken"]:
+		if FileAccess.file_exists(SAVE_PATH + suffix):
+			DirAccess.remove_absolute(SAVE_PATH + suffix)
 
 
 func _save_if_changed() -> void:
@@ -927,8 +1025,7 @@ func _notification(what: int) -> void:
 
 
 func _save() -> void:
-	_unsaved = false
 	_saved_at = Time.get_ticks_msec()
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(save))
+	_unsaved = not _write_save()
+	if _unsaved:
+		push_warning("Save could not be written, will try again")

@@ -11,6 +11,10 @@ var _toasts: Array[String] = []
 
 
 func _ready() -> void:
+	# The texts compared below are the Turkish ones.
+	Game.device_locale = "tr"
+	Game.save.language = ""
+	Game.apply_language()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
 	Game.goals.completed.connect(func(goal: Dictionary, coins: int) -> void: _paid.append([goal.key, coins]))

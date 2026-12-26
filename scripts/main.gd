@@ -5,6 +5,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const I18n := preload("res://scripts/i18n.gd")
 
 
 func _ready() -> void:
@@ -17,6 +18,7 @@ func _ready() -> void:
 	level.name = "Level"
 	add_child(level)
 	preload("res://scripts/look.gd").apply(level)
+	I18n.fit_signs(level)
 
 	var player: CharacterBody3D = PlayerScript.new()
 	player.name = "Player"
@@ -44,3 +46,8 @@ func _ready() -> void:
 	if Game.skip_title or Game.in_hub:
 		Game.start_level()
 		rig.play_intro(level)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and has_node("Level"):
+		I18n.fit_signs(get_node("Level"))

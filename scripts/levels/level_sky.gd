@@ -81,7 +81,7 @@ const MILL_TOPS: Array[float] = [14.6, 19.0, 19.6]
 ## Cracked plates (3 m wide) on the way to the castle wall.
 const PLATES: Array[Vector3] = [Vector3(30.9, 11.3, -78), Vector3(26.2, 11.0, -78)]
 ## Castle wall that is walked on: middle of the top, length, width.
-const RAMPART: Array = [Vector3(14.7, 10.5, -78), 15.4, 4.4]
+const RAMPART: Array = [Vector3(15.0, 10.5, -78), 16.0, 4.4]
 
 ## Caged friends: position, yaw in degrees, move needed ("" = on or next to the main path).
 const CAGES: Array[Array] = [
@@ -569,7 +569,7 @@ func _sea() -> ArrayMesh:
 			normals.append(slope)
 			# Lit tops, lilac valleys.
 			var tone := clampf((here + 25.0 - smoothstep(-60.0, -200.0, z) * 9.0) / 11.0, 0.0, 1.0)
-			colors.append(Color(Color(0.50, 0.40, 0.66).lerp(Color(0.80, 0.58, 0.68), minf(tone * 2.0, 1.0)).lerp(Color(0.94, 0.80, 0.78), maxf(tone * 2.0 - 1.0, 0.0)), Parts.MODEL_ALPHA))
+			colors.append(Color(Color(0.50, 0.40, 0.66).lerp(Color(0.80, 0.58, 0.68), minf(tone * 2.0, 1.0)).lerp(Color(0.94, 0.80, 0.78), maxf(tone * 2.0 - 1.0, 0.0)), 1.0))  # painted: the broad patches of the look give it form
 	for k in zs.size() - 1:
 		for i in xs.size() - 1:
 			var a := k * xs.size() + i

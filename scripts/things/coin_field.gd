@@ -23,16 +23,25 @@ const COMBO_TIME := 1.0
 const COMBO_NOTES: Array[int] = [0, 2, 4, 5, 7, 9, 11, 12]
 const SPIN_SHADER := "
 shader_type spatial;
+// A coin in front of the player is not something the player hides behind (silhouette.gdshader).
+stencil_mode write, compare_always, 1;
+varying float glint;
 void vertex() {
 	float a = TIME * 3.2 + COLOR.a;
 	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 	VERTEX.xz = turn * VERTEX.xz;
 	NORMAL.xz = turn * NORMAL.xz;
 	VERTEX.y += sin(TIME * 2.0 + COLOR.a) * 0.06;
+	// A glint that runs over rows of coins like a wave.
+	vec3 spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float wave = sin(TIME * 2.4 - (spot.x + spot.z) * 0.55 + spot.y * 1.4);
+	glint = max(wave - 0.86, 0.0) * 7.0;
 }
 void fragment() {
 	ALBEDO = vec3(1.0, 0.76, 0.14);
 	EMISSION = vec3(0.16, 0.10, 0.0);
+	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	EMISSION += vec3(1.0, 0.86, 0.45) * (glint * 0.55 + edge * edge * 0.35);
 	ROUGHNESS = 0.45;
 }"
 
@@ -43,9 +52,27 @@ const MODEL_COLORS := "
 		color = pow(color, vec3(2.2));
 	}
 	ALBEDO = color;
-	EMISSION = color * 0.18;"
+	EMISSION = color * 0.28;"
+
+## The dark spot on the ground under a coin: it shows where the coin hangs. A second surface of the
+## coin, moved down by the shader; how far (in SHADOW_REACH) is in the instance's custom data.
+const SHADOW_REACH := 8.0
+const SHADOW_SHADER := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+varying float seen;
+void vertex() {
+	VERTEX.y -= INSTANCE_CUSTOM.r * 8.0 - 0.05;
+	seen = INSTANCE_CUSTOM.r > 0.99 ? 0.0 : 1.0 - INSTANCE_CUSTOM.r * 0.6;
+}
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	ALBEDO = vec3(0.07, 0.06, 0.16);
+	ALPHA = (1.0 - smoothstep(0.35, 1.0, d)) * 0.42 * seen;
+}"
 
 static var _mesh: ArrayMesh
+static var _placed_mesh: ArrayMesh
 
 ## Pitch of the last pickup sound.
 var pitch := 1.0
@@ -59,6 +86,7 @@ var _pulled := {}  ## coin -> speed toward the player
 var _places := PackedVector3Array()
 var _taken := PackedByteArray()
 var _seen_from := Vector3.INF
+var _drops := PackedFloat32Array()  ## height above the ground, 1 = SHADOW_REACH or more
 
 
 ## The coin's look, shared by placed coins, loot and the pickup pop.
@@ -84,6 +112,35 @@ static func coin_mesh() -> ArrayMesh:
 	return _mesh
 
 
+## A coin with its spot, for the placed ones only: loot flies about.
+static func _mesh_with_spot() -> ArrayMesh:
+	if _placed_mesh == null:
+		_placed_mesh = coin_mesh().duplicate()
+		var spot := PlaneMesh.new()
+		spot.size = Vector2(0.95, 0.95)
+		_placed_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, spot.get_mesh_arrays())
+		var shader := Shader.new()
+		shader.code = SHADOW_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		_placed_mesh.surface_set_material(_placed_mesh.get_surface_count() - 1, mat)
+	return _placed_mesh
+
+
+## Once, when the ground is there to be hit: how high each coin hangs.
+func _physics_process(_delta: float) -> void:
+	set_physics_process(false)
+	var space := get_world_3d().direct_space_state
+	for i in _places.size():
+		var from := to_global(_places[i])
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * SHADOW_REACH, Game.WORLD)
+		var hit := space.intersect_ray(query)
+		# Only level ground: on a slope the flat spot would cut into it.
+		if hit and (hit.normal as Vector3).y > 0.97:
+			_drops[i] = from.distance_to(hit.position) / SHADOW_REACH
+	_show_near(_seen_from)
+
+
 ## Call once, after the node is in the tree.
 func place(positions: PackedVector3Array) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -92,10 +149,13 @@ func place(positions: PackedVector3Array) -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	# The instance colour is white; its alpha carries the start of the turn.
 	multimesh.use_colors = true
-	multimesh.mesh = coin_mesh()
+	multimesh.use_custom_data = true  # red: height above the ground
+	multimesh.mesh = _mesh_with_spot()
 	multimesh.instance_count = positions.size()
 	_places = positions.duplicate()
 	_taken.resize(positions.size())
+	_drops.resize(positions.size())
+	_drops.fill(1.0)
 	_slots.resize(positions.size())
 	var shape := SphereShape3D.new()
 	shape.radius = 0.65
@@ -135,6 +195,8 @@ func _pull_coins(delta: float) -> void:
 			if _places[i].distance_squared_to(goal) > MAGNET_RANGE * MAGNET_RANGE or not _in_sight(to_global(_places[i]), middle):
 				continue
 			_pulled[i] = MAGNET_SPEED
+			if _slots[i] >= 0:
+				multimesh.set_instance_custom_data(_slots[i], Color(1, 0, 0))
 		_pulled[i] += MAGNET_ACCEL * delta
 		_places[i] = _places[i].move_toward(goal, _pulled[i] * delta)
 		if is_instance_valid(_areas[i]):
@@ -163,6 +225,7 @@ func _show_near(from: Vector3) -> void:
 		multimesh.set_instance_transform(count, Transform3D(Basis.IDENTITY, pos))
 		# The turn belongs to the coin, not to the instance it happens to use.
 		multimesh.set_instance_color(count, Color(1, 1, 1, i * 0.35))
+		multimesh.set_instance_custom_data(count, Color(1.0 if _pulled.has(i) else _drops[i], 0, 0))
 		_slots[i] = count
 		count += 1
 	multimesh.visible_instance_count = count

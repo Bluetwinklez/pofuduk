@@ -4,6 +4,7 @@ extends RefCounted
 ## kept in one node and used again in turn, so playing an effect creates nothing.
 ## All of them use CPUParticles3D and two shared unshaded materials (one for the soft rings).
 
+const Motion := preload("res://scripts/motion.gd")
 const POOL_NAME := "FxPool"
 const FREEZE := 0.05  ## time scale during a hit-stop; never 0, because physics divides by the step
 const STOP_GAP_TICKS := 18  ## rolling through a row of enemies stops only once in this time
@@ -20,6 +21,7 @@ static var _root: Node3D
 static var _emitters := {}  ## kind -> Array of CPUParticles3D
 static var _next := {}
 static var _low := false
+static var _calm := false  ## reduced motion, as the pool was made
 static var _steps := 0
 
 static var _meshes := {}
@@ -178,7 +180,7 @@ static func trail() -> CPUParticles3D:
 ## Almost stops the game for a moment. The end is counted by a timer of the scene tree in real
 ## frames, so it also comes when the game is paused or the scene is changed in between.
 static func hit_stop(from: Node, seconds: float) -> void:
-	if _frozen or not Game.is_playing() or not from.is_inside_tree():
+	if _frozen or not Motion.freeze() or not Game.is_playing() or not from.is_inside_tree():
 		return
 	if Engine.get_physics_frames() < _stop_after:
 		return
@@ -219,13 +221,15 @@ static func _take(from: Node, kind: StringName) -> CPUParticles3D:
 	if not from.is_inside_tree():
 		return null
 	var low := int(Game.setting("quality")) == 0
-	if not is_instance_valid(_root) or not _root.is_inside_tree() or low != _low:
+	if not is_instance_valid(_root) or not _root.is_inside_tree() or low != _low \
+			or Motion.reduced() != _calm:
 		var scene := from.get_tree().current_scene
 		if scene == null or scene.is_queued_for_deletion():
 			return null
 		if is_instance_valid(_root):
 			_root.queue_free()
 		_low = low
+		_calm = Motion.reduced()
 		_emitters.clear()
 		_next.clear()
 		_root = Node3D.new()
@@ -237,6 +241,7 @@ static func _take(from: Node, kind: StringName) -> CPUParticles3D:
 		var list: Array[CPUParticles3D] = []
 		for i: int in COPIES[kind]:
 			var made := _make(kind)
+			made.amount = Motion.count(made.amount)
 			made.visible = false
 			made.finished.connect(made.hide)
 			_root.add_child(made)

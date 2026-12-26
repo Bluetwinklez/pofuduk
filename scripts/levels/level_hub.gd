@@ -86,6 +86,8 @@ var flame: MeshInstance3D
 var monuments: Array[String] = []
 
 var _rng := RandomNumberGenerator.new()
+## Shadow stand-ins of all sections: one mesh, one draw call.
+var _shadows: Array[Array] = []
 var _sails: Node3D
 var _marker: Node3D
 var _marker_height := 0.0
@@ -140,6 +142,7 @@ func _ready() -> void:
 	_build_tent()
 	_build_plants()
 	_build_far()
+	_build_shadows()
 	villagers = VillagersScript.new()
 	villagers.name = "Villagers"
 	villagers.places = FRIEND_SPOTS
@@ -148,6 +151,7 @@ func _ready() -> void:
 	for i in Decor.SEATS:
 		villagers.seats.append(Decor.seat(FIRE, i))
 	add_child(villagers)
+	villagers.bubble.board = goal_board
 	if villagers.sitting > 0:
 		_light_fire()
 	coins = CoinsScript.new()
@@ -274,6 +278,20 @@ func _build_sky() -> void:
 	add_child(sun)
 
 
+func _finish(parts: HubParts) -> void:
+	parts.give_shadows(_shadows)
+	parts.finish()
+
+
+func _build_shadows() -> void:
+	var proxy := MeshInstance3D.new()
+	proxy.name = "Shadows"
+	proxy.mesh = Parts.merge(_shadows)
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(proxy)
+	_shadows.clear()
+
+
 # --- Ground and buildings -----------------------------------------------------------------------
 
 func _build_ground() -> void:
@@ -289,12 +307,12 @@ func _build_ground() -> void:
 	for house in HOUSES:
 		parts.way(around(house.x, PLAZA + 0.9), around(house.x, house.y - 3.2))
 	parts.way(around(180, PLAZA + 0.9), around(180, RADIUS - 1.2))
-	parts.finish()
+	_finish(parts)
 	var islet := HubParts.new(self, "Islet")
 	islet.island(ISLET, 2.1, 2.1)
 	islet.prop("tree_fruit", Parts.at(ISLET + Vector3(0, 0, 1.35), Vector3.ONE * 0.62))
 	islet.solid_prism(ISLET + Vector3(0, 2, 1.35), 0.2, 0.2, 2.0)
-	islet.finish()
+	_finish(islet)
 
 
 func _build_middle() -> void:
@@ -312,7 +330,7 @@ func _build_middle() -> void:
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
 	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
-	parts.finish()
+	_finish(parts)
 	_sails = Node3D.new()
 	_sails.name = "Sails"
 	_sails.position = mill + Vector3(0, 5.4, 1.62)
@@ -379,7 +397,7 @@ func _build_board(parts: HubParts) -> void:
 	holder.transform = place
 	add_child(holder)
 	for key: String in texts:
-		var label := HubParts.label(texts[key][0], texts[key][1], 3.0, Color("fff3b0") if key == "Heading" else Color.WHITE)
+		var label := HubParts.label(texts[key][0], texts[key][1], 2.9, Color("fff3b0") if key == "Heading" else Color.WHITE)
 		label.name = key
 		label.position = texts[key][2]
 		holder.add_child(label)
@@ -390,7 +408,7 @@ func _build_houses() -> void:
 	for i in HOUSES.size():
 		var foot := around(HOUSES[i].x, HOUSES[i].y)
 		parts.house(foot, HubParts.yaw_to(foot, Vector3.ZERO), HubParts.ROOFS[i % HubParts.ROOFS.size()])
-	parts.finish()
+	_finish(parts)
 	var line := HubParts.new(self, "Bunting")
 	for i in POLES.size():
 		line.pole(around(POLES[i].x, POLES[i].y), POLE_HEIGHT, HubParts.FLAGS[i % 3])
@@ -399,7 +417,7 @@ func _build_houses() -> void:
 	if Game.all_levels_done():
 		for pair in FEAST_LINES:
 			line.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
-	line.finish()
+	_finish(line)
 
 
 static func _pole_top(index: int) -> Vector3:
@@ -465,7 +483,7 @@ func _build_stall() -> void:
 		shown += 1
 	parts.crate_step(place * Vector3(3.0, 0, 0.3), turn.y + 0.2)
 	stall_spot = _menu_spot(parts, "StallSpot", place, Vector3(0, 0, 3.0), Color(1.0, 0.66, 0.66), "shop")
-	parts.finish()
+	_finish(parts)
 	_sign("Şapkalar", place * Vector3(0, 3.45, 0.9), turn.y)
 
 
@@ -484,7 +502,7 @@ func _build_tent() -> void:
 	parts.solid_turned(place * Vector3(2.7, 1.1, 1.2), Vector3(1.7, 2.2, 0.4), turn + Vector3(0, -0.35, 0))
 	parts._cast(Parts.box(Vector3(1.4, 1.9, 0.1)), place * Parts.at(Vector3(2.7, 1.1, 1.2), Vector3.ONE, Vector3(0, -0.35, 0)))
 	tent_spot = _menu_spot(parts, "TentSpot", place, Vector3(0, 0, 3.5), Color(0.80, 0.70, 1.0), "animals")
-	parts.finish()
+	_finish(parts)
 	_sign("Hayvanını seç", place * Vector3(0, 2.75, 2.35), turn.y)
 
 
@@ -533,7 +551,7 @@ func _build_plants() -> void:
 			parts.prop("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)))
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
 			parts.prop("bush", Parts.at(around(tree.x + 5.5, 18.0), Vector3.ONE * 1.1, Vector3(0, i * 2.3, 0)))
-		parts.finish()
+		_finish(parts)
 	var flowers: Array[Transform3D] = []
 	var tufts: Array[Transform3D] = []
 	for i in 260:
@@ -604,7 +622,9 @@ func _build_far() -> void:
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 9)
+	var ball := Parts.ball(1.0, 8)
+	# Far away: two bands are round enough.
+	ball.rings = 2
 	ball.material = HubParts.unshaded(Color(1.0, 0.98, 0.96))
 	_multimesh("Clouds", ball, puffs)
 	var pieces: Array[Array] = []
@@ -619,7 +639,9 @@ func _build_far() -> void:
 		for k in 3:
 			var hill := center + Vector3(4.2 * (k - 1), 1.0, -1.5 * (k % 2))
 			var tall := 5.0 + 2.5 * (k % 2)
-			pieces.append([HubParts.painted(Parts.ball(1.0, 8), (theme.far as Color).lerp(haze, 0.2)), &"", Parts.at(hill, Vector3(3.4, tall, 3.0))])
+			var dome := Parts.ball(1.0, 8)
+			dome.rings = 2
+			pieces.append([HubParts.painted(dome, (theme.far as Color).lerp(haze, 0.2)), &"", Parts.at(hill, Vector3(3.4, tall, 3.0))])
 	var node := MeshInstance3D.new()
 	node.name = "FarIslands"
 	node.mesh = Parts.merge(pieces)

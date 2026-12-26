@@ -60,10 +60,12 @@ const ISLANDS := {
 }
 ## One merged mesh each: what stands on them belongs to the same mesh.
 const SECTIONS := {
-	"Start": ["start", "terrace"], "Hollow": ["hollow"], "Mill": ["mill", "loft", "pillar_a", "pillar_b"],
+	"Start": ["start", "terrace"], "Mill": ["hollow", "mill", "loft", "pillar_a", "pillar_b"],
 	"Cliff": ["foot", "shelf_a", "shelf_b", "shelf_c", "side"], "High": ["high", "massif"],
 	"Thorn": ["thorn", "stone"], "Gate": ["gate"], "Tree": ["tree", "tower", "crown"],
 }
+## Sections whose shadow stand-ins are one mesh: they are near the player at the same time.
+const SHADOW_GROUPS: Array[Array] = [["IslandStart", "IslandMill"], ["IslandGate", "IslandTree"]]
 ## Wooden bridges: ends, width, rise in the middle. The first two are the halves of a broken one.
 const BRIDGES: Array[Array] = [
 	[Vector3(0, 1.2, -22.6), Vector3(0, 2.0, -27.0), 3.0, 0.25],
@@ -79,7 +81,7 @@ const MOVERS: Array[Array] = [
 	[Vector3(44.8, 11.4, -139.6), Vector3(36, 12.4, -140.2), 2.8],
 ]
 ## Round steps that climb around the great tree, over its western side to the back.
-const SPIRAL := {"steps": 8, "radius": 9.5, "first_angle": -20.0, "angle_step": -36.8, "rise": 1.7, "size": 1.8}
+const SPIRAL := {"steps": 8, "radius": 9.5, "first_angle": -20.0, "angle_step": -36.8, "rise": 1.7, "size": 1.8, "first_size": 2.2, "first_turn": 3.5}
 const TRUNK_RADIUS := 3.5
 
 const COTTAGE := [Vector3(-10.5, 0, 2.5), 55.0]
@@ -209,7 +211,8 @@ static func main_path() -> Array[Array]:
 
 
 static func spiral_step(index: int) -> Vector3:
-	var angle := deg_to_rad(SPIRAL.first_angle + SPIRAL.angle_step * index)
+	# The first step stands a little further back: it is wider, and the leap off it needs its room.
+	var angle := deg_to_rad(SPIRAL.first_angle + SPIRAL.angle_step * index + (SPIRAL.first_turn if index == 0 else 0.0))
 	var ground: float = ISLANDS.tree[0]
 	return Vector3(GOAL.x + sin(angle) * SPIRAL.radius, ground + SPIRAL.rise * (index + 1), GOAL.z + cos(angle) * SPIRAL.radius)
 
@@ -231,6 +234,7 @@ func _ready() -> void:
 	_build_sky()
 	for section: String in SECTIONS:
 		_section(section)
+	Parts.share_shadows(self, SHADOW_GROUPS)
 	_build_water()
 	_build_sails()
 	_build_things()
@@ -332,7 +336,7 @@ func _route() -> Array[PackedVector3Array]:
 
 ## Signposts beside the hint zones: position, yaw.
 const SIGNS: Array[Array] = [
-	[Vector3(-3.0, 0, 7.0), 20.0], [Vector3(-3.0, 0, -5.4), 20.0], [Vector3(-3.4, 1.2, -13.2), 20.0],
+	[Vector3(-5.2, 0, 7.0), 20.0], [Vector3(-3.0, 0, -5.4), 20.0], [Vector3(-3.4, 1.2, -13.2), 20.0],
 	[Vector3(-3.2, 2.4, -41.6), 20.0], [Vector3(-6.6, 2.4, -83.4), 60.0], [Vector3(-9.6, 8.4, -112.6), 20.0],
 	[Vector3(11.4, 13.4, -178.0), 10.0], [Vector3(3.4, 8.4, -108), -60.0],
 ]
@@ -438,7 +442,8 @@ func _build_climb(parts: Parts) -> void:
 	for i in int(SPIRAL.steps):
 		# The first step is a stump that stands on the ground.
 		if i == 0:
-			parts.disc(spiral_step(i), SPIRAL.size, SPIRAL.rise)
+			# The first one is wider: the jump starts close to its side and lands far on it.
+			parts.disc(spiral_step(i), SPIRAL.first_size if i == 0 else SPIRAL.size, SPIRAL.rise)
 		else:
 			parts.branch_step(spiral_step(i), SPIRAL.size, base, TRUNK_RADIUS)
 

@@ -46,6 +46,11 @@ const MEDAL_TIMES: Array[float] = [90.0, 160.0, 280.0]
 
 const SPAWN := Vector3(0, 0, 8)
 
+## Sections whose shadow stand-ins are one mesh: they are near the player at the same time.
+const SHADOW_GROUPS: Array[Array] = [
+	["DesertStart", "DesertCourt", "DesertRamp"], ["DesertOasis", "DesertShortcut", "DesertYard"],
+	["DesertAqueduct", "DesertMarket", "DesertFoot"], ["DesertClimb", "DesertStair", "DesertTop"],
+]
 ## Tables of rock: centre of the top, x radius, z radius (DesertParts.outline).
 const ISLANDS := {
 	"start": [Vector3(0, 0, 0), 10.0, 12.0],
@@ -368,12 +373,10 @@ func _kill_height(pos: Vector3) -> float:
 ## indices into DRUMS, FLOORS, RAMPS, LANES and DOORS.
 func _build_sections() -> void:
 	_section("Start", ["start"], [], [], [], [], [0])
-	_section("Court", ["court"], [], [], [], [0], [])
-	_section("Terrace", ["terrace"], [], [], [], [], [])
+	_section("Court", ["court", "terrace"], [], [], [], [0], [])
 	_section("Ramp", [], [], [0], [0], [1], [])
 	_section("Oasis", ["oasis", "shelf"], [], [], [], [], [])
-	_section("Shortcut", [], [0, 1, 2, 3], [], [], [], [])
-	_section("Islet", ["islet"], [], [], [], [], [])
+	_section("Shortcut", ["islet"], [0, 1, 2, 3], [], [], [], [])
 	_section("Yard", ["yard"], [], [], [], [2, 3], [1])
 	_section("Aqueduct", [], [], [3], [], [], [])
 	_section("Market", ["market"], [], [], [], [], [])
@@ -381,6 +384,7 @@ func _build_sections() -> void:
 	_section("Climb", [], [], [1, 2], [1], [5], [])
 	_section("Stair", ["stair"], [], [], [], [6], [])
 	_section("Top", ["top"], [], [], [], [], [])
+	DesertParts.share_shadows(self, SHADOW_GROUPS)
 
 
 func _section(section_name: String, islands: Array, drums: Array, floors: Array, ramps: Array, own_lanes: Array, walls: Array) -> void:
@@ -418,7 +422,7 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		"Start":
 			_block(parts, LOOKOUT[0], LOOKOUT[1])
 			parts.stairs(LOOKOUT[2], LOOKOUT[3], 2.4)
-		"Terrace":
+		"Court":
 			_block(parts, POUND_BLOCKS[0][0], POUND_BLOCKS[0][1])
 		"Oasis":
 			parts.pond(POND[0], POND[1], POND[2])
