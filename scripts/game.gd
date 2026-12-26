@@ -38,6 +38,12 @@ signal gate_near(id: String)
 signal seconds_changed(seconds: int)
 ## Another fall, a new checkpoint, or help taken or used up: see assist_offer() and shield.
 signal assist_changed
+## The player's animal began a dance (things/dance_list.gd) or stopped ("").
+signal dance_changed(id: String)
+## Villagers have joined in the dance for a moment.
+signal villagers_danced
+## A picture of the photo mode has been kept.
+signal photo_taken
 
 const I18n := preload("res://scripts/i18n.gd")
 const TouchPlaces := preload("res://scripts/ui/touch_places.gd")
@@ -184,6 +190,8 @@ var player: Node3D
 ## Set by the challenges of the level (things/challenges.gd): asked with "was it a fall" before a hit
 ## or a fall costs anything. True = it was dealt with there, the player is back at the post.
 var hit_taker := Callable()
+## The dance the player's animal does now, "" = none.
+var dance := ""
 ## Language of the device, for players who have not picked one. Tests set it.
 var device_locale := OS.get_locale()
 ## True after "play again": the title screen is skipped.
@@ -209,8 +217,10 @@ var save := {
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	# challenges: see scripts/things/challenge_list.gd. compass: the arrow to what is missing is on.
+	# brave: level id -> {done, best_time} of the brave runs. progress_backup: see scripts/save_code.gd.
+	# album: the stickers, see scripts/album.gd.
 	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
-	"brave": {}, "progress_backup": {},
+	"brave": {}, "progress_backup": {}, "album": {},
 }
 
 ## The save of a new player.
@@ -250,6 +260,9 @@ func _ready() -> void:
 	add_child(goals)
 	ghost = load("res://scripts/things/ghost.gd").new()
 	add_child(ghost)
+	album = load("res://scripts/album.gd").new()
+	album.name = "Album"
+	add_child(album)
 
 
 func _process(delta: float) -> void:
@@ -289,6 +302,7 @@ func reset_run() -> void:
 	_preview = ""
 	player = null
 	hit_taker = Callable()
+	dance = ""
 	falls = 0
 	shield = false
 	assisted = false
@@ -497,6 +511,12 @@ func next_checkpoint() -> Area3D:
 	return next
 
 
+func set_dance(id: String) -> void:
+	if dance != id:
+		dance = id
+		dance_changed.emit(id)
+
+
 func set_muted(muted: bool) -> void:
 	save.muted = muted
 	_save()
@@ -688,6 +708,8 @@ func mark_hub_coin(index: int) -> void:
 
 ## The optional goals of the notice board (scripts/goals.gd).
 var goals: Node
+## The sticker album, see scripts/album.gd.
+var album: Node
 ## Records the runs and shows the best one, see scripts/things/ghost.gd.
 var ghost: MeshInstance3D
 
@@ -739,17 +761,17 @@ func hat_entry(id: String) -> Dictionary:
 	for entry in HATS:
 		if entry.id == id:
 			return entry
-	return {}
+	return album.wear_entry("hat", id) if album else {}
 
 
 func owns_hat(id: String) -> bool:
-	return id == "" or save.hats.has(id)
+	return id == "" or save.hats.has(id) or (album != null and album.has_reward("hat", id))
 
 
 ## Pays for a hat and puts it on. Returns false when it is unknown, owned already or too expensive.
 func buy_hat(id: String) -> bool:
 	var entry := hat_entry(id)
-	if entry.is_empty() or owns_hat(id) or save.bank < int(entry.price):
+	if entry.is_empty() or entry.has("earned") or owns_hat(id) or save.bank < int(entry.price):
 		return false
 	save.bank -= int(entry.price)
 	save.hats.append(id)
@@ -775,17 +797,17 @@ func acc_entry(id: String) -> Dictionary:
 	for entry in ACCS:
 		if entry.id == id:
 			return entry
-	return {}
+	return album.wear_entry("acc", id) if album else {}
 
 
 func owns_acc(id: String) -> bool:
-	return id == "" or save.accs.has(id)
+	return id == "" or save.accs.has(id) or (album != null and album.has_reward("acc", id))
 
 
 ## Pays for an accessory and puts it on. Returns false like buy_hat.
 func buy_acc(id: String) -> bool:
 	var entry := acc_entry(id)
-	if entry.is_empty() or owns_acc(id) or save.bank < int(entry.price):
+	if entry.is_empty() or entry.has("earned") or owns_acc(id) or save.bank < int(entry.price):
 		return false
 	save.bank -= int(entry.price)
 	save.accs.append(id)

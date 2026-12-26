@@ -167,7 +167,7 @@ func test_shop() -> void:
 	check(Game.hat_id() == "cap" and Game.bank() == 60, "cap worn again, free")
 	await tap(hud.hat_prev_button)
 	await tap(hud.hat_prev_button)
-	check(hud.hat_name_label.text == "Taç", "wraps to the last hat")
+	check(hud.hat_name_label.text == "Kuş Yuvası", "wraps to the last hat, the one from the album")
 	await tap(hud.shop_back_button)
 	check(hud.title_screen.visible and not hud.shop_screen.visible, "Geri to title")
 

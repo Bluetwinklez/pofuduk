@@ -46,6 +46,9 @@ func _ready() -> void:
 	add_child(hud)
 	if not Game.in_hub:
 		_add_extras(level, hud)
+	var dances: CanvasLayer = preload("res://scripts/dance_hud.gd").new()
+	dances.setup(hud)
+	add_child(dances)
 
 	# The first particle burst would otherwise compile its shader in the middle of play.
 	# One speck inside the player's body makes that happen while the title is showing.

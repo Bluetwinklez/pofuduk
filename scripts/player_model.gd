@@ -24,6 +24,7 @@ extends RefCounted
 const FIGURE_SHADER := preload("res://shaders/figure.gdshader")
 const FaceScript := preload("res://scripts/model_face.gd")
 const Silhouette := preload("res://scripts/silhouette.gd")
+const RewardWear := preload("res://scripts/things/reward_wear.gd")
 const PARTS: Array[String] = ["Body", "Head", "Tail", "FootL", "FootR"]
 const EXTRA_PARTS: Array[String] = ["EarL", "EarR", "ArmL", "ArmR"]
 
@@ -390,6 +391,11 @@ static func model(model_name: String) -> ArrayMesh:
 static func model_parts(model_name: String) -> Dictionary:
 	if not _models.has(model_name):
 		var parts := {}
+		if model_name in RewardWear.NAMES:
+			var made := Part.new(model_name, Vector3.ZERO)
+			RewardWear.build(model_name, made)
+			_models[model_name] = {model_name: made.to_mesh(_shared_material())}
+			return _models[model_name]
 		var scene := _open("res://models/%s.glb" % model_name)
 		if scene:
 			var sources := scene.find_children("*", "MeshInstance3D", true, false)
