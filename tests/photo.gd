@@ -8,6 +8,7 @@ extends Node3D
 const Store := preload("res://scripts/photo_store.gd")
 const Looks := preload("res://scripts/ui/photo_looks.gd")
 const PhotoView := preload("res://scripts/ui/photo_view.gd")
+const Album := preload("res://scripts/album.gd")
 const Dances := preload("res://scripts/things/dance_list.gd")
 const FOLDER := "res://build/shots/photo/"
 
@@ -385,7 +386,7 @@ func _pictures() -> void:
 	var places: Array = Game.LEVELS.map(func(level: Dictionary) -> String: return level.id) + ["hub"]
 	for i in places.size():
 		await _open(places[i])
-		Game.album = _All.new()
+		Game.save.album = {"won": Album.all().map(func(one: Dictionary) -> String: return one.id)}  # every pose
 		await get_tree().create_timer(2.0).timeout
 		Game.set_paused(true)
 		await get_tree().create_timer(0.5).timeout
@@ -408,7 +409,6 @@ func _pictures() -> void:
 		if places[i] == "hub":
 			await _sizes()
 		await _close()
-	Game.album = null
 
 
 func _sizes() -> void:
@@ -432,9 +432,3 @@ func _sizes() -> void:
 	get_window().size = Vector2i(844, 390)
 	Game.save.language = "tr"
 	Game.apply_language()
-
-
-## Stands in for the album: every dance is there.
-class _All extends Node:
-	func has_reward(_kind: String, _id: String) -> bool:
-		return true

@@ -11,7 +11,7 @@ const ASK := {
 	],
 	"erase_progress": [
 		{"head": "İlerlemeyi sil", "yes": "Sil",
-			"text": "Silinecekler: açtığın bölümler, süreler, madalyalar ve yıldızlar, gizli hazineler, açtığın hayvanlar, altınların, şapka ve aksesuarların, hedefler, meydan okumalar ve hayalet koşuların. Ayarların kalır."},
+			"text": "Silinecekler: açtığın bölümler, süreler, madalyalar ve yıldızlar, gizli hazineler, açtığın hayvanlar, altınların, şapka ve aksesuarların, çıkartmaların, hedefler, meydan okumalar ve hayalet koşuların. Ayarların ve fotoğrafların kalır."},
 		{"head": "Emin misin?", "yes": "Evet, hepsini sil",
 			"text": "Bu geri alınamaz. Oyun en baştan başlar."},
 	],

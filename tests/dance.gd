@@ -175,7 +175,7 @@ func _poses() -> void:
 ## In the running game: from start to end, and the free ones only.
 func _whole() -> void:
 	print("[one whole dance]")
-	Game.album = null
+	Game.save.album = {}
 	var free := Dances.LIST.filter(func(entry: Dictionary) -> bool: return Dances.owned(entry.id)).map(func(entry: Dictionary) -> String: return entry.id)
 	_check(free == ["wave", "hop"], "free without the album: %s" % ", ".join(free))
 	_check(not _p._model.perform("cheer") and Game.dance == "", "an earned one is refused")

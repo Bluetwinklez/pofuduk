@@ -14,6 +14,7 @@ const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const HeartRow := preload("res://scripts/ui/heart_row.gd")
 const MainGlow := preload("res://scripts/ui/main_glow.gd")
 const ConfirmCard := preload("res://scripts/ui/confirm_card.gd")
+const AlbumView := preload("res://scripts/ui/album_view.gd")
 const PhotoPage := preload("res://scripts/ui/photo_page.gd")
 const PhotoView := preload("res://scripts/ui/photo_view.gd")
 const PlaceView := preload("res://scripts/ui/place_view.gd")
@@ -151,6 +152,10 @@ var place_view: PlaceView
 var photo_view: PhotoView
 var photo_page: PhotoPage
 var photo_button: Button
+## The sticker album, from the title and the pause menu.
+var album_view: AlbumView
+var album_button: Button
+var pause_album_button: Button
 var language_buttons: Dictionary = {}  # language code -> Button
 var settings_general_tab: Button
 var settings_controls_tab: Button
@@ -244,7 +249,8 @@ var _preview_light: DirectionalLight3D  ## exists only while the menus show the 
 ## The one running size animation of a control.
 var _pops: Dictionary = {}
 ## Menu opened on top of the title or pause screen: "", "shop", "settings", "help" or "animals" (village),
-## and over the settings "confirm" or "place"; "photo" is the photo mode, "photos" the page with the pictures.
+## and over the settings "confirm" or "place"; "photo" is the photo mode, "photos" the page with the pictures,
+## "album" the stickers.
 var _overlay := ""
 var _photos_from := ""  ## the menu under the page with the pictures
 var _sub_from: Button  ## the row of the settings that opened "confirm" or "place"
@@ -375,6 +381,8 @@ func _ready() -> void:
 	photo_view.build(self)
 	photo_page = PhotoPage.new()
 	photo_page.build(self)
+	album_view = AlbumView.new()
+	album_view.build(self)
 	_build_wallet()
 	flash = _full(EdgeFlash.new(), root)
 	flash.modulate.a = 0.0
@@ -474,6 +482,7 @@ func _fit_root() -> void:
 	help_grid.columns = columns
 	_lay_pause(columns == 1)
 	photo_page.lay_out(columns == 1)
+	album_view.lay_out(columns == 1)
 	_place_gate_card.call_deferred()
 	_lay_title()
 	_place_toast()
@@ -874,9 +883,14 @@ func _build_title() -> void:
 		button.add_theme_font_size_override("font_size", 28)
 	_set_icon(shop_button, &"hat", 42)
 	_set_icon(settings_button, &"gear", 42)
-	help_button = _button(title_controls, "Nasıl oynanır?", Vector2(440, 72), func() -> void: _open_overlay("help"))
-	help_button.add_theme_font_size_override("font_size", 26)
+	var last := _row(title_controls, 12)
+	help_button = _button(last, "Nasıl oynanır?", Vector2(264, 72), func() -> void: _open_overlay("help"))
+	album_button = _button(last, "Albüm", Vector2(164, 72), func() -> void: _open_overlay("album"))
+	for button: Button in [help_button, album_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 26)
 	_set_icon(help_button, &"help", 36)
+	_set_icon(album_button, &"star", 36)
 
 	title_picker = _column(title_screen, 10)
 	title_picker.alignment = BoxContainer.ALIGNMENT_END
@@ -1133,11 +1147,13 @@ func _build_pause() -> void:
 	pause_settings_button = _button(extra, "Ayarlar", Vector2(200, 86), func() -> void: _open_overlay("settings"))
 	pause_help_button = _button(extra, "Nasıl oynanır?", Vector2(264, 86), func() -> void: _open_overlay("help"))
 	sound_button = _button(extra, "", Vector2(230, 86), _toggle_sound)
+	pause_album_button = _button(extra, "Albüm", Vector2(200, 86), func() -> void: _open_overlay("album"))
 	_set_icon(restart_button, &"restart", 40)
 	_set_icon(pause_hub_button, &"home", 42)
-	for pair: Array in [[pause_settings_button, &"gear"], [pause_help_button, &"help"], [photo_button, &"camera"]]:
+	for pair: Array in [[pause_settings_button, &"gear"], [pause_help_button, &"help"], [photo_button, &"camera"],
+			[pause_album_button, &"star"]]:
 		_set_icon(pair[0], pair[1], 34)
-	for button: Button in [pause_settings_button, pause_help_button, sound_button, photo_button]:
+	for button: Button in [pause_settings_button, pause_help_button, sound_button, photo_button, pause_album_button]:
 		button.add_theme_font_size_override("font_size", 25)
 	pause_menu_button = _button(column, "Ana menü", Vector2(718, 86),
 			func() -> void: _change_level(Game.level_id(), false))
@@ -1151,10 +1167,11 @@ func _build_pause() -> void:
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-## The photo button is a third one in its row, or stands below on a high and narrow screen.
+## The photo and the album button end their rows, or stand below on a high and narrow screen.
 func _lay_pause(upright: bool) -> void:
 	_pause_rows[0].custom_minimum_size.x = 718.0 if upright else 930.0
 	photo_button.reparent(_pause_rows[3 if upright else 1], false)
+	pause_album_button.reparent(_pause_rows[3 if upright else 2], false)
 	_pause_rows[3].visible = upright
 
 
@@ -1216,11 +1233,14 @@ func _open_overlay(overlay: String) -> void:
 		_show_shop_page(false)
 	elif overlay == "settings":
 		settings_view.turn_to(0, false)
+	elif overlay == "album":
+		album_view.open()
 	_show_screens()
 	if overlay == "shop":
 		_slide_shop()
 	var buttons := {"shop": hat_action_button, "animals": animals_done_button, "help": help_back_button,
-			"photo": photo_view.shoot_button, "photos": photo_page.first_button()}
+			"photo": photo_view.shoot_button, "photos": photo_page.first_button(),
+			"album": album_view.stickers[0]}
 	_focus_later.call_deferred(buttons.get(overlay, settings_back_button))
 
 
@@ -1275,7 +1295,7 @@ func close_overlay() -> void:
 	if from == "photos":
 		_overlay = _photos_from
 		_show_screens()
-		_focus_later.call_deferred(photo_view.pages_button)
+		_focus_later.call_deferred(photo_view.pages_button if _overlay == "photo" else album_view.photos_button)
 		return
 	if Game.in_hub and Game.state == Game.State.TITLE:
 		Game.close_hub_menu()
@@ -1288,6 +1308,8 @@ func close_overlay() -> void:
 				else settings_button)
 	elif from == "photo":
 		_focus_later.call_deferred(photo_button)
+	elif from == "album":
+		_focus_later.call_deferred(pause_album_button if Game.state == Game.State.PAUSED else album_button)
 	elif from == "help":
 		_focus_later.call_deferred(pause_help_button if Game.state == Game.State.PAUSED else help_button)
 
@@ -1303,7 +1325,8 @@ func _show_screens() -> void:
 	shop_screen.visible = _overlay == "shop"
 	_show_dialogs({pause_screen: state == Game.State.PAUSED and _overlay == "",
 			settings_screen: _overlay == "settings", help_screen: _overlay == "help",
-			confirm_card.screen: _overlay == "confirm", photo_page.screen: _overlay == "photos"})
+			confirm_card.screen: _overlay == "confirm", photo_page.screen: _overlay == "photos",
+			album_view.screen: _overlay == "album"})
 	place_view.set_open(_overlay == "place")
 	photo_view.set_open(_overlay == "photo" or (_overlay == "photos" and _photos_from == "photo"))
 	photo_view.set_covered(_overlay == "photos")
@@ -1504,7 +1527,7 @@ func _show_shop_page(accs: bool) -> void:
 
 
 func _shop_goods() -> Array[Dictionary]:
-	return Game.ACCS if _shop_accs else Game.HATS
+	return (Game.ACCS + Game.album.wear("acc")) if _shop_accs else (Game.HATS + Game.album.wear("hat"))
 
 
 func _step_hat(step: int) -> void:
@@ -1525,6 +1548,10 @@ func _refresh_shop() -> void:
 	elif Game.owns_acc(item.id) if _shop_accs else Game.owns_hat(item.id):
 		hat_price_label.text = "Senin"
 		hat_action_button.text = "Tak" if item.id != "" else "Çıkar"
+	elif item.has("earned"):
+		hat_price_label.text = "Albümden kazanılır"
+		hat_action_button.text = "Kilitli"
+		hat_action_button.disabled = true
 	elif Game.bank() >= price:
 		hat_price_label.text = tr("Fiyat: %d altın") % price
 		hat_action_button.text = tr("Satın al: %d") % price

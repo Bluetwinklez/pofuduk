@@ -215,7 +215,8 @@ var save := {
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	# challenges: see scripts/things/challenge_list.gd. compass: the arrow to what is missing is on.
-	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
+	# album: the stickers, see scripts/album.gd.
+	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false, "album": {},
 }
 
 ## The save of a new player.
@@ -255,6 +256,9 @@ func _ready() -> void:
 	add_child(goals)
 	ghost = load("res://scripts/things/ghost.gd").new()
 	add_child(ghost)
+	album = load("res://scripts/album.gd").new()
+	album.name = "Album"
+	add_child(album)
 
 
 func _process(delta: float) -> void:
@@ -740,17 +744,17 @@ func hat_entry(id: String) -> Dictionary:
 	for entry in HATS:
 		if entry.id == id:
 			return entry
-	return {}
+	return album.wear_entry("hat", id) if album else {}
 
 
 func owns_hat(id: String) -> bool:
-	return id == "" or save.hats.has(id)
+	return id == "" or save.hats.has(id) or (album != null and album.has_reward("hat", id))
 
 
 ## Pays for a hat and puts it on. Returns false when it is unknown, owned already or too expensive.
 func buy_hat(id: String) -> bool:
 	var entry := hat_entry(id)
-	if entry.is_empty() or owns_hat(id) or save.bank < int(entry.price):
+	if entry.is_empty() or entry.has("earned") or owns_hat(id) or save.bank < int(entry.price):
 		return false
 	save.bank -= int(entry.price)
 	save.hats.append(id)
@@ -776,17 +780,17 @@ func acc_entry(id: String) -> Dictionary:
 	for entry in ACCS:
 		if entry.id == id:
 			return entry
-	return {}
+	return album.wear_entry("acc", id) if album else {}
 
 
 func owns_acc(id: String) -> bool:
-	return id == "" or save.accs.has(id)
+	return id == "" or save.accs.has(id) or (album != null and album.has_reward("acc", id))
 
 
 ## Pays for an accessory and puts it on. Returns false like buy_hat.
 func buy_acc(id: String) -> bool:
 	var entry := acc_entry(id)
-	if entry.is_empty() or owns_acc(id) or save.bank < int(entry.price):
+	if entry.is_empty() or entry.has("earned") or owns_acc(id) or save.bank < int(entry.price):
 		return false
 	save.bank -= int(entry.price)
 	save.accs.append(id)
