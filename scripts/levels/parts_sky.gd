@@ -3,24 +3,28 @@ extends "res://scripts/levels/parts_desert.gd"
 ## top and clouds around their feet, castle walls, windmill towers and the Sculta props sky_*.
 ## Merging, collision and the far version come from the parts this file extends.
 
-const COURT := Color(0.60, 0.55, 0.76)
-const COURT_LIGHT := Color(0.69, 0.63, 0.82)
-const COURT_DEEP := Color(0.49, 0.45, 0.68)
-const RIM := Color(0.90, 0.80, 0.75)
+const Shapes := preload("res://scripts/levels/parts_meadow.gd")
+const COURT := Color(0.70, 0.64, 0.82)
+const COURT_LIGHT := Color(0.80, 0.75, 0.88)
+const COURT_DEEP := Color(0.62, 0.55, 0.77)
+const RIM := Color(0.92, 0.80, 0.66)
 const RIM_LOW := Color(0.78, 0.66, 0.76)
-const TILE := Color(0.86, 0.66, 0.62)
-const WALL := Color(0.82, 0.71, 0.70)
+const TILE := Color(0.92, 0.82, 0.69)
+const WALL := Color(0.86, 0.74, 0.70)
 const WALL_LOW := Color(0.68, 0.56, 0.68)
 const WALL_LIGHT := Color(0.92, 0.84, 0.77)
 const CLIFF_HIGH := Color(0.80, 0.68, 0.78)
 const CLIFF_MID := Color(0.66, 0.56, 0.74)
 const CLIFF_LOW := Color(0.52, 0.46, 0.68)
-const ROOF := Color(0.86, 0.36, 0.44)
-const FLAG := Color(0.28, 0.46, 0.80)
+const ROOF := Color(0.90, 0.40, 0.42)
+## Windmills and what belongs to them.
+const MILL := Color(0.85, 0.50, 0.44)
+const MILL_LOW := Color(0.70, 0.33, 0.36)
+const FLAG := Color(0.93, 0.42, 0.50)
 const LEAF := Color(0.30, 0.62, 0.50)
 const LEAF_LOW := Color(0.16, 0.44, 0.44)
 const GOLD := Color(1.0, 0.76, 0.22)
-const CLOUD := Color(0.90, 0.84, 0.88)
+const CLOUD := Color(0.95, 0.92, 0.97)
 ## Underside of an island from the rim down: [depth, share of the outline, colour].
 const BANDS: Array[Array] = [
 	[0.2, 1.0, RIM], [0.75, 1.0, RIM], [0.8, 0.975, RIM_LOW], [1.5, 0.965, CLIFF_HIGH], [3.2, 0.86, CLIFF_HIGH],
@@ -28,11 +32,12 @@ const BANDS: Array[Array] = [
 ]
 const FAR_BANDS: Array[Array] = [[0.0, 1.0, RIM], [0.8, 1.0, RIM], [3.2, 0.86, CLIFF_HIGH], [11.0, 0.03, CLIFF_LOW]]
 
-const CLOUD_LOW := Color(0.76, 0.58, 0.72)
+const CLOUD_LOW := Color(0.72, 0.62, 0.86)
 
 ## What the far stand-in of the next shadow shape is painted with.
 var _tone := WALL
 var _tones: Array[Color] = []
+static var _banner: Mesh
 
 
 ## The same mesh with colours from `low` at its foot to `high` at its top, without ground detail.
@@ -137,8 +142,7 @@ func _sand_color(noise: FastNoiseLite, point: Vector3, top: Vector3, reach: floa
 
 ## Way of warm tiles along the route.
 func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> void:
-	var tile := painted(box(Vector3(1.0, 0.08, 1.0)), TILE)
-	var pale := painted(box(Vector3(1.0, 0.08, 1.0)), TILE.lightened(0.18))
+	var slabs := Shapes.Facets.new()
 	var index := 0
 	for leg in route:
 		if absf(leg[0].y - top.y) > 0.1 or absf(leg[1].y - top.y) > 0.1:
@@ -150,7 +154,31 @@ func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> voi
 			var spot: Vector3 = leg[0] + ahead * (0.75 + i * 1.5)
 			if table_reach(spot, top, rx, rz) > 0.93 or keep_clear.any(func(pos: Vector3) -> bool: return pos.distance_to(spot) < 2.0):
 				continue
-			_look(tile if index % 2 else pale, &"", at(spot + Vector3.DOWN * 0.012, Vector3(1.9, 1, 1.3), Vector3(0, atan2(ahead.x, ahead.z), 0)))
+			# Two slabs of cut stone in a row, the joint now left, now right.
+			var side := ahead.cross(Vector3.UP)
+			var joint := 0.5 * sin(index * 2.4)
+			for half: float in [-1.0, 1.0]:
+				var outer := half * (1.75 + 0.2 * sin(index * 1.7 + half))
+				if table_reach(spot + side * outer, top, rx, rz) > 0.95:
+					outer = half * 1.0
+				_slab(slabs, spot, side, ahead, joint + half * 0.05, outer, TILE.lightened(0.10 + 0.10 * sin(index * 2.9 + half * 1.4)))
+	if not slabs.verts.is_empty():
+		_look(_colored_mesh(slabs.verts, slabs.normals, slabs.colors, PackedInt32Array(range(slabs.verts.size()))), &"", Transform3D.IDENTITY)
+
+
+## One flat stone with a bevelled edge between two distances to the side, 1.4 m long.
+static func _slab(facets: Shapes.Facets, middle: Vector3, side: Vector3, ahead: Vector3, inner: float, outer: float, color: Color) -> void:
+	var foot := PackedVector3Array()
+	var cap := PackedVector3Array()
+	var heart := middle + side * (inner + outer) * 0.5
+	for corner: Vector2 in [Vector2(inner, -0.7), Vector2(outer, -0.62), Vector2(outer, 0.64), Vector2(inner, 0.7)]:
+		var spot := middle + side * corner.x + ahead * corner.y
+		foot.append(spot + Vector3.DOWN * 0.03)
+		cap.append(spot.move_toward(heart, 0.09) + Vector3.UP * 0.035)
+	facets.quad(cap[0], cap[1], cap[2], cap[3], Vector3.UP, Color(color, MODEL_ALPHA))
+	for i in 4:
+		var next := (i + 1) % 4
+		facets.quad(foot[i], foot[next], cap[next], cap[i], (foot[i] + foot[next]) * 0.5 - heart + Vector3.UP * 0.2, Color(color.darkened(0.16), MODEL_ALPHA))
 
 
 ## Climbable tower block with battlement bands. The top is flat.
@@ -194,10 +222,12 @@ func mill_tower(hub: Vector3, top_y: float) -> void:
 	var foot := Vector3(hub.x - 4.6, top_y, hub.z)
 	var high := top_y - (hub.y - 7.0)
 	solid_prism(foot, 2.1, 2.1, high)
-	paint(cylinder(2.1, 2.5, high, 12), WALL, at(foot + Vector3.DOWN * high * 0.5))
+	paint(cylinder(2.1, 2.5, high, 12), MILL, at(foot + Vector3.DOWN * high * 0.5))
 	paint(cylinder(2.35, 2.35, 0.5, 12), WALL_LIGHT, at(foot + Vector3.DOWN * 0.27))
-	paint(cylinder(2.3, 2.3, 0.4, 12), ROOF, at(foot + Vector3.DOWN * 1.0))
+	paint(cylinder(2.3, 2.3, 0.4, 12), GOLD, at(foot + Vector3.DOWN * 1.0))
+	_tone = MILL
 	_cast(cylinder(2.0, 2.0, high, 8), at(foot + Vector3.DOWN * (high * 0.5 + 0.1)))
+	_tone = WALL
 	# Axle to the hub.
 	paint(cylinder(0.32, 0.32, 1.9, 8), WALL_LOW, at(hub + Vector3(-2.5, 0, 0), Vector3.ONE, Vector3(0, 0, PI / 2)))
 	for i in 6:
@@ -237,7 +267,7 @@ static func pad_ring() -> Mesh:
 static func basket_mesh(size: Vector3, sail_x: float) -> ArrayMesh:
 	var pieces: Array[Array] = [
 		[painted(box(Vector3(size.x, 0.18, size.z)), WALL_LIGHT), &"", at(Vector3.DOWN * 0.09)],
-		[painted(box(Vector3(size.x - 0.16, 0.16, size.z - 0.16)), FLAG), &"", at(Vector3.DOWN * 0.24)],
+		[painted(box(Vector3(size.x - 0.16, 0.16, size.z - 0.16)), MILL), &"", at(Vector3.DOWN * 0.24)],
 		[painted(box(Vector3(size.x - 0.9, 0.04, size.z - 0.9)), TILE), &"", at(Vector3.UP * 0.005)],
 		[painted(box(Vector3(absf(sail_x) + 0.2, 0.2, 0.3)), GOLD), &"", at(Vector3(sail_x * 0.5, -0.3, 0))],
 	]
@@ -249,10 +279,22 @@ static func sail_mesh(reach: float) -> ArrayMesh:
 	var pieces: Array[Array] = [[painted(cylinder(0.75, 0.75, 0.5, 12), GOLD), &"", at(Vector3.ZERO, Vector3.ONE, Vector3(0, 0, PI / 2))]]
 	for i in 4:
 		var turn := Transform3D(Basis(Vector3.RIGHT, i * PI / 2), Vector3.ZERO)
-		pieces.append([painted(box(Vector3(0.22, 0.26, reach + 0.2)), WALL_LOW), &"", turn * at(Vector3(0, 0, reach * 0.5))])
+		pieces.append([painted(box(Vector3(0.22, 0.26, reach + 0.2)), MILL_LOW), &"", turn * at(Vector3(0, 0, reach * 0.5))])
 		pieces.append([painted(box(Vector3(0.08, 1.5, reach - 1.8)), WALL_LIGHT), &"", turn * at(Vector3(0, 0.85, reach * 0.5 + 0.3))])
 		pieces.append([painted(box(Vector3(0.10, 0.34, reach - 1.8)), ROOF), &"", turn * at(Vector3(0, 1.4, reach * 0.5 + 0.3))])
 	return merge(pieces)
+
+
+# The banner model is blue; here its cloth is pink like the evening.
+static func _pink_banner() -> Mesh:
+	if not _banner:
+		var arrays := model("sky_banner").surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			if colors[i].b > colors[i].r + 0.12:
+				colors[i] = Color(FLAG.lerp(MILL_LOW, 0.5 - colors[i].v * 0.5), colors[i].a)
+		_banner = _colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+	return _banner
 
 
 # --- Props --------------------------------------------------------------------------------------
@@ -270,7 +312,7 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 		_look(shaded(ball(1.0, 10), LEAF_LOW, LEAF), &"", place * at(Vector3.UP * 1.25, Vector3(0.72, 0.61, 0.72)))
 		_look(shaded(ball(1.0, 9), LEAF, LEAF.lightened(0.25)), &"", place * at(Vector3.UP * 2.12, Vector3(0.48, 0.43, 0.48)))
 	else:
-		_look(model("sky_" + kind), &"", place)
+		_look(_pink_banner() if kind == "banner" else model("sky_" + kind), &"", place)
 	match kind:
 		"turret":
 			solid_prism(foot + Vector3.UP * 4.0 * size, 1.05 * size, 1.05 * size, 4.0 * size)

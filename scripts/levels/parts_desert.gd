@@ -3,31 +3,33 @@ extends "res://scripts/level_parts.gd"
 ## below, paved paths, ramps for the stone balls, walls, doorways and the Sculta props desert_*.
 ## Everything of a section becomes one vertex-coloured mesh plus one simple shadow stand-in.
 
-const SAND := Color(0.90, 0.69, 0.46)
-const SAND_LIGHT := Color(0.95, 0.77, 0.55)
+const SAND := Color(0.92, 0.70, 0.42)
+const SAND_LIGHT := Color(0.96, 0.78, 0.50)
 const SAND_DEEP := Color(0.83, 0.59, 0.37)
-const PAVED := Color(0.72, 0.42, 0.31)
-const ROCK_TOP := Color(0.87, 0.53, 0.31)
+const PAVED := Color(0.93, 0.76, 0.60, MODEL_ALPHA)
+const ROCK_TOP := Color(0.87, 0.53, 0.37)
 const ROCK_BAND := Color(0.97, 0.76, 0.50)
-const ROCK_MID := Color(0.76, 0.40, 0.27)
-const ROCK_LOW := Color(0.60, 0.31, 0.27)
-const STONE := Color(0.90, 0.74, 0.56)
-const STONE_LOW := Color(0.76, 0.54, 0.36)
-const STONE_LIGHT := Color(0.92, 0.81, 0.68)
-const BLUE := Color(0.18, 0.62, 0.66)
+const ROCK_MID := Color(0.77, 0.42, 0.33)
+const ROCK_LOW := Color(0.61, 0.32, 0.31)
+const STONE := Color(0.87, 0.57, 0.43)
+const STONE_LOW := Color(0.72, 0.40, 0.31)
+const STONE_LIGHT := Color(0.94, 0.70, 0.54)
+const BLUE := Color(0.10, 0.64, 0.62)
 const LANE := Color(0.62, 0.37, 0.30)
 const LANE_EDGE := Color(0.46, 0.27, 0.25)
 const LANE_WIDTH := 2.4
 const WALL_HEIGHT := 4.3
-const DUNE := Color(0.90, 0.69, 0.50)
+const DUNE := Color(0.92, 0.70, 0.52)
 const DUNE_LIGHT := Color(0.96, 0.79, 0.60)
-const DUNE_LOW := Color(0.74, 0.50, 0.44)
+const DUNE_LOW := Color(0.78, 0.53, 0.50)
 ## Corners of the outline of a table of rock.
 const EDGE := 36
 ## The stone mouth of a ball lane is the model at this size, 2 m deep.
 const MOUTH_SIZE := 1.1
 
 static var _lamp: Mesh
+## Models in red stone, by kind.
+static var _red := {}
 
 ## Plain version of the section for far away: cliffs, tops and the shadow stand-ins in one colour.
 var _far_pieces: Array[Array] = []
@@ -242,8 +244,8 @@ func _sand_color(noise: FastNoiseLite, point: Vector3, top: Vector3, reach: floa
 
 ## Way of flat stones along the route, set into the sand of this island.
 func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> void:
-	var slab := painted(box(Vector3(1.0, 0.08, 1.0)), PAVED)
-	var pale := painted(box(Vector3(1.0, 0.08, 1.0)), PAVED.lightened(0.16))
+	var slab := far_shaft(0.60, 0.68, 0.1, 6, PAVED)
+	var pale := far_shaft(0.60, 0.68, 0.1, 6, PAVED.lightened(0.25))
 	var index := 0
 	for leg in route:
 		if absf(leg[0].y - top.y) > 0.1 or absf(leg[1].y - top.y) > 0.1:
@@ -259,7 +261,7 @@ func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> voi
 			if keep_clear.any(func(pos: Vector3) -> bool: return pos.distance_to(spot) < 2.3):
 				continue
 			var turn := atan2(ahead.x, ahead.z) + 0.12 * sin(index * 5.1)
-			_look(slab if index % 3 else pale, &"", at(spot + Vector3.DOWN * 0.012, Vector3(1.5 + 0.35 * sin(index * 1.7), 1, 1.12), Vector3(0, turn, 0)))
+			_look(slab if index % 3 else pale, &"", at(spot + Vector3.DOWN * 0.012, Vector3(1.35 + 0.3 * sin(index * 1.7), 1, 1.0 + 0.12 * sin(index * 2.9)), Vector3(0, turn, 0)))
 
 
 ## Flat stone floor or step. `top` is the middle of its upper face.
@@ -457,10 +459,48 @@ static func cracked_mesh(size: float) -> ArrayMesh:
 
 # --- Props --------------------------------------------------------------------------------------
 
+## A model of pale stone in the red stone of the ruins; bands and shadows keep their colour.
+static func _ruddy(kind: String) -> Mesh:
+	if not _red.has(kind):
+		var arrays := model("desert_" + kind).surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			if colors[i].r > colors[i].b:
+				colors[i] = Color(colors[i].r * 0.96, colors[i].g * 0.77, colors[i].b * 0.80, colors[i].a)
+		_red[kind] = _colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+	return _red[kind]
+
+
+## Broken column on the edge of the way: only to look at, so it stands where nobody walks.
+func broken_column(foot: Vector3, size: float, yaw: float) -> void:
+	_look(_ruddy("column_broken"), &"", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0)))
+
+
+## Star of stiff leaves, close to the ground.
+func agave(foot: Vector3, size: float, color: Color) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var turn := Basis(Vector3.UP, TAU * i / 7.0 + foot.x)
+		var tip := turn * Vector3(0, 0.75 + 0.2 * (i % 2), 0.62)
+		var ridge := turn * Vector3(0, 0.34, 0.36)
+		for side: float in [-1.0, 1.0]:
+			var edge := turn * Vector3(side * 0.17, 0.40, 0.28)
+			for leaf: PackedVector3Array in [PackedVector3Array([Vector3.ZERO, ridge, edge]), PackedVector3Array([edge, ridge, tip])]:
+				var normal := (leaf[2] - leaf[0]).cross(leaf[1] - leaf[0]).normalized()
+				var turned_in := normal.y < 0.0
+				tool.set_color(color if side > 0.0 else color.darkened(0.14))
+				tool.set_normal(-normal if turned_in else normal)
+				for k: int in ([0, 2, 1] if turned_in else [0, 1, 2]):
+					tool.add_vertex(leaf[k])
+	tool.index()
+	_look(tool.commit(), &"", at(foot, Vector3.ONE * size))
+
+
 ## A desert_* model with collision and a plain shadow stand-in, by kind.
 func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 	var place := at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))
-	_look(model("desert_" + kind), &"", place)
+	_look(_ruddy(kind) if kind in ["column", "stub", "arch"] else model("desert_" + kind), &"", place)
 	match kind:
 		"palm":
 			solid_box(foot + Vector3.UP * 1.5 * size, Vector3(0.45, 3.0 * size, 0.45))

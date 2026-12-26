@@ -14,6 +14,7 @@ extends Node3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const LanternParts := preload("res://scripts/levels/parts_lantern.gd")
+const SnowParts := preload("res://scripts/levels/parts_snow.gd")
 const ForestParts := preload("res://scripts/levels/parts_forest.gd")
 const FieldScript := preload("res://scripts/things/lantern_field.gd")
 const CoinFieldScript := preload("res://scripts/things/coin_field.gd")
@@ -138,6 +139,9 @@ const GOAL := Vector3(0, 22.4, -160.4)
 ## The great lantern behind the goal: middle of its foot.
 const TOWER := Vector3(0, 22.4, -169.2)
 const TOWER_SIZE := 0.94
+
+## Lantern tower in the distance, out of reach: foot, size, yaw.
+const FAR_TOWER: Array = [Vector3(42, 13, -176), 1.5, -0.3]
 
 ## Hidden treasures (ground below them): on the shelf beside the terrace; on the block in the
 ## orchard; on the islet behind the great garden.
@@ -339,6 +343,7 @@ func _section(keys: Array) -> void:
 		var island: Array = ISLANDS[key]
 		parts.island(island[0], island[1], island[2])
 		parts.pave(island[0], island[1], island[2], _paving_gaps())
+		_edge(parts, island)
 		for entry in PROPS:
 			if _on_island(entry[1], island):
 				parts.thing(entry[0], entry[1], entry[2], entry[3])
@@ -347,6 +352,38 @@ func _section(keys: Array) -> void:
 		if key == "top":
 			_build_tower(parts)
 	parts.finish_far(FULL_RANGE)
+
+
+## Low violet stones here and there beside the way over this garden, only to look at. They leave out
+## everything that stands or walks there, the switched platforms and the rim where a jump lands.
+func _edge(parts: LanternParts, island: Array) -> void:
+	var top: Vector3 = island[0]
+	if maxf(island[1], island[2]) < 4.0:
+		return
+	var taken: Array[Vector3] = [GATE, GOAL, TOWER, BLOCK[0]]
+	for list: Array in [LANTERNS, CAGES, CHECKPOINTS]:
+		for entry: Array in list:
+			taken.append(entry[0])
+	for entry in PROPS:
+		taken.append(entry[1])
+	taken.append_array(CRATES)
+	var free := func(spot: Vector3) -> bool:
+		if not _on_island(spot, island, 0.86):
+			return false
+		for enemy in ENEMIES:
+			if absf(enemy[0].y - top.y) < 0.2 and SnowParts.off_line(spot, enemy[0], enemy[1]) < 1.6:
+				return false
+		for entry: Array in PLATFORMS + CAPS:
+			if absf(entry[0].y - top.y) < 3.5 and Vector2(entry[0].x - spot.x, entry[0].z - spot.z).length() < 2.6:
+				return false
+		return taken.all(func(place: Vector3) -> bool: return absf(place.y - top.y) > 0.6 or Vector2(place.x - spot.x, place.z - spot.z).length() > 2.4)
+	var blocks: Array[Array] = []
+	var places := SnowParts.edge_places(parts.route, top.y, free)
+	for i in places.size():
+		if i % 5 < 3:
+			blocks.append(places[i])
+	if not blocks.is_empty():
+		parts._look(SnowParts.edge_mesh(blocks, [LanternParts.MASONRY_LOW.lightened(0.12), LanternParts.MASONRY] as Array[Color], LanternParts.MASONRY.lightened(0.16)), &"", Transform3D.IDENTITY)
 
 
 ## No paving below what stands on the way.
@@ -562,6 +599,7 @@ func _build_world() -> void:
 	var lights: Array[Array] = []
 	_far_gardens(pieces, lights)
 	_hills(pieces)
+	_far_tower(pieces, lights)
 	_moon(lights)
 	_sky_lanterns(lights)
 	var world := MeshInstance3D.new()
@@ -579,7 +617,7 @@ func _build_world() -> void:
 	add_child(night)
 
 
-## Banks of mist at the bottom of the valley: blue in the dips, pale violet on top.
+## Banks of mist at the bottom of the valley, deep blue: everything to stand on is brighter.
 func _mist() -> ArrayMesh:
 	var xs := PackedFloat32Array([-420, -260, -170])
 	var zs := PackedFloat32Array([-560, -390, -300])
@@ -599,7 +637,7 @@ func _mist() -> ArrayMesh:
 			verts.append(Vector3(x, here, z))
 			normals.append(Vector3(mist_height(x - 3.0, z) - mist_height(x + 3.0, z), 6.0, mist_height(x, z - 3.0) - mist_height(x, z + 3.0)).normalized())
 			var tone := clampf((here + 24.0 - smoothstep(-60.0, -200.0, z) * 12.0) / 6.2, 0.0, 1.0)
-			colors.append(Color(Color(0.34, 0.34, 0.74).lerp(Color(0.50, 0.46, 0.84), minf(tone * 2.0, 1.0)).lerp(Color(0.74, 0.68, 0.96), maxf(tone * 2.0 - 1.0, 0.0)), 0.98))
+			colors.append(Color(Color(0.12, 0.11, 0.37).lerp(Color(0.17, 0.17, 0.46), minf(tone * 2.0, 1.0)).lerp(Color(0.27, 0.26, 0.58), maxf(tone * 2.0 - 1.0, 0.0)), 0.98))
 	for k in zs.size() - 1:
 		for i in xs.size() - 1:
 			var a := k * xs.size() + i
@@ -637,7 +675,7 @@ func _far_gardens(pieces: Array[Array], lights: Array[Array]) -> void:
 		if placed % 3 == 0:
 			# A round house with a lit door and a violet roof.
 			pieces.append([LanternParts.far_shaft(wide * 0.34, wide * 0.40, 3.0, 8, LanternParts.MASONRY), &"", Parts.at(top + Vector3.UP * 1.5)])
-			pieces.append([LanternParts.far_shaft(0.1, wide * 0.62, 2.4, 8, Color(0.46, 0.34, 0.68)), &"", Parts.at(top + Vector3.UP * 4.1)])
+			pieces.append([LanternParts.far_shaft(0.1, wide * 0.62, 2.4, 8, Color(0.36, 0.25, 0.58)), &"", Parts.at(top + Vector3.UP * 4.1)])
 			lights.append([LanternParts.painted(Parts.cylinder(wide * 0.355, wide * 0.40, 1.1, 8), Color(1.0, 0.80, 0.42)), &"", Parts.at(top + Vector3.UP * 1.9, Vector3(1.03, 1, 1.03))])
 		else:
 			var tone: Color = LanternParts.BLOSSOM if placed % 2 else LanternParts.NEEDLE_LIGHT
@@ -656,11 +694,22 @@ static func _open_cone(wide: float) -> CylinderMesh:
 	return cone
 
 
+## A lantern tower on a rock of its own, off to the side of the great lantern.
+func _far_tower(pieces: Array[Array], lights: Array[Array]) -> void:
+	var top: Vector3 = FAR_TOWER[0]
+	var size: float = FAR_TOWER[1]
+	ForestParts.add_model(pieces, lights, "lantern_tower", Parts.at(top, Vector3.ONE * size, Vector3(0, FAR_TOWER[2], 0)))
+	var wide := 7.0 * size
+	pieces.append([LanternParts.far_shaft(wide, wide, 0.7, 12, LanternParts.EDGE_STONE), &"", Parts.at(top + Vector3.DOWN * 0.38)])
+	pieces.append([LanternParts.painted(Parts.cylinder(wide * 0.95, wide * 0.94, 0.06, 12), LanternParts.MOSS), &"", Parts.at(top)])
+	pieces.append([LanternParts.painted(_open_cone(wide), LanternParts.CRAG_HIGH), &"", Parts.at(top + Vector3.DOWN * (0.7 + wide * 0.85))])
+
+
 ## Two rows of soft hills all around, the far row paler.
 func _hills(pieces: Array[Array]) -> void:
 	for row in 2:
 		var count := 14 if row == 0 else 11
-		var tone := Color(0.36, 0.34, 0.70) if row == 0 else Color(0.48, 0.44, 0.80)
+		var tone := Color(0.21, 0.19, 0.52) if row == 0 else Color(0.27, 0.26, 0.64)
 		var dome := Parts.ball(1.0, 8)
 		dome.rings = 2
 		var hill := LanternParts.shaded(dome, tone.darkened(0.12), tone.lightened(0.10))
@@ -675,11 +724,11 @@ func _hills(pieces: Array[Array]) -> void:
 func _moon(lights: Array[Array]) -> void:
 	var place := Vector3(-10, 70, -372)
 	var turn := Basis.looking_at(Vector3(0, 8, 0) - place, Vector3.UP, true)
-	var rings: Array[Array] = [[50.0, Color(0.62, 0.56, 0.90), 0.0], [42.0, Color(0.80, 0.74, 0.96), 0.6], [34.0, Color(1.0, 0.97, 0.86), 1.2]]
+	var rings: Array[Array] = [[50.0, Color(0.20, 0.36, 0.72), 0.0], [42.0, Color(0.32, 0.60, 0.80), 0.6], [34.0, Color(0.66, 1.0, 0.86), 1.2]]
 	for ring in rings:
 		lights.append([_plate(ring[0], ring[1], 28), &"", Transform3D(turn, place + turn.z * float(ring[2]))])
 	for spot: Vector3 in [Vector3(-11, 9, 5.5), Vector3(8, 15, 3.5), Vector3(13, -8, 6.5), Vector3(-6, -14, 4.0), Vector3(1, 1, 3.0)]:
-		lights.append([_plate(spot.z, Color(0.92, 0.88, 0.82), 12), &"", Transform3D(turn, place + turn * Vector3(spot.x, spot.y, 1.8))])
+		lights.append([_plate(spot.z, Color(0.54, 0.92, 0.80), 12), &"", Transform3D(turn, place + turn * Vector3(spot.x, spot.y, 1.8))])
 	for i in 90:
 		var angle := _rng.randf() * TAU
 		var high := _rng.randf_range(0.22, 1.1)

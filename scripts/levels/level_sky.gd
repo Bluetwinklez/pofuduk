@@ -107,6 +107,9 @@ const GOAL := Vector3(0, 15, -164.5)
 const CASTLE := Vector3(0, 15, -170)
 const CASTLE_SIZE := 0.9
 
+## The castle on the horizon, out of reach: foot, size, yaw.
+const FAR_CASTLE: Array = [Vector3(66, 20, -186), 1.5, -0.35]
+
 ## Hidden treasures (ground below them): on the shelf under the left edge of the first terrace; on top
 ## of the first windmill's tower; on the block behind the right tower of the castle.
 const TREASURES: Array[Vector3] = [Vector3(-13.6, 1.2, -18.8), Vector3(38.0, 14.6, -61), Vector3(14, 22.5, -175.8)]
@@ -529,7 +532,7 @@ func _build_clouds() -> void:
 			var offset := Vector3((k - 1) * size * 1.4, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.4, 0.4) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.9, 0.35, 1.0) * size * (1.0 if k == 1 else 0.7)))
 	var ball := Parts.ball(1.0, 6)
-	ball.material = SkyParts.unshaded(Color(1.0, 0.95, 0.92))
+	ball.material = SkyParts.unshaded(Color(1.0, 0.88, 0.88))
 	_multimesh("Clouds", ball, puffs)
 
 
@@ -540,6 +543,7 @@ func _build_clouds() -> void:
 func _build_world() -> void:
 	var pieces: Array[Array] = [[_sea(), &"", Transform3D.IDENTITY]]
 	_far_towers(pieces)
+	_far_castle(pieces)
 	_horizon(pieces)
 	var world := MeshInstance3D.new()
 	world.name = "World"
@@ -567,9 +571,9 @@ func _sea() -> ArrayMesh:
 			var slope := Vector3(sea_height(x - 3.0, z) - sea_height(x + 3.0, z), 6.0, sea_height(x, z - 3.0) - sea_height(x, z + 3.0)).normalized()
 			verts.append(Vector3(x, here, z))
 			normals.append(slope)
-			# Lit tops, lilac valleys.
+			# Lit peach tops, pink valleys.
 			var tone := clampf((here + 25.0 - smoothstep(-60.0, -200.0, z) * 9.0) / 11.0, 0.0, 1.0)
-			colors.append(Color(Color(0.50, 0.40, 0.66).lerp(Color(0.80, 0.58, 0.68), minf(tone * 2.0, 1.0)).lerp(Color(0.94, 0.80, 0.78), maxf(tone * 2.0 - 1.0, 0.0)), 1.0))  # painted: the broad patches of the look give it form
+			colors.append(Color(Color(0.82, 0.46, 0.58).lerp(Color(0.93, 0.59, 0.58), minf(tone * 2.0, 1.0)).lerp(Color(0.97, 0.76, 0.67), maxf(tone * 2.0 - 1.0, 0.0)), 1.0))  # painted: the broad patches of the look give it form
 	for k in zs.size() - 1:
 		for i in xs.size() - 1:
 			var a := k * xs.size() + i
@@ -589,7 +593,7 @@ func _way_distance(pos: Vector3) -> float:
 
 ## Small floating islands with a tower or a group of trees, and heads of cloud out of the sea.
 func _far_towers(pieces: Array[Array]) -> void:
-	var puff := SkyParts.shaded(Parts.ball(1.0, 6), Color(0.70, 0.52, 0.68), SkyParts.CLOUD)
+	var puff := SkyParts.shaded(Parts.ball(1.0, 6), Color(0.86, 0.56, 0.64), Color(0.98, 0.84, 0.80))
 	var placed := 0
 	for attempt in 500:
 		if placed >= 19:
@@ -623,12 +627,22 @@ func _far_towers(pieces: Array[Array]) -> void:
 			pieces.append([SkyParts.far_shaft(0.0, 1.3, 1.8, 8, SkyParts.GOLD), &"", Parts.at(top + Vector3(wide * 0.6, high * 0.5 + 0.9, 0.6))])
 
 
+## Pink castle on a bank of cloud, off to the side of the one the way leads to.
+func _far_castle(pieces: Array[Array]) -> void:
+	var foot: Vector3 = FAR_CASTLE[0]
+	var size: float = FAR_CASTLE[1]
+	pieces.append([Parts.model("sky_castle"), &"", Parts.at(foot, Vector3.ONE * size, Vector3(0, FAR_CASTLE[2], 0))])
+	var puff := SkyParts.shaded(Parts.ball(1.0, 7), SkyParts.CLOUD_LOW, SkyParts.CLOUD)
+	for spot: Array in [[Vector3(-11, -5.6, 3), 6.0], [Vector3(0, -7.6, 4), 8.0], [Vector3(11, -5.8, 2), 6.6], [Vector3(-4, -13, 0), 9.0], [Vector3(7, -13, -1), 8.0]]:
+		pieces.append([puff, &"", Parts.at(foot + spot[0] * size, Vector3(1.3, 0.8, 1.0) * spot[1] * size)])
+
+
 ## Heaps of cloud all around, the far row paler.
 func _horizon(pieces: Array[Array]) -> void:
 	for row in 2:
 		var count := 13 if row == 0 else 10
-		var low := Color(0.70, 0.52, 0.70) if row == 0 else Color(0.80, 0.62, 0.70)
-		var high := Color(0.92, 0.77, 0.76) if row == 0 else Color(0.94, 0.82, 0.78)
+		var low := Color(0.86, 0.52, 0.62) if row == 0 else Color(0.92, 0.62, 0.66)
+		var high := Color(0.98, 0.80, 0.74) if row == 0 else Color(0.98, 0.84, 0.78)
 		var puff := SkyParts.shaded(Parts.ball(1.0, 7), low, high)
 		for i in count:
 			var angle := TAU * (i + 0.5 * row) / count + _rng.randf_range(-0.1, 0.1)

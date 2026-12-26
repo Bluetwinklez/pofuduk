@@ -8,13 +8,13 @@ const Parts := preload("res://scripts/level_parts.gd")
 
 ## Colours with MODEL_ALPHA are smooth: the scenery shader paints no rock on them.
 const COLORS := {
-	&"moss": Color(0.25, 0.60, 0.56),
-	&"moss_deep": Color(0.19, 0.49, 0.52),
-	&"moss_light": Color(0.42, 0.71, 0.52),
-	&"moss_edge": Color(0.15, 0.40, 0.46),
-	&"path": Color(0.93, 0.71, 0.55),
-	&"soil": Color(0.50, 0.32, 0.42),
-	&"soil_dark": Color(0.36, 0.23, 0.38),
+	&"moss": Color(0.15, 0.57, 0.45),
+	&"moss_deep": Color(0.10, 0.44, 0.41),
+	&"moss_light": Color(0.46, 0.70, 0.34),
+	&"moss_edge": Color(0.11, 0.45, 0.42),
+	&"path": Color(0.87, 0.58, 0.46),
+	&"soil": Color(0.44, 0.32, 0.50),
+	&"soil_dark": Color(0.31, 0.22, 0.42),
 	&"stem": Color(0.96, 0.85, 0.75, Parts.MODEL_ALPHA),
 	&"stem_low": Color(0.78, 0.62, 0.70, Parts.MODEL_ALPHA),
 	&"wood": Color(0.66, 0.44, 0.38, Parts.MODEL_ALPHA),
@@ -354,7 +354,7 @@ static func giant(height: float, wide: float, thick: float, tint: Color, pale: C
 	var under := height - wide * 0.75
 	return turned([
 		[height, 0.0, tint], [height - wide * 0.10, wide * 0.42, tint.lightened(0.10)], [height - wide * 0.32, wide * 0.80, tint],
-		[under + wide * 0.10, wide, tint.darkened(0.08)], [under, wide * 0.95, tint.darkened(0.25)], [under + wide * 0.06, thick, pale.darkened(0.12)],
+		[under + wide * 0.10, wide, tint.darkened(0.08)], [under, wide * 0.95, tint.darkened(0.25)], [under + wide * 0.06, thick, pale.lerp(Color(1.0, 0.70, 0.40), 0.7)],
 		[height * 0.35, thick * 0.9, pale], [0.0, thick * 1.7, pale.darkened(0.2)],
 	], sides)
 

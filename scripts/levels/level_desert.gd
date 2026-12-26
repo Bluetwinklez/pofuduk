@@ -26,6 +26,7 @@ const SwitchScript := preload("res://scripts/things/sun_switch.gd")
 const SlabScript := preload("res://scripts/things/rising_slab.gd")
 const DoorScript := preload("res://scripts/things/stone_door.gd")
 const PlateScript := preload("res://scripts/things/crumble_plate.gd")
+const SnowParts := preload("res://scripts/levels/parts_snow.gd")
 const ForestParts := preload("res://scripts/levels/parts_forest.gd")
 const BallLaneScript := preload("res://scripts/things/ball_lane.gd")
 
@@ -172,6 +173,8 @@ const HUT: Array[Array] = [
 	[Vector3(30.2, 6, -38.4), Vector3(0.6, 2.4, 2.4)],
 	[Vector3(33.8, 6, -38.4), Vector3(0.6, 2.7, 2.4)],
 ]
+## Stepped temples in the distance: middle of the front terrace, size, yaw.
+const STEPS: Array[Array] = [[Vector3(-34, 7, -84), 1.35, 0.55], [Vector3(78, 9, -40), 1.2, -0.9]]
 const POND: Array = [Vector3(39.6, 6, -40.6), 3.3, 2.5]
 ## Lookout beside the first door: foot and size of the block, then the stairs up to it.
 const LOOKOUT: Array[Vector3] = [Vector3(7.4, 0, 5.6), Vector3(4.2, 1.6, 4.4), Vector3(7.4, 0, 0.0), Vector3(7.4, 1.6, 3.4)]
@@ -399,6 +402,7 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		var top: Vector3 = ISLANDS[key][0]
 		parts.island(top, ISLANDS[key][1], ISLANDS[key][2], dune_height(top.x, top.z))
 		parts.pave(ISLANDS[key][0], ISLANDS[key][1], ISLANDS[key][2], clear)
+		_edge(parts, key)
 		for entry in RUINS:
 			if _on_island(entry[1], ISLANDS[key]):
 				parts.thing(entry[0], entry[1], entry[2], entry[3])
@@ -446,6 +450,70 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		parts.finish_far(FULL_RANGE)
 	else:
 		parts.finish()
+
+
+## Low red stones along both sides of the way over this table of rock, here and there a broken
+## column or a plant behind them. All of it is only to look at, and it leaves out everything that
+## stands, rolls or walks there and the rim where a jump lands.
+func _edge(parts: DesertParts, key: String) -> void:
+	if key in ["shelf", "islet"]:
+		return
+	var top: Vector3 = ISLANDS[key][0]
+	var free := func(spot: Vector3) -> bool: return _on_island(spot, ISLANDS[key], 0.86) and _edge_free(spot, 1.7)
+	var places := SnowParts.edge_places(parts.route, top.y, free)
+	var blocks: Array[Array] = []
+	# A stone is missing here and there.
+	for i in places.size():
+		if i % 6 != 4:
+			blocks.append(places[i])
+	if blocks.is_empty():
+		return
+	parts._look(SnowParts.edge_mesh(blocks, [DesertParts.STONE_LOW.lightened(0.06), DesertParts.STONE.darkened(0.04)] as Array[Color], DesertParts.STONE.lightened(0.08)), &"", Transform3D.IDENTITY)
+	var columns := 0
+	for i in blocks.size():
+		var here: Vector3 = blocks[i][0]
+		var nearest := here
+		var least := INF
+		for leg in parts.route:
+			if absf(leg[0].y - top.y) < 0.15 or absf(leg[1].y - top.y) < 0.15:
+				var on := Geometry3D.get_closest_point_to_segment(here, Vector3(leg[0].x, here.y, leg[0].z), Vector3(leg[1].x, here.y, leg[1].z))
+				if on.distance_to(here) < least:
+					least = on.distance_to(here)
+					nearest = on
+		var spot := here + (here - nearest).normalized() * 1.35
+		if not _on_island(spot, ISLANDS[key], 0.88) or not _edge_free(spot, 1.9) or i % 3 == 2:
+			continue
+		if parts.route.any(func(leg: PackedVector3Array) -> bool: return absf(leg[0].y - top.y) < 0.15 and SnowParts.off_line(spot, leg[0], leg[1]) < 2.8):
+			continue
+		if i % 3 == 0 and columns < 1:
+			columns += 1
+			parts.broken_column(spot, 0.8 + 0.15 * sin(i), i * 1.3)
+		else:
+			parts.agave(spot, 0.95 + 0.2 * sin(i * 2.0), Color(0.13, 0.52, 0.43, Parts.MODEL_ALPHA) if i % 2 else Color(0.95, 0.70, 0.18, Parts.MODEL_ALPHA))
+
+
+func _edge_free(spot: Vector3, room: float) -> bool:
+	for line: Array in LANES + ENEMIES + WALLS:
+		if absf(line[0].y - spot.y) < 0.6 and SnowParts.off_line(spot, line[0], line[1]) < room + 0.4:
+			return false
+	for door in DOORS:
+		if absf(door[0].y - spot.y) < 0.3 and absf(door[0].z - spot.z) < 1.6:
+			return false
+	var taken: Array[Vector3] = [GATE, GOAL, TOWER[0], STEP[0]]
+	for list: Array in [CAGES, CHECKPOINTS, SWITCHES, HUT]:
+		for entry: Array in list:
+			taken.append(entry[0])
+	for entry in RUINS:
+		taken.append(entry[1])
+	taken.append_array(CRATES)
+	for place in taken:
+		if absf(place.y - spot.y) < 0.6 and Vector2(place.x - spot.x, place.z - spot.z).length() < room:
+			return false
+	# Room for larger things: floors, the ends of slabs and ramps, blocks and the pond.
+	for box: Array in FLOORS + POUND_BLOCKS + SLABS + [[LOOKOUT[0], LOOKOUT[1]], [LOOKOUT[2], Vector3(3, 1, 7)], [POND[0], Vector3(7.4, 1, 8)]]:
+		if absf(box[0].y - spot.y) < 0.7 and absf(box[0].x - spot.x) < box[1].x * 0.5 + 0.9 and absf(box[0].z - spot.z) < box[1].z * 0.5 + 1.6:
+			return false
+	return true
 
 
 ## The sun gate is a node of its own without a range: it can be seen from everywhere.
@@ -807,12 +875,19 @@ func _far_city(pieces: Array[Array]) -> void:
 	for i in 7:
 		if i != 3:
 			pieces.append([Parts.model("desert_bay"), &"", Parts.at(Vector3(82 + i * 9.0, 7.6 - i * 0.7, -91 - i * 2.0), Vector3(1.5, 2.0, 1.4), Vector3(0, 0.22, 0.02 * i))])
-	for spot: Vector2 in [Vector2(-30, -92), Vector2(-52, -150), Vector2(74, -20), Vector2(92, -170)]:
+	for spot: Vector2 in [Vector2(-52, -150), Vector2(92, -170)]:
 		var foot := _on_dune(spot.x, spot.y, 3.0)
 		for k in 5:
 			var wide := 26.0 - k * 4.8
 			pieces.append([DesertParts.painted(Parts.box(Vector3(wide, 4.4, wide)), [warm, pale, low][k % 3]), &"", Parts.at(foot + Vector3.UP * (2.2 + k * 4.2), Vector3.ONE, Vector3(0, spot.x, 0))])
 		pieces.append([DesertParts.far_shaft(0.0, 2.6, 4.0, 4, Color(1.0, 0.76, 0.20)), &"", Parts.at(foot + Vector3.UP * 23.4, Vector3.ONE, Vector3(0, spot.x + PI / 4, 0))])
+	# Stepped temples on tables of rock of their own, turned towards the way.
+	for data: Array in STEPS:
+		var top: Vector3 = data[0]
+		var size: float = data[1]
+		pieces.append([Parts.model("desert_steps"), &"", Parts.at(top, Vector3.ONE * size, Vector3(0, data[2], 0))])
+		for band: Array in [[0.0, 2.0, 13.0, 13.4, DesertParts.SAND], [2.0, 9.0, 12.6, 11.4, DesertParts.ROCK_TOP], [9.0, 40.0, 11.2, 7.5, DesertParts.ROCK_MID]]:
+			pieces.append([DesertParts.far_shaft(band[2] * size, band[3] * size, band[1] - band[0], 9, band[4], band[0] == 0.0), &"", Parts.at(top + Vector3.DOWN * (band[0] + band[1]) * 0.5, Vector3(1, 1, 0.8), Vector3(0, data[2], 0))])
 	var placed := 0
 	for attempt in 400:
 		if placed >= 24:
@@ -856,8 +931,8 @@ func _far_city(pieces: Array[Array]) -> void:
 ## Table mountains in two rows, the far row paler.
 func _horizon(pieces: Array[Array]) -> void:
 	for row in 2:
-		var count := 12 if row == 0 else 14
-		var tone := Color(0.93, 0.62, 0.44) if row == 0 else Color(0.98, 0.76, 0.58)
+		var count := 12 if row == 0 else 11
+		var tone := Color(0.90, 0.58, 0.48) if row == 0 else Color(0.94, 0.72, 0.66)
 		for i in count:
 			var angle := TAU * (i + 0.5 * row) / count + _rng.randf_range(-0.12, 0.12)
 			var out := Vector3(sin(angle), 0, cos(angle)) * (200.0 if row == 0 else 270.0)

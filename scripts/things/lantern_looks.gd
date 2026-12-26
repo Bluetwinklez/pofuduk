@@ -8,13 +8,13 @@ const DesertParts := preload("res://scripts/levels/parts_desert.gd")
 const Calm := preload("res://scripts/motion.gd")
 const AMBER := &"amber"
 const GLOW_LIT := Color(1.0, 0.74, 0.30)
-const GLOW_OUT := Color(0.62, 0.84, 1.0)
-const PAPER := Color(1.0, 0.86, 0.52)
-const GRID := Color(0.88, 0.44, 0.12)
-const AMBER_SIDE := Color(0.62, 0.26, 0.12)
-const DISC := Color(0.62, 0.84, 1.0)
-const DISC_RING := Color(0.20, 0.38, 0.86)
-const DISC_SIDE := Color(0.14, 0.22, 0.60)
+const GLOW_OUT := Color(0.58, 0.98, 0.90)
+const PAPER := Color(1.0, 0.90, 0.48)
+const GRID := Color(0.97, 0.58, 0.12)
+const AMBER_SIDE := Color(0.78, 0.38, 0.10)
+const DISC := Color(0.62, 1.0, 0.90)
+const DISC_RING := Color(0.08, 0.62, 0.66)
+const DISC_SIDE := Color(0.06, 0.42, 0.56)
 const CRESCENT := Color(0.96, 0.99, 1.0)
 ## Middle of the light above the foot of a post, and the size of its glow.
 const LIGHT_HEIGHT := 1.66
@@ -230,8 +230,8 @@ static func post_mesh() -> Mesh:
 
 static func light_mesh(lit: bool) -> Mesh:
 	return _keep("light_%s" % lit, func() -> Mesh:
-		var body := PAPER if lit else Color(0.36, 0.52, 0.92)
-		var band := GRID if lit else Color(0.16, 0.24, 0.62)
+		var body := PAPER if lit else Color(0.26, 0.66, 0.78)
+		var band := GRID if lit else Color(0.10, 0.34, 0.56)
 		var pieces: Array[Array] = [
 			_disc(0.24, 0.40, 0.22, body, 0.24, 10), _disc(0.40, 0.40, 0.26, body.lightened(0.25), 0.0, 10), _disc(0.40, 0.24, 0.22, body, -0.24, 10),
 			_disc(0.26, 0.26, 0.10, band, 0.39, 10, true), _disc(0.26, 0.26, 0.10, band, -0.39, 10, true), _disc(0.42, 0.42, 0.05, band, 0.13, 10), _disc(0.42, 0.42, 0.05, band, -0.13, 10),

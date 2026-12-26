@@ -3,31 +3,44 @@ extends "res://scripts/levels/parts_sky.gd"
 ## stones along the way, a light rim all around, stone bridges, paper lanterns and pines.
 ## Merging, collision and the far version come from the parts this file extends.
 
-const MOSS := Color(0.25, 0.53, 0.45)
-const MOSS_LIGHT := Color(0.42, 0.67, 0.48)
-const MOSS_DEEP := Color(0.21, 0.43, 0.47)
-const EDGE_STONE := Color(0.80, 0.84, 0.98)
-const EDGE_LOW := Color(0.52, 0.54, 0.82)
+const MOSS := Color(0.17, 0.44, 0.38)
+const MOSS_LIGHT := Color(0.28, 0.57, 0.42)
+const MOSS_DEEP := Color(0.14, 0.35, 0.40)
+const EDGE_STONE := Color(0.80, 0.77, 0.98)
+const EDGE_LOW := Color(0.50, 0.44, 0.78)
 const STEP := Color(0.94, 0.84, 0.70)
 const STEP_COOL := Color(0.78, 0.76, 0.88)
-const CRAG_HIGH := Color(0.48, 0.46, 0.76)
-const CRAG_MID := Color(0.38, 0.36, 0.66)
-const CRAG_LOW := Color(0.30, 0.29, 0.58)
-const MASONRY := Color(0.62, 0.62, 0.86)
-const MASONRY_LOW := Color(0.46, 0.45, 0.72)
+const CRAG_HIGH := Color(0.39, 0.33, 0.66)
+const CRAG_MID := Color(0.30, 0.25, 0.56)
+const CRAG_LOW := Color(0.22, 0.19, 0.46)
+const MASONRY := Color(0.58, 0.53, 0.82)
+const MASONRY_LOW := Color(0.40, 0.35, 0.64)
 const MASONRY_LIGHT := Color(0.84, 0.84, 0.98)
 const LACQUER := Color(0.86, 0.28, 0.32)
 const LACQUER_LOW := Color(0.62, 0.18, 0.34)
-const TIMBER := Color(0.42, 0.28, 0.46)
-const NEEDLE := Color(0.18, 0.46, 0.54)
-const NEEDLE_LIGHT := Color(0.34, 0.66, 0.66)
-const BLOSSOM := Color(0.92, 0.60, 0.80)
-const BLOSSOM_LIGHT := Color(1.0, 0.82, 0.90)
+const TIMBER := Color(0.44, 0.25, 0.34)
+const NEEDLE := Color(0.14, 0.42, 0.40)
+const NEEDLE_LIGHT := Color(0.30, 0.64, 0.50)
+const BLOSSOM := Color(0.92, 0.42, 0.68)
+const BLOSSOM_LIGHT := Color(0.99, 0.62, 0.82)
 ## Underside of an island from the rim down: [depth, share of the outline, colour]. The rock below the
 ## rim has half as many corners (_rock) and starts behind it, so there is no crack between them.
 const RIM_BANDS: Array[Array] = [[0.0, 1.03, EDGE_STONE], [0.44, 1.03, EDGE_STONE], [1.1, 0.985, EDGE_LOW]]
 const ROCK_BANDS: Array[Array] = [[0.9, 0.96, CRAG_HIGH], [3.4, 0.84, CRAG_HIGH], [6.0, 0.58, CRAG_MID], [9.0, 0.30, CRAG_LOW], [11.5, 0.03, CRAG_LOW]]
+static var _blossom: Mesh
 const FAR_NIGHT_BANDS: Array[Array] = [[0.0, 1.03, EDGE_STONE], [0.6, 1.0, EDGE_STONE], [3.4, 0.84, CRAG_HIGH], [11.5, 0.03, CRAG_LOW]]
+
+
+## The blossom tree with deeper pink petals than the model has; the trunk keeps its colour.
+static func _deep_blossom() -> Mesh:
+	if _blossom == null:
+		var from := model("lantern_blossom").surface_get_arrays(0)
+		var colors: PackedColorArray = from[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			if colors[i].r > 0.65:
+				colors[i] = Color(colors[i].r, colors[i].g * 0.72, colors[i].b * 0.90, colors[i].a)
+		_blossom = _colored_mesh(from[Mesh.ARRAY_VERTEX], from[Mesh.ARRAY_NORMAL], colors, from[Mesh.ARRAY_INDEX])
+	return _blossom
 
 
 func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
@@ -182,7 +195,7 @@ func keep_block(foot: Vector3, size: Vector3) -> void:
 
 func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 	var place := at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))
-	_look(model("lantern_" + ("bell" if kind == "bells" else kind)), &"", place)
+	_look(_deep_blossom() if kind == "blossom" else model("lantern_" + ("bell" if kind == "bells" else kind)), &"", place)
 	match kind:
 		"pine":
 			solid_prism(foot + Vector3.UP * 4.4 * size, 0.42 * size, 0.42 * size, 4.4 * size)

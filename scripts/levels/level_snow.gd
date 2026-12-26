@@ -188,6 +188,8 @@ const PROPS: Array[Array] = [
 	["fence", Vector3(-24.5, 1.8, -36.6), 10.0, 1.0], ["fence", Vector3(-30.2, 1.8, -52), 80.0, 1.0],
 	["fence", Vector3(-54.4, 4.2, -73.4), 60.0, 1.0], ["fence", Vector3(-4.2, 17, -83.4), 30.0, 1.0],
 ]
+## Land in the distance, out of reach: top, radius, with a cabin, yaw in degrees.
+const FAR_SHELVES: Array[Array] = [[Vector3(33, 1.5, -33), 9.5, true, -35.0], [Vector3(-80, 1.0, -58), 9.0, false, 60.0]]
 const IGLOO: Array = [Vector3(-21, 1.8, -47.9), 2.0]
 
 
@@ -259,6 +261,7 @@ func _ready() -> void:
 	_scatter_snow()
 	_build_clouds()
 	_build_backdrop()
+	_build_window_light()
 	_build_snowfall()
 	_collect_grounds()
 	Game.kill_y = _kill_height(SPAWN)
@@ -332,14 +335,17 @@ func _section(section_name: String, islands: Array, slabs: Array) -> void:
 	for key: String in islands:
 		parts.land(ISLANDS[key], legs)
 		_dress(parts, key)
+		parts.edge_blocks(_edge_blocks(key))
 	for index: int in slabs:
 		parts.ice_slab(ICE_SLABS[index][0], ICE_SLABS[index][1])
 	match section_name:
 		"Start":
 			parts.ice_disc(POND[0], POND[1], 0.06)
+			parts.far_shelf(FAR_SHELVES[0][0], FAR_SHELVES[0][1], FAR_SHELVES[0][2], deg_to_rad(FAR_SHELVES[0][3]))
 		"Camp":
 			parts.block(POUND_ROCK[0], POUND_ROCK[1])
 			parts.igloo(IGLOO[0], IGLOO[1], deg_to_rad(20))
+			parts.far_shelf(FAR_SHELVES[1][0], FAR_SHELVES[1][1], FAR_SHELVES[1][2], deg_to_rad(FAR_SHELVES[1][3]))
 		"Perch":
 			parts.ice_curtain(Vector3(-54.6, 8.9, -86.6), Vector3(-48.0, 8.9, -83.1), 3.3)
 		"Peak":
@@ -372,6 +378,58 @@ func _dress(parts: SnowParts, key: String) -> void:
 	for entry in PROPS:
 		if _room(entry[1], key) > 0.0:
 			parts.prop(entry[0], entry[1], deg_to_rad(entry[2]), entry[3])
+
+
+## Blocks of ice along both sides of the way over this land, and around the pond. They leave out
+## everything that stands or moves there, and the rim where a jump lands.
+func _edge_blocks(key: String) -> Array[Array]:
+	if ISLANDS[key][2] == "base" or key in ["floe", "needle", "islet", "bed"]:
+		return []
+	var y: float = ISLANDS[key][0]
+	var blocks := SnowParts.edge_places(_route(), y, func(spot: Vector3) -> bool: return _room(spot, key) > 1.1 and _edge_free(spot, y))
+	if key == "start":
+		for i in 20:
+			var angle := TAU * i / 20.0
+			var spot := Vector3(POND[0].x, y, POND[0].z) + Vector3(sin(angle), 0, cos(angle)) * (POND[1] + 0.55)
+			if absf(spot.x) > SnowParts.EDGE_OUT - 0.3 and _edge_free(spot, y) and not blocks.any(func(other: Array) -> bool: return other[0].distance_to(spot) < 1.1):
+				blocks.append(SnowParts.edge_block(spot, angle))
+	return blocks
+
+
+func _edge_free(spot: Vector3, y: float) -> bool:
+	if absf(y - POND[0].y) < 0.2 and Vector2(spot.x - POND[0].x, spot.z - POND[0].z).length() < POND[1] + 0.5:
+		return false
+	for enemy in ENEMIES:
+		if absf(enemy[0].y - y) < 0.2 and SnowParts.off_line(spot, enemy[0], enemy[1]) < 1.3:
+			return false
+	var taken: Array[Vector3] = [GATE]
+	for list: Array in [CAGES, CHECKPOINTS, WINDS, PINES, ROCKS, SNOWMEN, CRYSTALS, CABINS]:
+		for entry: Array in list:
+			taken.append(entry[0])
+	for entry in PROPS:
+		taken.append(entry[1])
+	taken.append_array(CRATES)
+	for place in taken:
+		if absf(place.y - y) < 0.6 and Vector2(place.x - spot.x, place.z - spot.z).length() < 1.7:
+			return false
+	for arch in ARCHES:
+		if absf(arch[0].y - y) < 0.2 and arch[0].distance_to(spot) < arch[1] * 0.5 + 1.6:
+			return false
+	return true
+
+
+func _build_window_light() -> void:
+	var places: Array[Array] = []
+	for entry in CABINS:
+		places.append([entry[0], deg_to_rad(entry[1]), 1.0])
+	var far: Array = FAR_SHELVES[0]
+	var yaw := deg_to_rad(far[3])
+	places.append([far[0] + Basis(Vector3.UP, yaw) * Vector3(far[1] * 0.42, 0, -far[1] * 0.2), yaw, 1.1])
+	var node := MeshInstance3D.new()
+	node.name = "WindowLight"
+	node.mesh = SnowParts.window_light(places)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
 
 
 ## Distance from this place to the edge of the land; negative when it is not on it.
@@ -585,7 +643,7 @@ func _scatter_snow() -> void:
 			continue
 		for one: Array in ISLANDS[key][1]:
 			var area: float = one[2] * one[3]
-			for i in int(area * 0.10):
+			for i in int(area * 0.08):
 				_scatter_one(key, one, mounds)
 			for i in int(area * 0.05):
 				_scatter_one(key, one, crystals)
@@ -649,7 +707,7 @@ func _build_clouds() -> void:
 			var offset := Vector3((k - 1) * size * 1.2, _rng.randf_range(-0.1, 0.15) * size, _rng.randf_range(-0.4, 0.4) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.5, 0.45, 1.0) * size * (1.0 if k == 1 else 0.7)))
 	var ball := Parts.ball(1.0, 10)
-	ball.material = _unshaded(Color(0.95, 0.97, 1.0))
+	ball.material = _unshaded(Color(0.97, 0.96, 1.0))
 	_multimesh("Clouds", ball, puffs)
 
 
@@ -668,7 +726,7 @@ func _build_backdrop() -> void:
 		var wide: float = peak[3]
 		var turn := Vector3(0, peak[0] * 3.0, 0)
 		pieces.append([Parts.cylinder(0.36, 1.0, 0.64, 6), &"far_rock", Parts.at(spot + Vector3.UP * 0.32 * tall, Vector3(wide, tall, wide), turn)])
-		pieces.append([Parts.cylinder(0.0, 0.40, 0.40, 6), &"far_snow", Parts.at(spot + Vector3.UP * 0.80 * tall, Vector3(wide, tall, wide), turn)])
+		pieces.append([Parts.cylinder(0.0, 0.36, 0.36, 6), &"far_snow", Parts.at(spot + Vector3.UP * 0.82 * tall, Vector3(wide, tall, wide), turn)])
 	var massif := SnowParts.merge(pieces)
 	massif.surface_set_material(0, _unshaded(Color(1.0, 1.0, 1.0), true))
 	_multimesh("Backdrop", massif, places)

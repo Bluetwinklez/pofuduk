@@ -14,23 +14,29 @@ const COLORS := {
 	&"snow": Color(0.85, 0.84, 0.90),
 	&"snow_smooth": Color(0.85, 0.84, 0.90, Parts.MODEL_ALPHA),
 	&"snow_shade": Color(0.66, 0.76, 0.90),
-	&"rock": Color(0.47, 0.52, 0.66),
-	&"rock_dark": Color(0.33, 0.37, 0.52),
-	&"pine": Color(0.13, 0.42, 0.38, Parts.MODEL_ALPHA),
-	&"pine_light": Color(0.19, 0.53, 0.45, Parts.MODEL_ALPHA),
+	&"rock": Color(0.52, 0.51, 0.64),
+	&"rock_dark": Color(0.36, 0.36, 0.51),
+	&"pine": Color(0.08, 0.42, 0.27, Parts.MODEL_ALPHA),
+	&"pine_light": Color(0.12, 0.50, 0.31, Parts.MODEL_ALPHA),
 	&"bark": Color(0.42, 0.29, 0.25, Parts.MODEL_ALPHA),
 	&"coal": Color(0.13, 0.13, 0.19, Parts.MODEL_ALPHA),
 	&"carrot": Color(0.98, 0.52, 0.16, Parts.MODEL_ALPHA),
 	&"scarf": Color(0.88, 0.22, 0.30, Parts.MODEL_ALPHA),
-	&"ice": Color(0.40, 0.74, 0.93),
-	&"ice_edge": Color(0.20, 0.56, 0.84),
-	&"ice_scratch": Color(0.72, 0.93, 1.0),
+	&"ice": Color(0.20, 0.76, 0.91),
+	&"ice_edge": Color(0.12, 0.58, 0.84),
+	&"ice_scratch": Color(0.80, 0.98, 1.0),
 	&"icicle": Color(0.66, 0.89, 1.0),
-	&"far_rock": Color(0.62, 0.73, 0.90),
+	&"far_rock": Color(0.47, 0.49, 0.88),
 	&"far_snow": Color(0.88, 0.94, 1.0),
 }
 const ICE_KEYS: Array[StringName] = [&"ice", &"ice_edge", &"ice_scratch", &"icicle"]
 const SIDES := 14
+## Blocks along the way: distance from its middle, and from one to the next.
+const EDGE_OUT := 1.95
+const EDGE_STEP := 1.45
+## The blocks along the way: two tones of ice for the sides, snow on top.
+const EDGE_ICE: Array[Color] = [Color(0.50, 0.70, 0.93, Parts.MODEL_ALPHA), Color(0.60, 0.79, 0.96, Parts.MODEL_ALPHA)]
+const EDGE_SNOW := Color(0.88, 0.89, 0.95, Parts.MODEL_ALPHA)
 
 static var _matt: StandardMaterial3D
 static var _shiny: StandardMaterial3D
@@ -40,9 +46,9 @@ static var _shiny: StandardMaterial3D
 class Land extends "res://scripts/levels/parts_meadow.gd":
 	func _init(parent: Node3D, section_name: String) -> void:
 		super(parent, section_name)
-		earth = Color(0.55, 0.60, 0.74)
-		earth_dark = Color(0.45, 0.50, 0.66)
-		rock = Color(0.40, 0.45, 0.61)
+		earth = Color(0.60, 0.58, 0.72)
+		earth_dark = Color(0.50, 0.49, 0.65)
+		rock = Color(0.45, 0.44, 0.60)
 		rock_dark = Color(0.30, 0.34, 0.50)
 		skirt_light = Color(0.86, 0.86, 0.92)
 		skirt_dark = Color(0.70, 0.79, 0.92)
@@ -58,7 +64,7 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 		for leg in route:
 			if absf(leg[0].y - top.y) < 0.15 or absf(leg[1].y - top.y) < 0.15:
 				nearest = minf(nearest, flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, Vector2(leg[0].x, leg[0].z), Vector2(leg[1].x, leg[1].z))))
-		return color.lerp(Color(0.62, 0.62, 0.74), (1.0 - smoothstep(0.75, 1.5, nearest)) * 0.8)
+		return color.lerp(Color(0.70, 0.71, 0.83), (1.0 - smoothstep(0.75, 1.5, nearest)) * 0.8)
 
 
 var _root: Node3D
@@ -431,7 +437,7 @@ func pine(foot: Vector3, size := 1.0) -> void:
 		_cast(Parts.cylinder(0.0, radius * 0.93, 1.4, 8), Parts.at(foot + Vector3.UP * (middle - 0.05) * size, Vector3.ONE * size))
 		_look(Parts.cylinder(0.0, radius, 1.5, 8), key, Parts.at(foot + Vector3.UP * middle * size, Vector3.ONE * size))
 		# The snow lies on the upper part of each layer.
-		_look(Parts.cylinder(0.0, radius * 0.62, 0.95, 8), &"snow_smooth", Parts.at(foot + Vector3.UP * (middle + 0.33) * size, Vector3.ONE * size))
+		_look(Parts.cylinder(0.0, radius * 0.80, 1.2, 8), &"snow_smooth", Parts.at(foot + Vector3.UP * (middle + 0.24) * size, Vector3.ONE * size))
 
 
 func rock(foot: Vector3, radius: float, height: float) -> void:
@@ -473,6 +479,130 @@ func cabin(foot: Vector3, yaw: float) -> void:
 ## Small models without collision (lamps, fences).
 func prop(model_name: String, foot: Vector3, yaw: float, size := 1.0) -> void:
 	_solid.prop(model_name, Parts.at(foot, Vector3.ONE * size, Vector3(0, yaw, 0)))
+
+
+## Low cut blocks as the edge of a way: [middle on the ground, yaw, size]. Looks only, they are
+## lower than a step. Two tones for the sides, one for the bevelled top.
+static func edge_mesh(blocks: Array[Array], sides: Array[Color], cap: Color) -> ArrayMesh:
+	var facets := Shapes.Facets.new()
+	for block in blocks:
+		var turn := Basis(Vector3.UP, block[1])
+		var half: Vector3 = block[2] * 0.5
+		var rings: Array[PackedVector3Array] = []
+		for level: Array in [[-0.1, 1.0], [half.y * 1.45, 0.94], [half.y * 2.0, 0.74]]:
+			var ring := PackedVector3Array()
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				ring.append(block[0] + turn * Vector3(corner.x * half.x * lerpf(1.0, level[1], 0.6), level[0], corner.y * half.z * level[1]))
+			rings.append(ring)
+		for i in 4:
+			var next := (i + 1) % 4
+			var out: Vector3 = (rings[0][i] + rings[0][next]) * 0.5 - block[0]
+			facets.quad(rings[0][i], rings[0][next], rings[1][next], rings[1][i], out, sides[i % 2])
+			facets.quad(rings[1][i], rings[1][next], rings[2][next], rings[2][i], out + Vector3.UP, cap)
+		facets.quad(rings[2][0], rings[2][1], rings[2][2], rings[2][3], Vector3.UP, cap)
+	return Parts._colored_mesh(facets.verts, facets.normals, facets.colors, PackedInt32Array(range(facets.verts.size())))
+
+
+## Places for edge_mesh along both sides of the legs that lie at height `y`, never on another leg.
+## `free` says whether a place is still empty.
+static func edge_places(legs: Array[PackedVector3Array], y: float, free: Callable) -> Array[Array]:
+	var own: Array[PackedVector3Array] = []
+	for leg in legs:
+		if absf(leg[0].y - y) < 0.15 or absf(leg[1].y - y) < 0.15:
+			own.append(leg)
+	var blocks: Array[Array] = []
+	for leg in own:
+		var along := Vector3(leg[1].x - leg[0].x, 0, leg[1].z - leg[0].z)
+		var side := along.normalized().cross(Vector3.UP)
+		for i in int(along.length() / EDGE_STEP) + 1:
+			for s: float in [-1.0, 1.0]:
+				var spot := Vector3(leg[0].x, y, leg[0].z) + along.normalized() * (i + 0.5) * EDGE_STEP + side * s * EDGE_OUT
+				if own.any(func(other: PackedVector3Array) -> bool: return off_line(spot, other[0], other[1]) < EDGE_OUT - 0.1):
+					continue
+				if not free.call(spot) or blocks.any(func(other: Array) -> bool: return other[0].distance_to(spot) < EDGE_STEP * 0.72):
+					continue
+				blocks.append(edge_block(spot, atan2(-along.z, along.x)))
+	return blocks
+
+
+static func edge_block(spot: Vector3, yaw: float) -> Array:
+	var mix := absf(sin(spot.x * 12.9 + spot.z * 78.2))
+	return [spot, yaw + (mix - 0.5) * 0.35, Vector3(1.0 + mix * 0.35, 0.30 + 0.16 * fposmod(mix * 7.0, 1.0), 0.5 + 0.14 * mix)]
+
+
+## Distance from this place to the line from `a` to `b`, seen from above.
+static func off_line(spot: Vector3, a: Vector3, b: Vector3) -> float:
+	var flat := Vector2(spot.x, spot.z)
+	return flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, Vector2(a.x, a.z), Vector2(b.x, b.z)))
+
+
+func edge_blocks(blocks: Array[Array]) -> void:
+	if not blocks.is_empty():
+		_look(edge_mesh(blocks, EDGE_ICE, EDGE_SNOW), &"", Transform3D.IDENTITY)
+
+
+## Piece of land in the distance, out of reach and without collision: a frozen pond, pines and,
+## if wanted, a cabin.
+func far_shelf(top: Vector3, radius: float, with_cabin: bool, yaw := 0.0) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	_look(Parts.cylinder(radius, radius * 1.02, 0.8, 11), &"snow", Parts.at(top + Vector3.DOWN * 0.4, Vector3(1, 1, 0.8), Vector3(0, yaw, 0)))
+	_look(Parts.cylinder(radius * 0.96, radius * 0.5, radius * 0.55, 9), &"rock", Parts.at(top + Vector3.DOWN * (0.6 + radius * 0.27), Vector3(1, 1, 0.8), Vector3(0, yaw, 0)))
+	_look(Parts.cylinder(radius * 0.5, 0.0, radius * 0.6, 7), &"rock_dark", Parts.at(top + Vector3.DOWN * (0.6 + radius * 0.85), Vector3(1, 1, 0.8), Vector3(0, yaw, 0)))
+	var pond := Parts.model("snow_pond")
+	if pond:
+		_look(pond, &"", Parts.at(top + turn * Vector3(-radius * 0.28, 0.02, radius * 0.18), Vector3(0.85, 1, 0.85), Vector3(0, yaw, 0)))
+	for spot: Array in [[Vector3(-0.72, 0, -0.42), 1.5], [Vector3(-0.35, 0, -0.62), 1.15], [Vector3(0.78, 0, 0.12), 1.3], [Vector3(0.12, 0, -0.58), 0.9]]:
+		var foot := top + turn * ((spot[0] as Vector3) * radius)
+		var size: float = spot[1]
+		for i in 2:
+			_look(Parts.cylinder(0.0, 1.5 - i * 0.45, 2.0, 6), &"pine", Parts.at(foot + Vector3.UP * (1.2 + i * 1.3) * size, Vector3.ONE * size))
+			_look(Parts.cylinder(0.0, 1.1 - i * 0.35, 1.45, 6), &"snow_smooth", Parts.at(foot + Vector3.UP * (1.56 + i * 1.3) * size, Vector3.ONE * size))
+	if with_cabin:
+		var cabin_model := Parts.model("snow_cabin")
+		if cabin_model:
+			_look(cabin_model, &"", Parts.at(top + turn * Vector3(radius * 0.42, 0, -radius * 0.2), Vector3.ONE * 1.1, Vector3(0, yaw, 0)))
+
+
+## Warm light in the windows of cabins ([foot, yaw, size]), with a soft glow on the wall and in
+## the snow before the door. One mesh for all of them.
+static func window_light(places: Array[Array]) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for place in places:
+		var base := Parts.at(place[0], Vector3.ONE * place[2], Vector3(0, place[1], 0))
+		_glow(tool, base * Parts.at(Vector3(0.1, 0.06, 2.9), Vector3(2.6, 1.7, 1), Vector3(-PI / 2, 0, 0)), Color(1.0, 0.62, 0.22, 0.60))
+		for wall: Array in [[Vector3(0.9, 1.55, 1.87), 0.0], [Vector3(2.15, 1.55, -0.1), PI / 2], [Vector3(-2.15, 1.55, -0.1), -PI / 2]]:
+			var face := base * Parts.at(wall[0], Vector3.ONE, Vector3(0, wall[1], 0))
+			_glow(tool, face * Parts.at(Vector3.ZERO, Vector3(1.25, 1.15, 1)), Color(1.0, 0.58, 0.12, 0.85))
+			for pane: Vector2 in [Vector2(-0.23, -0.18), Vector2(0.23, -0.18), Vector2(-0.23, 0.21), Vector2(0.23, 0.21)]:
+				var corners := PackedVector3Array()
+				for corner: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1)]:
+					corners.append(face * Vector3(pane.x + corner.x * 0.185, pane.y + corner.y * 0.165, 0.02))
+				for i: int in [0, 1, 2, 0, 2, 3]:
+					tool.set_color(Color(1.0, 0.90, 0.40) if pane.y > 0.0 else Color(1.0, 0.70, 0.16))
+					tool.add_vertex(corners[i])
+	var mesh := tool.commit()
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, paint)
+	return mesh
+
+
+## Round patch that fades to nothing at its rim, one unit in radius, facing +Z.
+static func _glow(tool: SurfaceTool, xform: Transform3D, color: Color) -> void:
+	for i in 10:
+		var a := TAU * i / 10.0
+		var b := TAU * (i + 1) / 10.0
+		tool.set_color(color)
+		tool.add_vertex(xform.origin)
+		tool.set_color(Color(color, 0.0))
+		tool.add_vertex(xform * Vector3(sin(a), cos(a), 0))
+		tool.set_color(Color(color, 0.0))
+		tool.add_vertex(xform * Vector3(sin(b), cos(b), 0))
 
 
 ## Snow hut. The door looks along +Z turned by `yaw`. Solid all the way through.

@@ -80,6 +80,8 @@ const WINDS: Array[Array] = [
 const ROOT_BRIDGE: Array[Vector3] = [Vector3(18, 11.96, -61.4), Vector3(16.4, 12.7, -66), Vector3(19.2, 12.9, -71), Vector3(17.7, 11.36, -76.8)]
 ## Bark platform before the arena, with a view of it: middle of its front edge, size, length of the steps.
 const DAIS: Array = [Vector3(-7, 19, -132.0), Vector3(7.0, 1.3, 3.2), 1.9]
+## The red giant beside the first part of the way: top of its island, size.
+const GIANT: Array = [Vector3(-54, -14.0, -114), 2.3]
 ## The Mother Mushroom: foot of the stem at the height of the goal, radius of the stem, height, width.
 const MOTHER: Array = [Vector3(-7, 20.4, -202), 6.0, 35.0, 30.0]
 ## Shelves round its stem: centre of the top, radius.
@@ -577,10 +579,14 @@ func _scatter_plants() -> void:
 		var area: float = island[1] * island[2]
 		var ferns: Array[Transform3D] = []
 		var glows: Array[Transform3D] = []
-		for i in int(area * 0.22):
+		for i in int(area * 0.18):
 			_scatter_one(island, ferns, 1.1)
 		for i in int(area * 0.16):
 			_scatter_one(island, glows, 1.3)
+		# As many as before, but most of them stand along the way and light it.
+		var lights := _path_lights(island)
+		var total := glows.size()
+		glows = lights.slice(0, total) + glows.slice(0, maxi(total - lights.size(), 0))
 		_plants("Plants%d" % count, ferns, glows, PLANT_RANGE + maxf(island[1], island[2]))
 		count += 1
 	# A ring of glowing mushrooms at the foot of the arena wall.
@@ -592,14 +598,36 @@ func _scatter_plants() -> void:
 	_multimesh("Glows%d" % count, ForestParts.model_mesh("forest_glow"), ring, PLANT_RANGE + ARENA_RADIUS)
 
 
+## Places for glowing mushrooms along both sides of the way over this island.
+func _path_lights(island: Array) -> Array[Transform3D]:
+	var places: Array[Transform3D] = []
+	var path := main_path()
+	for i in range(1, path.size()):
+		var from: Vector3 = path[i - 1][0]
+		var to: Vector3 = path[i][0]
+		if absf(from.y - island[0].y) > 0.1 or absf(to.y - island[0].y) > 0.1:
+			continue
+		var along := to - from
+		var side := along.normalized().cross(Vector3.UP)
+		for k in int(along.length() / 1.6) + 1:
+			var spot := from + along.normalized() * (0.4 + k * 1.6) + side * (1.75 + 0.35 * sin(k * 2.3)) * (1.0 if k % 2 == 0 else -1.0)
+			var flat := Vector2((spot.x - island[0].x) / island[1], (spot.z - island[0].z) / island[2])
+			if flat.length() < 0.86 and not places.any(func(other: Transform3D) -> bool: return other.origin.distance_to(spot) < 1.4):
+				places.append(Parts.at(spot, Vector3.ONE * (1.1 + 0.35 * sin(k * 1.7)), Vector3(0, k * 2.1, 0)))
+	return places
+
+
 ## Ferns and glowing mushrooms of one island as one mesh: their matt parts share one surface.
 func _plants(node_name: String, ferns: Array[Transform3D], glows: Array[Transform3D], far: float) -> void:
 	var matt: Array[Array] = []
 	var glow: Array[Array] = []
 	for place in ferns:
 		ForestParts.add_model(matt, glow, "forest_fern", place)
-	for place in glows:
-		ForestParts.add_model(matt, glow, "forest_glow", place)
+	var pair := ForestParts.model_pair("forest_glow")
+	var amber := ForestParts.painted(pair[1], Color(1.0, 0.80, 0.30))
+	for i in glows.size():
+		matt.append([pair[0], &"", glows[i]])
+		glow.append([amber if i % 2 == 0 else pair[1], &"", glows[i]])
 	if matt.is_empty() and glow.is_empty():
 		return
 	var node := MeshInstance3D.new()
@@ -639,7 +667,7 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D], far :
 
 ## A few flat clouds near the horizon.
 func _clouds(glow: Array[Array]) -> void:
-	var ball := ForestParts.painted(Parts.ball(1.0, 6), Color(1.0, 0.80, 0.74))
+	var ball := ForestParts.painted(Parts.ball(1.0, 6), Color(1.0, 0.66, 0.78))
 	for i in 8:
 		var angle := _rng.randf() * TAU
 		var pos := Vector3(15, _rng.randf_range(45, 80), -90) + Vector3(sin(angle), 0, cos(angle)) * _rng.randf_range(170, 200)
@@ -658,19 +686,19 @@ func _build_world() -> void:
 	var glow: Array[Array] = []
 	var placed := 0
 	for attempt in 600:
-		if placed >= 34:
+		if placed >= 27:
 			break
 		var x := _rng.randf_range(-70, 110)
 		var z := _rng.randf_range(-225, 40)
 		var away := _way_distance(Vector3(x, 0, z))
-		if away < 9.0 or away > 55.0 or (absf(x + 7.0) < 36.0 and z < -165.0) or (absf(x + 4.0) < (17.0 if z > -50.0 else 27.0) and z < -20.0):
+		if away < 9.0 or away > 55.0 or (absf(x + 7.0) < 36.0 and z < -165.0) or (absf(x + 4.0) < (17.0 if z > -50.0 else 27.0) and z < -20.0) or Vector2(x - GIANT[0].x, z - GIANT[0].z).length() < 32.0:
 			continue
 		placed += 1
 		var foot := Vector3(x, ForestParts.floor_height(x, z) - 1.0, z)
 		var wide := minf(away - 3.0, _rng.randf_range(5.0, 11.0))
 		var high := _rng.randf_range(13, 22) + away * 0.35 + (12.0 if placed % 5 == 0 else 0.0)
-		var tint: Color = ForestParts.TINTS[placed % 3].lerp(Color(0.62, 0.42, 0.62), 0.35)
-		matt.append([ForestParts.giant(high, wide, wide * 0.2, tint, Color(0.80, 0.66, 0.70), 8), &"", Parts.at(foot, Vector3.ONE, Vector3(0.05 * sin(x), x, 0.05 * cos(z)))])
+		var tint: Color = ForestParts.TINTS[placed % 3].lerp(Color(0.52, 0.28, 0.82), 0.38)
+		matt.append([ForestParts.giant(high, wide, wide * 0.2, tint, Color(0.66, 0.46, 0.64), 8), &"", Parts.at(foot, Vector3.ONE, Vector3(0.05 * sin(x), x, 0.05 * cos(z)))])
 		if placed % 2 == 0:
 			for k in 4:
 				var turn := k * 1.7 + x
@@ -700,6 +728,7 @@ func _build_world() -> void:
 			sizes.append(lerpf(2.2, 0.8, i / 9.0))
 		matt.append([ForestParts.tube(line, sizes, 6, ForestParts.BARK), &"", Transform3D.IDENTITY])
 	_horizon(matt)
+	_giant(matt, glow)
 	_clouds(glow)
 	var world := MeshInstance3D.new()
 	world.name = "World"
@@ -736,7 +765,7 @@ func _floor_mesh() -> ArrayMesh:
 			var here := ForestParts.floor_height(x, z)
 			verts.append(Vector3(x, here, z))
 			normals.append(Vector3(ForestParts.floor_height(x - 2.0, z) - ForestParts.floor_height(x + 2.0, z), 4.0, ForestParts.floor_height(x, z - 2.0) - ForestParts.floor_height(x, z + 2.0)).normalized())
-			colors.append(ForestParts.COLORS[&"moss_edge"].lerp(ForestParts.COLORS[&"moss_deep"], 0.5 + 0.5 * sin(x * 0.11 + z * 0.17)).lerp(ForestParts.COLORS[&"soil_dark"], 0.3 + 0.3 * sin(x * 0.05 - z * 0.09)))
+			colors.append(Color(0.30, 0.24, 0.58).lerp(Color(0.44, 0.31, 0.68), 0.5 + 0.5 * sin(x * 0.11 + z * 0.17)).lerp(ForestParts.COLORS[&"moss_edge"], 0.15 + 0.15 * sin(x * 0.05 - z * 0.09)))
 			colors[-1].a = Parts.MODEL_ALPHA  # no pattern: far below it would only flicker
 	for k in zs.size() - 1:
 		for i in xs.size() - 1:
@@ -755,9 +784,24 @@ func _horizon(matt: Array[Array]) -> void:
 				continue  # nothing competes with the Mother Mushroom
 			var out := Vector3(sin(angle), 0, cos(angle)) * (170.0 if row == 0 else 235.0)
 			var height := _rng.randf_range(40, 66) + row * 16.0
-			var tint := Color(0.70, 0.40, 0.66) if row == 0 else Color(0.86, 0.54, 0.64)
-			var pale := Color(0.84, 0.58, 0.68) if row == 0 else Color(0.94, 0.66, 0.64)
-			matt.append([ForestParts.giant(height, height * _rng.randf_range(0.28, 0.44), height * 0.07, tint, pale, 8), &"", Parts.at(Vector3(15, -20, -90) + out, Vector3.ONE, Vector3(0, angle, 0))])
+			var tint := Color(0.56, 0.32, 0.80) if row == 0 else Color(0.74, 0.46, 0.84)
+			var pale := Color(0.68, 0.46, 0.78) if row == 0 else Color(0.80, 0.56, 0.86)
+			matt.append([ForestParts.giant(height, height * _rng.randf_range(0.28, 0.44), height * 0.07, tint, pale, 6), &"", Parts.at(Vector3(15, -20, -90) + out, Vector3.ONE, Vector3(0, angle, 0))])
+
+
+## The red giant on an island of its own, beside the first part of the way and out of reach.
+func _giant(matt: Array[Array], glow: Array[Array]) -> void:
+	var top: Vector3 = GIANT[0]
+	var size: float = GIANT[1]
+	ForestParts.add_model(matt, glow, "forest_giant", Parts.at(top, Vector3.ONE * size, Vector3(0, 0.5, 0)))
+	var wide := size * 7.4
+	matt.append([ForestParts.turned([[0.4, 0.0, ForestParts.COLORS[&"moss"]], [0.0, wide * 0.96, ForestParts.COLORS[&"moss"]], [-1.6, wide, ForestParts.COLORS[&"moss_edge"]], [-wide * 0.5, wide * 0.72, ForestParts.COLORS[&"soil"]], [-wide * 1.25, 0.0, ForestParts.COLORS[&"soil_dark"]]], 9), &"", Parts.at(top)])
+	for i in 7:
+		var turn := i * 0.9 + 0.2
+		var spot := top + Vector3(sin(turn), 0, cos(turn)) * wide * 0.78
+		var light: Color = [Color(1.0, 0.80, 0.30), Color(0.50, 1.0, 0.84)][i % 2]
+		var high := 2.0 + 0.8 * (i % 3)
+		glow.append([ForestParts.turned([[high, 0.0, light], [high * 0.62, high * 0.42, light.darkened(0.12)], [high * 0.6, high * 0.1, light.lightened(0.4)], [0.0, high * 0.12, light.darkened(0.3)]], 6), &"", Parts.at(spot)])
 
 
 ## The Mother Mushroom is a node of its own without a range. The camera shows little of the sky, so
