@@ -9,6 +9,10 @@ const Look := preload("res://scripts/look.gd")
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
 const SIDE := 60.0
+## Part of the notch and home indicator room that the margins above already cover.
+const SAFE_SIDE := SIDE - 6.0
+const SAFE_TOP := 4.0
+const SAFE_END := 12.0
 const PORTRAIT_SCALE := 1.6
 const TOAST_SECONDS := 2.5
 const TOAST_FADE := 0.4
@@ -180,6 +184,8 @@ var result_treasure_label: Label
 var _star_tween: Tween
 
 var flash: EdgeFlash
+## Dimmers and the red flash: they reach the screen edges, past the safe area.
+var _edge_to_edge: Array[Control] = []
 
 var _toast_queue: Array[String] = []
 var _toast_left := 0.0
@@ -404,9 +410,11 @@ func _ready() -> void:
 	_build_wallet()
 	flash = _full(EdgeFlash.new(), root)
 	flash.modulate.a = 0.0
+	_edge_to_edge.append(flash)
 	touch.pause_button = pause_button
 
 	get_viewport().size_changed.connect(_fit_root)
+	Native.safe_area_changed.connect(_fit_root)
 	_fit_root()
 
 	Game.coins_changed.connect(_on_coins_changed)
@@ -471,8 +479,17 @@ func _fit_root() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var factor := PORTRAIT_SCALE if view.y > view.x else 1.0
 	root.scale = Vector2(factor, factor)
-	root.position = Vector2.ZERO
-	root.size = view / factor
+	# The whole tree of menus and touch controls sits inside the safe area of the phone.
+	var free: Vector4 = Native.safe_insets(view)
+	var from := Vector2(maxf(free.x - SAFE_SIDE * factor, 0.0), maxf(free.y - SAFE_TOP * factor, 0.0))
+	var to := view - Vector2(maxf(free.z - SAFE_SIDE * factor, 0.0), maxf(free.w - SAFE_END * factor, 0.0))
+	root.position = from
+	root.size = (to - from) / factor
+	for part in _edge_to_edge:
+		part.offset_left = -from.x / factor
+		part.offset_top = -from.y / factor
+		part.offset_right = (view.x - to.x) / factor
+		part.offset_bottom = (view.y - to.y) / factor
 	var columns := 1 if factor > 1.0 else 2
 	settings_grid.columns = columns
 	help_grid.columns = columns
@@ -1020,6 +1037,7 @@ func _build_dialog(margin := 26.0) -> Array:
 	dim.color = Color(0.03, 0.05, 0.12, 0.55)
 	screen.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_edge_to_edge.append(dim)
 	var center := CenterContainer.new()
 	screen.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

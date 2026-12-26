@@ -6,10 +6,14 @@ extends Node3D
 ## of rays finds the ground and splits it into patches that can be walked without a jump; then many
 ## players at once jump off every rim in 16 directions: at the edge, late (coyote time) and with a
 ## dive. Landings and caught ledges tell which patch leads to which.
-## Before that, one player runs every jump of the main path at full stick, to measure the room left.
+## "room" is the other question: full stick and a held jump on every jump of the main path, how much
+## ground is left behind the landing.
 ##
 ## A run is cut off after 5 minutes, so do one level and one kind at a time:
-## ... --quit-after 900000 res://tests/j_gaps.tscn -- meadow plain      (or: meadow dive; bench = numbers only)
+## ... --quit-after 900000 res://tests/j_gaps.tscn -- meadow plain
+## (or: meadow dive; meadow room; bench = numbers only)
+## Only "plain" can fail: WATCH, guarded cages and GUARDED treasures must not be reached. A jump that
+## is late (coyote time) and just catches the ledge counts as skill.
 
 const PlayerScript := preload("res://scripts/player.gd")
 const LEVELS := {
@@ -17,7 +21,7 @@ const LEVELS := {
 	"forest": "res://scripts/levels/level_forest.gd", "desert": "res://scripts/levels/level_desert.gd",
 }
 ## Taken out before the search. Gates, doors, cages and crates stay.
-const MECHANICS := ["Mover", "Plate", "Wind", "Slab", "Bounce", "Spin", "Spring", "Enemy", "Boss", "Thorns", "Lane", "Checkpoint", "Goal", "Treasure", "Coins", "Hint", "Grow", "Switch"]
+const MECHANICS := ["Mover", "Plate", "Wind", "Slab", "Bounce", "Spin", "Spring", "Enemy", "Boss", "Thorns", "Lane", "Balls", "Checkpoint", "Goal", "Treasure", "Coins", "Hint", "Grow", "Switch"]
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
 const CELL := 0.5
 const CROWD := 160
@@ -25,8 +29,15 @@ const JUMP_TICK := 3
 const LATE_TICK := 9
 const DIVE_AFTER := 22
 const MAX_DROP := 8.0
-## Plain jumps past a mechanic that are part of the design: level -> [start, end] with 5 m of tolerance.
-const ALLOWED := {}
+## Pairs that a plain jump must not join: a point of the main path (index), an island or a place.
+const WATCH := {
+	"meadow": [[28, 31], ["loft", "pillar_a"], ["pillar_a", "pillar_b"], ["pillar_b", "foot"]],
+	"snow": [[27, 29], ["shelf", "floe"], ["floe", "camp"]],
+	"forest": [[10, 11], [13, 14]],
+	"desert": [[8, 9], [17, 19], [24, 26], [35, 36], [Vector3(51, 7.6, -91), Vector3(65, 7.6, -91)]],
+}
+## Treasures that need more than plain jumps (index).
+const GUARDED := {"meadow": [2], "snow": [], "forest": [1], "desert": [2]}
 
 
 ## The real player without its looks, so that many can jump at once.
@@ -204,6 +215,9 @@ func _audit(id: String) -> void:
 	var coins := PackedVector3Array()
 	for coin: Node3D in _level.get_node("Coins").get_children():
 		coins.append(coin.global_position)
+	if OS.get_cmdline_user_args().has("room"):
+		await _measure_room()
+		return
 	for child in _level.get_children():
 		if MECHANICS.has(String(child.name).rstrip("0123456789")):
 			child.queue_free()
@@ -335,6 +349,41 @@ func _check_coins(coins: PackedVector3Array) -> void:
 				near = minf(near, (cell + Vector3.UP * 0.55).distance_to(pos))
 		if not below and near < 1.75:
 			print("  coin over a drop, %.2f m from a player on the ground: %s" % [near, pos])
+
+
+# --- Room behind the landings ---------------------------------------------------------------------
+
+func _measure_room() -> void:
+	for child in _level.get_children():
+		if String(child.name).rstrip("0123456789") in ["Enemy", "Boss", "Thorns", "Balls", "Wind", "Bounce", "Spin", "Spring", "Mover"]:
+			child.queue_free()
+	await _ticks(3)
+	var path: Array = _script.main_path()
+	var starts: Array[Vector3] = []
+	var legs: Array[int] = []
+	var dirs: Array[Vector3] = []
+	for i in range(1, path.size()):
+		var from: Vector3 = path[i - 1][0]
+		var to: Vector3 = path[i][0]
+		var dir := (to - from).slide(Vector3.UP)
+		if path[i][1] != "walk" or _hit(from + Vector3.UP * 0.5, from + Vector3.DOWN * 0.5).is_empty() or _hit(to + Vector3.UP * 0.5, to + Vector3.DOWN * 0.5).is_empty():
+			continue
+		var edge := _edge(from, dir.normalized(), dir.length())
+		if edge < 0.0:
+			continue
+		var spot := from + dir.normalized() * (edge - 0.6)
+		var ground := _hit(spot + Vector3.UP, spot + Vector3.DOWN * 1.5)
+		starts.append((ground.position if not ground.is_empty() else spot) + Vector3.UP * 0.03)
+		legs.append(i)
+		dirs.append(dir.normalized())
+	for k in legs.size():
+		var one: Array[Vector3] = [starts[k]]
+		var end = (await _leap(one, dirs[k], "edge", []))[0]
+		var text := "missed"
+		if end != null:
+			var room := _edge(end[0], dirs[k], 8.0)
+			text = "%.1f m far, room %s%s" % [(end[0] - starts[k]).slide(Vector3.UP).length(), "8+" if room < 0.0 else "%.1f" % room, " (ledge)" if end[1] else ""]
+		print("  leg %d %s -> %s: %s" % [legs[k], path[legs[k] - 1][0], path[legs[k]][0], text])
 
 
 # --- The search ----------------------------------------------------------------------------------
@@ -496,3 +545,58 @@ func _report(id: String, ways: Dictionary) -> void:
 			else:
 				continue
 			print("  %s %s -> %s: %s" % [kind, _label(key.x), _label(key.y), _describe(kinds)])
+	if not OS.get_cmdline_user_args().has("dive"):
+		_guard(id, ways)
+
+
+## True for a way that needs no more than a jump at the edge or a late one that lands on the feet.
+func _is_plain(ways: Dictionary, key: Vector2i) -> bool:
+	return ways.has(key) and (ways[key][0].has("edge") or ways[key][0].has("edge ledge") or ways[key][0].has("late"))
+
+
+func _find(place: Variant) -> int:
+	if place is int:
+		return _patch_at(_script.main_path()[place][0], 1.6)
+	if place is String:
+		var land: Array = _script.ISLANDS[place]
+		return _patch_at(land[0] if land[0] is Vector3 else Vector3(land[1][0][0], land[0], land[1][0][1]), 1.6)
+	return _patch_at(place, 1.6)
+
+
+func _guard(id: String, ways: Dictionary) -> void:
+	for pair: Array in WATCH[id]:
+		var a := _find(pair[0])
+		var b := _find(pair[1])
+		var ok := a >= 0 and b >= 0 and not _is_plain(ways, Vector2i(a, b))
+		print("  watch %s -> %s: %s" % [pair[0], pair[1], "ok" if ok else "FAIL (%s, %s)" % [a, b]])
+		_fails += 0 if ok else 1
+	# How every patch is reached from the main path over side patches, by plain jumps only.
+	var came := {}
+	var todo: Array[int] = []
+	for i in _patches.size():
+		if not _patches[i].path.is_empty():
+			came[i] = -1
+			todo.append(i)
+	while not todo.is_empty():
+		var at: int = todo.pop_front()
+		for key: Vector2i in ways:
+			if key.x == at and not came.has(key.y) and _is_plain(ways, key):
+				came[key.y] = at
+				todo.append(key.y)
+	var goals := {}
+	for i in _script.CAGES.size():
+		if _script.CAGES[i][2] in ["dive", "pound jump", "wall jump"]:
+			goals["cage %d (%s)" % [i + 1, _script.CAGES[i][2]]] = _script.CAGES[i][0]
+	for i: int in GUARDED[id]:
+		goals["treasure %d" % i] = _script.TREASURES[i]
+	for text: String in goals:
+		var patch := _patch_at(goals[text], 2.0)
+		var chain := ""
+		var at: int = patch
+		while came.get(at, -1) >= 0:
+			var kinds: Dictionary = ways[Vector2i(came[at], at)][0]
+			chain = "\n      %s -> %s: %s" % [_label(came[at]), _label(at), _describe(kinds)] + chain
+			at = came[at]
+		var ok := patch >= 0 and not came.has(patch)
+		print("  guarded %s: %s%s" % [text, "ok" if ok else "FAIL", chain])
+		_fails += 0 if ok else 1

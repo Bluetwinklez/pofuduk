@@ -30,7 +30,7 @@ const KILL_Y := -12.0
 ## Enemies and crates farther away than this are not drawn.
 const SMALL_THINGS_RANGE := 50.0
 const FRIENDS_NEEDED := 3
-## Gold, silver, bronze in seconds. The test bot (tests/b_run.gd) needs 60 s without a mistake.
+## Gold, silver, bronze in seconds. The test bot (tests/b_run.gd) needs 65 s without a mistake.
 const MEDAL_TIMES: Array[float] = [80.0, 150.0, 270.0]
 
 const SPAWN := Vector3(0, 0, 10)
@@ -42,20 +42,20 @@ const ISLANDS := {
 	"hollow": [-3.4, [[-5, -29, 5, 4.5], [-4, -35, 3.5, 4]], "root"],
 	"mill": [2.4, [[0, -45, 11, 10], [-10, -50, 8, 9], [9, -52, 8, 8], [1, -57, 8, 6]], "root"],
 	"loft": [6.0, [[8.5, -54, 4, 4]], "wall", 3.6],
-	"pillar_a": [5.4, [[9, -66, 2, 2]], "root"],
-	"pillar_b": [4.6, [[9, -76, 2, 2]], "root"],
+	"pillar_a": [5.4, [[19.1, -63.2, 2, 2]], "root"],
+	"pillar_b": [4.6, [[13.15, -73.75, 2, 2]], "root"],
 	"foot": [2.4, [[0, -87, 8.5, 8], [9, -90, 7, 6], [9.5, -97, 4, 5]], "root"],
 	"shelf_a": [3.9, [[-3.5, -93, 2.8, 2.4]], "wall", 1.5],
 	"shelf_b": [5.4, [[-8.6, -94.2, 2.4, 2.4]], "root"],
 	"shelf_c": [6.9, [[-13, -97.8, 2.5, 2.4]], "root"],
-	"side": [2.4, [[-20, -85, 5.8, 5.5]], "root"],
+	"side": [2.4, [[-22.25, -83.4, 5.8, 5.5]], "root"],
 	"high": [8.4, [[0, -109, 12, 14], [10, -104, 11, 9.5], [-11, -108, 7.5, 8.5], [8, -116, 8, 7]], "slab", 2.2],
 	"massif": [6.2, [[0, -108, 9, 13], [-11, -108, 7, 8], [16.5, -103, 4.3, 6.5], [8, -112, 11, 9.5]], "base", 5.8],
 	"thorn": [10.0, [[37, -113, 11.5, 8], [44, -119, 7, 7], [33, -119.5, 6, 5.5]], "root"],
-	"stone": [11.2, [[47.5, -139.5, 2.4, 2.4]], "root"],
+	"stone": [11.2, [[50.1, -137.9, 2.4, 2.4]], "root"],
 	"gate": [12.6, [[37, -153, 11, 10], [45, -155, 6, 6], [29.5, -156, 6, 6]], "root"],
 	"tree": [13.4, [[37, -182, 12.5, 13], [36, -173, 7, 6], [46, -178, 7, 8]], "root"],
-	"tower": [13.4, [[15.5, -182, 6.6, 6]], "root"],
+	"tower": [13.4, [[14.6, -182, 6.6, 6]], "root"],
 	"crown": [28.6, [[37, -182, 6, 6]], "slab", 0.8],
 }
 ## One merged mesh each: what stands on them belongs to the same mesh.
@@ -75,8 +75,8 @@ const ROCK_ARCH := [Vector3(14.2, 8.4, -113), Vector3(27, 10, -113), 2.2, 1.0]
 ## Moving platforms: end A, end B, seconds for one way.
 const MOVERS: Array[Array] = [
 	[Vector3(0, 2.4, -66.3), Vector3(0, 2.4, -76.2), 2.8],
-	[Vector3(41, 10.2, -128.8), Vector3(47.5, 10.8, -134.0), 2.2],
-	[Vector3(42, 11.4, -140.2), Vector3(36, 12.4, -140.2), 2.0],
+	[Vector3(41, 10.2, -128.8), Vector3(49.1, 10.8, -132.5), 2.4],
+	[Vector3(44.8, 11.4, -139.6), Vector3(36, 12.4, -140.2), 2.8],
 ]
 ## Round steps that climb around the great tree, over its western side to the back.
 const SPIRAL := {"steps": 8, "radius": 9.5, "first_angle": -20.0, "angle_step": -30.0, "rise": 1.7, "size": 1.8}
@@ -89,8 +89,8 @@ const WINDMILL := [Vector3(-11, 2.4, -50.5), 40.0, 1.35]
 const GATEWAYS: Array[Array] = [[Vector3(0, 2.4, -61.2), 0.0], [Vector3(12.4, 8.4, -113), 90.0]]
 const PILLARS: Array[Array] = [
 	[Vector3(4.5, 8.4, -118.5), 1.2], [Vector3(-1.5, 8.4, -119), 0.8], [Vector3(-6, 8.4, -115.5), 1.1],
-	[Vector3(32.6, 12.6, -147.5), 1.2], [Vector3(41, 12.6, -147.5), 1.0], [Vector3(21, 13.4, -179), 0.8],
-	[Vector3(-24, 2.4, -83.4), 0.9],
+	[Vector3(32.6, 12.6, -147.5), 1.2], [Vector3(41, 12.6, -147.5), 1.0], [Vector3(20, 13.4, -179), 0.8],
+	[Vector3(-26.25, 2.4, -81.8), 0.9],
 ]
 ## Ponds: centre, x radius, z radius. The high one feeds the waterfall in front of the cave.
 const PONDS: Array[Array] = [
@@ -102,9 +102,9 @@ const FALL := {"top": Vector3(9, 8.42, -94.15), "bottom": 2.4, "width": 5.2}
 const CAGES: Array[Array] = [
 	[Vector3(0, 1.2, -16), 0.0, ""],
 	[Vector3(7.0, 6.0, -54.5), 90.0, "spring"],
-	[Vector3(-22, 2.4, -86), -90.0, "dive"],
+	[Vector3(-24.25, 2.4, -84.4), -90.0, "dive"],
 	[Vector3(46.5, 10, -118.5), 0.0, ""],
-	[Vector3(11, 19.4, -182), 90.0, "wall jump"],
+	[Vector3(10, 19.4, -182), 90.0, "wall jump"],
 ]
 ## Checkpoints: position, yaw of the way forward (0 = -Z, -90 = +X).
 const CHECKPOINTS: Array[Array] = [
@@ -121,7 +121,7 @@ const GOAL := Vector3(37, 28.6, -182)
 ## Hidden treasures (ground below them): in the cave behind the waterfall; in the hollow under the
 ## broken bridge, below the overhang of the mill island; on the tower's right wall (wall jumps,
 ## then a jump across).
-const TREASURES: Array[Vector3] = [Vector3(9.5, 2.4, -99.2), Vector3(-4, -3.4, -36.4), Vector3(18.75, 20.9, -182)]
+const TREASURES: Array[Vector3] = [Vector3(9.5, 2.4, -99.2), Vector3(-4, -3.4, -36.4), Vector3(17.6, 20.9, -182)]
 
 const SPRINGS: Array[Vector3] = [Vector3(2.7, 2.4, -54), Vector3(-5.8, -3.4, -26.0)]
 ## The second spring has to throw out of the hollow.
@@ -154,13 +154,13 @@ const HINTS: Array[Array] = [
 	[Vector3(-6.3, 2.4, -86.5), Vector3(2.5, 4, 4), "Zıpla, havada Vur: ileri atıl!"],
 	[Vector3(9, 2.4, -88), Vector3(6, 4, 3), "Şelalenin arkasından bir ışık sızıyor..."],
 	[Vector3(-10, 8.4, -110.5), Vector3(5, 4, 3), "Havada Yuvarlan: yere çakıl!"],
-	[Vector3(16, 13.4, -177.5), Vector3(5, 4, 3), "Duvara zıpla, tekrar Zıpla!"],
+	[Vector3(15, 13.4, -177.5), Vector3(5, 4, 3), "Duvara zıpla, tekrar Zıpla!"],
 ]
 const TREES: Array[Array] = [
 	[Vector3(-8, 0, 10), 1.2], [Vector3(13.5, 0, -5), 1.1], [Vector3(-14, 0, -4.5), 1.0], [Vector3(10, 0, 7.5), 0.9],
 	[Vector3(-6.5, 1.2, -18), 1.0], [Vector3(-7, 1.2, -13), 0.8],
 	[Vector3(-7.5, 2.4, -39.5), 1.2], [Vector3(-14, 2.4, -56), 0.9], [Vector3(13.5, 2.4, -48), 1.1],
-	[Vector3(12.6, 2.4, -87), 0.9], [Vector3(-20.5, 2.4, -82), 0.9],
+	[Vector3(12.6, 2.4, -87), 0.9], [Vector3(-22.75, 2.4, -80.4), 0.9],
 	[Vector3(-14.5, 8.4, -106), 1.0], [Vector3(17, 8.4, -106.5), 1.2], [Vector3(-3.5, 8.4, -119.5), 1.0],
 	[Vector3(30, 10, -120), 0.9], [Vector3(48, 10, -122), 1.0],
 	[Vector3(28.5, 12.6, -152), 1.1], [Vector3(47, 12.6, -157.5), 1.0],
@@ -197,7 +197,7 @@ static func main_path() -> Array[Array]:
 		[Vector3(3, 8.4, -110.5), "walk"], [Vector3(10, 8.4, -113), "walk"], [Vector3(13.6, 8.4, -113), "walk"],
 		[Vector3(28, 10, -113), "walk"], [Vector3(36, 10, -113), "walk"], [Vector3(41, 10, -119.5), "walk"],
 		[Vector3(41, 10, -124.2), "walk"],
-		[MOVERS[1][0], "walk", 1, 0], [MOVERS[1][1], "ride", 1, 1], [Vector3(47.5, 11.2, -139.5), "walk", 1, 1],
+		[MOVERS[1][0], "walk", 1, 0], [MOVERS[1][1], "ride", 1, 1], [ISLAND_TOP.stone, "walk", 1, 1],
 		[MOVERS[2][0], "walk", 2, 0], [MOVERS[2][1], "ride", 2, 1], [Vector3(36.5, 12.6, -146), "walk", 2, 1],
 		[Vector3(37, 12.6, -155), "walk"], [Vector3(37, 12.6, -161), "walk"], [Vector3(37, 13.4, -170.6), "walk"],
 	]
@@ -334,7 +334,7 @@ func _route() -> Array[PackedVector3Array]:
 const SIGNS: Array[Array] = [
 	[Vector3(-3.0, 0, 7.0), 20.0], [Vector3(-3.0, 0, -5.4), 20.0], [Vector3(-3.4, 1.2, -13.2), 20.0],
 	[Vector3(-3.2, 2.4, -41.6), 20.0], [Vector3(-6.6, 2.4, -83.4), 60.0], [Vector3(-9.6, 8.4, -112.6), 20.0],
-	[Vector3(12.4, 13.4, -178.0), 10.0], [Vector3(3.4, 8.4, -108), -60.0],
+	[Vector3(11.4, 13.4, -178.0), 10.0], [Vector3(3.4, 8.4, -108), -60.0],
 ]
 
 
@@ -394,7 +394,7 @@ func _covered(pos: Vector3, key: String) -> bool:
 			return true
 	if Vector2(pos.x - GOAL.x, pos.z - GOAL.z).length() < 5.6 and pos.y < GOAL.y - 1.0:
 		return true
-	return absf(pos.y - ISLANDS.tower[0]) < 0.1 and absf(pos.x - 15.0) < 5.6 and absf(pos.z + 182.0) < 3.2
+	return absf(pos.y - ISLANDS.tower[0]) < 0.1 and absf(pos.x - 14.0) < 5.6 and absf(pos.z + 182.0) < 3.2
 
 
 func _busy_spots() -> Array[Vector3]:
@@ -444,12 +444,13 @@ func _build_climb(parts: Parts) -> void:
 
 
 ## Two walls 3 m apart with the rest of a back wall between them; the fifth cage waits on the left
-## one, the third treasure on the right one. From there a dive reaches the third step of the climb.
+## one, the third treasure on the right one. The back wall is too high for a jump and a ledge grab,
+## the right wall too far from the climb for a plain jump. From there a leap reaches the third step of the climb.
 func _build_tower(parts: Parts) -> void:
 	var ground: float = ISLANDS.tower[0]
-	parts.old_wall(Vector3(12.25, ground, -182), Vector3(4.5, 6.0, 5.0))
-	parts.old_wall(Vector3(18.75, ground, -182), Vector3(2.5, 7.5, 5.0))
-	parts.old_wall(Vector3(16.0, ground, -184.2), Vector3(3.0, 3.6, 0.6), false)
+	parts.old_wall(Vector3(11.25, ground, -182), Vector3(4.5, 6.0, 5.0))
+	parts.old_wall(Vector3(17.6, ground, -182), Vector3(2.2, 7.5, 5.0))
+	parts.old_wall(Vector3(15.0, ground, -184.2), Vector3(3.0, 4.7, 0.6), false)
 
 
 func _build_water() -> void:
@@ -577,8 +578,8 @@ func _place_coins() -> void:
 	_ring(ISLAND_TOP.pillar_b, 1.0, 3)
 	# Gorge, dive island, waterfall cave.
 	_line(Vector3(0, 2.4, -68.5), Vector3(0, 2.4, -74.5), 3)
-	_arc(Vector3(-8.6, 2.4, -86), Vector3(-14.2, 2.4, -86), 3, 1.6)
-	_ring(Vector3(-18.8, 2.4, -86), 1.4, 4)
+	_arc(Vector3(-8.6, 2.4, -86), Vector3(-16.6, 2.4, -85.2), 3, 1.6)
+	_ring(Vector3(-21.05, 2.4, -84.4), 1.4, 4)
 	_line(Vector3(9.5, 2.4, -94.8), Vector3(9.5, 2.4, -97), 2)
 	# The cliff: one coin above each shelf.
 	for key: String in ["shelf_a", "shelf_b", "shelf_c"]:
@@ -591,15 +592,15 @@ func _place_coins() -> void:
 	_line(Vector3(38, 10, -115.6), Vector3(40.4, 10, -118.8), 2)
 	_line(Vector3(47.3, 10, -110.9), Vector3(48, 10, -113.2), 3)
 	# Zigzag: above the platforms' ways.
-	_line(Vector3(42.8, 10.35, -130.3), Vector3(45.7, 10.65, -132.6), 2)
-	_line(Vector3(40.5, 11.65, -140.2), Vector3(37.5, 12.15, -140.2), 2)
+	_line(Vector3(43.3, 10.35, -129.85), Vector3(46.9, 10.65, -131.5), 2)
+	_line(Vector3(42.4, 11.65, -139.75), Vector3(38.2, 12.15, -140.05), 2)
 	_line(Vector3(36.8, 12.6, -149), Vector3(37, 12.6, -154), 2)
 	_line(Vector3(37, 13.0, -163.4), Vector3(37, 13.2, -166.4), 2)
 	# The climb: one coin per step, three up the tower, a ring around the goal.
 	for i in int(SPIRAL.steps):
 		_coins.append(spiral_step(i) + Vector3.UP * 0.7)
-	_line(Vector3(16, 14.6, -182), Vector3(16, 18.4, -182), 3)
-	_arc(Vector3(20, 20.9, -182), spiral_step(2) + Vector3(-1.8, 0, 0), 3, 0.9)
+	_line(Vector3(15, 14.6, -182), Vector3(15, 18.4, -182), 3)
+	_arc(Vector3(18.7, 20.9, -182), spiral_step(2) + Vector3(-1.8, 0, 0), 3, 0.9)
 	_ring(GOAL, 4.2, 6)
 	var field := CoinFieldScript.new()
 	field.name = "Coins"

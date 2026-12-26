@@ -29,6 +29,9 @@ const MAX_FOV := 88.0
 
 const TITLE_DISTANCE := 3.7
 const TITLE_HEIGHT := 0.62
+## On a wide, low screen (phones) the menu leaves less room: the animal stands higher and further away.
+const TITLE_WIDE_DISTANCE := 4.7
+const TITLE_WIDE_HEIGHT := 0.25
 const TITLE_PITCH := deg_to_rad(-9.0)
 const TITLE_SWING := 0.65
 const TITLE_SWING_SPEED := 0.4
@@ -249,13 +252,14 @@ func _update_view(delta: float) -> void:
 	var view_yaw := lerp_angle(_title_yaw, yaw, t)
 	var view_pitch := lerpf(TITLE_PITCH, pitch, t)
 	view_pitch = maxf(view_pitch - FALL_TILT * smoothstep(0.0, 1.0, _fall_tilt) * t, PITCH_MIN)
-	var distance := lerpf(TITLE_DISTANCE, DISTANCE + PULL_BACK * _pull, t)
+	var wide := smoothstep(1.4, 1.75, get_viewport().get_visible_rect().size.aspect())
+	var distance := lerpf(lerpf(TITLE_DISTANCE, TITLE_WIDE_DISTANCE, wide), DISTANCE + PULL_BACK * _pull, t)
 	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
 
 	# From the player's real position to the smoothed focus, then back along the arm.
 	var feet := target.get_global_transform_interpolated().origin
 	var start := feet + Vector3.UP * PROBE_START_HEIGHT
-	var pivot := _focus + Vector3.UP * lerpf(TITLE_HEIGHT, FOCUS_HEIGHT, t) + _ahead * t
+	var pivot := _focus + Vector3.UP * lerpf(lerpf(TITLE_HEIGHT, TITLE_WIDE_HEIGHT, wide), FOCUS_HEIGHT, t) + _ahead * t
 	pivot = start + (pivot - start) * _free_fraction(start, pivot)
 	var free := distance * _free_fraction(pivot, pivot + look.z * distance)
 	var room := free

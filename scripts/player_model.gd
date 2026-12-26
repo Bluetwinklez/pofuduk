@@ -52,15 +52,16 @@ const HAT_SPOTS := {
 	"chick": {"at": Vector3(0, 1.03, 0.02), "tilt": Vector3(4, 0, 0), "size": 1.05},
 	"cat": {"at": Vector3(0, 1.08, 0.0), "tilt": Vector3(0, 0, 0), "size": 0.78},
 	"rabbit": {"at": Vector3(0, 0.96, -0.09), "tilt": Vector3(-8, 0, 0), "size": 0.66},
-	"frog": {"at": Vector3(0, 0.92, 0.10), "tilt": Vector3(10, 0, 0), "size": 0.80},
+	# The frog's eyes stand above its head: its hats perch on top of the two eye bumps.
+	"frog": {"at": Vector3(0, 1.055, -0.01), "tilt": Vector3(4, 0, 0), "size": 0.80},
 	"fox": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(0, 0, 0), "size": 0.76},
 	"penguin": {"at": Vector3(0, 1.045, 0.02), "tilt": Vector3(4, 0, 0), "size": 1.0},
 	"chick/cap": {"at": Vector3(0, 1.05, 0.03), "tilt": Vector3(12, 0, 0), "size": 1.06},
 	"penguin/cap": {"at": Vector3(0, 1.06, 0.03), "tilt": Vector3(12, 0, 0), "size": 1.0},
 	"cat/cap": {"at": Vector3(0, 1.08, 0.0), "tilt": Vector3(8, 0, 0), "size": 0.78},
 	"fox/cap": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(8, 0, 0), "size": 0.76},
-	"frog/crown": {"at": Vector3(0, 0.95, 0.06), "tilt": Vector3(4, 0, 0), "size": 0.72},
-	"frog/flowers": {"at": Vector3(0, 0.92, 0.08), "tilt": Vector3(6, 0, 0), "size": 1.0},
+	"frog/crown": {"at": Vector3(0, 1.065, -0.03), "tilt": Vector3(4, 0, 0), "size": 0.78},
+	"frog/flowers": {"at": Vector3(0, 1.055, -0.02), "tilt": Vector3(4, 0, 0), "size": 1.0},
 	"chick/headphones": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(0, 0, 0), "size": 1.0},
 	"cat/headphones": {"at": Vector3(0, 1.08, -0.08), "tilt": Vector3(0, 0, 0), "size": 1.05},
 	"rabbit/headphones": {"at": Vector3(0, 0.96, -0.08), "tilt": Vector3(0, 0, 0), "size": 0.95},
@@ -78,6 +79,37 @@ const WEAR_SPOTS := {
 	"fox": {"at": Vector3(0, 0.51, 0.0), "size": Vector3(0.92, 0.95, 0.95)},
 	"penguin": {"at": Vector3(0, 0.55, 0.0), "size": Vector3(1.12, 1.05, 1.1)},
 }
+
+## How an animal makes room for what it wears. All of it is baked into copies of the meshes, because
+## the player turns the tail and the ears on springs and would undo a turned node.
+## TUFT_TOP: the head is pressed flat above this height (in the finished animal) under a hat.
+const TUFT_TOP := {"chick": 1.14, "penguin": 1.155}
+## Ears lean apart under a hat: degrees, and how far their roots move out.
+const EAR_FITS := {
+	"cat": {"spread": 9.0, "out": 0.02},
+	"rabbit": {"spread": 15.0, "out": 0.035},
+	"fox": {"spread": 9.0, "out": 0.02},
+}
+## Hats that leave the top of the head open: nothing makes way for them.
+const OPEN_HATS: Array[String] = ["headphones", "flowers"]
+## "<animal>/<wearable>": the tail turned back and down (degrees), made smaller and moved, or hidden.
+const TAIL_FITS := {
+	"chick/cape": {"hide": true},
+	"chick/backpack": {"hide": true},
+	"chick/bandana": {"turn": 35.0, "move": Vector3(0, -0.04, 0)},
+	"chick/scarf": {"turn": 35.0, "move": Vector3(0, -0.04, 0)},
+	"cat/cape": {"turn": 48.0, "move": Vector3(0, 0.05, 0)},
+	"cat/backpack": {"turn": 48.0, "move": Vector3(0, 0.05, 0)},
+	"rabbit/cape": {"hide": true},
+	"rabbit/bandana": {"move": Vector3(0, -0.06, 0.02)},
+	"rabbit/scarf": {"move": Vector3(0, -0.06, 0.02)},
+	"fox/cape": {"turn": 30.0, "size": 0.85, "move": Vector3(0, 0.07, 0)},
+	"fox/backpack": {"turn": 28.0, "size": 0.85, "move": Vector3(0, 0.07, 0)},
+}
+## The cape of an animal with a big tail ends higher (drop) and flies further back (flare).
+const CAPE_FITS := {"cat": {"drop": 0.8, "flare": 0.3}, "fox": {"drop": 0.62, "flare": 0.62}}
+## Glasses that do not follow from FACES alone: size and shift.
+const GLASSES_FITS := {"frog": {"size": Vector3(1.05, 1.2, 1.0), "move": Vector3(0, 0, 0.01)}}
 const INK_LINE := Color(0.12, 0.09, 0.17)
 
 static var _material: StandardMaterial3D
@@ -91,6 +123,8 @@ static var _wear := {}
 static var _lids := {}
 ## Animal id -> [near mesh, far mesh], see friend().
 static var _friends := {}
+## Name of a fit -> the reshaped Mesh, see _reshaped().
+static var _fitted := {}
 ## Model name -> { part name: Mesh }, see model_parts().
 static var _models := {}
 
@@ -138,6 +172,27 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> void:
 	node.rotation_degrees = spot.tilt
 	node.scale = Vector3.ONE * float(spot.size)
 	head.add_child(node)
+	if not hat in OPEN_HATS:
+		_make_room(root, id, head)
+
+
+## Presses a head tuft flat and leans the ears apart.
+static func _make_room(root: Node3D, id: String, head: Node3D) -> void:
+	if TUFT_TOP.has(id):
+		var top: float = TUFT_TOP[id] - head.position.y
+		(head as MeshInstance3D).mesh = _reshaped("tuft/" + id, (head as MeshInstance3D).mesh,
+			func(at: Vector3) -> Vector3: return Vector3(at.x, minf(at.y, top), at.z))
+	if not EAR_FITS.has(id):
+		return
+	var fit: Dictionary = EAR_FITS[id]
+	for side: float in [-1.0, 1.0]:
+		var ear := root.get_node_or_null("EarL" if side < 0.0 else "EarR") as MeshInstance3D
+		if ear == null:
+			continue
+		var lean := Basis(Vector3.BACK, deg_to_rad(float(fit.spread)) * -side)
+		ear.mesh = _reshaped("%s/%s" % [id, ear.name], ear.mesh,
+			func(at: Vector3) -> Vector3: return lean * at, lean)
+		ear.position.x += side * float(fit.out)
 
 
 static func _attach_wear(root: Node3D, id: String, acc: String) -> void:
@@ -154,19 +209,55 @@ static func _attach_wear(root: Node3D, id: String, acc: String) -> void:
 	node.mesh = _wear[acc]
 	if on_face:
 		var face: Dictionary = FACES[id]
+		var fit: Dictionary = GLASSES_FITS.get(id, {})
 		node.position = Vector3(0, face.at.y, face.at.z - float(face.size) * 0.38) - parent.position
-		node.scale = Vector3(face.at.x / 0.2, float(face.size) / 0.185, 1.0)
-		if id == "frog":  # the eyes stand above the head: rest the glasses on the nose
-			node.position.y -= 0.15
-			node.position.z -= 0.17
-			node.scale = Vector3(1.0, 0.95, 1.0)
+		node.position += fit.get("move", Vector3.ZERO)
+		node.scale = fit.get("size", Vector3(face.at.x / 0.2, float(face.size) / 0.185, 1.0))
 	else:
 		node.position = WEAR_SPOTS[id].at - parent.position
 		node.scale = WEAR_SPOTS[id].size
-		# These short tails would stick through the cloth or the bag.
-		if (acc == "cape" and id in ["chick", "rabbit"]) or (acc == "backpack" and id == "chick"):
-			(root.get_node("Tail") as Node3D).visible = false
+		if acc == "cape" and CAPE_FITS.has(id):
+			var drop: float = CAPE_FITS[id].drop
+			var flare: float = CAPE_FITS[id].flare
+			node.mesh = _reshaped("cape/" + id, node.mesh, func(at: Vector3) -> Vector3:
+				var below := minf(at.y, 0.0)
+				return Vector3(at.x, maxf(at.y, 0.0) + below * drop, at.z - (below * flare if at.z > 0.0 else 0.0)))
+		_fit_tail(root, id, acc)
 	parent.add_child(node)
+
+
+## Moves the tail out of the way of a thing on the back.
+static func _fit_tail(root: Node3D, id: String, acc: String) -> void:
+	var tail := root.get_node_or_null("Tail") as MeshInstance3D
+	var fit: Dictionary = TAIL_FITS.get(id + "/" + acc, {})
+	if tail == null or fit.is_empty():
+		return
+	tail.visible = not fit.get("hide", false)
+	tail.position += fit.get("move", Vector3.ZERO)
+	if fit.has("turn"):
+		var turn := Basis(Vector3.RIGHT, deg_to_rad(float(fit.turn)))
+		var size := float(fit.get("size", 1.0))
+		tail.mesh = _reshaped("tail/%s/%s/%s" % [id, fit.turn, size], tail.mesh,
+			func(at: Vector3) -> Vector3: return turn * at * size, turn)
+
+
+## A copy of `mesh` with every vertex moved by `warp` (and the normals turned), made once per `key`.
+static func _reshaped(key: String, mesh: Mesh, warp: Callable, turn := Basis.IDENTITY) -> Mesh:
+	if not _fitted.has(key):
+		var result := ArrayMesh.new()
+		for surface in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for i in vertices.size():
+				vertices[i] = warp.call(vertices[i])
+				normals[i] = turn * normals[i]
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+			arrays[Mesh.ARRAY_NORMAL] = normals
+			result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			result.surface_set_material(surface, mesh.surface_get_material(surface))
+		_fitted[key] = result
+	return _fitted[key]
 
 
 ## Closed eyes for blinking and moods; one hidden mesh, so nothing is drawn while the eyes are open.

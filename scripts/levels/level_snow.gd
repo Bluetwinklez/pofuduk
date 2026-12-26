@@ -38,7 +38,7 @@ const SPAWN := Vector3(0, 0, 8)
 const ISLANDS := {
 	"start": [0.0, [[0, 0, 10, 12], [-9, 3, 7, 6.5], [8, -2, 6.5, 8]], "root"],
 	"shelf": [1.0, [[0, -20.5, 8.5, 6.5], [6, -22.5, 5, 4]], "root"],
-	"floe": [1.4, [[-11.0, -31.8, 2.6, 2.6]], "root"],
+	"floe": [1.4, [[-17.8, -25.7, 2.4, 2.4]], "root"],
 	"camp": [1.8, [[-22, -43, 7, 7.5], [-23, -52, 8, 6.5]], "root"],
 	"bed": [-0.2, [[-35.5, -43, 7, 5]], "root"],
 	"ridge": [1.8, [[-48, -43, 8.5, 8.5], [-54, -37.5, 5.5, 5.5]], "root"],
@@ -46,7 +46,7 @@ const ISLANDS := {
 	"cliff": [10.4, [[-47, -91, 8.5, 8], [-53, -94, 6, 6.5]], "slab", 2.2],
 	"cliff_foot": [8.2, [[-42.8, -91.5, 4.3, 7.4], [-49, -96, 8, 5.4]], "base", 4.0],
 	"needle": [13.6, [[-29.6, -91, 2.8, 2.8]], "root"],
-	"islet": [13.0, [[-35.2, -100.6, 3, 3]], "root"],
+	"islet": [14.8, [[-37.5, -101.35, 3, 3]], "root"],
 	"high": [17.0, [[-12, -91, 8.6, 8], [-17, -97, 5, 5], [-8, -85, 5.5, 4.5]], "root"],
 	"ledge": [12.2, [[-16.5, -105, 4, 3.6]], "root"],
 	"gate": [22.6, [[21, -118, 11.5, 10.4], [12, -113.5, 6, 6], [31, -121, 6, 6]], "root"],
@@ -56,8 +56,8 @@ const ISLANDS := {
 const ICE_SLABS: Array[Array] = [
 	[Vector3(0, 1, -35), Vector3(4, 1, 12)],
 	[Vector3(-5.5, 1, -43), Vector3(15, 1, 4)],
-	[Vector3(5, 17, -91), Vector3(12, 1, 5)],
-	[Vector3(21, 17, -95), Vector3(6.6, 1, 13)],
+	[Vector3(4.45, 17, -91), Vector3(10.9, 1, 5)],
+	[Vector3(21, 17, -95), Vector3(6.2, 1, 13)],
 ]
 ## Frozen pond on the first island: centre, radius.
 const POND: Array = [Vector3(0, 0.06, -3), 4.6]
@@ -65,12 +65,12 @@ const POND: Array = [Vector3(0, 0.06, -3), 4.6]
 const PLATES: Array[Vector3] = [
 	Vector3(-30.7, 1.8, -43), Vector3(-34.1, 1.8, -43), Vector3(-37.5, 1.8, -43),
 	Vector3(-48, 2.4, -54.4), Vector3(-45.8, 3.0, -59.4), Vector3(-48, 3.6, -64.2),
-	Vector3(14.2, 17, -91),
+	Vector3(13.9, 17, -91),
 ]
 ## Wind: foot of the column, height the player is carried to, radius.
 const WINDS: Array[Array] = [
 	[Vector3(-47, 4.2, -80), 11.9, 1.9],
-	[Vector3(-35.2, 4, -91), 15.1, 2.1],
+	[Vector3(-35.2, 4, -91), 15.6, 2.1],
 	[Vector3(-23.4, 7, -91), 18.5, 2.1],
 	[Vector3(21, 10, -104.6), 24.1, 2.1],
 	[Vector3(26.45, 29.5, -150.78), 38.5, 2.1],
@@ -95,7 +95,7 @@ const POUND_ROCK: Array = [Vector3(-52.5, 1.8, -40), Vector3(3.6, 5.0, 3.6)]
 const CAGES: Array[Array] = [
 	[Vector3(-4.5, 1, -22), 0.0, ""],
 	[Vector3(-42, 4.2, -76), 0.0, ""],
-	[Vector3(-35.2, 13, -101.7), 0.0, "dive"],
+	[Vector3(-37.5, 14.8, -102.45), 0.0, "dive"],
 	[Vector3(-9, 17, -95.5), -90.0, ""],
 	[Vector3(-52.5, 6.8, -40), 90.0, "pound jump"],
 ]
@@ -115,7 +115,7 @@ const GOAL := SUMMIT
 const TREASURES: Array[Vector3] = [Vector3(-51.3, 4.2, -87.4), Vector3(-35.5, -0.2, -39.6), Vector3(-18.0, 12.2, -104.2)]
 
 const CRATES: Array[Vector3] = [
-	Vector3(6, 0, 4), Vector3(-26, 1.8, -39.5), Vector3(-54, 1.8, -46.5), Vector3(-52.5, 10.4, -93),
+	Vector3(6, 0, 4), Vector3(-26, 1.8, -39.5), Vector3(-42.4, 1.8, -47), Vector3(-52.5, 10.4, -93),
 	Vector3(28, 22.6, -112), Vector3(29, 23.4, -137.5),
 ]
 ## Enemies: one end of the walk, other end, spiky.
@@ -141,7 +141,7 @@ const HINTS: Array[Array] = [
 	[Vector3(-39.8, 10.4, -91), Vector3(2.4, 4, 6), "Boşluktaki rüzgâra atla!"],
 	[Vector3(-35.2, 14, -92), Vector3(3.6, 3, 2.4), "Karşı adaya: havada Vur, ileri atıl!"],
 	[Vector3(21, 23.4, -131.5), Vector3(12, 4, 2), "Buz tacına tırman!"],
-	[Vector3(-5.2, 1, -24.6), Vector3(3, 4, 2.4), "Kestirme: Zıpla, havada Vur!"],
+	[Vector3(-7.0, 1, -22.6), Vector3(2.4, 4, 3), "Kestirme: Zıpla, havada Vur!"],
 	[Vector3(31.8, 23.4, -147.6), Vector3(4, 4, 2.4), "Kestirme: duvardan duvara zıpla!"],
 ]
 const PINES: Array[Array] = [
@@ -213,7 +213,7 @@ static func main_path() -> Array[Array]:
 		[Vector3(-47, 4.2, -70), "walk"], [Vector3(-47, 4.2, -77), "walk"],
 		[Vector3(-47, 10.4, -85.5), "wind", 0], [Vector3(-40.5, 10.4, -91), "walk"],
 		[ISLAND_TOP.needle, "wind", 1], [Vector3(-17.5, 17, -91), "wind", 2],
-		[Vector3(-5, 17, -91), "walk"], [Vector3(0.5, 17, -91), "walk"], [Vector3(9.5, 17, -91), "walk"],
+		[Vector3(-5, 17, -91), "walk"], [Vector3(0.5, 17, -91), "walk"], [Vector3(8.6, 17, -91), "walk"],
 		[PLATES[6], "walk"], [Vector3(20.5, 17, -91), "walk"], [Vector3(21, 17, -99.5), "walk"],
 		[Vector3(21, 22.6, -110), "wind", 3], [Vector3(21, 22.6, -118.5), "walk"],
 		[Vector3(21, 22.6, -126.5), "walk"], [Vector3(21, 23.4, -132.5), "walk"],
@@ -490,7 +490,7 @@ func _place_coins() -> void:
 	_ring(ISLAND_TOP.islet + Vector3(0, 0, 0.3), 2.2, 5)
 	# The frozen river.
 	_line(Vector3(-13.5, 17, -91), Vector3(-6, 17, -91), 3)
-	_line(Vector3(1, 17, -91), Vector3(9, 17, -91), 4)
+	_line(Vector3(1, 17, -91), Vector3(8.6, 17, -91), 4)
 	_line(Vector3(21, 17, -92), Vector3(21, 17, -100), 4)
 	_line(Vector3(21, 17.5, -104.6), Vector3(21, 23.4, -104.6), 4)
 	_line(Vector3(21, 22.6, -113), Vector3(21, 22.6, -117), 2)

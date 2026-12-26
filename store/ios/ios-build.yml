@@ -1,0 +1,254 @@
+# Builds the iOS app on a GitHub macOS machine. Started by hand only: Actions > iOS > Run workflow.
+#   check    needs no secrets: export, unsigned build for a real device, optional start in the simulator.
+#   release  signs with an App Store Connect API key and sends the build to TestFlight.
+# Copy this file to .github/workflows/ios-build.yml. Setup of the secrets: store/ios/BUILD_IOS.md.
+name: iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = build only, release = sign and send to TestFlight"
+        type: choice
+        options: [check, release]
+        default: check
+      simulator:
+        description: "check only: also start the game in the iPhone simulator and take pictures"
+        type: boolean
+        default: true
+      bundle_id:
+        description: "Bundle identifier (release: the one registered at Apple)"
+        type: string
+        default: com.CHANGEME.pofuduk
+      version:
+        description: "Version shown in the store"
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: "Build number, higher at every upload (empty = number of this run)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ inputs.mode }}
+  cancel-in-progress: false
+
+env:
+  GODOT_RELEASE: https://github.com/godotengine/godot/releases/download/4.7.2-stable
+  GODOT_TEMPLATES: Library/Application Support/Godot/export_templates/4.7.2.stable
+  # SHA-512 of the release's own SHA512-SUMS.txt, which in turn covers both downloads.
+  SUMS_SHA512: e5a0b2214c7409871add5171b0d1f91a5018b3ea7eabacdae1c608a1381e5f2542b26fc4f6d3aecac02281802a258d412741277ec113fba4b6634a62773482b1
+
+jobs:
+  ios:
+    name: ${{ inputs.mode }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ inputs.mode }}
+      BUNDLE_ID: ${{ inputs.bundle_id }}
+      VERSION: ${{ inputs.version }}
+      BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+    steps:
+      - name: Check the inputs
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::Bundle id may hold letters, digits, dots and hyphens only"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Version must look like 1.0.0"; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Build number must be a whole number"; exit 1; }
+          if [ "$MODE" = release ]; then
+            [[ "$BUNDLE_ID" != *CHANGEME* ]] || { echo "::error::Give the real bundle id"; exit 1; }
+            for name in TEAM_ID KEY_ID ISSUER_ID KEY_P8; do
+              [ -n "${!name}" ] || { echo "::error::Secret for $name is missing, see BUILD_IOS.md"; exit 1; }
+            done
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Godot from the cache
+        id: godot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/godot
+            ~/Library/Application Support/Godot/export_templates/4.7.2.stable
+          key: godot-4.7.2-stable-macos-ios-1
+
+      - name: Download Godot and check it
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/dl" "$HOME/godot" "$HOME/$GODOT_TEMPLATES"
+          cd "$RUNNER_TEMP/dl"
+          get() { curl --fail --location --silent --show-error --retry 3 --remote-name "$GODOT_RELEASE/$1"; }
+          get SHA512-SUMS.txt
+          echo "$SUMS_SHA512  SHA512-SUMS.txt" | shasum -a 512 -c -
+          for file in Godot_v4.7.2-stable_macos.universal.zip Godot_v4.7.2-stable_export_templates.tpz; do
+            get "$file"
+            awk -v f="$file" '$2 == f' SHA512-SUMS.txt > one.txt
+            [ -s one.txt ]
+            shasum -a 512 -c one.txt
+          done
+          unzip -q Godot_v4.7.2-stable_macos.universal.zip -d "$HOME/godot"
+          # Only the iOS part of the 1.3 GB of templates is kept.
+          unzip -q -j Godot_v4.7.2-stable_export_templates.tpz templates/ios.zip templates/version.txt -d "$HOME/$GODOT_TEMPLATES"
+          rm -rf "$RUNNER_TEMP/dl"
+
+      - name: Fill in the preset
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          path = "export_presets.cfg"
+          text = open(path, encoding="utf-8").read()
+          values = {
+              "application/bundle_identifier": os.environ["BUNDLE_ID"],
+              "application/short_version": os.environ["VERSION"],
+              "application/version": os.environ["BUILD_NUMBER"],
+          }
+          if os.environ["MODE"] == "release":
+              values["application/app_store_team_id"] = os.environ["TEAM_ID"]
+          for key, value in values.items():
+              text, n = re.subn(r'(?m)^%s=".*"$' % re.escape(key), lambda m: '%s="%s"' % (key, value), text)
+              assert n == 1, "%s found %d times" % (key, n)
+          open(path, "w", encoding="utf-8", newline="\n").write(text)
+          PY
+
+      - name: Export the Xcode project
+        run: |
+          mkdir -p build/ios build/logs
+          godot="$HOME/godot/Godot.app/Contents/MacOS/Godot"
+          "$godot" --headless --path . --import 2>&1 | tee build/logs/import.log
+          "$godot" --headless --path . --export-release "iOS" build/ios/Pofuduk.xcodeproj 2>&1 | tee build/logs/export.log
+          # Godot can report a script error and still end well.
+          if grep -E "SCRIPT ERROR|Parse Error|Export failed" build/logs/export.log; then exit 1; fi
+          test -s build/ios/Pofuduk.pck
+          test -d build/ios/Pofuduk.xcodeproj
+          python3 ios/clean_project.py build/ios
+          plutil -lint build/ios/Pofuduk/Pofuduk-Info.plist build/ios/PrivacyInfo.xcprivacy
+          if [ "$MODE" = release ] && grep -rl CHANGEME build/ios/Pofuduk.xcodeproj; then echo "::error::A placeholder is left"; exit 1; fi
+
+      # Unsigned on purpose, in both modes: signing at this point would ask for a development profile and
+      # with it a registered iPhone. The release export below signs for the App Store.
+      - name: Build for a real device
+        run: |
+          set -o pipefail
+          # The App Store takes builds of Xcode 26. Newer ones (iOS 27 SDK) are not tried with Godot 4.7.2.
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          [ -n "$xcode" ]
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          xcodebuild archive -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
+            -destination "generic/platform=iOS" -archivePath build/Pofuduk.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 \
+            | tee build/logs/xcodebuild.log | grep -E "error:|warning: .*(deprecated|privacy)|ARCHIVE" || true
+          grep -q "ARCHIVE SUCCEEDED" build/logs/xcodebuild.log || { tail -60 build/logs/xcodebuild.log; exit 1; }
+          app=build/Pofuduk.xcarchive/Products/Applications/Pofuduk.app
+          test -s "$app/Pofuduk.pck"
+          test -s "$app/PrivacyInfo.xcprivacy"
+          plutil -p "$app/Info.plist" | tee build/logs/info.txt
+          du -sh "$app"
+
+      - name: Start it in the simulator
+        if: inputs.mode == 'check' && inputs.simulator
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcodebuild build -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO > build/logs/simulator_build.log 2>&1 || { tail -60 build/logs/simulator_build.log; exit 1; }
+          app=$(find build/sim -name Pofuduk.app -type d | head -1)
+          phone=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [d for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")]
+          found.sort(key=lambda d: "Pro Max" not in d["name"])
+          print(found[0]["udid"])')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl launch --stdout="$PWD/build/logs/game.log" --stderr="$PWD/build/logs/game_errors.log" "$phone" "$BUNDLE_ID"
+          for second in 10 30 50; do
+            sleep 20
+            xcrun simctl io "$phone" screenshot "build/logs/simulator_$second.png"
+          done
+          xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
+          xcrun simctl shutdown "$phone"
+
+      - name: Sign for the App Store and send to TestFlight
+        if: inputs.mode == 'release'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          umask 077
+          key="$RUNNER_TEMP/asc_key.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY_P8" > "$key"
+          for goal in export upload; do
+            cat > "$RUNNER_TEMP/$goal.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$goal</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+            plutil -lint "$RUNNER_TEMP/$goal.plist"
+            # First the .ipa as a file, then the same archive straight to App Store Connect.
+            xcodebuild -exportArchive -archivePath build/Pofuduk.xcarchive -exportPath "build/$goal" \
+              -exportOptionsPlist "$RUNNER_TEMP/$goal.plist" -allowProvisioningUpdates \
+              -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" \
+              > "build/logs/$goal.log" 2>&1 || { grep -iE "error|failed" "build/logs/$goal.log"; exit 1; }
+            echo "$goal: done"
+          done
+          ls -la build/export
+
+      # Everyone can download the artifacts of a public repository. The signed app and its logs name the
+      # Apple account, so a release leaves them out there; the build itself is in App Store Connect.
+      - name: Keep the logs
+        if: always() && (inputs.mode == 'check' || github.event.repository.private)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ inputs.mode }}-${{ github.run_number }}
+          path: build/logs
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Pack the archive
+        if: inputs.mode == 'check' || github.event.repository.private
+        run: |
+          # Debug symbols are large and only of use for a build that players get.
+          skip=(); [ "$MODE" = release ] || skip=(--exclude '*.dSYM')
+          tar -czf build/Pofuduk.xcarchive.tar.gz ${skip[@]+"${skip[@]}"} -C build Pofuduk.xcarchive
+          ls -la build/Pofuduk.xcarchive.tar.gz
+
+      - name: Keep the build
+        if: inputs.mode == 'check' || github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ inputs.mode }}-${{ github.run_number }}
+          path: |
+            build/Pofuduk.xcarchive.tar.gz
+            build/export/*.ipa
+          retention-days: 3
+          compression-level: 0

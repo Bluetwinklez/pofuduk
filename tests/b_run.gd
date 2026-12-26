@@ -217,29 +217,40 @@ func _edge(from: Vector3, dir: Vector3) -> Vector3:
 	return from
 
 
+## Runs up over the last metres and leaves at full speed at the edge.
+func _run_up(from: Vector3, dir: Vector3) -> void:
+	var edge := _edge(from, dir)
+	await _go(edge - dir * 2.0, 0.3)
+	_steer(dir)
+	for i in 60:
+		if (_p.global_position - edge).dot(dir) > 0.0:
+			break
+		await _ticks(1)
+
+
 func _dive_from(start: Vector3, dir: Vector3) -> void:
 	await _put(start)
-	await _go(_edge(start, dir), 0.3)
+	await _run_up(start, dir)
 	await _jump_and_dive(dir)
 
 
 func _optional_routes() -> void:
 	Game.state = Game.State.PLAYING
-	await _dive_from(Vector3(-5, 2.4, -86), Vector3.LEFT)
-	_check(_p.is_on_floor() and _p.global_position.x < -14.0, "dive reaches the side island: %s" % _p.global_position)
+	await _dive_from(Vector3(-5, 2.4, -86), Vector3(-1, 0, 0.05).normalized())
+	_check(_p.is_on_floor() and _p.global_position.x < -15.8, "dive reaches the side island: %s" % _p.global_position)
 	_check(await _free_friend(2), "cage 3 freed")
-	await _dive_from(Vector3(-17, 2.4, -86), Vector3.RIGHT)
+	await _dive_from(Vector3(-19, 2.4, -85.4), Vector3(1, 0, -0.05).normalized())
 	_check(_p.is_on_floor() and _p.global_position.x > -9.5, "dive back works: %s" % _p.global_position)
 	await _short_cut()
 	await _put(Vector3(-4, 1.2, -21))
 	_check(await _go(Vector3(-5, -3.4, -28), 1.0, 4.0), "jump down into the hollow")
 	await _leave_hollow()
-	await _dive_from(Vector3(47.5, 11.2, -139.5), Vector3(-0.2, 0, -1).normalized())
+	await _dive_from(LevelScript.ISLAND_TOP.stone, Vector3(-0.62, 0, -0.78).normalized())
 	_check(_p.is_on_floor() and _p.global_position.y > 12.4, "dive from the stone skips the last platform: %s" % _p.global_position)
 	await _put(Vector3(27, 13.4, -182))
-	_check(await _go(Vector3(21.2, 13.4, -182), 0.7, 4.0), "jump to the tower")
+	_check(await _go(Vector3(20.2, 13.4, -182), 0.7, 4.0), "jump to the tower")
 	await _climb_shaft()
-	await _put(Vector3(19.2, 20.9, -182))
+	await _put(Vector3(18.1, 20.9, -182))
 	var step := LevelScript.spiral_step(2)
 	await _jump_and_dive((step - _p.global_position).slide(Vector3.UP).normalized())
 	_check(_p.is_on_floor() and absf(_p.global_position.y - step.y) < 0.3, "dive from the tower to the climb: %s" % _p.global_position)
@@ -247,11 +258,13 @@ func _optional_routes() -> void:
 
 func _short_cut() -> void:
 	var begun := Engine.get_physics_frames()
-	await _put(Vector3(8.6, 6.0, -56))
-	for target: Vector3 in [Vector3(9, 5.4, -66), Vector3(9, 4.6, -76), Vector3(9, 2.4, -87)]:
-		var here := _p.global_position
-		await _go(_edge(Vector3(9, roundf(here.y * 10.0) / 10.0, here.z), Vector3.FORWARD), 0.3)
-		await _jump_and_dive(Vector3.FORWARD)
+	await _put(Vector3(9.5, 6.0, -55))
+	var here := Vector3(9.5, 6.0, -55)
+	for target: Vector3 in [LevelScript.ISLAND_TOP.pillar_a, LevelScript.ISLAND_TOP.pillar_b, Vector3(9.6, 2.4, -88)]:
+		var dir := _flat(here, target).normalized()
+		await _run_up(here, dir)
+		await _jump_and_dive(dir)
+		here = target
 		_check(_p.is_on_floor() and absf(_p.global_position.y - target.y) < 0.3, "short cut: landed at %s" % _p.global_position)
 	print("short cut takes %.1f s" % ((Engine.get_physics_frames() - begun) / 60.0))
 
@@ -273,7 +286,7 @@ func _leave_hollow() -> void:
 
 
 func _climb_shaft() -> void:
-	await _put(Vector3(16, 13.4, -182))
+	await _put(Vector3(15, 13.4, -182))
 	var side := Vector3.RIGHT
 	var jumps := 0
 	Input.action_press("jump")

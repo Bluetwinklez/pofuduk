@@ -20,6 +20,13 @@ const STEP_PAUSE := 10.0  ## at least this long between two steps down
 const SPIKE := 0.1  ## a frame longer than this counts only when the one before was long too
 const STALL := 1.0  ## longer than this is a hidden tab or a load, never a frame rate
 const MESSAGE := "Akıcı olsun diye görüntü kalitesi düşürüldü"
+## A screen held at 30 FPS (iPhone Low Power Mode, some browsers) gains nothing from a lower
+## quality: nearly every frame then takes a thirtieth of a second.
+const CAP_FRAME := 1.0 / 30.0
+const CAP_MEDIAN := 0.0015  ## the median is this close to it
+const CAP_NEAR := 0.003  ## and at least CAP_SHARE of the frames are this close
+const CAP_SHARE := 0.85
+const CAP_MIN_FPS := 26.0  ## below this average it is slow, capped or not
 const WARM_FRAMES := 2
 const TINY := 0.001
 
@@ -40,13 +47,16 @@ var warm_frames_ms := 0.0
 
 var _played := 0.0
 var _sum := 0.0
-var _frames := 0
+var _times := PackedFloat32Array()  ## the frames of the window
 var _pause_left := 0.0
 var _long_before := false
 var _last_usec := 0
 var _quality := 1
 var _lowering := false
-var _warming := false
+## The warm-up under way: its node under the camera, frames left and when it started.
+var _holder: Node3D
+var _warm_left := 0
+var _warm_start := 0
 
 
 func _ready() -> void:
@@ -63,6 +73,18 @@ func _process(_delta: float) -> void:
 	if sample and _last_usec > 0:
 		feed((now - _last_usec) * 0.000001)
 	_last_usec = now
+	# Counted here and not awaited: a scene change may free this node in the middle.
+	if _warm_left > 0:
+		_warm_left -= 1
+		if _warm_left == 0:
+			_end_warm_up()
+
+
+func _exit_tree() -> void:
+	_warm_left = 0
+	if is_instance_valid(_holder):
+		_holder.queue_free()
+	_holder = null
 
 
 ## One frame that took `seconds`.
@@ -84,10 +106,11 @@ func feed(seconds: float) -> void:
 	if spike or manual or _quality <= 0 or _pause_left > WINDOW:
 		return
 	_sum += seconds
-	_frames += 1
+	_times.append(seconds)
 	if _sum < WINDOW or _pause_left > 0.001:
 		return
-	var slow := _frames / _sum < MIN_FPS
+	var fps := _times.size() / _sum
+	var slow := fps < MIN_FPS and not (fps >= CAP_MIN_FPS and _is_capped())
 	_clear_window()
 	if slow:
 		_lower()
@@ -95,7 +118,19 @@ func feed(seconds: float) -> void:
 
 func _clear_window() -> void:
 	_sum = 0.0
-	_frames = 0
+	_times.clear()
+
+
+func _is_capped() -> bool:
+	var sorted := _times.duplicate()
+	sorted.sort()
+	if absf(sorted[sorted.size() / 2] - CAP_FRAME) > CAP_MEDIAN:
+		return false
+	var near := 0
+	for time in sorted:
+		if absf(time - CAP_FRAME) <= CAP_NEAR:
+			near += 1
+	return near >= sorted.size() * CAP_SHARE
 
 
 func _lower() -> void:
@@ -120,17 +155,17 @@ func _on_settings() -> void:
 
 # --- Warm-up -------------------------------------------------------------------------------------
 
-## Draws one of each for WARM_FRAMES frames and frees everything again.
+## Draws one of each for WARM_FRAMES frames and frees everything again (then `warmed`).
 func warm_up() -> void:
-	var camera := get_viewport().get_camera_3d()
-	if _warming or camera == null:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if _warm_left > 0 or camera == null:
 		return
-	_warming = true
 	var start := Time.get_ticks_usec()
 	var holder := Node3D.new()
 	holder.name = "WarmUp"
 	holder.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.add_child(holder)
+	_holder = holder
 	holder.position = Vector3(0, 0, -1)
 	warm_count = 0
 	var seen := {}
@@ -139,14 +174,16 @@ func warm_up() -> void:
 		_copy(holder, quad, node as GeometryInstance3D, seen)
 	_runtime(holder, quad, seen)
 	warm_setup_ms = (Time.get_ticks_usec() - start) * 0.001
-	start = Time.get_ticks_usec()
-	# The signal comes before the frame is drawn: one more than the frames wanted.
-	for i in WARM_FRAMES + 1:
-		await get_tree().process_frame
-	warm_frames_ms = (Time.get_ticks_usec() - start) * 0.001
-	if is_instance_valid(holder):
-		holder.free()
-	_warming = false
+	_warm_start = Time.get_ticks_usec()
+	# _process runs before the frame is drawn: one more than the frames wanted.
+	_warm_left = WARM_FRAMES + 1
+
+
+func _end_warm_up() -> void:
+	warm_frames_ms = (Time.get_ticks_usec() - _warm_start) * 0.001
+	if is_instance_valid(_holder):
+		_holder.free()
+	_holder = null
 	warmed.emit()
 
 

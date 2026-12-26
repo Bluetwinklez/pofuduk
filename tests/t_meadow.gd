@@ -17,7 +17,7 @@ func _routes() -> void:
 	await _leave_hollow()
 	await _climb_shaft()
 	_check(await _go(places[2]) and _held(2), "treasure 2 reached: jump across the top of the tower")
-	await _way_back(2, [Vector3(21, 13.4, -182)])
+	await _way_back(2, [Vector3(20, 13.4, -182)])
 
 
 func _leave_hollow() -> void:
@@ -37,7 +37,7 @@ func _leave_hollow() -> void:
 
 ## Wall jumps between the two blocks, as in tests/b_run.gd.
 func _climb_shaft() -> void:
-	await _put(Vector3(16, 13.4, -182))
+	await _put(Vector3(15, 13.4, -182))
 	var side := Vector3.RIGHT
 	Input.action_press("jump")
 	for i in 420:

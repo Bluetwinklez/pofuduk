@@ -220,11 +220,11 @@ func _optional_routes() -> void:
 			break
 		await _ticks(1)
 	_release()
-	await _dive_twice(Vector3.FORWARD)
-	_check(_p.is_on_floor() and _p.global_position.y > 12.9 and _p.global_position.z < -97.0, "dive out of the wind reaches the islet: %s" % _p.global_position)
+	await _dive_twice(_flat(wind.global_position, LevelScript.ISLAND_TOP.islet).normalized())
+	_check(_p.is_on_floor() and _p.global_position.y > 14.7 and _p.global_position.z < -97.0, "dive out of the wind reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(2), "cage 3 freed")
-	await _go(Vector3(-35.2, 13, -98.4), 0.4)
-	_steer(Vector3.BACK)
+	await _go(Vector3(-37.0, 14.8, -99.2), 0.4)
+	_steer(_flat(_p.global_position, wind.global_position).normalized())
 	Input.action_press("jump")
 	await _ticks(20)
 	Input.action_release("jump")
@@ -252,12 +252,22 @@ func _edge(from: Vector3, dir: Vector3) -> Vector3:
 	return from
 
 
+## Runs up over the last metres and leaves at full speed at the edge.
+func _run_up(from: Vector3, dir: Vector3) -> void:
+	var edge := _edge(from, dir)
+	await _go(edge - dir * 2.0, 0.3)
+	_steer(dir)
+	for i in 60:
+		if (_p.global_position - edge).dot(dir) > 0.0:
+			break
+		await _ticks(1)
+
+
 func _jump_and_dive(from: Vector3, to: Vector3) -> void:
 	var dir := _flat(from, to).normalized()
-	await _go(_edge(from, dir), 0.3)
-	_steer(dir)
+	await _run_up(from, dir)
 	Input.action_press("jump")
-	await _ticks(16)
+	await _ticks(22)
 	Input.action_release("jump")
 	Input.action_press("attack")
 	await _ticks(3)
@@ -272,10 +282,10 @@ func _jump_and_dive(from: Vector3, to: Vector3) -> void:
 ## Two dives over the floe instead of the ice bridge with the corner.
 func _floe() -> void:
 	var floe: Vector3 = LevelScript.ISLAND_TOP.floe
-	await _put(Vector3(-4, 1, -23.6))
-	await _jump_and_dive(Vector3(-4, 1, -23.6), floe)
+	await _put(Vector3(-6.4, 1, -22.9))
+	await _jump_and_dive(Vector3(-6.4, 1, -22.9), floe)
 	_check(_p.is_on_floor() and absf(_p.global_position.y - floe.y) < 0.2, "dive to the floe: %s" % _p.global_position)
-	await _jump_and_dive(floe, Vector3(-18, 1.8, -39.6))
+	await _jump_and_dive(floe, Vector3(-22.4, 1.8, -38.5))
 	_check(_p.is_on_floor() and _p.global_position.y > 1.6, "dive on to the village: %s" % _p.global_position)
 
 

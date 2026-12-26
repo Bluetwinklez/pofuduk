@@ -226,9 +226,9 @@ func _optional_routes() -> void:
 	await _shortcut()
 	await _aqueduct()
 	await _put(Vector3(42, 6, -44))
-	_check(await _dive_to(Vector3(56.6, 6, -44)), "dive reaches the islet: %s" % _p.global_position)
+	_check(await _dive_to(Vector3(58.7, 6, -44)), "dive reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(3), "cage 4 freed")
-	await _go(Vector3(55, 6, -44), 0.5)
+	await _go(Vector3(57, 6, -44), 0.5)
 	_check(await _dive_to(Vector3(44, 6, -44)), "dive back to the oasis: %s" % _p.global_position)
 	# Ground pound beside the high block, jump at once, grab the edge, pull up.
 	await _put(Vector3(-4, 1, -45.6))

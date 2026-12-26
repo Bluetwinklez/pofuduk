@@ -410,9 +410,9 @@ func _dive_twice(dir: Vector3) -> void:
 func _optional_routes() -> void:
 	# A dive over the void to the islet and back.
 	await _put(Vector3(54, 6.8, -38))
-	_check(await _dive_to(Vector3(65, 6.8, -38)), "dive reaches the islet: %s" % _p.global_position)
+	_check(await _dive_to(Vector3(66, 6.8, -38)), "dive reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(2), "cage 3 freed")
-	await _go(Vector3(64, 6.8, -38), 0.5)
+	await _go(Vector3(64.6, 6.8, -38), 0.5)
 	_check(await _dive_to(Vector3(53, 6.8, -38)), "dive back to the clearing: %s" % _p.global_position)
 	await _pound_rock()
 	await _shortcut()

@@ -53,8 +53,8 @@ const ISLANDS := {
 	"terrace": [Vector3(0, 1, -44), 8.0, 7.5],
 	"oasis": [Vector3(37, 6, -44), 10.5, 10.0],
 	"shelf": [Vector3(39.6, 2.6, -31.2), 3.6, 2.4],
-	"islet": [Vector3(57.2, 6, -44), 3.2, 3.2],
-	"yard": [Vector3(37, 7, -72), 9.5, 10.0],
+	"islet": [Vector3(59.3, 6, -44), 3.2, 3.2],
+	"yard": [Vector3(37, 7, -71.8), 9.5, 9.6],
 	"market": [Vector3(36.1, 8, -115.1), 11.0, 9.5],
 	"foot": [Vector3(14.4, 9, -113.6), 8.0, 8.0],
 	"stair": [Vector3(14.4, 14, -162), 8.0, 7.0],
@@ -67,19 +67,19 @@ const DRUMS: Array[Array] = [
 ## Cracked stones (3 m wide): the first one, three on the aqueduct, then the shortcut.
 const PLATES: Array[Vector3] = [
 	Vector3(37, 6.5, -57.9),
-	Vector3(37, 7.4, -85.3), Vector3(37, 7.8, -97), Vector3(35.4, 8, -102.2),
+	Vector3(37, 7.4, -85.7), Vector3(37, 7.8, -97), Vector3(35.4, 8, -102.2),
 	Vector3(24.4, 6.6, -63.4), Vector3(23, 7.2, -76.1), Vector3(24.2, 7.6, -88.8), Vector3(26.6, 8, -101.4),
 ]
 ## Flat stone floors: centre of the top, size.
 const FLOORS: Array[Array] = [
 	[Vector3(28, 6.03, -44), Vector3(4.2, 1.0, 8.0)],
-	[Vector3(14.4, 9, -131.6), Vector3(8.0, 1.0, 4.2)],
+	[Vector3(14.4, 9, -131.8), Vector3(8.0, 1.0, 3.8)],
 	[Vector3(14.4, 14.03, -155), Vector3(8.0, 1.0, 4.2)],
-	[Vector3(37, 7.6, -91), Vector3(4.2, 1.0, 5.0)],
+	[Vector3(37, 7.6, -91.6), Vector3(4.2, 1.0, 3.8)],
 ]
 ## Arches of the aqueduct that can be walked on, 6 m along X: middle of the top. The last one is a
 ## dive away from the others.
-const BAYS: Array[Vector3] = [Vector3(43.6, 7.6, -91), Vector3(51, 7.6, -91), Vector3(62.4, 7.6, -91)]
+const BAYS: Array[Vector3] = [Vector3(43.6, 7.6, -91), Vector3(51, 7.6, -91), Vector3(65, 7.6, -91)]
 const BAY_SIZE := Vector3(6.0, 0.9, 2.5)
 ## Ramps: middle of the low edge, middle of the high edge, width, blocks as [share of the way, side]
 ## (side 1 = right when going up). A block closes the strip between the groove and the low wall, so
@@ -127,7 +127,7 @@ const CAGES: Array[Array] = [
 	[Vector3(-4.6, 1, -17), 0.0, ""],
 	[Vector3(42.6, 6, -49), 0.0, ""],
 	[Vector3(33.6, 8, -118.8), 0.0, ""],
-	[Vector3(57.8, 6, -44), -90.0, "dive"],
+	[Vector3(59.9, 6, -44), -90.0, "dive"],
 	[Vector3(-4, 5.9, -48), 0.0, "pound jump"],
 ]
 ## High blocks that need the jump after a ground pound: foot, size. The second one repeats the
@@ -171,7 +171,7 @@ const LOOKOUT: Array[Vector3] = [Vector3(7.4, 0, 5.6), Vector3(4.2, 1.6, 4.4), V
 
 const CRATES: Array[Vector3] = [
 	Vector3(8.2, 1.6, 6.6), Vector3(5, 1, -17.6), Vector3(4, 1, -39.6), Vector3(31.6, 6, -50),
-	Vector3(63.8, 7.6, -91), Vector3(44.6, 8, -109.2),
+	Vector3(66.4, 7.6, -91), Vector3(44.6, 8, -109.2),
 ]
 ## Enemies: one end of the walk, other end, spiky.
 const ENEMIES: Array[Array] = [
@@ -198,10 +198,10 @@ const HINTS: Array[Array] = [
 ## Broken walls on the edges: from, to, height.
 const WALLS: Array[Array] = [
 	[Vector3(-9.3, 0, 2.4), Vector3(-9.3, 0, -4.8), 2.6], [Vector3(-7.7, 1, -23.4), Vector3(-7.7, 1, -26.2), 2.2],
-	[Vector3(-0.6, 1, -51), Vector3(5.6, 1, -51), 2.2], [Vector3(30.4, 6, -35.4), Vector3(35.4, 6, -35.0), 1.8],
+	[Vector3(4.2, 1, -51), Vector3(6.2, 1, -51), 2.2], [Vector3(30.4, 6, -35.4), Vector3(35.4, 6, -35.0), 1.8],
 	[Vector3(44.6, 7, -64), Vector3(44.6, 7, -66.2), 2.4], [Vector3(28.6, 7, -66), Vector3(28.6, 7, -71.4), 2.4],
 	[Vector3(6.9, 9, -109), Vector3(6.9, 9, -116.4), 2.6], [Vector3(20.9, 14, -156.8), Vector3(20.9, 14, -161), 2.2],
-	[Vector3(-2.6, 18.6, -190), Vector3(-2.6, 18.6, -202), 3.0], [Vector3(31.4, 18.6, -190), Vector3(31.4, 18.6, -198), 3.0],
+	[Vector3(-2.6, 18.6, -190), Vector3(-2.6, 18.6, -202), 3.0],
 ]
 ## Ruins and plants: kind (parts_desert.gd, thing()), foot, size, yaw.
 const RUINS: Array[Array] = [
@@ -210,11 +210,11 @@ const RUINS: Array[Array] = [
 	["banner", Vector3(-3.6, 0, -4.9), 1.0, 0.0], ["banner", Vector3(3.2, 0, -4.9), 1.0, 0.0],
 	["column", Vector3(-4.6, 0, -9), 0.9, 0.0], ["column", Vector3(4.6, 0, -9), 0.9, 0.0], ["stub", Vector3(7.8, 0, -10), 0.9, 0.0],
 	["arch", Vector3(0, 1, -25.6), 1.3, 0.0], ["fennec", Vector3(6.4, 1, -24.8), 0.42, 0.0], ["column", Vector3(6.8, 1, -17), 0.8, 0.0],
-	["palm", Vector3(6, 1, -49.2), 1.1, 3.4], ["stub", Vector3(-6.8, 1, -42.2), 0.9, 0.0], ["column", Vector3(-6.2, 1, -39.2), 0.9, 0.0],
+	["palm", Vector3(6, 1, -49.2), 1.1, 3.4], ["stub", Vector3(6.4, 1, -39.2), 0.9, 0.0], ["column", Vector3(-6.2, 1, -39.2), 0.9, 0.0],
 	["palm", Vector3(43.8, 6, -38), 1.25, 2.9], ["palm", Vector3(36.4, 6, -36.4), 1.1, 1.8], ["palm", Vector3(34.9, 6, -42), 0.95, 0.2],
 	["palm", Vector3(45.6, 6, -37.4), 1.05, 0.9], ["palm", Vector3(29, 6, -36.6), 1.0, 2.2], ["pot", Vector3(35.2, 6, -51.6), 0.9, 0.0],
 	["cactus", Vector3(43, 6, -52), 1.0, 2.0], ["rock", Vector3(46, 6, -49), 1.1, 0.0], ["banner", Vector3(29.8, 6, -52), 1.0, 0.0],
-	["cactus", Vector3(58, 6, -42), 0.8, 0.8], ["pot", Vector3(37.4, 2.6, -31.2), 0.8, 0.0],
+	["cactus", Vector3(60.1, 6, -42), 0.8, 0.8], ["pot", Vector3(37.4, 2.6, -31.2), 0.8, 0.0],
 	["column", Vector3(29.8, 7, -76.4), 0.9, 0.0], ["cactus", Vector3(44.6, 7, -70.8), 1.0, 0.7], ["pot", Vector3(43.3, 7, -66.2), 1.0, 0.0],
 	["banner", Vector3(33.4, 7, -76.9), 1.0, 0.0], ["banner", Vector3(40.2, 7, -76.9), 1.0, 0.0], ["column", Vector3(44.4, 7, -76.2), 0.9, 0.0],
 	["stall", Vector3(31.4, 8, -108.6), 1.0, PI], ["stall", Vector3(41.4, 8, -109.2), 1.0, PI], ["stall", Vector3(39.2, 8, -118.6), 1.0, 0.0],
@@ -225,13 +225,13 @@ const RUINS: Array[Array] = [
 	["fennec", Vector3(3.6, 18.6, -193.4), 0.9, 0.25], ["fennec", Vector3(25.2, 18.6, -193.4), 0.9, -0.25],
 	["palm", Vector3(-0.6, 18.6, -186.6), 1.2, 2.7], ["palm", Vector3(29.4, 18.6, -186.6), 1.2, 0.4], ["pot", Vector3(7.6, 18.6, -201.2), 1.0, 0.0],
 	["pot", Vector3(6.4, 18.6, -201.6), 0.8, 0.0], ["banner", Vector3(10.4, 18.6, -184.4), 1.0, 0.0], ["banner", Vector3(17.6, 18.6, -184.4), 1.0, 0.0],
-	["column", Vector3(9.4, 18.6, -190.6), 1.0, 0.0], ["column", Vector3(19.4, 18.6, -190.6), 1.0, 0.0], ["column", Vector3(9.4, 18.6, -198), 1.0, 0.0], ["column", Vector3(19.4, 18.6, -198), 1.0, 0.0],
+	["column", Vector3(9.4, 18.6, -190.6), 1.0, 0.0], ["column", Vector3(19.4, 18.6, -190.6), 1.0, 0.0], ["column", Vector3(9.4, 18.6, -198), 1.15, 0.0], ["column", Vector3(19.4, 18.6, -198), 1.15, 0.0],
 ]
 
 ## Side areas for the picture tour (tests/d_tour.gd): name, where the player stands, what he looks at.
 const TOUR: Array[Array] = [
 	["high_block", Vector3(1.6, 1, -42), Vector3(-4, 1, -48)], ["waterfall", Vector3(38, 2.6, -29.6), Vector3(41, 2.6, -34)],
-	["islet", Vector3(45, 6, -44), Vector3(57, 6, -44)], ["rooftops", Vector3(36, 8, -112), Vector3(44, 8, -117)],
+	["islet", Vector3(45, 6, -44), Vector3(59, 6, -44)], ["rooftops", Vector3(36, 8, -112), Vector3(44, 8, -117)],
 	["shortcut", Vector3(28, 6, -51.5), Vector3(24.4, 6.6, -63)], ["aqueduct", Vector3(37, 7.6, -91), Vector3(51, 7.6, -91)],
 	["behind_statue", Vector3(23, 18.6, -197), Vector3(27, 18.6, -201)], ["lookout", Vector3(7.4, 1.6, 6), Vector3(12, 1.6, -40)],
 ]
@@ -425,7 +425,7 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 				parts.stone(wall[0], wall[1])
 				parts.paint(Parts.box(Vector3(wall[1].x + 0.12, 0.4, wall[1].z + 0.12)), DesertParts.STONE_LOW, Parts.at(wall[0] + Vector3.UP * 0.2))
 		"Aqueduct":
-			parts.prop("desert_bay", Parts.at(FLOORS[3][0] + Vector3.DOWN, Vector3(0.8, 2.0, 1.2), Vector3(0, PI / 2, 0)))
+			parts.prop("desert_bay", Parts.at(FLOORS[3][0] + Vector3.DOWN, Vector3(0.62, 2.0, 1.2), Vector3(0, PI / 2, 0)))
 			for bay in BAYS:
 				parts.solid_box(bay + Vector3.DOWN * BAY_SIZE.y * 0.5, BAY_SIZE)
 				parts.prop("desert_bay", Parts.at(bay, Vector3(1, 2.0, 1)))
@@ -570,14 +570,14 @@ func _place_coins() -> void:
 	# Coins in a groove wait for players who dare to run after a ball.
 	_line(Vector3(-2.6, 1, -20.5), Vector3(5.8, 1, -20.5), 4)
 	# Above a sunken bridge coins show where the way will be.
-	_line(SLABS[0][0] + Vector3.BACK * 4.0, SLABS[0][0] + Vector3.FORWARD * 4.0, 5)
+	_line(SLABS[0][0] + Vector3.BACK * 2.4, SLABS[0][0] + Vector3.FORWARD * 2.4, 5)
 	_line(ramp_point(0, 0.2, 1.0), ramp_point(0, 0.48, 1.0), 3)
 	_line(ramp_point(0, 0.62, -1.0), ramp_point(0, 0.92, -1.0), 3)
 	# Down the stream to the hidden shelf.
 	_line(Vector3(37.6, 6, -37), Vector3(37.6, 6, -34.8), 2)
 	_ring(Vector3(42, 2.6, -31.4), 1.3, 3)
 	_line(Vector3(31.4, 6, -38.4), Vector3(32.6, 6, -38.4), 2)
-	_line(Vector3(49.4, 7.4, -44), Vector3(52, 7.4, -44), 2)
+	_line(Vector3(50, 7.4, -44), Vector3(53, 7.4, -44), 2)
 	_ring(ISLANDS.islet[0], 2.2, 4)
 	for i in [0, 1, 2, 3]:
 		_coins.append(PLATES[i] + Vector3.UP * 0.8)
@@ -593,7 +593,7 @@ func _place_coins() -> void:
 	_coins.append(Vector3(38.4, 11.3, -118.6))
 	_coins.append(Vector3(44.4, 12.4, -118))
 	_line(Vector3(14.4, 9, -117), Vector3(14.4, 9, -120), 2)
-	_line(SLABS[1][0] + Vector3.BACK * 3.6, SLABS[1][0] + Vector3.FORWARD * 3.6, 4)
+	_line(SLABS[1][0] + Vector3.BACK * 1.6, SLABS[1][0] + Vector3.FORWARD * 2.4, 4)
 	_line(ramp_point(1, 0.14, -1.0), ramp_point(1, 0.38, -1.0), 3)
 	_line(ramp_point(1, 0.46, 1.0), ramp_point(1, 0.62, 1.0), 2)
 	_line(ramp_point(1, 0.7, -1.0), ramp_point(1, 0.94, -1.0), 3)

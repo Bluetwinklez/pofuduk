@@ -157,23 +157,23 @@ func _check_enemy_walks() -> void:
 
 ## Optional routes: gap and rise against the special moves.
 func _check_optional() -> void:
-	var dive := _measure(Vector3(-5, 2.4, -86), Vector3(-18, 2.4, -86))
-	_check(dive.x > 5.0 and dive.x <= 6.5 and dive.y < 0.1, "dive to the side island: gap %.2f" % dive.x)
+	var dive := _measure(Vector3(-5, 2.4, -86.2), Vector3(-20, 2.4, -85.2))
+	_check(dive.x > 7.7 and dive.x <= 8.4 and dive.y < 0.1, "dive to the side island: gap %.2f" % dive.x)
 	# The short cut: three dives from the mill rock over two pillars to the waterfall.
-	var hops: Array[Vector3] = [Vector3(8.8, 6.0, -56), Vector3(9, 5.4, -66), Vector3(9, 4.6, -76), Vector3(9, 2.4, -87)]
+	var hops: Array[Vector3] = [Vector3(9.5, 6.0, -55), LevelScript.ISLAND_TOP.pillar_a, LevelScript.ISLAND_TOP.pillar_b, Vector3(9.6, 2.4, -88)]
 	for i in 3:
 		var hop := _measure(hops[i], hops[i + 1])
-		_check(hop.x > 5.0 and hop.x <= 6.5 and hop.y < 0.1, "short cut dive %d: gap %.2f" % [i + 1, hop.x])
-	var islet := _measure(Vector3(29, 13.4, -182), Vector3(21.2, 13.4, -182))
+		_check(hop.x > 7.7 and hop.x <= 8.9 and hop.y < 0.1, "short cut dive %d: gap %.2f" % [i + 1, hop.x])
+	var islet := _measure(Vector3(29, 13.4, -182), Vector3(20.2, 13.4, -182))
 	_check(islet.x <= 3.5, "to the tower: gap %.2f" % islet.x)
 	var step := LevelScript.spiral_step(2)
-	_check(step.y < 20.9 and 20.9 - step.y < 3.0 and step.x - 1.8 - 20.0 <= 6.5, "from the tower to the climb: gap %.2f, %.1f m down" % [step.x - 1.8 - 20.0, 20.9 - step.y])
+	_check(step.y < 20.9 and 20.9 - step.y < 3.0 and step.x - 1.8 - 18.7 <= 7.6, "from the tower to the climb: gap %.2f, %.1f m down" % [step.x - 1.8 - 18.7, 20.9 - step.y])
 	# Every hidden or low place has a way out: the spring of the hollow throws high enough.
 	var speed: float = LevelScript.SPRING_SPEEDS[1]
 	_check(speed * speed / (2.0 * 29.5) > 1.2 - LevelScript.SPRINGS[1].y + 1.0, "the hollow's spring reaches the terrace")
 	var space := _level.get_world_3d().direct_space_state
-	var a := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(16, 17.6, -182), Vector3(5, 17.6, -182), Game.WORLD))
-	var b := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(16, 17.6, -182), Vector3(27, 17.6, -182), Game.WORLD))
+	var a := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(15, 17.6, -182), Vector3(5, 17.6, -182), Game.WORLD))
+	var b := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(15, 17.6, -182), Vector3(27, 17.6, -182), Game.WORLD))
 	var width: float = b.position.x - a.position.x
 	_check(width >= 2.5 and width <= 3.5, "shaft width %.2f" % width)
 

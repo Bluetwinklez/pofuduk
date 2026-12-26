@@ -151,9 +151,9 @@ func _check_places() -> void:
 ## Optional ways: dives of at most 6.5 m, a shaft made for wall jumps, a way back from the ledge.
 func _check_short_cuts() -> void:
 	var floe: Vector3 = LevelScript.ISLAND_TOP.floe
-	for pair: Array in [[Vector3(-5, 1, -25), floe], [floe, Vector3(-18.0, 1.8, -39.6)]]:
+	for pair: Array in [[Vector3(-6.4, 1, -22.9), floe], [floe, Vector3(-22.4, 1.8, -38.5)]]:
 		var hop := _measure(pair[0], pair[1])
-		_check(hop.x > 5.0 and hop.x <= 6.5 and hop.y < 0.6, "dive over the floe: gap %.2f, rise %.2f" % [hop.x, hop.y])
+		_check(hop.x > 7.4 and hop.x <= 8.2 and hop.y < 0.6, "dive over the floe: gap %.2f, rise %.2f" % [hop.x, hop.y])
 	var left: Array = LevelScript.SHAFT[0]
 	var right: Array = LevelScript.SHAFT[1]
 	var width: float = right[0].x - right[1].x * 0.5 - left[0].x - left[1].x * 0.5

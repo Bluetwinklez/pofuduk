@@ -25,7 +25,9 @@ func _run() -> void:
 	get_parent().remove_child(self)
 	tree.root.add_child(self)
 	_drop_checks()
+	_cap_checks()
 	await _warm_checks()
+	await _freed_checks()
 	if DisplayServer.get_name() != "headless":
 		await _trigger_checks()
 	Game.save = saved
@@ -116,6 +118,35 @@ func _drop_checks() -> void:
 	Game.toast.disconnect(hear)
 
 
+## Feeds `seconds` of frames, taking the lengths (milliseconds) in turn.
+func _feed_mix(perf: Node, lengths: Array, seconds: float) -> void:
+	var fed := 0.0
+	var i := 0
+	while fed < seconds:
+		var frame: float = lengths[i % lengths.size()] * 0.001
+		perf.feed(frame)
+		fed += frame
+		i += 1
+
+
+func _cap_checks() -> void:
+	# [what, frame lengths in ms, quality expected after 9 s of play, starting from 2]
+	var cases := [
+		["a steady 30 FPS cap keeps the quality", [1000.0 / 30.0], 2],
+		["a 30 FPS cap with jitter keeps it", [31.5, 35.0, 33.4, 32.2, 34.6], 2],
+		["a cap with a few late frames (1 in 10) keeps it", [33.3, 33.3, 33.3, 33.3, 33.3, 33.3, 33.3, 33.3, 33.3, 50.0], 2],
+		["about 30 FPS with a wide spread lowers it", [25.0, 42.0, 28.0, 45.0, 30.0], 1],
+		["a median of 33 ms but below 26 FPS lowers it", [33.3, 33.3, 33.3, 33.3, 33.3, 33.3, 90.0, 33.3, 90.0, 33.3, 90.0], 1],
+		["a steady 28 FPS, outside the cap's median, lowers it", [36.0], 1],
+	]
+	for case: Array in cases:
+		var perf := _fresh(2)
+		_feed_mix(perf, case[1], 9.0)
+		_check(case[0], _quality() == case[2])
+		perf.free()
+	PerfScript.manual = false
+
+
 func _count() -> int:
 	return int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 
@@ -154,6 +185,42 @@ func _warm_checks() -> void:
 		for i in 3:
 			await tree.process_frame
 	Game.in_hub = false
+
+
+## The node goes away in the middle of a warm-up: nothing may stay behind, and no error may
+## be printed (run the test and search its output for "class instance is gone").
+func _freed_checks() -> void:
+	var tree := get_tree()
+	var main: Node = load("res://main.tscn").instantiate()
+	tree.root.add_child(main)
+	for i in 150:
+		await tree.physics_frame
+	var perf: Node = main.get_node("Perf")
+	var before := _count()
+	perf.warm_up()
+	var during := _count()
+	perf.free()
+	for i in 6:
+		await tree.process_frame
+	_check("freed during a warm-up: nodes %d -> %d -> %d (one less: the node itself)" % [before, during, _count()],
+			during > before and _count() == before - 1 and main.find_child("WarmUp", true, false) == null)
+	# Leaving the tree without being freed, then the whole scene freed mid warm-up.
+	var other: Node = PerfScript.new()
+	main.add_child(other)
+	await tree.process_frame
+	await tree.process_frame
+	main.remove_child(other)
+	other.warm_up()
+	for i in 4:
+		await tree.process_frame
+	_check("removed from the tree: nothing left", main.find_child("WarmUp", true, false) == null)
+	other.free()
+	var last: Node = PerfScript.new()
+	main.add_child(last)
+	await tree.process_frame
+	main.free()
+	for i in 6:
+		await tree.process_frame
 
 
 ## A shader that was never compiled before (a new number in its code every time).

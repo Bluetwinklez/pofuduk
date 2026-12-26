@@ -55,7 +55,7 @@ const ISLANDS := {
 	"grove": [Vector3(18, 6.8, -38), 7.5, 8.0, &"earth"],
 	"hollow": [Vector3(33, 4.9, -38), 9.0, 7.0, &"earth"],
 	"clearing": [Vector3(48, 6.8, -38), 7.5, 7.5, &"cap", ForestParts.ORANGE],
-	"islet": [Vector3(65.5, 6.8, -38), 3.0, 3.0, &"cap", ForestParts.RED],
+	"islet": [Vector3(66.45, 6.8, -38), 3.0, 3.0, &"cap", ForestParts.RED],
 	"knoll": [Vector3(48, 8, -79.6), 7.0, 6.2, &"cap", ForestParts.VIOLET],
 	"lawn": [Vector3(-7, 15.6, -83.5), 10.0, 9.5, &"earth"],
 	"porch": [Vector3(-7, 19, -130.2), 7.0, 5.0, &"stump"],
@@ -124,7 +124,7 @@ const GROW_CAPS: Array[Array] = [
 const CAGES: Array[Array] = [
 	[Vector3(-5, 2, -20.5), 0.0, ""],
 	[Vector3(17, 6.8, -43.8), 0.0, ""],
-	[Vector3(66, 6.8, -38), -90.0, "dive"],
+	[Vector3(66.95, 6.8, -38), -90.0, "dive"],
 	[Vector3(52, 8, -82), -90.0, ""],
 	[Vector3(19, 11.7, -32.2), 180.0, "pound jump"],
 ]
@@ -484,7 +484,7 @@ func _place_coins() -> void:
 	# Spin caps: coins above the way of the caps.
 	_ring(SPINS[0][0], SPINS[0][1], 6)
 	_line(Vector3(29, 4.9, -34), Vector3(37, 4.9, -34), 2)
-	_line(Vector3(58, 8.4, -38), Vector3(61, 8.2, -38), 2)
+	_line(Vector3(58.6, 8.4, -38), Vector3(61.4, 8.2, -38), 2)
 	_ring(ISLANDS.islet[0], 2.0, 3)
 	# Shortcut: the wind, the long root. Crown and shelves.
 	_line(Vector3(18, 10, -54), Vector3(18, 12.4, -54), 2)
