@@ -16,6 +16,9 @@ func _ready() -> void:
 	Game.save.language = ""
 	Game.apply_language()
 	var saved: Dictionary = Game.save.duplicate(true)
+	# The test save is shared: progress left by an earlier test would pay coins here.
+	Game.save = Game._fresh.duplicate(true)
+	Game.save.language = ""
 	Game.save.levels = {}
 	Game.save.bank = 0
 	Game.save.hats = []
