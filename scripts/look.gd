@@ -26,7 +26,7 @@ const DRIFT_PERIOD := 420.0
 const LOW_SUN := 2.3
 const LOW_AMBIENT := 1.3
 
-## One row per place. world: uniforms of shaders/world.gdshader. sky: of shaders/sky.gdshader.
+## One row per place. world: uniforms of shaders/world_grass.gdshader. sky: of shaders/sky.gdshader.
 ## fill: energy of the menus' light on the previewed animal (scripts/hud.gd).
 ## sun: colour, energy; the angle stays the level's own, it decides which shadows are drawn. ambient: colour, energy. fog: colour, density.
 ## haze: the fog that swallows what lies below this height, and how fast. petals: colours of what drifts in the air.

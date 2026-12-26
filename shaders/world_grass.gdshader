@@ -5,7 +5,9 @@ render_mode specular_disabled;
 // thin light rim. One texture holds both details (red ground, green wall), 0.5 = no change.
 // Positions are the mesh's own, so the paint sticks to things that move.
 // A vertex alpha below 1 marks a Sculta model: it keeps its plain colours. From 0.97 down to 0.5
-// it also bends in the wind, the more the lower the alpha (LevelParts.SWAY).
+// it also bends in the wind, the more the lower the alpha (LevelParts.SWAY). From 0.48 down it is
+// a ground plant (LevelParts.GRASS): it bends in waves that travel over the land, its tips are
+// lighter than its roots and its green differs a little from patch to patch.
 
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform float ground_amount = 0.0;
@@ -19,6 +21,10 @@ uniform vec3 under_tint : source_color = vec3(1.0);
 uniform vec3 rim_color : source_color = vec3(0.0);
 uniform float broad = 0.0; // large warm and cool patches on the ground, they also hide the repeats
 uniform float pale_soft = 0.4; // how much less sun pale surfaces take, so that they keep their form
+uniform float wind_amount = 1.0; // 0 stills every plant (reduce motion)
+
+// Where the waves run to, on the ground.
+const vec2 WIND = vec2(0.86, 0.51);
 
 varying vec3 place;
 varying vec3 facing;
@@ -29,11 +35,30 @@ void vertex() {
 		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
 	}
 	place = VERTEX;
-	float bend = COLOR.a < 0.975 ? clamp((0.97 - COLOR.a) / 0.47, 0.0, 1.0) : 0.0;
-	if (bend > 0.0) {
+	bool grass = COLOR.a < 0.49;
+	float bend = COLOR.a < 0.975 ? clamp(((grass ? 0.48 : 0.97) - COLOR.a) / 0.47, 0.0, 1.0) : 0.0;
+	if (grass) {
+		vec3 spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		// Height along the blade, 0 at the root: the bend grows with its square.
+		float part = sqrt(clamp(bend / 0.45, 0.0, 1.0));
+		// Before the wind, so that the colour stays still while the blade moves. The values work on
+		// sRGB colours (GL Compatibility), where a small factor already shows clearly.
+		float patchy = 0.5 * (sin(spot.x * 0.43 + spot.z * 0.31) + sin(spot.x * 1.13 - spot.z * 0.87));
+		COLOR.rgb *= mix(vec3(0.91, 0.94, 0.95), vec3(1.20, 1.17, 1.0), smoothstep(0.15, 1.0, part));
+		COLOR.rgb = min(COLOR.rgb * (vec3(1.02) + patchy * vec3(0.09, 0.04, -0.05)), vec3(1.0));
+		if (wind_amount > 0.0) {
+			// A broad front about 9 m long, with calm between the gusts and a small quick flutter.
+			float wave = 0.5 + 0.5 * sin(TIME * 2.3 - dot(spot.xz, WIND) * 0.7 + 0.8 * sin(spot.z * 0.21 - spot.x * 0.13));
+			float push = -0.3 + 1.9 * wave * wave + 0.25 * wave * sin(TIME * 5.3 + spot.x * 2.1 + spot.z * 1.7);
+			vec3 move = vec3(WIND.x, 0.0, WIND.y) * push * bend * 0.13 * wind_amount;
+			// Into the plant's own axes: every copy is turned its own way, the wind is not.
+			vec3 own = move * mat3(MODEL_MATRIX) / length(MODEL_MATRIX[0].xyz);
+			VERTEX.xz += own.xz;
+		}
+	} else if (bend > 0.0 && wind_amount > 0.0) {
 		vec3 spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float gust = sin(TIME * 1.7 + spot.x * 0.35 + spot.z * 0.28) + 0.4 * sin(TIME * 4.1 + spot.x * 1.3 + spot.y);
-		VERTEX.xz += vec2(0.10, 0.06) * gust * bend;
+		VERTEX.xz += vec2(0.10, 0.06) * gust * bend * wind_amount;
 	}
 	facing = NORMAL;
 	painted = step(0.99, COLOR.a);

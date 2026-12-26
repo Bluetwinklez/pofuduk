@@ -23,16 +23,19 @@ const COLORS := {
 }
 const SIDES := 14
 ## The two versions of the shared scenery material; scripts/look.gd picks one and its colours.
-const WORLD_SHADER := preload("res://shaders/world.gdshader")
+const WORLD_SHADER := preload("res://shaders/world_grass.gdshader")
 const PLAIN_SHADER := preload("res://shaders/world_plain.gdshader")
 ## Vertex alpha of Sculta models: tells the shader to leave their colours without ground detail.
 const MODEL_ALPHA := 0.98
 ## Plants that bend in the wind: how far their top goes (1 = about 14 cm). It is kept in the vertex
-## alpha, from 0.97 (still) down to 0.5; see shaders/world.gdshader.
+## alpha, from 0.97 (still) down to 0.5, for the plants of GRASS from 0.48 (still) down to 0.01;
+## see shaders/world_grass.gdshader.
 const SWAY := {
 	"grass_tuft": 0.45, "flower": 0.45, "bush": 0.35, "leaf_puff": 0.35, "tree_round": 0.8, "tree_fruit": 0.8,
 	"tree_pine": 0.7, "forest_fern": 0.6, "desert_palm": 1.0, "desert_tuft": 0.45,
 }
+## Ground plants with lighter tips, patchy greens and wind in waves.
+const GRASS: Array[String] = ["grass_tuft", "desert_tuft", "forest_fern"]
 ## Models with these beginnings are round things: their facets are shaded as one soft surface.
 const ROUND: Array[String] = ["tree_", "bush", "leaf_puff", "rock_", "pebble", "log", "mushroom", "cloud", "forest_", "grass_tuft", "desert_rock", "desert_palm", "desert_cactus", "sky_", "nest", "egg"]
 
@@ -183,7 +186,15 @@ static func vertex_material() -> ShaderMaterial:
 		var mat := ShaderMaterial.new()
 		mat.shader = WORLD_SHADER
 		_materials[&"vertex"] = mat
+		Game.settings_changed.connect(_still_wind)
+		_still_wind()
 	return _materials[&"vertex"]
+
+
+## "Reduce motion" stills the plants. The plain shader of the lowest quality has no wind at all.
+static func _still_wind() -> void:
+	var calm := bool(Game.setting("reduce_motion"))
+	(_materials[&"vertex"] as ShaderMaterial).set_shader_parameter("wind_amount", 0.0 if calm else 1.0)
 
 
 ## A Sculta model from models/<model_name>.glb as one mesh, its material colours baked into the
@@ -295,12 +306,13 @@ static func paint_model(model_name: String, verts: PackedVector3Array, colors: P
 	var foot := Color(0.76, 0.78, 0.90) if is_round(model_name) else Color(0.86, 0.86, 0.94)
 	var top := Color(1.07, 1.06, 1.0)
 	var sway: float = SWAY.get(model_name, 0.0)
+	var still := 0.48 if model_name in GRASS else 0.97
 	for i in verts.size():
 		var part := (verts[i].y - low) / maxf(high - low, 0.001)
 		var shade := foot.lerp(top, smoothstep(0.0, 0.9, part))
 		var alpha := colors[i].a
 		if sway > 0.0:
-			alpha = 0.97 - 0.47 * sway * part * part
+			alpha = still - 0.47 * sway * part * part
 		colors[i] = Color(minf(colors[i].r * shade.r, 1.0), minf(colors[i].g * shade.g, 1.0), minf(colors[i].b * shade.b, 1.0), alpha)
 
 

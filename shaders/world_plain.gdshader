@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
-// The cheapest version of world.gdshader, for the lowest picture quality: vertex colours only.
+// The cheapest version of world_grass.gdshader, for the lowest picture quality: vertex colours only.
 
 void vertex() {
 	if (!OUTPUT_IS_SRGB) {
