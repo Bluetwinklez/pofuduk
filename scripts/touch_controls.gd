@@ -7,6 +7,7 @@ extends Control
 ## With a game controller in use the controls hide; the next touch brings them back.
 
 const TouchScale := preload("res://scripts/touch_scale.gd")
+const Icons := preload("res://scripts/icons.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -40,6 +41,16 @@ const SIZES: Array[float] = [0.82, 1.0, 1.2]
 const MIN_FONT := 11.0
 const MIN_SIDE_BUTTON := 0.9
 const PRESSED_SCALE := 0.92
+## A button with a glyph, in shares of its diameter: side and middle of the glyph, the widest and
+## tallest word under it, and where the label starts (its text sits in the middle of the rest).
+const GLYPH_SIDE := 0.40
+const GLYPH_Y := 0.29
+const WORD_WIDTH := 0.86
+const WORD_HEIGHT := 0.34
+const WORD_TOP := 0.32
+## Dark edge of the word, alone on the face and under a glyph.
+const OUTLINE := 8
+const GLYPH_OUTLINE := 6
 ## Setting "button_opacity" -> strength of the button face, its rim and its text, and of the resting stick.
 const FACES: Array[Array] = [[0.28, 0.45, 0.7, 0.6], [0.62, 0.75, 1.0, 1.0], [0.92, 1.0, 1.0, 1.7]]
 
@@ -91,7 +102,51 @@ class RoundButton extends Disc:
 	var base := 100.0
 	var base_font := 28
 	var label: Label
+	## The glyph is drawn above the word. False where the word would be too small under it.
+	var glyph := false
+	var _font_size := 28  ## of the word alone on the face
+	var _min_font := 0
 	var _spring: Tween
+
+	func _draw() -> void:
+		super()
+		if not glyph:
+			return
+		var centre := Vector2(size.x * 0.5, size.y * GLYPH_Y)
+		var side := size.x * GLYPH_SIDE
+		var opacity: float = 1.0 if down else float(face[2])
+		match name:
+			&"jump":
+				Icons.jump(self, centre, side, opacity, false)
+			&"attack":
+				Icons.hit(self, centre, side, opacity, false)
+			&"roll":
+				Icons.roll(self, centre, side, opacity, false)
+
+	## Puts the word under the glyph in the largest size that fits, never below the smallest text.
+	## Without such a size the button shows the word alone.
+	func fit_label() -> void:
+		var font := label.get_theme_font("font")
+		var word := label.tr(label.text)
+		var fitted := _font_size
+		glyph = false
+		while fitted >= _min_font:
+			var wide := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x + GLYPH_OUTLINE
+			if wide <= size.x * WORD_WIDTH and font.get_height(fitted) <= size.y * WORD_HEIGHT:
+				glyph = true
+				break
+			fitted -= 1
+		label.add_theme_font_size_override("font_size", fitted if glyph else _font_size)
+		label.add_theme_constant_override("outline_size", GLYPH_OUTLINE if glyph else OUTLINE)
+		label.offset_left = 0.0
+		label.offset_right = 0.0
+		label.offset_top = size.y * WORD_TOP if glyph else 0.0
+		label.offset_bottom = 0.0
+		queue_redraw()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_TRANSLATION_CHANGED and label:
+			fit_label()
 
 	func set_down(value: bool) -> void:
 		var changed := down != value
@@ -119,8 +174,9 @@ class RoundButton extends Disc:
 	func resize_to(factor: float, min_font: int) -> void:
 		size = Vector2.ONE * base * factor
 		pivot_offset = size * 0.5
-		label.add_theme_font_size_override("font_size", maxi(roundi(base_font * factor), min_font))
-		queue_redraw()
+		_font_size = maxi(roundi(base_font * factor), min_font)
+		_min_font = min_font
+		fit_label()
 
 
 func _ready() -> void:
@@ -167,7 +223,7 @@ func _add_button(action: StringName, text: String, diameter: float, color: Color
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	label.add_theme_constant_override("outline_size", 8)
+	label.add_theme_constant_override("outline_size", OUTLINE)
 	button.add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button.label = label

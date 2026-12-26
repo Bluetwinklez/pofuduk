@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Everything lives under one root Control that is scaled up in portrait.
 
 const TouchControlsScript := preload("res://scripts/touch_controls.gd")
+const Icons := preload("res://scripts/icons.gd")
 const Look := preload("res://scripts/look.gd")
 const AssistScript := preload("res://scripts/assist.gd")
 const I18n := preload("res://scripts/i18n.gd")
@@ -260,53 +261,28 @@ class Hearts extends Control:
 
 	func _draw() -> void:
 		for i in maximum:
-			var center := Vector2(23.0 + 46.0 * i, 24.0)
-			var points := PackedVector2Array()
-			for step in 32:
-				var t := TAU * step / 32.0
-				var x := 16.0 * pow(sin(t), 3.0)
-				var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
-				points.append(center + Vector2(x, y) * 1.2)
-			draw_colored_polygon(points, Color("f2415a") if i < count else Color(0.0, 0.02, 0.1, 0.5))
-			points.append(points[0])
-			draw_polyline(points, Color.WHITE, 3.0, true)
+			Icons.heart(self, Vector2(23.0 + 46.0 * i, 24.0), 44.0, i < count)
 
 
 class CoinIcon extends Control:
 	func _draw() -> void:
-		var center := size * 0.5
-		draw_circle(center, 19.0, Color("ffc928"), true, -1.0, true)
-		draw_circle(center, 19.0, Color("9a6a00"), false, 3.0, true)
-		draw_circle(center, 9.0, Color("ffe58a"), true, -1.0, true)
+		Icons.coin(self, size * 0.5, 46.0)
 
 
 ## Paw print: the freed friends.
 class PawIcon extends Control:
 	func _draw() -> void:
-		var c := size * 0.5
-		var spots: Array[Vector3] = [Vector3(0, 7, 11), Vector3(-14, -3, 5.5), Vector3(-5.5, -12, 6), Vector3(5.5, -12, 6), Vector3(14, -3, 5.5)]
-		for spot in spots:
-			draw_circle(c + Vector2(spot.x, spot.y), spot.z + 2.5, Color.WHITE, true, -1.0, true)
-		for spot in spots:
-			draw_circle(c + Vector2(spot.x, spot.y), spot.z, Color("ff8a5c"), true, -1.0, true)
+		Icons.paw(self, size * 0.5, 46.0)
 
 
 class ClockIcon extends Control:
 	func _draw() -> void:
-		var c := size * 0.5
-		draw_circle(c, 17.0, Color.WHITE, true, -1.0, true)
-		draw_circle(c, 17.0, Color("7f9be0"), false, 4.0, true)
-		draw_line(c, c + Vector2(0, -10), INK, 3.5, true)
-		draw_line(c, c + Vector2(7, 4), INK, 3.5, true)
+		Icons.clock(self, size * 0.5, 40.0)
 
 
 class PauseIcon extends Control:
 	func _draw() -> void:
-		var bar := StyleBoxFlat.new()
-		bar.bg_color = Color.WHITE
-		bar.set_corner_radius_all(5)
-		for x: float in [-14.0, 4.0]:
-			draw_style_box(bar, Rect2(size * 0.5 + Vector2(x, -20.0), Vector2(10, 34)))
+		Icons.pause(self, size * 0.5 + Vector2(0, -3), 42.5, 1.0, false)
 
 
 ## Triangle with round corners on the arrow buttons; `side` is -1 (left) or 1 (right).
@@ -314,24 +290,14 @@ class ArrowIcon extends Control:
 	var side := 1.0
 
 	func _draw() -> void:
-		var c := size * 0.5 + Vector2(0, -3)
-		var points := PackedVector2Array([c + Vector2(-9 * side, -15), c + Vector2(12 * side, 0), c + Vector2(-9 * side, 15)])
-		draw_colored_polygon(points, Color.WHITE)
-		points.append(points[0])
-		draw_polyline(points, Color.WHITE, 7.0, true)
-		for point in points:
-			draw_circle(point, 3.5, Color.WHITE, true, -1.0, true)
+		Icons.arrow(self, size * 0.5 + Vector2(0, -3), 42.0, side)
 
 
 class MedalDisc extends Control:
 	var color := Color.WHITE
 
 	func _draw() -> void:
-		var center := size * 0.5
-		var r := minf(size.x, size.y) * 0.5 - 4.0
-		draw_circle(center, r, color, true, -1.0, true)
-		draw_circle(center, r, color.darkened(0.35), false, 5.0, true)
-		draw_circle(center, r * 0.5, color.lightened(0.45), true, -1.0, true)
+		Icons.medal(self, size * 0.5, maxf(0.0, minf(size.x, size.y) - 8.0), color)
 
 
 ## A goal star, drawn as a shape (the default font has no star glyph).
@@ -355,19 +321,13 @@ class StarIcon extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var center := size * 0.5
+		var centre := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
-		center.y += r * 0.07
+		centre.y += r * 0.07
 		var lit := filled and not waiting
 		if lit and fresh:
 			draw_circle(size * 0.5, r * 1.08, Color(1.0, 0.95, 0.5, 0.3), true, -1.0, true)
-		var points := PackedVector2Array()
-		for i in 10:
-			var reach := r * (0.98 if i % 2 == 0 else 0.46)
-			points.append(center + Vector2.UP.rotated(TAU * i / 10.0) * reach)
-		draw_colored_polygon(points, Color("ffd21f") if lit else Color(0.0, 0.02, 0.1, 0.5))
-		points.append(points[0])
-		draw_polyline(points, Color.WHITE if lit else Color(1, 1, 1, 0.65), maxf(2.0, r * 0.08), true)
+		Icons.star(self, centre, r * 2.0, lit)
 
 
 ## A hidden treasure (golden acorn), drawn as a shape; dark while it is not found.
@@ -379,35 +339,12 @@ class TreasureIcon extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.5
-		var nut := PackedVector2Array()
-		for p: Vector2 in [Vector2(-0.66, -0.2), Vector2(0.66, -0.2), Vector2(0.62, 0.2), Vector2(0.4, 0.58),
-				Vector2(0.13, 0.78), Vector2(0, 0.98), Vector2(-0.13, 0.78), Vector2(-0.4, 0.58), Vector2(-0.62, 0.2)]:
-			nut.append(c + p * r)
-		var cap := PackedVector2Array()
-		for p: Vector2 in [Vector2(-0.82, -0.14), Vector2(-0.78, -0.4), Vector2(-0.5, -0.66), Vector2(-0.1, -0.76),
-				Vector2(-0.06, -0.98), Vector2(0.14, -0.98), Vector2(0.12, -0.76), Vector2(0.5, -0.66),
-				Vector2(0.78, -0.4), Vector2(0.82, -0.14)]:
-			cap.append(c + p * r)
-		var empty := Color(0.0, 0.02, 0.1, 0.5)
-		draw_colored_polygon(nut, Color("ffc928") if filled else empty)
-		draw_colored_polygon(cap, Color("e0434f") if filled else empty)
-		if filled:
-			draw_circle(c + Vector2(-0.28, 0.12) * r, r * 0.14, Color("fff0b0"), true, -1.0, true)
-		nut.append(nut[0])
-		cap.append(cap[0])
-		var line := Color.WHITE if filled else Color(1, 1, 1, 0.65)
-		draw_polyline(nut, line, maxf(2.0, r * 0.09), true)
-		draw_polyline(cap, line, maxf(2.0, r * 0.09), true)
+		Icons.acorn(self, size * 0.5, minf(size.x, size.y), filled)
 
 
 class LockIcon extends Control:
 	func _draw() -> void:
-		var c := size * 0.5
-		draw_arc(c + Vector2(0, -4), 10.0, PI, TAU, 16, Color("ffe36e"), 5.0, true)
-		draw_rect(Rect2(c + Vector2(-15, -4), Vector2(30, 22)), Color("ffe36e"))
-		draw_circle(c + Vector2(0, 6), 4.0, INK, true, -1.0, true)
+		Icons.lock(self, size * 0.5, 40.0)
 
 
 class EdgeFlash extends Control:
