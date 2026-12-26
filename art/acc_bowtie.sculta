@@ -1,10 +1,7 @@
-# Bow tie: two round wings and a knot in front, on a thin band around the neck.
-# Origin at the middle of the neck, Z-up, the front is +Y (Godot -Z); the neck is about 0.42 m wide there.
-# Placed per animal in player_model.gd (WEAR_SPOTS). Objects are Acc or Acc_<detail>.
 def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
 def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
 
-Acc = tube([(0.222 * sin(2 * pi * i / 14), 0.212 * cos(2 * pi * i / 14), 0) for i in range(15)], r=0.022, segs=5) | mat("dark", color=(0.70, 0.14, 0.24)) | smooth(60)
-Acc_wings = [blob(0.10, 0.06, 0.17, -0.75, 0.3, 8, 5) | rot(0, s * 90, 0) | move(s * 0.075, 0.245, -0.02) for s in [-1, 1]] | mat("red", color=(0.94, 0.24, 0.32)) | smooth(60)
-Acc_knot = blob(0.065, 0.075, 0.075, 0, 0.3, 8, 5) | move(0, 0.255, -0.02) | mat("dark", color=(0.70, 0.14, 0.24)) | smooth(60)
-Acc_bow = [blob(0.09, 0.05, 0.14, -0.75, 0.3, 7, 4) | rot(0, s * 90, 0) | move(s * 0.065, -0.235, 0) for s in [-1, 1]] | mat("red", color=(0.94, 0.24, 0.32)) | smooth(60)
+Acc = tube([(0.222 * sin(2 * pi * i / 14), 0.212 * cos(2 * pi * i / 14), 0) for i in range(15)], r=0.022, segs=5) | mat("dark", color=(0.83, 0.15, 0.16)) | smooth(35)
+Acc_wings = [blob(0.10, 0.06, 0.17, -0.75, 0.3, 8, 5) | rot(0, s * 90, 0) | move(s * 0.075, 0.245, -0.02) for s in [-1, 1]] | mat("red", color=(1, 0.28, 0.27)) | smooth(35)
+Acc_knot = blob(0.065, 0.075, 0.075, 0, 0.3, 8, 5) | move(0, 0.255, -0.02) | mat("dark", color=(0.83, 0.15, 0.16)) | smooth(35)
+Acc_bow = [blob(0.09, 0.05, 0.14, -0.75, 0.3, 7, 4) | rot(0, s * 90, 0) | move(s * 0.065, -0.235, 0) for s in [-1, 1]] | mat("red", color=(1, 0.28, 0.27)) | smooth(35)
