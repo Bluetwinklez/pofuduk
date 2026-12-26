@@ -9,15 +9,46 @@ const LAWN_DEEP := Color(0.34, 0.58, 0.31)
 const EARTH_TOP := Color(0.86, 0.62, 0.46)
 const EARTH_BAND := Color(0.96, 0.80, 0.64)
 const EARTH_LOW := Color(0.66, 0.46, 0.50)
-const PAVED := Color(0.80, 0.69, 0.55)
-const PAVED_WARM := Color(0.74, 0.58, 0.46)
+## Paths: trodden earth with flat stones, between kerb stones that stand out of the lawn a little.
+const DIRT := Color(0.80, 0.56, 0.37)
+const JOINT := Color(0.58, 0.48, 0.44)
+const TILE := Color(0.80, 0.72, 0.64)
+const KERB := Color(0.72, 0.65, 0.63)
+const KERB_WIDE := 0.26
+const KERB_HIGH := 0.12
+const KERB_LONG := 0.85
+const DIRT_Y := 0.014
+const STONE_Y := 0.028
+## Clipped hedge (hub_hedge): length, height and half the thickness of its solid.
+const HEDGE := Vector3(4.06, 0.86, 0.32)
+const PETALS: Array[Color] = [Color(1.0, 0.42, 0.42), Color(1.0, 0.97, 0.92), Color(0.70, 0.50, 0.95), Color(1.0, 0.78, 0.24), Color(1.0, 0.56, 0.74)]
 const ROOFS: Array[Color] = [Color(0.95, 0.46, 0.38), Color(0.30, 0.62, 0.72), Color(0.97, 0.70, 0.30), Color(0.62, 0.48, 0.84)]
 ## Solids up to this height are painted as their top alone.
 const FLAT := 0.06
 const FLAGS: Array[Color] = [Color(0.96, 0.40, 0.42), Color(1.0, 0.82, 0.28), Color(0.30, 0.70, 0.76), Color(1.0, 0.97, 0.92), Color(0.62, 0.48, 0.84)]
 
-## Front halves of models, see front().
-static var _fronts := {}
+## Models without the faces that nobody sees, see without().
+static var _trimmed := {}
+static var _bouquets := {}
+
+
+## Flat-shaded faces, gathered into one mesh.
+class Faces:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	## Convex polygon, its points in either order; `normal` says which side is seen.
+	func add(points: PackedVector3Array, normal: Vector3, color: Color) -> void:
+		var first := verts.size()
+		var turned := (points[2] - points[0]).cross(points[1] - points[0]).dot(normal) < 0.0
+		for point in points:
+			verts.append(point)
+			normals.append(normal)
+			colors.append(color)
+		for i in range(1, points.size() - 1):
+			indices.append_array(PackedInt32Array([first, first + i + 1, first + i] if turned else [first, first + i, first + i + 1]))
 
 
 ## The same mesh with one colour in all vertices.
@@ -180,24 +211,138 @@ func _grass_color(noise: FastNoiseLite, point: Vector3, _top: Vector3, reach: fl
 	return color.lerp(LAWN_DEEP, smoothstep(0.88, 1.0, reach))
 
 
-## The round paved square: two rings of tiles around the fountain.
-func plaza(center: Vector3, radius: float) -> void:
-	paint(cylinder(radius, radius, 0.02, 28), PAVED_WARM, at(center + Vector3.UP * 0.012))
-	for ring in 2:
-		var middle := radius * (0.60 + 0.27 * ring)
-		var count := 16 + ring * 8
+func _look_faces(faces: Faces) -> void:
+	_look(_colored_mesh(faces.verts, faces.normals, faces.colors, faces.indices), &"", Transform3D.IDENTITY)
+
+
+## The lawn with fewer rings than level_parts.gd draws: most of it lies under the paving.
+func _grass_cap(top: Vector3, rx: float, rz: float) -> ArrayMesh:
+	const STEPS := 4
+	var outline := PackedVector3Array()
+	for i in SIDES * STEPS:
+		var a := TAU * (i / STEPS) / SIDES
+		var b := TAU * (i / STEPS + 1) / SIDES
+		outline.append(Vector3(sin(a) * rx, 0, cos(a) * rz).lerp(Vector3(sin(b) * rx, 0, cos(b) * rz), (i % STEPS) / float(STEPS)))
+	var count := outline.size()
+	var rings := clampi(ceili(maxf(rx, rz) / 1.8), 2, 11)
+	var noise := FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.16
+	var faces := Faces.new()
+	faces.verts.append(top)
+	faces.normals.append(Vector3.UP)
+	faces.colors.append(_grass_color(noise, top, top, 0.0))
+	for k in range(1, rings + 1):
 		for i in count:
-			var angle := TAU * (i + 0.5 * ring) / count
-			var size := Vector3(TAU * middle / count * 0.86, 0.03, radius * 0.22)
-			paint(box(size), PAVED if (i + ring) % 2 else PAVED.lightened(0.16),
-				at(center + Vector3(sin(angle) * middle, 0.024, cos(angle) * middle), Vector3.ONE, Vector3(0, angle, 0)))
+			faces.verts.append(top + outline[i] * (k / float(rings)))
+			faces.normals.append(Vector3.UP)
+			faces.colors.append(_grass_color(noise, faces.verts[-1], top, k / float(rings)))
+	for i in count:
+		var next := (i + 1) % count
+		faces.indices.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
+		for k in range(1, rings):
+			var inner := 1 + (k - 1) * count
+			var outer := inner + count
+			faces.indices.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
+	var skirt := faces.verts.size()
+	for i in count:
+		var out := (outline[i].normalized() + Vector3.UP * 0.25).normalized()
+		var hang := 0.36 + 0.26 * sin(PI * (i % STEPS) / STEPS)
+		faces.verts.append_array(PackedVector3Array([top + outline[i], top + outline[i] * 0.965 + Vector3.DOWN * hang]))
+		faces.normals.append_array(PackedVector3Array([out, out]))
+		faces.colors.append_array(PackedColorArray([Color(0.30, 0.54, 0.25), Color(0.25, 0.46, 0.23)]))
+	for i in count:
+		var here := skirt + i * 2
+		var there := skirt + ((i + 1) % count) * 2
+		faces.indices.append_array(PackedInt32Array([here, there, there + 1, here, there + 1, here + 1]))
+	return _colored_mesh(faces.verts, faces.normals, faces.colors, faces.indices)
 
 
-## Model that is only ever seen from +Z (a mark on a sign, a picture): without the faces of its back.
-static func front(source: ArrayMesh) -> ArrayMesh:
+## The round paved square: rings of tiles around the fountain, every ring shifted against the next.
+func plaza(center: Vector3, radius: float) -> void:
+	paint(cylinder(radius, radius, 0.02, 40), JOINT, at(center + Vector3.UP * 0.002))
+	var faces := Faces.new()
+	var edges: Array[float] = [0.33, 0.47, 0.62, 0.80, 0.985]
+	var counts: Array[int] = [13, 18, 24, 30]
+	var tones: Array[Color] = [TILE, TILE.lightened(0.25), TILE.darkened(0.10), TILE.lightened(0.12), TILE.lerp(Color(0.80, 0.62, 0.58), 0.4)]
+	for ring in counts.size():
+		var near := edges[ring] * radius + 0.035
+		var far := edges[ring + 1] * radius - 0.035
+		var step := TAU / counts[ring]
+		for i in counts[ring]:
+			# Not all of one size: the joints lean to and fro.
+			var from := step * (i + 0.5 * (ring % 2) + 0.10 * sin(i * 2.3 + ring))
+			var to := step * (i + 1 + 0.5 * (ring % 2) + 0.10 * sin((i + 1) % counts[ring] * 2.3 + ring))
+			var gap := 0.035 / near
+			var points := PackedVector3Array()
+			for corner: Vector2 in [Vector2(from + gap, near), Vector2(from + gap, far), Vector2(to - gap, far), Vector2(to - gap, near)]:
+				points.append(center + Vector3(sin(corner.x) * corner.y, STONE_Y, cos(corner.x) * corner.y))
+			faces.add(points, Vector3.UP, tones[(i * 3 + ring * 2 + i / 4) % tones.size()])
+	_look_faces(faces)
+
+
+## Trodden earth between two points, `half` metres to each side.
+func dirt(from: Vector3, to: Vector3, half: float) -> void:
+	var side := (to - from).normalized().cross(Vector3.UP) * half
+	var lift := Vector3.UP * DIRT_Y
+	var faces := Faces.new()
+	faces.add(PackedVector3Array([from - side + lift, to - side + lift, to + side + lift, from + side + lift]), Vector3.UP, DIRT)
+	_look_faces(faces)
+
+
+## Round place of trodden earth.
+func dirt_round(center: Vector3, radius: float, sides := 18) -> void:
+	paint(cylinder(radius, radius, 0.02, sides), DIRT.lightened(0.05), at(center + Vector3.UP * (DIRT_Y - 0.007)))
+
+
+## A row of kerb stones along these points; long legs are cut into stones.
+func kerb(line: PackedVector3Array) -> void:
+	var faces := Faces.new()
+	var number := 0
+	for leg in range(1, line.size()):
+		var ahead := line[leg] - line[leg - 1]
+		var count := maxi(roundi(ahead.length() / KERB_LONG), 1)
+		for i in count:
+			var from := line[leg - 1] + ahead * (i / float(count))
+			_kerb_stone(faces, from, from + ahead / count, KERB.lightened(0.16 * float((number * 5 + leg) % 3) * 0.5))
+			number += 1
+	_look_faces(faces)
+
+
+## Kerb stones on a circle, from one angle to another (radians, 0 = +Z, toward +X).
+func kerb_arc(center: Vector3, radius: float, from: float, to: float) -> void:
+	var count := maxi(roundi((to - from) * radius / KERB_LONG), 1)
+	var line := PackedVector3Array()
+	for i in count + 1:
+		var angle := lerpf(from, to, i / float(count))
+		line.append(center + Vector3(sin(angle) * radius, 0, cos(angle) * radius))
+	kerb(line)
+
+
+## One stone: a top that is narrower than the foot, and four sides.
+static func _kerb_stone(faces: Faces, from: Vector3, to: Vector3, color: Color) -> void:
+	var ahead := (to - from).normalized()
+	var side := ahead.cross(Vector3.UP)
+	var foot := PackedVector3Array()
+	var top := PackedVector3Array()
+	for corner: Vector2 in [Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)]:
+		var way := 1.0 - 2.0 * corner.x
+		var end := (from if corner.x == 0.0 else to) + ahead * way * 0.03
+		foot.append(end + side * corner.y * KERB_WIDE * 0.5)
+		top.append(end + ahead * way * 0.04 + side * corner.y * (KERB_WIDE * 0.5 - 0.04) + Vector3.UP * KERB_HIGH)
+	faces.add(top, Vector3.UP, color)
+	for i in 4:
+		var next := (i + 1) % 4
+		var out := ((foot[i] + foot[next]) * 0.5 - (from + to) * 0.5).normalized()
+		faces.add(PackedVector3Array([foot[i], foot[next], top[next], top[i]]), (out + Vector3.UP * 0.35).normalized(), color.darkened(0.12))
+
+
+## Model without the faces that look this way, where nobody ever sees them.
+static func without(source: ArrayMesh, way: Vector3, limit := 0.05) -> ArrayMesh:
 	if source == null:
 		return null
-	if not _fronts.has(source):
+	var key := [source, way]
+	if not _trimmed.has(key):
 		var arrays := source.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -205,22 +350,89 @@ static func front(source: ArrayMesh) -> ArrayMesh:
 		for i in range(0, indices.size(), 3):
 			var a := verts[indices[i]]
 			var out := (verts[indices[i + 2]] - a).cross(verts[indices[i + 1]] - a).normalized()
-			if out.z > -0.05:
+			if out.dot(way) < limit:
 				kept.append_array(indices.slice(i, i + 3))
-		_fronts[source] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], kept)
-	return _fronts[source]
+		_trimmed[key] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], kept)
+	return _trimmed[key]
 
 
-## Way of round flat stones between two points on the lawn.
-func way(from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
+## Model that is only ever seen from +Z (a mark on a sign, a picture): without the faces of its back.
+static func front(source: ArrayMesh) -> ArrayMesh:
+	return without(source, Vector3.FORWARD)
+
+
+## Flat stones to step on between two points, `spread` metres to each side of the middle.
+func stones(from: Vector3, to: Vector3, spread := 0.28, gap := 1.0) -> void:
 	var ahead := (to - from).normalized()
 	var side := ahead.cross(Vector3.UP)
-	var count := maxi(int(length / 1.15), 1)
+	var count := maxi(int(from.distance_to(to) / gap), 1)
+	var faces := Faces.new()
 	for i in count + 1:
-		var spot := from.lerp(to, i / float(count)) + side * 0.28 * sin(i * 2.4 + from.x)
-		var size := 0.78 + 0.14 * sin(i * 1.7 + to.x)
-		paint(cylinder(1.0, 1.0, 0.03, 9), PAVED if i % 3 else PAVED_WARM, at(spot + Vector3.UP * 0.02, Vector3(size * 1.15, 1, size), Vector3(0, i * 1.3, 0)))
+		var seed := i * 2.4 + from.x * 1.7 + from.z
+		var spot := from.lerp(to, i / float(count)) + side * spread * sin(seed)
+		var size := 0.36 + 0.12 * sin(i * 2.1 + to.x)
+		var points := PackedVector3Array()
+		for k in 6:
+			var angle := TAU * (k + 0.22 * sin(seed * 3.1 + k * 2.7)) / 6
+			points.append(spot + ahead * cos(angle) * size + side * sin(angle) * size * 1.25 + Vector3.UP * STONE_Y)
+		faces.add(points, Vector3.UP, TILE.lightened(0.10) if i % 3 else TILE.darkened(0.08))
+	_look_faces(faces)
+
+
+## Hedge that frames the village; it can be jumped onto.
+func hedge(foot: Vector3, yaw: float) -> void:
+	var mesh := without(model("hub_hedge"), Vector3.DOWN, 0.9)
+	if mesh:
+		_look(mesh, &"", at(foot, Vector3.ONE, Vector3(0, yaw, 0)))
+	solid_turned(foot + Vector3.UP * HEDGE.y * 0.5, Vector3(HEDGE.x, HEDGE.y, HEDGE.z * 2.0), Vector3(0, yaw, 0))
+
+
+## The rims of the white petals are two pixels high in the game: only their tops stay.
+static func _tops(source: ArrayMesh) -> ArrayMesh:
+	if source == null:
+		return null
+	var arrays := source.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var color := colors[indices[i]]
+		if absf(normals[indices[i]].y) > 0.2 or minf(color.r, minf(color.g, color.b)) < 0.7:
+			kept.append_array(indices.slice(i, i + 3))
+	return _colored_mesh(arrays[Mesh.ARRAY_VERTEX], normals, colors, kept)
+
+
+## Clump of flowers in one of PETALS.
+func flowers(foot: Vector3, number: int, size := 1.0) -> void:
+	var tint := number % PETALS.size()
+	if not _bouquets.has(tint):
+		var source := _tops(without(model("hub_flowers"), Vector3.DOWN, 0.3))
+		if source == null:
+			return
+		var arrays := source.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in colors.size():
+			if minf(colors[i].r, minf(colors[i].g, colors[i].b)) > 0.7:
+				colors[i] = colors[i] * PETALS[tint]
+			# Bends in the wind like the flowers of the other places (LevelParts.SWAY).
+			var high := clampf(verts[i].y / 0.5, 0.0, 1.0)
+			colors[i].a = 0.97 - 0.21 * high * high
+		_bouquets[tint] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+	_look(_bouquets[tint], &"", at(foot, Vector3.ONE * size, Vector3(0, number * 1.9, 0)))
+
+
+## Model in the light of the village sun mixed with haze, for an unshaded mesh far away.
+static func hazy(source: ArrayMesh, haze: Color, amount: float) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var light := Vector3(0.33, 0.72, 0.61)
+	for i in colors.size():
+		colors[i] = (colors[i] * (0.74 + 0.30 * clampf(normals[i].dot(light), -0.4, 1.0))).lerp(haze, amount)
+		colors[i].a = 1.0
+	return _colored_mesh(arrays[Mesh.ARRAY_VERTEX], normals, colors, arrays[Mesh.ARRAY_INDEX])
 
 
 func house(foot: Vector3, yaw: float, roof: Color) -> void:

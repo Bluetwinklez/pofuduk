@@ -2,7 +2,8 @@ extends Node3D
 ## "Pofuduk Köyü": the village between the levels. No enemies, no damage, no goal; a fall only puts
 ## the player back at the start. Forward (-Z) is the fountain with the level gates on an arc behind
 ## it, one for each entry of Game.LEVELS. East is the hat stall, west the changing tent, south the
-## houses. Angles below are degrees around the fountain: 0 = north (-Z), 90 = east.
+## houses. Paths between kerb stones lead from the arrival to every gate, the stall and the tent; a
+## hedge along the edge is the frame. Angles below are degrees around the fountain: 0 = north (-Z), 90 = east.
 ##
 ## The village grows with the save: freed friends move in (villagers.gd), every finished level gets a
 ## monument by its gate and every treasure stands in the case (hub_decor.gd). The goal board shows
@@ -22,7 +23,7 @@ const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
 # --- Layout data --------------------------------------------------------------------------------
 
 const RADIUS := 19.5
-const SPAWN := Vector3(0, 0, 7.4)
+const SPAWN := Vector3(0, 0, 9.0)
 const FALL_HEIGHT := -8.0
 const PLAZA := 6.4
 const GATE_REACH := 13.0
@@ -30,18 +31,25 @@ const GATE_REACH := 13.0
 const GATE_STEP := 30.0
 const GATE_ARC := 144.0
 ## Houses: angle, distance.
-const HOUSES: Array[Vector2] = [Vector2(127, 14.6), Vector2(154, 14.8), Vector2(206, 14.8), Vector2(233, 14.6)]
-const STALL := Vector2(98, 12.6)
-const TENT := Vector2(-98, 12.6)
-## Between the two middle gates.
+const HOUSES: Array[Vector2] = [Vector2(131, 14.6), Vector2(157, 14.8), Vector2(202, 14.8), Vector2(229, 14.6)]
+## Far enough round and out that neither stands before the outer gates, from the arrival or from the
+## ring of the gate, and still in the picture of the arrival.
+const STALL := Vector2(102, 13.4)
+const TENT := Vector2(-102, 13.4)
+## Distance from the stall and the tent to their rings.
+const STALL_RING := 3.0
+## Their name plates turn a little from the square toward the arrival.
+const SIGN_AIM := Vector3(0, 0, 4.5)
+const TENT_RING := 3.5
 const MILL := Vector2(0, 16.8)
-const BOARD := Vector3(-3.5, 0, 3.2)
-const BOARD_SIZE := 0.7
+## Seen from the arrival both boards end below the gates.
+const BOARD := Vector3(-4.75, 0, 5.2)
+const BOARD_SIZE := 0.64
 const ISLET := Vector3(0, 0.4, 24.2)
 const TREES: Array[Vector2] = [Vector2(57, 17.7), Vector2(-57, 17.7), Vector2(46, 17.6), Vector2(-46, 17.7), Vector2(84, 17.4), Vector2(-84, 17.5),
 	Vector2(112, 17.6), Vector2(-111, 17.6), Vector2(140, 17.7), Vector2(-140, 17.6), Vector2(168, 17.2), Vector2(-168, 17.4)]
-const LAMPS: Array[Vector2] = [Vector2(28, 15.6), Vector2(-28, 15.6), Vector2(56, 15.2), Vector2(-56, 15.2), Vector2(114, 11.0), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
-const POLES: Array[Vector2] = [Vector2(45, 15.4), Vector2(80, 14.8), Vector2(110, 14.4), Vector2(140, 13.2), Vector2(171, 14.6), Vector2(-171, 14.6), Vector2(-137, 16.6), Vector2(-110, 14.4), Vector2(-80, 14.8), Vector2(-45, 15.4)]
+const LAMPS: Array[Vector2] = [Vector2(28, 15.6), Vector2(-28, 15.6), Vector2(56, 15.2), Vector2(-56, 15.2), Vector2(120, 12.2), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
+const POLES: Array[Vector2] = [Vector2(45, 15.4), Vector2(86, 15.6), Vector2(117, 16.6), Vector2(147, 12.2), Vector2(171, 14.6), Vector2(-171, 14.6), Vector2(-146.5, 17.0), Vector2(-114, 16.8), Vector2(-86, 15.6), Vector2(-45, 15.4)]
 const POLE_HEIGHT := 5.6
 ## Places of the freed friends of each level: [stands, walks from, walks to]. The third one of a
 ## level sits at the fire.
@@ -55,12 +63,27 @@ const FRIEND_SPOTS: Array[Array] = [
 ]
 ## Lives here from the start, close to where the player arrives.
 const HOST_SPOT := Vector3(2.3, 0, 4.5)
-const FIRE := Vector3(-5.9, 0, 7.1)
-const CASE := Vector3(-8.4, 0, 3.7)
-const GOALS := Vector3(5.8, 0, 6.2)
-const GOALS_SIZE := 1.0
+const FIRE := Vector3(-6.4, 0, 8.2)
+const CASE := Vector3(-9.3, 0, 4.9)
+const GOALS := Vector3(3.3, 0, 8.2)
+const GOALS_SIZE := 0.66
+## Half the width of the way from the arrival and of the ways to the gates.
+const BROAD := 1.45
+const NARROW := 0.95
+## The round place of earth around a ring.
+const RING_PLACE := 2.08
+## Clumps of flowers, x and z: beside the paths, the rings and the places of the animals.
+const FLOWERS: Array[Vector2] = [Vector2(-2.3, 7.5), Vector2(2.2, 6.9), Vector2(-2.2, 9.7), Vector2(2.1, 9.3), Vector2(-2.1, 12.6), Vector2(2.2, 12.9),
+	Vector2(4.6, 7.7), Vector2(-3.6, 6.2), Vector2(7.2, 4.7), Vector2(10.4, 6.0), Vector2(6.8, 10.4), Vector2(-8.2, 10.6), Vector2(-9.7, -0.5), Vector2(9.7, -0.5),
+	Vector2(0, -7.2), Vector2(-15.0, -1.0), Vector2(15.4, -0.8), Vector2(-3.4, 16.2), Vector2(3.5, 15.9),
+	Vector2(6.9, -15.4), Vector2(-7.0, -15.3), Vector2(12.6, -11.0), Vector2(-12.7, -10.9), Vector2(6.9, 3.3), Vector2(-6.1, -3.9), Vector2(6.1, -3.9), Vector2(-3.5, -6.3), Vector2(3.5, -6.3),
+	Vector2(-2.6, 7.0), Vector2(-7.9, 5.9), Vector2(3.9, 9.9), Vector2(-14.0, 7.0), Vector2(14.1, 5.2)]
+## Middle of the hedge along the edge, and how much of a side of the island one piece takes.
+const HEDGE_REACH := 18.5
 ## Monuments stand beside the gates, away from the middle: metres to the side and to the front.
 const MONUMENT := Vector2(2.75, 3.0)
+## The windmill island far away: angle, distance, size.
+const FAR_MILL := Vector3(16.8, 95.0, 0.82)
 ## Extra strings of bunting for a finished village, between two POLES each.
 const FEAST_LINES: Array[Vector2i] = [Vector2i(1, 8), Vector2i(2, 7), Vector2i(3, 6)]
 
@@ -301,18 +324,82 @@ func _build_ground() -> void:
 	parts.plaza(Vector3.ZERO, PLAZA)
 	var count := Game.LEVELS.size()
 	for i in count:
-		var angle := gate_angle(i, count)
-		parts.way(around(angle, PLAZA + 0.9), around(angle, GATE_REACH - 3.8))
-	parts.way(around(STALL.x, PLAZA + 0.9), around(STALL.x, STALL.y - 4.6))
-	parts.way(around(TENT.x, PLAZA + 0.9), around(TENT.x, TENT.y - 5.0))
-	for house in HOUSES:
-		parts.way(around(house.x, PLAZA + 0.9), around(house.x, house.y - 3.2))
-	parts.way(around(180, PLAZA + 0.9), around(180, RADIUS - 1.2))
+		_ring_way(parts, gate_angle(i, count), GATE_REACH - PortalScript.SPOT.z)
+	_ring_way(parts, STALL.x, STALL.y - STALL_RING)
+	_ring_way(parts, TENT.x, TENT.y - TENT_RING)
+	_main_way(parts)
+	_plaza_edge(parts)
+	# To the doors: by the main way or straight from the square.
+	parts.stones(around(HOUSES[0].x, PLAZA + 1.0), around(HOUSES[0].x, HOUSES[0].y - 2.7))
+	parts.stones(Vector3(2.2, 0, 11.0), around(HOUSES[1].x, HOUSES[1].y - 2.7))
+	parts.stones(Vector3(-2.2, 0, 11.0), around(HOUSES[2].x, HOUSES[2].y - 2.7))
+	parts.stones(around(HOUSES[3].x, HOUSES[3].y - 4.6), around(HOUSES[3].x, HOUSES[3].y - 2.7))
+	parts.dirt_round(FIRE, 2.0)
+	_hedges(parts)
 	# One mesh with the islet behind the houses: a draw call less.
 	parts.island(ISLET, 2.1, 2.1)
 	parts.prop("tree_fruit", Parts.at(ISLET + Vector3(0, 0, 1.35), Vector3.ONE * 0.62))
 	parts.solid_prism(ISLET + Vector3(0, 2, 1.35), 0.2, 0.2, 2.0)
 	_finish(parts)
+
+
+## From the square to a ring, and round the ring: earth, flat stones and a kerb on both sides.
+func _ring_way(parts: HubParts, angle: float, reach: float) -> void:
+	var ring := around(angle, reach)
+	var start := around(angle, PLAZA)
+	parts.dirt(start, ring, NARROW)
+	parts.dirt_round(ring, RING_PLACE)
+	var opening := asin((NARROW + 0.1) / RING_PLACE)
+	parts.stones(around(angle, PLAZA + 0.75), around(angle, reach - 2.0), 0.36, 0.85)
+	var home := deg_to_rad(-angle)
+	for side: float in [-1.0, 1.0]:
+		var beside := around(angle + 90.0, (NARROW + 0.1) * side)
+		parts.kerb(PackedVector3Array([around(angle, PLAZA + 0.2) + beside, around(angle, reach - RING_PLACE * cos(opening)) + beside]))
+		# Seen from the ring, the square lies at this angle.
+		if side < 0.0:
+			parts.kerb_arc(ring, RING_PLACE, home + opening, home + deg_to_rad(112.0))
+		else:
+			parts.kerb_arc(ring, RING_PLACE, home - deg_to_rad(112.0), home - opening)
+
+
+## The way the player arrives on, down to the edge toward the islet.
+func _main_way(parts: HubParts) -> void:
+	var last := RADIUS - 0.9
+	parts.dirt(around(180, PLAZA - 0.1), around(180, last), BROAD)
+	parts.stones(around(180, PLAZA + 0.9), around(180, last - 0.6), 0.75, 0.72)
+	for side: float in [-1.0, 1.0]:
+		var x := (BROAD + 0.1) * side
+		# Opens like a funnel toward the square.
+		parts.kerb(PackedVector3Array([Vector3(x + 0.75 * side, 0, PLAZA - 0.1), Vector3(x + 0.18 * side, 0, PLAZA + 0.75), Vector3(x, 0, PLAZA + 1.6), Vector3(x, 0, last)]))
+		parts.dirt(Vector3(x - 0.3 * side, 0, PLAZA - 0.3), Vector3(x - 0.3 * side, 0, PLAZA + 1.2), 0.5)
+
+
+## Kerb around the square, open where a way begins.
+func _plaza_edge(parts: HubParts) -> void:
+	var edge := PLAZA + 0.13
+	var gaps: Array[Vector2] = [Vector2(0.0, asin((BROAD + 0.95) / edge))]
+	var narrow := asin((NARROW + 0.24) / edge)
+	var ways: Array[float] = [STALL.x, TENT.x]
+	for i in Game.LEVELS.size():
+		ways.append(gate_angle(i, Game.LEVELS.size()))
+	for way in ways:
+		# From degrees with 0 = north to radians with 0 = +Z.
+		gaps.append(Vector2(fposmod(PI - deg_to_rad(way), TAU), narrow))
+	gaps.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	for i in gaps.size():
+		var next := gaps[(i + 1) % gaps.size()] + (Vector2(TAU, 0) if i == gaps.size() - 1 else Vector2.ZERO)
+		parts.kerb_arc(Vector3.ZERO, edge, gaps[i].x + gaps[i].y, next.x - next.y)
+
+
+## Two pieces along every side of the island. Open in the south, where the islet is, and in the north
+## behind the mill, where two coins lie.
+func _hedges(parts: HubParts) -> void:
+	for i in Parts.SIDES:
+		var turn := TAU * (i + 0.5) / Parts.SIDES
+		for side: float in [-1.0, 1.0]:
+			var foot := Basis(Vector3.UP, turn) * Vector3(side * (HubParts.HEDGE.x * 0.5 + 0.03), 0, HEDGE_REACH)
+			if absf(foot.x) > 3.2:
+				parts.hedge(foot, turn)
 
 
 func _build_middle() -> void:
@@ -481,12 +568,15 @@ func _build_stall() -> void:
 		if look == null or shown >= 6:
 			continue
 		var spot := Vector3(-1.25 + 1.25 * (shown % 3), 1.02 if shown < 3 else 1.62, 0.6 if shown < 3 else -0.62)
-		parts._look(look, &"", place * Parts.at(spot, Vector3.ONE * 1.25, Vector3(0, PI + 0.3, 0)))
+		# The counter and the back wall hide one side of them for good.
+		var turned := Vector3(0, PI + 0.3, 0)
+		var hidden := (Basis.from_euler(turned).inverse() * Vector3.FORWARD).snapped(Vector3.ONE * 0.001)
+		parts._look(HubParts.without(look, hidden, 0.25), &"", place * Parts.at(spot, Vector3.ONE * 1.25, turned))
 		shown += 1
 	parts.crate_step(place * Vector3(3.0, 0, 0.3), turn.y + 0.2)
-	stall_spot = _menu_spot(parts, "StallSpot", place, Vector3(0, 0, 3.0), Color(1.0, 0.66, 0.66), "shop")
+	stall_spot = _menu_spot(parts, "StallSpot", place, Vector3(0, 0, STALL_RING), Color(1.0, 0.66, 0.66), "shop")
 	_finish(parts)
-	_sign("Şapkalar", place * Vector3(0, 3.45, 0.9), turn.y)
+	_sign("Şapkalar", place * Vector3(0, 2.92, 1.5), HubParts.yaw_to(foot, SIGN_AIM))
 
 
 func _build_tent() -> void:
@@ -503,9 +593,9 @@ func _build_tent() -> void:
 		parts._look(mirror, &"", place * Parts.at(Vector3(2.7, 0, 1.2), Vector3.ONE, Vector3(0, -0.35, 0)))
 	parts.solid_turned(place * Vector3(2.7, 1.1, 1.2), Vector3(1.7, 2.2, 0.4), turn + Vector3(0, -0.35, 0))
 	parts._cast(Parts.box(Vector3(1.4, 1.9, 0.1)), place * Parts.at(Vector3(2.7, 1.1, 1.2), Vector3.ONE, Vector3(0, -0.35, 0)))
-	tent_spot = _menu_spot(parts, "TentSpot", place, Vector3(0, 0, 3.5), Color(0.80, 0.70, 1.0), "animals")
+	tent_spot = _menu_spot(parts, "TentSpot", place, Vector3(0, 0, TENT_RING), Color(0.80, 0.70, 1.0), "animals")
 	_finish(parts)
-	_sign("Hayvanını seç", place * Vector3(0, 2.75, 2.35), turn.y)
+	_sign("Hayvanını seç", place * Vector3(0, 2.75, 2.35), HubParts.yaw_to(foot, SIGN_AIM))
 
 
 ## A small hanging name plate.
@@ -552,20 +642,18 @@ func _build_plants() -> void:
 			var foot := around(tree.x, tree.y)
 			parts.prop("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)))
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
-			parts.prop("bush", Parts.at(around(tree.x + 5.5, 18.0), Vector3.ONE * 1.1, Vector3(0, i * 2.3, 0)))
+		for i in FLOWERS.size():
+			var spot := Vector3(FLOWERS[i].x, 0, FLOWERS[i].y)
+			if int(fposmod(rad_to_deg(atan2(spot.x, -spot.z)), 360.0) / 90.0) == quarter:
+				parts.flowers(spot, i, 1.0 + 0.12 * (i % 3))
 		_finish(parts)
-	var flowers: Array[Transform3D] = []
 	var tufts: Array[Transform3D] = []
 	for i in 260:
 		var pos := around(_rng.randf() * 360.0, sqrt(_rng.randf_range(0.14, 0.93)) * RADIUS)
 		if not _free_lawn(pos):
 			continue
 		var turn := Vector3(0, _rng.randf() * TAU, 0)
-		if i % 5 == 0:
-			flowers.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(1.1, 1.6), turn))
-		else:
-			tufts.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(0.8, 1.3), turn))
-	_multimesh("Flowers", Parts.model("flower"), flowers)
+		tufts.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(0.8, 1.3), turn))
 	_multimesh("Tufts", Parts.model("grass_tuft"), tufts)
 
 
@@ -584,8 +672,10 @@ func _free_lawn(pos: Vector3) -> bool:
 	for i in count:
 		if pos.distance_to(around(gate_angle(i, count), GATE_REACH)) < 3.5:
 			return false
-	for spot: Vector3 in [CASE, GOALS, FIRE]:
-		if pos.distance_to(spot) < 2.0:
+	if absf(pos.x) < BROAD + 0.5 and pos.z > 0.0:
+		return false
+	for spot: Vector3 in [CASE, GOALS, FIRE, BOARD]:
+		if pos.distance_to(spot) < 2.3:
 			return false
 	for i in count:
 		if pos.distance_to(monument_place(i, count)) < 0.9:
@@ -612,15 +702,13 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 	add_child(node)
 
 
-## Clouds, and behind every gate a small island far away in the colours of its level.
+## Clouds, a windmill island on the horizon, and behind every gate a small island far away in the colours of its level.
 func _build_far() -> void:
 	var puffs: Array[Transform3D] = []
-	for i in 17:
-		var below := i < 4
-		var pos := around(_rng.randf() * 360.0, _rng.randf_range(35, 80), _rng.randf_range(-30, -18))
-		if not below:
-			pos = around(i * 27.7 + 138.5, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
-		var size := _rng.randf_range(4, 6.5) if below else _rng.randf_range(6, 10)
+	# The clouds below the village are the sky's own (shaders/sky.gdshader).
+	for i in 13:
+		var pos := around(i * 27.7 + 249.3, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
+		var size := _rng.randf_range(6, 10)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7)))
@@ -644,6 +732,10 @@ func _build_far() -> void:
 			var dome := Parts.ball(1.0, 8)
 			dome.rings = 2
 			pieces.append([HubParts.painted(dome, (theme.far as Color).lerp(haze, 0.2)), &"", Parts.at(hill, Vector3(3.4, tall, 3.0))])
+	var mill := Parts.model("hub_far")
+	if mill:
+		var place := around(FAR_MILL.x, FAR_MILL.y, 8.6)
+		pieces.append([HubParts.hazy(mill, Color(0.93, 0.95, 0.98), 0.14), &"", Parts.at(place, Vector3.ONE * FAR_MILL.z, Vector3(0, HubParts.yaw_to(place, SPAWN), 0))])
 	var node := MeshInstance3D.new()
 	node.name = "FarIslands"
 	node.mesh = Parts.merge(pieces)

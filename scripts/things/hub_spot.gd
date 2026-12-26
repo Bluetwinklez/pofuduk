@@ -51,7 +51,9 @@ static func add_ring(parts: HubParts, center: Vector3, tint: Color) -> void:
 
 func _build_lamps() -> void:
 	if _light == null:
-		_light = Parts.ball(0.15, 6)
+		# Low studs, open below: a ball costs three times as much and looks the same from above.
+		_light = Parts.cylinder(0.08, 0.16, 0.13, 6)
+		_light.cap_bottom = false
 		_light.material = HubParts.unshaded(Color(1.0, 0.92, 0.30))
 	_lamps = MultiMesh.new()
 	_lamps.transform_format = MultiMesh.TRANSFORM_3D
@@ -59,7 +61,7 @@ func _build_lamps() -> void:
 	_lamps.instance_count = LIGHTS
 	for i in LIGHTS:
 		var angle := TAU * i / LIGHTS
-		_lamps.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(sin(angle), 0, -cos(angle)) * (RADIUS - 0.06) + Vector3.UP * 0.12))
+		_lamps.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(sin(angle), 0, -cos(angle)) * (RADIUS - 0.06) + Vector3.UP * 0.13))
 	_lamps_node = MultiMeshInstance3D.new()
 	_lamps_node.name = "Lights"
 	_lamps_node.multimesh = _lamps

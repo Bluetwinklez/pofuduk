@@ -1,0 +1,6 @@
+# Clump of five flowers between leaves, 0.9 m wide. White petals get their colour in the game (parts_hub.gd).
+_spots = [(0,0,0.44,0.19),(0.29,-0.14,0.34,0.165),(-0.26,-0.18,0.30,0.165),(0.14,0.28,0.32,0.15),(-0.24,0.21,0.37,0.155)]
+stem = union([cone(0.035,0.02,h,segs=3,z0=0) | move(x,y,0) for (x,y,h,r) in _spots]) | mat("stem", color=(0.28,0.58,0.27))
+leaf = union([cone(0.13,0.02,0.40,segs=3,z0=0) | rot(0,55,0) | rot(0,0,120*i+20) for i in range(3)]) | mat("leaf", color=(0.32,0.64,0.28))
+petal = union([extrude2d([((r if i % 2 == 0 else r*0.62)*sin(i*pi/5), (r if i % 2 == 0 else r*0.62)*cos(i*pi/5)) for i in range(10)], h, h+0.04, plane="xy") | move(x,y,0) for (x,y,h,r) in _spots]) | mat("petal", color=(1.0,1.0,1.0))
+eye = union([cone(0.06,0.025,0.05,segs=3) | move(x,y,h+0.065) for (x,y,h,r) in _spots]) | mat("eye", color=(1.0,0.74,0.16))

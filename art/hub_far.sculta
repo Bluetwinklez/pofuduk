@@ -1,0 +1,12 @@
+# Small windmill island that hangs on the horizon of the village, 20 m wide. Front is -Y. Few faces: it is only seen from far away.
+grass = cone(9.4,8.2,1.3,segs=11,z0=-0.6) | mat("grass", color=(0.46,0.74,0.36))
+hill = icosphere(4.6,subdiv=1) | scale(1.2,0.9,0.55) | move(4.0,2.4,0.3) | mat("hill", color=(0.36,0.66,0.34))
+earth = cone(2.2,9.3,6.4,segs=9,z0=-7.0) | mat("earth", color=(0.80,0.58,0.46))
+root = cone(0.3,2.3,3.4,segs=7,z0=-10.3) | mat("earth_low", color=(0.62,0.44,0.48))
+tower = cone(2.3,1.45,7.0,segs=8,z0=0.4) | move(-1.6,0,0) | mat("plaster", color=(0.99,0.92,0.80))
+cap = cone(1.95,0.2,2.3,segs=8,z0=7.3) | move(-1.6,0,0) | mat("cap", color=(0.90,0.38,0.34))
+door = box(1.1,0.4,2.0,z0=0.5) | move(-1.6,-2.15,0) | mat("timber", color=(0.52,0.33,0.22))
+blades = union([box(0.9,0.12,5.4,z0=0.7) | move(0.3,0,0) | rot(0,24+90*i,0) for i in range(4)]) | move(-1.6,-2.3,7.4) | mat("sail", color=(1.0,0.97,0.90))
+house = box(2.6,2.2,1.7,z0=0.5) | move(5.0,-3.4,0) | mat("plaster", color=(0.99,0.92,0.80))
+roof = extrude2d([(-1.8,2.1),(1.8,2.1),(0,3.8)],-1.4,1.4,plane="xz") | move(5.0,-3.4,0) | mat("roof", color=(0.96,0.62,0.30))
+pine = union([cone(1.3,0.0,3.6,segs=6,z0=0.5) | move(x,y,0) for (x,y) in [(-6.0,-1.0),(-5.0,3.0),(1.9,-4.6)]]) | mat("pine", color=(0.24,0.54,0.36))
