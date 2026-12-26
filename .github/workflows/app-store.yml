@@ -1,0 +1,40 @@
+name: App Store
+
+# check: is the key right, is the app there, which builds are ready. Changes nothing, takes a minute.
+# invite: waits for a build and invites the account holder to TestFlight.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [check, invite]
+        default: check
+      bundle_id:
+        type: string
+        default: com.bluetwinklez.pfoduk
+      build_number:
+        description: "invite only: the build to wait for"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+      - name: Ask App Store Connect
+        env:
+          MODE: ${{ inputs.mode }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 -u ios/app_store.py "$MODE"
