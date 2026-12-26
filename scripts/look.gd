@@ -16,6 +16,7 @@ const DETAILS := {
 	"desert": preload("res://textures/detail_desert.png"),
 	"hub": preload("res://textures/detail_hub.png"),
 	"sky": preload("res://textures/detail_hub.png"),  # the castle shares the stone of the village
+	"lantern": preload("res://textures/detail_hub.png"),
 }
 ## The sky swings this far (degrees) to each side in one period (seconds): drifting clouds.
 const DRIFT := 9.0
@@ -94,6 +95,19 @@ const PLACES := {
 		"sun": [Color(1.0, 0.91, 0.74), 0.66],
 		"ambient": [Color(0.80, 0.78, 1.0), 0.54],
 		"fog": [Color(1.0, 0.86, 0.82), 0.0032],
+		"haze": [-6.0, 0.012],
+	},
+	"lantern": {
+		"world": {"broad": 0.34, "pale_soft": 0.45, "ground_amount": 0.16, "wall_amount": 0.30, "ground_size": 6.0, "wall_size": 4.0, "leafy": 1.0,
+			"dark_tint": Color(0.84, 0.88, 1.0), "light_tint": Color(1.0, 0.98, 0.92),
+			"under_tint": Color(0.78, 0.76, 1.0), "rim_color": Color(0.62, 0.74, 1.0)},
+		"sky": {"top_color": Color(0.13, 0.15, 0.46), "horizon_color": Color(0.56, 0.48, 0.84),
+			"bottom_color": Color(0.36, 0.36, 0.72), "glow_color": Color(0.66, 0.72, 1.0), "glow_amount": 0.25,
+			"cloud_light": Color(0.74, 0.70, 0.98), "cloud_shade": Color(0.38, 0.36, 0.72), "cloud_amount": 0.8, "sun_disc": 0.0},
+		"fill": 0.6,
+		"sun": [Color(0.86, 0.90, 1.0), 0.62],
+		"ambient": [Color(0.80, 0.82, 1.0), 0.72],
+		"fog": [Color(0.50, 0.46, 0.82), 0.0034],
 		"haze": [-6.0, 0.012],
 	},
 	"hub": {

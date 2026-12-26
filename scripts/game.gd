@@ -69,6 +69,7 @@ const LEVELS: Array[Dictionary] = [
 	{"id": "forest", "name": "Mantar Ormanı", "script": "res://scripts/levels/level_forest.gd", "needs": ""},
 	{"id": "desert", "name": "Kum Harabeleri", "script": "res://scripts/levels/level_desert.gd", "needs": ""},
 	{"id": "sky", "name": "Bulut Şatosu", "script": "res://scripts/levels/level_sky.gd", "needs": ""},
+	{"id": "lantern", "name": "Fener Vadisi", "script": "res://scripts/levels/level_lantern.gd", "needs": ""},
 ]
 
 ## The village between the levels. Not a level: no stars, treasures, timer, friends or medal.
@@ -124,11 +125,12 @@ const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün arkadaşları kur
 ## fixed_stick: the movement stick stays in its corner. button_opacity: 0 faint, 1 normal, 2 solid.
 ## invert_x, invert_y: the camera turns against the finger (and against the right stick of a pad).
 ## reduce_motion: calmer effects and camera, see scripts/motion.gd.
+## ghost: show the own best run of the level, see scripts/things/ghost.gd.
 const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
 	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
 	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
-	"reduce_motion": false}
+	"reduce_motion": false, "ghost": true}
 const GAME_SPEEDS: Array[float] = [1.0, 0.85, 0.7]
 ## Falls (or lost lives) since the last checkpoint after which help is offered.
 const SHIELD_FALLS := 3
@@ -187,7 +189,7 @@ var save := {
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
 	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
 	"fixed_stick": false, "button_opacity": 1, "invert_x": false, "invert_y": false,
-	"reduce_motion": false,
+	"reduce_motion": false, "ghost": true,
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	"goals": {}, "level_coins": {}, "hub_party": false,
@@ -225,6 +227,8 @@ func _ready() -> void:
 	goals = load("res://scripts/goals.gd").new()
 	goals.name = "Goals"
 	add_child(goals)
+	ghost = load("res://scripts/things/ghost.gd").new()
+	add_child(ghost)
 
 
 func _process(delta: float) -> void:
@@ -645,6 +649,8 @@ func mark_hub_coin(index: int) -> void:
 
 ## The optional goals of the notice board (scripts/goals.gd).
 var goals: Node
+## Records the runs and shows the best one, see scripts/things/ghost.gd.
+var ghost: MeshInstance3D
 
 
 ## Coins given for something else than a pickup: into the wallet, not onto the run's counter.
@@ -771,7 +777,7 @@ func set_setting(key: String, value: Variant) -> void:
 		"sensitivity", "pad_sensitivity": value = clampf(float(value), 0.4, 2.0)
 		"language": value = value if value in I18n.LANGUAGES else ""
 		"quality", "button_size", "game_speed", "button_opacity": value = clampi(int(value), 0, 2)
-		"shake", "cam_assist", "left_handed", "haptics", "fall_assist", "fixed_stick", "invert_x", "invert_y", "reduce_motion": value = bool(value)
+		"shake", "cam_assist", "left_handed", "haptics", "fall_assist", "fixed_stick", "invert_x", "invert_y", "reduce_motion", "ghost": value = bool(value)
 		_: value = clampf(float(value), 0.0, 1.0)
 	save[key] = value
 	_save()
@@ -1006,6 +1012,7 @@ func erase_save_files() -> void:
 	for suffix: String in ["", ".bak", ".tmp", ".broken"]:
 		if FileAccess.file_exists(SAVE_PATH + suffix):
 			DirAccess.remove_absolute(SAVE_PATH + suffix)
+	ghost.erase_files()
 
 
 func _save_if_changed() -> void:

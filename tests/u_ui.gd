@@ -371,7 +371,8 @@ func _near_gates() -> void:
 		await _frames()
 	body.position = hub.SPAWN
 	await _frames()
-	_check(told == ["meadow", "snow", "forest", "desert", "sky", ""], "gates tell the card: %s" % [told])
+	var ids: Array = Game.LEVELS.map(func(entry: Dictionary) -> String: return entry.id)
+	_check(told == ids + [""], "gates tell the card: %s" % [told])
 	Game.gate_near.disconnect(listen)
 	# Sign texts by distance, side and state.
 	var eye := Camera3D.new()

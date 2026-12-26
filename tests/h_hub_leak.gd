@@ -1,10 +1,11 @@
 extends Node
-## Object counts over 10 rounds village -> level -> village. Counts must stay flat.
+## Object counts over two rounds of all levels, village -> level -> village. Counts must stay flat.
 ## bash tools_g.sh --headless --fixed-fps 60 --quit-after 30000 res://tests/h_hub_leak.tscn
 
-const ROUNDS := 10
-## The first rounds fill caches (scripts, models, sounds of each level).
-const SETTLE := 4
+## Every level twice.
+var ROUNDS: int = Game.LEVELS.size() * 2
+## The first round of each level fills caches (scripts, models, sounds).
+var SETTLE: int = Game.LEVELS.size() - 1
 
 var _saved := {}
 

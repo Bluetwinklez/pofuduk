@@ -271,7 +271,7 @@ static func _attach_lids(root: Node3D, id: String) -> void:
 	if not _lids.has(id):
 		var face: Dictionary = FACES[id] if _cache[id].size() > PARTS.size() else _simple_face(id)
 		_lids[id] = {}
-		for look: StringName in [&"blink", &"happy", &"hurt"]:
+		for look: StringName in [&"blink", &"happy", &"hurt", &"sleepy"]:
 			_lids[id][look] = _lid_mesh(face, look, head.position)
 	var node := MeshInstance3D.new()
 	node.name = "Lids"
@@ -283,7 +283,8 @@ static func _attach_lids(root: Node3D, id: String) -> void:
 	root.set("looks", _lids[id])
 
 
-## A lid over each eye with a dark line on it: a closed eye, a laughing arch or a squeezed > <.
+## A lid over each eye with a dark line on it: a closed eye, a laughing arch, a squeezed > <, or
+## the low, wide curve of an eye asleep.
 static func _lid_mesh(face: Dictionary, look: StringName, pivot: Vector3) -> ArrayMesh:
 	var part := Part.new("Lids", pivot)
 	var size: float = face.size
@@ -296,6 +297,7 @@ static func _lid_mesh(face: Dictionary, look: StringName, pivot: Vector3) -> Arr
 		match look:
 			&"happy": line = [Vector2(-0.40, -0.14), Vector2(-0.22, 0.10), Vector2(0, 0.18), Vector2(0.22, 0.10), Vector2(0.40, -0.14)]
 			&"hurt": line = [Vector2(0.34 * side, 0.32), Vector2(-0.30 * side, 0.0), Vector2(0.34 * side, -0.32)]
+			&"sleepy": line = [Vector2(-0.44, -0.12), Vector2(-0.24, -0.27), Vector2(0, -0.32), Vector2(0.24, -0.27), Vector2(0.44, -0.12)]
 			_: line = [Vector2(-0.40, 0.04), Vector2(-0.22, -0.13), Vector2(0, -0.19), Vector2(0.22, -0.13), Vector2(0.40, 0.04)]
 		if look == &"hurt":  # more points, to follow the round lid
 			line = [line[0], line[0].lerp(line[1], 0.5), line[1], line[1].lerp(line[2], 0.5), line[2]]

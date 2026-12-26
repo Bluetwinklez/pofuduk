@@ -28,29 +28,30 @@ const PLAZA := 6.4
 const GATE_REACH := 13.0
 ## Angle between two gates, and the widest arc all of them may take. Up to six gates fit.
 const GATE_STEP := 30.0
-const GATE_ARC := 160.0
+const GATE_ARC := 144.0
 ## Houses: angle, distance.
 const HOUSES: Array[Vector2] = [Vector2(127, 14.6), Vector2(154, 14.8), Vector2(206, 14.8), Vector2(233, 14.6)]
 const STALL := Vector2(98, 12.6)
 const TENT := Vector2(-98, 12.6)
-## Between the middle gate and the next one.
-const MILL := Vector2(15, 16.8)
+## Between the two middle gates.
+const MILL := Vector2(0, 16.8)
 const BOARD := Vector3(-3.5, 0, 3.2)
 const BOARD_SIZE := 0.7
 const ISLET := Vector3(0, 0.4, 24.2)
-const TREES: Array[Vector2] = [Vector2(1, 17.6), Vector2(-15, 17.4), Vector2(46, 17.6), Vector2(-46, 17.7), Vector2(84, 17.4), Vector2(-84, 17.5),
+const TREES: Array[Vector2] = [Vector2(57, 17.7), Vector2(-57, 17.7), Vector2(46, 17.6), Vector2(-46, 17.7), Vector2(84, 17.4), Vector2(-84, 17.5),
 	Vector2(112, 17.6), Vector2(-111, 17.6), Vector2(140, 17.7), Vector2(-140, 17.6), Vector2(168, 17.2), Vector2(-168, 17.4)]
-const LAMPS: Array[Vector2] = [Vector2(45, 8.8), Vector2(-45, 8.8), Vector2(79, 9.4), Vector2(-79, 9.4), Vector2(114, 11.0), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
+const LAMPS: Array[Vector2] = [Vector2(28, 15.6), Vector2(-28, 15.6), Vector2(56, 15.2), Vector2(-56, 15.2), Vector2(114, 11.0), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
 const POLES: Array[Vector2] = [Vector2(45, 15.4), Vector2(80, 14.8), Vector2(110, 14.4), Vector2(140, 13.2), Vector2(171, 14.6), Vector2(-171, 14.6), Vector2(-137, 16.6), Vector2(-110, 14.4), Vector2(-80, 14.8), Vector2(-45, 15.4)]
 const POLE_HEIGHT := 5.6
 ## Places of the freed friends of each level: [stands, walks from, walks to]. The third one of a
 ## level sits at the fire.
 const FRIEND_SPOTS: Array[Array] = [
-	[Vector3(-7.6, 0, -3.0), Vector3(-5.0, 0, -2.6), Vector3(-3.3, 0, -4.5)],
-	[Vector3(-3.1, 0, -7.7), Vector3(-1.9, 0, -4.7), Vector3(1.0, 0, -5.0)],
-	[Vector3(1.5, 0, -8.2), Vector3(3.4, 0, -4.0), Vector3(5.2, 0, -1.6)],
-	[Vector3(4.7, 0, -6.0), Vector3(8.9, 0, 3.8), Vector3(8.5, 0, 6.2)],
-	[Vector3(7.7, 0, -3.0), Vector3(-5.5, 0, -0.9), Vector3(-5.3, 0, 1.5)],
+	[Vector3(-6.9, 0, -4.6), Vector3(-5.0, 0, -2.6), Vector3(-3.3, 0, -4.5)],
+	[Vector3(-3.9, 0, -7.3), Vector3(-1.9, 0, -4.7), Vector3(1.0, 0, -5.0)],
+	[Vector3(0, 0, -8.4), Vector3(3.4, 0, -4.0), Vector3(5.2, 0, -1.6)],
+	[Vector3(3.9, 0, -7.3), Vector3(8.9, 0, 3.8), Vector3(8.5, 0, 6.2)],
+	[Vector3(6.9, 0, -4.6), Vector3(-5.5, 0, -0.9), Vector3(-5.3, 0, 1.5)],
+	[Vector3(8.2, 0, -0.9), Vector3(5.2, 0, 0.2), Vector3(4.9, 0, 2.6)],
 ]
 ## Lives here from the start, close to where the player arrives.
 const HOST_SPOT := Vector3(2.3, 0, 4.5)
@@ -307,12 +308,11 @@ func _build_ground() -> void:
 	for house in HOUSES:
 		parts.way(around(house.x, PLAZA + 0.9), around(house.x, house.y - 3.2))
 	parts.way(around(180, PLAZA + 0.9), around(180, RADIUS - 1.2))
+	# One mesh with the islet behind the houses: a draw call less.
+	parts.island(ISLET, 2.1, 2.1)
+	parts.prop("tree_fruit", Parts.at(ISLET + Vector3(0, 0, 1.35), Vector3.ONE * 0.62))
+	parts.solid_prism(ISLET + Vector3(0, 2, 1.35), 0.2, 0.2, 2.0)
 	_finish(parts)
-	var islet := HubParts.new(self, "Islet")
-	islet.island(ISLET, 2.1, 2.1)
-	islet.prop("tree_fruit", Parts.at(ISLET + Vector3(0, 0, 1.35), Vector3.ONE * 0.62))
-	islet.solid_prism(ISLET + Vector3(0, 2, 1.35), 0.2, 0.2, 2.0)
-	_finish(islet)
 
 
 func _build_middle() -> void:
@@ -435,6 +435,8 @@ func _build_gates() -> void:
 		gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
 		add_child(gate)
 		portals.append(gate)
+		for piece: Array in gate.shadows:
+			_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
 		if Game.LEVELS[i].id == Game.level_id():
 			_build_marker(gate)
 
@@ -559,7 +561,7 @@ func _build_plants() -> void:
 		if not _free_lawn(pos):
 			continue
 		var turn := Vector3(0, _rng.randf() * TAU, 0)
-		if i % 4 == 0:
+		if i % 5 == 0:
 			flowers.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(1.1, 1.6), turn))
 		else:
 			tufts.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(0.8, 1.3), turn))
@@ -613,16 +615,16 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 ## Clouds, and behind every gate a small island far away in the colours of its level.
 func _build_far() -> void:
 	var puffs: Array[Transform3D] = []
-	for i in 22:
-		var below := i < 9
+	for i in 17:
+		var below := i < 4
 		var pos := around(_rng.randf() * 360.0, _rng.randf_range(35, 80), _rng.randf_range(-30, -18))
 		if not below:
-			pos = around(i * 27.7, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
+			pos = around(i * 27.7 + 138.5, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
 		var size := _rng.randf_range(4, 6.5) if below else _rng.randf_range(6, 10)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 8)
+	var ball := Parts.ball(1.0, 7)
 	# Far away: two bands are round enough.
 	ball.rings = 2
 	ball.material = HubParts.unshaded(Color(1.0, 0.98, 0.96))

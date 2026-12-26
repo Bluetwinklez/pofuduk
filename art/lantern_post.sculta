@@ -1,0 +1,10 @@
+# Stone foot with a small red roof; the paper lantern hangs in between (drawn by the game, middle at 1.66 m). Front is -Y.
+foot = cyl(0.46,0.22,segs=8) | move(0,0,0.11) | mat("stone_light", color=(0.86,0.86,0.98))
+column = cone(0.30,0.20,0.78,segs=8,z0=0.2) | mat("stone", color=(0.62,0.62,0.86))
+table = cyl(0.50,0.14,segs=8) | move(0,0,1.04) | mat("stone_light", color=(0.86,0.86,0.98))
+def bar(x) = box(0.10,0.12,1.24,z0=1.08) | move(x,0,0)
+bars = bar(-0.56) | add(bar(0.56)) | mat("lacquer", color=(0.86,0.28,0.32))
+beam = box(1.44,0.18,0.12) | move(0,0,2.26) | mat("lacquer", color=(0.86,0.28,0.32))
+roof = cone(0.86,0.16,0.42,segs=8,z0=2.32) | mat("roof", color=(0.44,0.30,0.62))
+rim = cyl(0.88,0.08,segs=8) | move(0,0,2.32) | mat("roof_light", color=(0.72,0.56,0.88))
+knob = cone(0.14,0.03,0.24,segs=5,z0=2.72) | mat("gold", color=(1.0,0.80,0.36))

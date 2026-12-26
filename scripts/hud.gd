@@ -28,13 +28,14 @@ const CHOICES := {
 }
 const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el",
 	"haptics": "Titreşim", "fall_assist": "Düşünce yardım", "fixed_stick": "Sabit kumanda kolu",
-	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt"}
+	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt",
+	"ghost": "Hayalet"}
 ## Order on the settings page, left column and right column in turn.
 const SETTING_ORDER: Array[String] = ["sensitivity", "cam_assist", "music", "shake", "sound", "quality"]
 ## The page of the touch controls and the camera directions.
 const CONTROL_ORDER: Array[String] = ["button_size", "button_opacity", "fixed_stick", "left_handed", "invert_x", "invert_y"]
 ## The second page of the settings, and what its rows mean.
-const COMFORT_ORDER: Array[String] = ["game_speed", "haptics", "pad_sensitivity", "fall_assist", "reduce_motion"]
+const COMFORT_ORDER: Array[String] = ["game_speed", "haptics", "pad_sensitivity", "fall_assist", "reduce_motion", "ghost"]
 const COMFORT_NOTES: Array[String] = [
 	"Oyun hızı: yalnız oynarken yavaşlar, bölüm saati de. Madalyalar aynı kalır.",
 	"Kol kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.",

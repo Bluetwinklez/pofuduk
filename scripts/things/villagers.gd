@@ -22,7 +22,8 @@ const WALK_SPEED := 0.75
 const WALK_REST := 2.6
 enum Habit { STAND, WALK, SIT }
 
-## Level -> [animal, hat]. HOST and SPARE step in where the player is that animal.
+## Level -> [animal, hat]. Friends of a level without a row look like the host and are drawn with
+## him, which saves a draw call. HOST and SPARE step in where the player is that animal.
 const LOOKS := {
 	"meadow": ["rabbit", "flowers"], "snow": ["penguin", "pompom"], "forest": ["frog", "mushroom"],
 	"desert": ["cat", "straw"], "sky": ["chick", "party"],
@@ -78,11 +79,11 @@ func _ready() -> void:
 		var here := wanted(int(Game.level_record(id).best_friends))
 		if here == 0:
 			continue
-		var group := _add_group("Friends_" + id, id)
+		var group := _add_group("Friends_" + id, id) if LOOKS.has(id) else 0
 		_add(Habit.STAND, id, 0, places[i][0], places[i][0], group)
 		if here > 1:
 			_add(Habit.WALK, id, 1, places[i][1], places[i][2], group)
-		if here > 2:
+		if here > 2 and i < seats.size():
 			_add(Habit.SIT, id, 2, seats[i], seats[i], group)
 			sitting += 1
 	count = _folk.size() - 1

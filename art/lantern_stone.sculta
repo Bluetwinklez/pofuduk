@@ -1,0 +1,7 @@
+# Low garden lantern of stone with a small warm window. 1.7 m high.
+foot = cyl(0.44,0.2,segs=6) | move(0,0,0.1) | mat("stone_light", color=(0.84,0.84,0.98))
+leg = cyl(0.17,0.6,segs=6) | move(0,0,0.45) | mat("stone", color=(0.62,0.62,0.86))
+dish = cone(0.24,0.44,0.18,segs=6,z0=0.72) | mat("stone_light", color=(0.84,0.84,0.98))
+lamp = cyl(0.29,0.36,segs=6) | move(0,0,1.08) | mat("window", color=(1.0,0.84,0.46))
+roof = cone(0.62,0.14,0.34,segs=6,z0=1.24) | mat("stone", color=(0.62,0.62,0.86))
+knob = cone(0.13,0.03,0.2,segs=5,z0=1.56) | mat("stone_light", color=(0.84,0.84,0.98))

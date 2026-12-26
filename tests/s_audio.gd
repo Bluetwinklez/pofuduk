@@ -129,6 +129,7 @@ func _ready() -> void:
 		{"name": "forest", "hub": false, "level": "forest"},
 		{"name": "desert", "hub": false, "level": "desert"},
 		{"name": "sky", "hub": false, "level": "sky"},
+		{"name": "lantern", "hub": false, "level": "lantern"},
 	]
 	var prev_stream: AudioStreamWAV = null
 	var seen_streams: Array[AudioStreamWAV] = []

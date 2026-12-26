@@ -55,13 +55,12 @@ func _place(place: String, material: ShaderMaterial) -> void:
 		var level := _build(place)
 		var level_sun: DirectionalLight3D = get_tree().get_nodes_in_group("sun")[0]
 		var old_turn := level_sun.rotation
-		var old_color := level_sun.light_color
 		var children := level.get_child_count()
 		var look := Look.apply(level)
 		if round == 0:
 			_check(look.place == place, place + ": the place is known")
 			_check(look.environment != null and look.environment.sky.sky_material is ShaderMaterial, place + ": sky restyled")
-			_check(look.sun == level_sun and look.sun.light_color != old_color and look.sun.rotation == old_turn and look.sun.shadow_enabled, place + ": sun restyled, angle and shadow kept")
+			_check(look.sun == level_sun and look.sun.light_color == Look.PLACES[place].sun[0] and look.sun.rotation == old_turn and look.sun.shadow_enabled, place + ": sun restyled, angle and shadow kept")
 			_check(look.environment.fog_enabled and look.environment.fog_density < 0.01, place + ": thin fog")
 			_check(level.get_child_count() == children + 1, place + ": one node added")
 			_check(material.shader == Parts.WORLD_SHADER and material.get_shader_parameter("detail") == Look.DETAILS[place], place + ": painted detail set")

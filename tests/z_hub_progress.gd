@@ -41,7 +41,7 @@ func _ready() -> void:
 	Game.toast.connect(func(text: String) -> void: _toasts.append(text))
 	await _state("fresh", {"villagers": 0, "sitting": 0, "monuments": 0, "treasures": 0})
 	await _state("mid", {"villagers": 8, "sitting": 2, "monuments": 2, "treasures": 5})
-	await _state("complete", {"villagers": 15, "sitting": 5, "monuments": 5, "treasures": 15})
+	await _state("complete", {"villagers": Game.LEVELS.size() * Villagers.MOST_OF_LEVEL, "sitting": Game.LEVELS.size(), "monuments": Game.LEVELS.size(), "treasures": Game.max_treasures()})
 	_talk()
 	await _speech()
 	await _feast()

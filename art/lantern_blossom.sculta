@@ -1,0 +1,5 @@
+# Blossom tree that seems to shine at night. 4.6 m high.
+trunk = cone(0.32,0.20,2.1,segs=6,z0=0) | add([cone(0.16,0.08,1.5,segs=5,z0=0) | rot(0,38,0) | move(0,0,1.7), cone(0.16,0.08,1.5,segs=5,z0=0) | rot(0,-38,0) | move(0,0,1.8)]) | mat("bark", color=(0.46,0.32,0.50))
+def puff(x,y,z,r) = icosphere(r, subdiv=1) | scale(1,1,0.78) | move(x,y,z)
+low = puff(-0.95,0,2.95,0.92) | add([puff(0.98,0.1,2.90,0.90), puff(0,-0.65,2.80,0.72)]) | mat("petal", color=(0.90,0.56,0.80)) | smooth(60)
+top = puff(0.05,0.2,3.65,1.05) | mat("petal_light", color=(1.0,0.76,0.88)) | smooth(60)

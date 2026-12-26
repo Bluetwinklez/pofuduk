@@ -16,8 +16,14 @@ const GLOW := Color(1.0, 0.86, 0.42)
 const PAPER := Color(1.0, 0.96, 0.84)
 
 ## Fire place: distance of the seats from the fire and their height.
-const SEATS := 5
+const SEATS := 6
+## The seats stand on this arc (degrees); the rest of the circle is open toward the arriving player.
+const SEAT_ARC := Vector2(128.0, 360.0)
 const SEAT_REACH := 1.5
+## The paper lantern is as wide as its roof up to the top: its solid has that size (radius, height), so
+## that the camera never looks through it.
+const PAPER_SIZE := 0.68
+const PAPER_SOLID := Vector2(0.46, 1.66)
 const SEAT_HEIGHT := 0.26
 ## Goal board: the plank wall that holds the papers.
 const WALL := Vector3(3.4, 3.0, 0.14)
@@ -27,7 +33,8 @@ const WALL_MIDDLE := 1.85
 ## Shared shape: a round stone foot with the sign of the level on it.
 static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) -> void:
 	var place := Parts.at(foot, Vector3.ONE, Vector3(0, yaw, 0))
-	parts.solid_prism(foot + Vector3.UP * 1.3, 0.36, 0.36, 1.3)
+	var solid := PAPER_SOLID if level == "lantern" else Vector2(0.36, 1.3)
+	parts.solid_prism(foot + Vector3.UP * solid.y, solid.x, solid.x, solid.y)
 	parts.paint(Parts.cylinder(0.56, 0.64, 0.2, 12), STONE, place.translated_local(Vector3.UP * 0.1))
 	parts.paint(Parts.cylinder(0.46, 0.50, 0.12, 12), STONE.lightened(0.35), place.translated_local(Vector3.UP * 0.26))
 	parts._cast(Parts.cylinder(0.3, 0.4, 1.3, 6), place.translated_local(Vector3.UP * 0.65))
@@ -38,6 +45,7 @@ static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) 
 		"forest": _mushroom_lamp(parts, top)
 		"desert": _sun_stone(parts, top)
 		"sky": _cloud_banner(parts, top)
+		"lantern": _paper_lantern(parts, top.scaled_local(Vector3.ONE * PAPER_SIZE))
 		_: _star(parts, top)
 
 
@@ -67,7 +75,7 @@ static func _mushroom_lamp(parts: HubParts, top: Transform3D) -> void:
 	parts.paint(_dome(), Color(0.62, 0.42, 0.86), top.translated_local(Vector3.UP * 0.92).scaled_local(Vector3(0.58, 0.44, 0.58)))
 	for i in 5:
 		var angle := TAU * i / 5
-		parts.paint(Parts.ball(0.075, 6), GLOW, top.translated_local(Vector3(sin(angle) * 0.44, 1.18, cos(angle) * 0.44)))
+		parts.paint(Parts.ball(0.08, 5), GLOW, top.translated_local(Vector3(sin(angle) * 0.44, 1.18, cos(angle) * 0.44)))
 	_model(parts, "forest_glow", top.translated_local(Vector3(0.22, -0.05, 0.3)).scaled_local(Vector3.ONE * 0.8))
 
 
@@ -86,6 +94,20 @@ static func _cloud_banner(parts: HubParts, top: Transform3D) -> void:
 	for spot: Vector4 in [Vector4(0, 0.10, 0.05, 0.30), Vector4(0.30, 0.06, 0.0, 0.22), Vector4(-0.30, 0.06, 0.08, 0.22), Vector4(0.05, 0.05, 0.28, 0.19)]:
 		parts.paint(Parts.ball(spot.w, 8), Color(1.0, 0.98, 0.98), top.translated_local(Vector3(spot.x, spot.y, spot.z)))
 	_model(parts, "sky_banner", top.scaled_local(Vector3.ONE * 0.62))
+
+
+## A paper lantern under a small roof on two posts, as in the valley.
+static func _paper_lantern(parts: HubParts, top: Transform3D) -> void:
+	for side: float in [-1.0, 1.0]:
+		parts.paint(Parts.cylinder(0.05, 0.06, 1.5, 6), Color(0.86, 0.24, 0.38), top.translated_local(Vector3(side * 0.38, 0.75, 0)))
+	parts.paint(Parts.cylinder(0.16, 0.30, 0.22, 10), GLOW, top.translated_local(Vector3.UP * 1.09))
+	parts.paint(Parts.cylinder(0.30, 0.30, 0.26, 10), GLOW.lightened(0.3), top.translated_local(Vector3.UP * 0.85))
+	parts.paint(Parts.cylinder(0.30, 0.16, 0.22, 10), GLOW, top.translated_local(Vector3.UP * 0.61))
+	for high: float in [0.49, 0.72, 0.98, 1.21]:
+		var wide := 0.18 if high < 0.5 or high > 1.2 else 0.32
+		parts.paint(Parts.cylinder(wide, wide, 0.05, 10), Color(0.93, 0.46, 0.14), top.translated_local(Vector3.UP * high))
+	parts.paint(Parts.cylinder(0.10, 0.66, 0.34, 6), Color(0.48, 0.34, 0.80), top.translated_local(Vector3.UP * 1.62))
+	parts.paint(Parts.ball(0.10, 6), GOLD, top.translated_local(Vector3.UP * 1.84))
 
 
 ## For a level that has no monument of its own.
@@ -132,9 +154,9 @@ static func treasure_case(parts: HubParts, foot: Vector3, yaw: float) -> void:
 		for row in rows:
 			var nut := place.translated_local(Vector3(x, low + (rows - row - 0.5) * step.y, 0.04)).scaled_local(Vector3(0.40, 0.40, 0.7))
 			if Game.has_treasure(id, row):
-				_model(parts, "hub_nut", nut)
+				parts._look(HubParts.front(Parts.model("hub_nut")), &"", nut)
 			else:
-				parts.paint(Parts.model("hub_nut"), tint.darkened(0.55), nut.scaled_local(Vector3(0.86, 0.86, 0.3)))
+				parts.paint(HubParts.front(Parts.model("hub_nut")), tint.darkened(0.55), nut.scaled_local(Vector3(0.86, 0.86, 0.3)))
 
 
 ## Stones, logs and seats. The flame is a node of its own (level_hub.gd), once somebody sits here.
@@ -142,7 +164,7 @@ static func fire_place(parts: HubParts, foot: Vector3) -> void:
 	parts.paint(Parts.cylinder(0.62, 0.66, 0.05, 10), Color(0.42, 0.34, 0.32), Parts.at(foot + Vector3.UP * 0.03))
 	for i in 9:
 		var angle := TAU * i / 9
-		parts.paint(Parts.ball(0.17, 6), STONE if i % 2 else STONE.darkened(0.2),
+		parts.paint(Parts.ball(0.19, 5), STONE if i % 2 else STONE.darkened(0.2),
 			Parts.at(foot + Vector3(sin(angle) * 0.62, 0.08, cos(angle) * 0.62), Vector3(1.0, 0.8, 1.0), Vector3(0, i, 0)))
 	for i in 3:
 		var lean := Basis(Vector3.UP, TAU * i / 3) * Basis(Vector3.RIGHT, deg_to_rad(58))
@@ -156,7 +178,7 @@ static func fire_place(parts: HubParts, foot: Vector3) -> void:
 
 ## Top of a seat. The side toward the arriving player stays open.
 static func seat(foot: Vector3, index: int) -> Vector3:
-	var angle := deg_to_rad(128.0 + 58.0 * index)
+	var angle := deg_to_rad(lerpf(SEAT_ARC.x, SEAT_ARC.y, float(index) / (SEATS - 1)))
 	return foot + Vector3(sin(angle) * SEAT_REACH, SEAT_HEIGHT, cos(angle) * SEAT_REACH)
 
 

@@ -143,10 +143,12 @@ func _jumpiest(ticks: int, run: Callable) -> Array:
 	return [largest, hidden, inside]
 
 
-## World between the camera and both the chest and the top of the head.
+## World between the camera and the chest, the top of the head and both sides of the body: a thin
+## post before the middle still leaves most of the animal to be seen.
 func _is_hidden() -> bool:
-	for height: float in [0.8, 1.05]:
-		var ray := PhysicsRayQueryParameters3D.create(_p.global_position + Vector3.UP * height, _rig.global_position, Game.WORLD, [_p.get_rid()])
+	var side := _rig.global_basis.x * 0.3
+	for part: Vector3 in [Vector3(0, 0.8, 0), Vector3(0, 1.05, 0), Vector3(0, 0.8, 0) + side, Vector3(0, 0.8, 0) - side]:
+		var ray := PhysicsRayQueryParameters3D.create(_p.global_position + part, _rig.global_position, Game.WORLD, [_p.get_rid()])
 		ray.hit_from_inside = true
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 		if hit.is_empty():

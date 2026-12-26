@@ -1,0 +1,6 @@
+# Night pine with flat clouds of needles on a bent trunk. 5 m high.
+trunk = cone(0.34,0.24,1.7,segs=6,z0=0) | add([cone(0.24,0.16,1.7,segs=6,z0=0) | rot(0,16,0) | move(0,0,1.6), cone(0.16,0.08,1.4,segs=6,z0=0) | rot(0,-12,0) | move(0.46,0,3.1)]) | mat("bark", color=(0.46,0.32,0.50))
+def pad(x,y,z,r) = cone(r,r*0.62,0.34,segs=9,z0=0) | add(cone(r*0.6,r,0.22,segs=9,z0=-0.22)) | move(x,y,z)
+low = pad(-0.75,0.1,2.05,1.05) | add([pad(1.25,-0.15,2.85,1.0)]) | mat("needle", color=(0.20,0.48,0.56))
+mid = pad(-0.15,0.2,3.65,0.95) | mat("needle_mid", color=(0.27,0.58,0.62))
+top = pad(0.30,0,4.45,0.72) | mat("needle_light", color=(0.40,0.72,0.70))

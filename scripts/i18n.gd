@@ -92,6 +92,7 @@ const EN := {
 	"%%%d": "%d%%",
 	"Sarsıntı": "Screen shake",
 	"Hareketi azalt": "Reduce motion",
+	"Hayalet": "Ghost",
 	"Kamera yardımı": "Camera help",
 	"Sol el": "Left-handed",
 	"Titreşim": "Vibration",
@@ -140,6 +141,7 @@ const EN := {
 	"Mantar Ormanı": "Mushroom Forest",
 	"Kum Harabeleri": "Desert Ruins",
 	"Bulut Şatosu": "Cloud Castle",
+	"Fener Vadisi": "Lantern Valley",
 	"Pofuduk Köyü": "Pofuduk Village",
 	# Hats
 	"Şapkasız": "No hat",
@@ -210,6 +212,7 @@ const EN := {
 	"Mantar lambamız geceleri de yanıyor. Kendimi evde gibi hissediyorum!": "Our mushroom lamp shines all night. It feels just like home!",
 	"Güneş taşımızı kapının yanına diktik. Parıl parıl!": "We put our sun stone next to the gate. So shiny!",
 	"Bulut sancağımız rüzgârda dalgalanıyor. Yukarıdan geldim ben!": "Our cloud banner waves in the wind. I came from way up there!",
+	"Kapının yanına vadimizden bir fener astık. Artık gece hiç karanlık değil!": "We hung a lantern from our valley next to the gate. The night is never dark now!",
 	"Beni kafesten kurtardığın için çok sağ ol!": "Thank you so much for freeing me!",
 	"Bütün adaları dolaştın! Köyümüz artık bayram yeri gibi.": "You've been to every island! It's party time in our village.",
 	"Köyümüze hoş geldin!": "Welcome to our village!",
@@ -252,6 +255,13 @@ const EN := {
 	"Koyu yoldan uzak dur, kenardan çık!": "Keep off the dark path, climb along the edge!",
 	"Çatlak taş çöker. Üstünde durma, hemen zıpla!": "Cracked stone falls. Don't stand still, jump!",
 	"Son güneş taşı: basamaklardan tepeye koş!": "The last sun stone: run up the steps to the top!",
+	# Lantern Valley
+	"Fenere vur: söner, ay taşları belirir!": "Hit the lantern: it goes out and the moon stones appear!",
+	"Fener yanınca kehribar kareler tutar, sönünce ay taşları.": "Lit lanterns hold the amber squares, dark ones the moon stones.",
+	"Her adacıkta bir fener var: vur, bak, zıpla!": "Every islet has a lantern: hit it, look, jump!",
+	"Mantar seni fırlatır. Önce feneri yak!": "The mushroom throws you up. Light the lantern first!",
+	"Sakin yol: çatlak taşta durma, hemen zıpla!": "The quiet way: don't stop on cracked stone, jump on!",
+	"Ustalara: havada fenere Vur, karşıya atıl!": "For experts: Hit the lantern in mid-air and dive across!",
 	# Cloud Castle
 	"Buluta çık ve bekle: çöker, sonra seni yukarı fırlatır!": "Stand on the cloud and wait: it sinks, then throws you up!",
 	"Buluta atla, o seni karşıya fırlatsın!": "Jump on the cloud and let it throw you across!",

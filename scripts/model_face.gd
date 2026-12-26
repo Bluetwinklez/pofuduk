@@ -1,15 +1,19 @@
 extends Node3D
-## Root of an animal made by player_model.gd: it blinks by itself and can show a mood.
+## Root of an animal made by player_model.gd: it blinks by itself and can show a mood. Under the
+## player it also gets bored and dozes off when nobody plays, see things/idle_pose.gd.
 ## The lids are one mesh lying over both eyes, a child of Head called "Lids"; hidden most of the time.
 
+const IdlePose := preload("res://scripts/things/idle_pose.gd")
 const BLINK_TIME := 0.11
 const PAUSE_MIN := 1.8
 const PAUSE_MAX := 4.6
 
-## &"blink", &"happy" and &"hurt" -> Mesh.
+## &"blink", &"sleepy", &"happy" and &"hurt" -> Mesh.
 var looks := {}
 var lids: MeshInstance3D
 var mood := &""
+## Only under the player, else null.
+var idle: IdlePose
 
 var _wait := 1.0
 var _left := 0.0
@@ -19,13 +23,32 @@ var _random := RandomNumberGenerator.new()
 func _ready() -> void:
 	# Its own generator, so that the game's random numbers are not disturbed.
 	_wait = _random.randf_range(0.6, PAUSE_MAX)
+	var above := get_parent()
+	while above and not above is CharacterBody3D:
+		above = above.get_parent()
+	if above and above.has_method(&"is_invulnerable"):
+		idle = IdlePose.new(self, above)
+		process_physics_priority = 1  # after the player has posed the parts
+		Game.look_input.connect(func(_turn: Vector2) -> void: idle.wake())
+		Game.state_changed.connect(func(_state: int) -> void: idle.wake(true))
+		Game.respawn_requested.connect(func(_place: Transform3D) -> void: idle.wake(true))
+	set_physics_process(idle != null)
+	set_process_input(idle != null)
+
+
+func _physics_process(delta: float) -> void:
+	idle.tick(delta)
+
+
+## A finger or a button anywhere, also one that no action uses.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenDrag or (event.is_pressed() and not event is InputEventMouseMotion):
+		idle.wake()
 
 
 ## &"happy" (laughing arches), &"hurt" (> <), &"sleepy" (eyes closed) or &"" (open eyes, blinking).
 ## With `seconds` the face goes back to normal by itself; 0 keeps it until the next call.
 func set_mood(new_mood: StringName, seconds := 0.0) -> void:
-	if new_mood == &"sleepy":
-		new_mood = &"blink"
 	mood = new_mood if looks.has(new_mood) else &""
 	_left = seconds
 	_wait = _random.randf_range(PAUSE_MIN, PAUSE_MAX)

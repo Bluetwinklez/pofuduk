@@ -26,6 +26,9 @@ const THEMES := {
 	"sky": {"arch": "hub_gate_sky", "sky": Color(0.46, 0.68, 0.98), "glow": Color(1.0, 0.80, 0.72),
 		"far": Color(0.98, 0.76, 0.80), "near": Color(1.0, 0.95, 0.94), "sun": Color(1.0, 0.86, 0.40),
 		"prop": "sky_turret", "size": 0.36, "tint": Color(1.0, 0.74, 0.80)},
+	"lantern": {"arch": "hub_gate_lantern", "sky": Color(0.20, 0.22, 0.56), "glow": Color(0.62, 0.52, 0.86),
+		"far": Color(0.42, 0.42, 0.76), "near": Color(0.28, 0.50, 0.62), "sun": Color(1.0, 0.95, 0.76),
+		"prop": "lantern_stone", "size": 0.80, "tint": Color(1.0, 0.76, 0.36)},
 }
 const PICTURE_WIDTH := 3.9
 const PICTURE_HEIGHT := 3.4
@@ -48,6 +51,8 @@ var stars := 0
 var treasures := 0
 var medal := 0
 var spot: Area3D
+## Shadow stand-ins in the space of the gate: the village draws those of all gates together.
+var shadows: Array[Array] = []
 
 var _open := true
 
@@ -80,6 +85,7 @@ func _ready() -> void:
 	for piece in parts._pieces + parts._shadows:
 		piece[2] = Transform3D(Basis.from_scale(Vector3.ONE * SIZE), Vector3.ZERO) * piece[2]
 	SpotScript.add_ring(parts, SPOT, theme.tint)
+	parts.give_shadows(shadows)
 	parts.finish()
 	_build_picture(theme)
 	var name_label := HubParts.label(entry.name, 0.82 * SIZE, NAME_WIDTH * SIZE)
@@ -114,7 +120,7 @@ func _build_picture(theme: Dictionary) -> void:
 	pieces.append([_hills(1.35, 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
 	pieces.append([_hills(0.75, 0.22, 2.4, theme.near, z + 0.03), &"", Transform3D.IDENTITY])
 	if theme.prop != "":
-		var prop := Parts.model(theme.prop)
+		var prop := HubParts.front(Parts.model(theme.prop))
 		if prop:
 			var flat := Vector3(1, 1, 0.05) * float(theme.size)
 			pieces.append([prop, &"", Parts.at(Vector3(-0.85, 0.62, z + 0.12), flat)])
@@ -161,7 +167,7 @@ func _add_marks(pieces: Array[Array]) -> void:
 
 
 func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, held: bool) -> void:
-	var mesh := Parts.model(model_name)
+	var mesh := HubParts.front(Parts.model(model_name))
 	if mesh:
 		pieces.append([mesh if held else HubParts.painted(mesh, EMPTY), &"", Parts.at(pos, Vector3.ONE * size)])
 

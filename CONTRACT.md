@@ -305,3 +305,21 @@ New shared modules, use them instead of a second solution:
 Ledges: no hanging with the floor within `LEDGE_FLOOR` (0.6 m) under the feet.
 Draw calls (worst view / limit): meadow 68/72, snow 73/83, forest 92/97, desert 72/76, sky 75/80,
 hub 77/80. Forest triangles are within 1 % of the limit: free some before adding anything there.
+
+## State after round 12 (2026-12-26)
+
+Hub village + 6 levels (lantern added), 18 stars, 18 treasures. The hub has six gates (`GATE_ARC` 144).
+
+- `scripts/levels/level_lantern.gd`, `parts_lantern.gd`: "Fener Vadisi". `scripts/things/lantern_field.gd`
+  holds which half of the stones is solid, `lantern_switch.gd` is the lantern that is hit,
+  `lantern_looks.gd` draws both states.
+- `scripts/things/ghost.gd` with `shaders/ghost.gdshader`: records the best run and plays it back.
+  It records only while the real player (with `move`) is in the tree; test stand-ins are ignored.
+- `scripts/things/boss_marks.gd`: marks on the ground before a boss attack.
+- `scripts/things/idle_pose.gd`: small movements while the player stands still.
+- `scripts/camera_rig.gd`: when something blocks the view it looks for a free side first, one
+  left/right pair per frame, and uses the steep view only if there is none.
+- Tests that count levels follow `Game.LEVELS.size()`; do the same in new tests.
+
+The hub is within 1 % of its limits (79,590 of 80,000 triangles, 79 of 80 draws): free some before
+adding anything there. `scripts/things/hub_spot.gd` rings are the first place to save.

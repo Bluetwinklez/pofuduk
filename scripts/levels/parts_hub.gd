@@ -16,6 +16,9 @@ const ROOFS: Array[Color] = [Color(0.95, 0.46, 0.38), Color(0.30, 0.62, 0.72), C
 const FLAT := 0.06
 const FLAGS: Array[Color] = [Color(0.96, 0.40, 0.42), Color(1.0, 0.82, 0.28), Color(0.30, 0.70, 0.76), Color(1.0, 0.97, 0.92), Color(0.62, 0.48, 0.84)]
 
+## Front halves of models, see front().
+static var _fronts := {}
+
 
 ## The same mesh with one colour in all vertices.
 static func painted(source: Mesh, color: Color) -> ArrayMesh:
@@ -190,6 +193,24 @@ func plaza(center: Vector3, radius: float) -> void:
 				at(center + Vector3(sin(angle) * middle, 0.024, cos(angle) * middle), Vector3.ONE, Vector3(0, angle, 0)))
 
 
+## Model that is only ever seen from +Z (a mark on a sign, a picture): without the faces of its back.
+static func front(source: ArrayMesh) -> ArrayMesh:
+	if source == null:
+		return null
+	if not _fronts.has(source):
+		var arrays := source.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			var a := verts[indices[i]]
+			var out := (verts[indices[i + 2]] - a).cross(verts[indices[i + 1]] - a).normalized()
+			if out.z > -0.05:
+				kept.append_array(indices.slice(i, i + 3))
+		_fronts[source] = _colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], kept)
+	return _fronts[source]
+
+
 ## Way of round flat stones between two points on the lawn.
 func way(from: Vector3, to: Vector3) -> void:
 	var length := from.distance_to(to)
@@ -232,7 +253,7 @@ func crate_step(foot: Vector3, yaw: float) -> void:
 func pole(foot: Vector3, height: float, color: Color) -> void:
 	solid_prism(foot + Vector3.UP * height, 0.16, 0.16, height)
 	paint(cylinder(0.09, 0.13, height, 7), color, at(foot + Vector3.UP * height * 0.5))
-	paint(ball(0.24, 8), Color(1.0, 0.80, 0.22), at(foot + Vector3.UP * (height + 0.12)))
+	paint(ball(0.24, 6), Color(1.0, 0.80, 0.22), at(foot + Vector3.UP * (height + 0.12)))
 	_cast(cylinder(0.08, 0.11, height, 5), at(foot + Vector3.UP * height * 0.5))
 
 

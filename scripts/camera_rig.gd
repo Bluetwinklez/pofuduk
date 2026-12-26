@@ -29,6 +29,26 @@ const LIFT := deg_to_rad(26.0)
 const LIFT_GAIN := 1.2  ## metres of arm it must win
 const LIFT_FROM := 0.75  ## only when less than this share of the arm is free
 const LIFT_RATE := 3.5
+const LIFT_HIGH := 1.9  ## times LIFT: nearly from above, when that is still too near
+
+## Lamp posts, poles and trunks up to this wide do not pull the camera in, it stands behind them.
+const THIN := 0.56
+const THIN_STEP := 0.15
+const TOUCH := 0.04  ## the probe is this much larger when it asks what it ran into
+const THIN_MOST := 4  ## of them in one line
+
+## The view is blocked (less than TIGHT metres left) or a post stands in front of the animal: once
+## the player stands still, the camera turns to the nearest direction that shows it well.
+const TIGHT := 3.4
+const TIGHT_AFTER := 0.3
+const SWING_AFTER := 0.3
+const SWING_PACE := 2.0  ## m/s; a running player is left to _auto_turn
+const SWING_RATE := 4.5
+const SWING_LEAST := 0.5  ## radians/s, so that the end does not creep
+const SWING_GAIN := 1.2  ## metres it must win when no direction is really free
+const SWING_ANGLES: Array[float] = [12.0, 25.0, 40.0, 60.0, 80.0, 105.0, 130.0, 155.0, 180.0]
+const SWING_RETRY := 2.0  ## seconds before trying again when no direction won
+const SWING_MOVE := 0.5  ## metres moved to try again sooner
 
 ## In the air the view goes back and tips down a little: the landing spot stays in sight.
 const AIR_TILT := deg_to_rad(8.0)
@@ -87,11 +107,17 @@ const CLOSE_FROM := 1.4
 const CLOSE_TO := 0.7
 const CLOSE_LIFT := 0.9
 const CLOSE_TILT := deg_to_rad(12.0)
+## Near the animal the view tips just so far that its feet stay in the picture, or its middle is in
+## the middle when it does not fit.
+const BODY_HEIGHT := 1.1
+const BODY_RADIUS := 0.38
+const BODY_EDGE := 0.94  ## of the half picture
 
 ## Level intro: a look at the landmark, then down into the normal view.
 const INTRO_HOLD := 0.7
 const INTRO_EASE := 1.8
 const INTRO_SKIP := 0.3  ## seconds the rest takes after a touch or a key
+const INTRO_LONG_FRAMES := 3  ## the first pictures of a level can be very long: they hardly count
 const INTRO_PITCH_MIN := deg_to_rad(4.0)
 const INTRO_PITCH_MAX := deg_to_rad(40.0)
 const INTRO_FOV := 0.72  ## share of the normal opening: the landmark is far away
@@ -126,9 +152,26 @@ var _close := 0.0  ## 0..1
 var _intro := 0.0  ## 1 on the landmark, 0 normal view
 var _intro_wait := 0.0
 var _intro_time := INTRO_EASE
+var _intro_frames := 0
+var _last_usec := 0
 var _landmark := Vector3.ZERO
 var _probe := SphereShape3D.new()
-var _lift := 0.0  ## 0..1
+var _feeler := SphereShape3D.new()
+var _lift := 0.0  ## times LIFT, 0..LIFT_HIGH
+var _tight_time := 0.0  ## seconds with too little room behind the player
+var _covered_time := 0.0  ## seconds with a post right in front of the animal
+var _swing := NAN  ## direction the camera turns to, NAN when it does not
+var _swing_high := false  ## that direction is only free from higher up
+var _swing_wait := 0.0  ## seconds blocked before looking for a better direction
+var _search_angle := -1  ## next pair in SWING_ANGLES, -1 when not searching
+var _search_position := Vector3.ZERO
+var _search_yaw := 0.0
+var _search_pitch := PITCH_DEFAULT
+var _search_distance := DISTANCE
+var _search_most := 0.0
+var _search_best := NAN
+var _search_retry := 0.0  ## seconds left after a search without a better direction
+var _thin := {}  ## collision shape -> bool
 var _air := 0.0  ## 0..1
 var _air_time := 0.0
 var _high := 0.0  ## 0..1
@@ -141,6 +184,7 @@ var _boss: Node3D
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_probe.radius = PROBE_RADIUS
+	_feeler.radius = PROBE_RADIUS + TOUCH
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.near = 0.1
@@ -177,6 +221,7 @@ func _process(delta: float) -> void:
 		_use_hint(delta)
 		_run_recentre(delta)
 		_auto_turn(delta)
+		_run_swing(delta)
 	elif Game.state == Game.State.WON:
 		yaw += 0.25 * Motion.turn() * delta
 	var body := target as CharacterBody3D
@@ -232,6 +277,7 @@ func _auto_turn(delta: float) -> void:
 func recentre() -> void:
 	if Game.is_playing():
 		_recentre = RECENTRE_SECONDS
+		_search_retry = 0.0
 
 
 func _run_recentre(delta: float) -> void:
@@ -289,6 +335,7 @@ func play_intro(level: Node3D) -> void:
 	_landmark = place
 	_intro = 1.0
 	_intro_wait = INTRO_HOLD
+	_intro_frames = 0
 	_intro_time = INTRO_EASE
 
 
@@ -306,8 +353,15 @@ func _run_intro(delta: float, pace: float) -> void:
 		return
 	if pace > 0.5 or Game.state != Game.State.PLAYING:
 		skip_intro()
-	# The first frames of a level can be very long.
+	# Real time: a slow phone gives the engine less than that, and the landmark would hide the
+	# animal for many seconds. A gap of over a second is a hidden page.
+	var now := Time.get_ticks_usec()
+	var real := (now - _last_usec) * 0.000001
+	_last_usec = now
+	_intro_frames += 1
 	var step := minf(delta, 0.05)
+	if _intro_frames > INTRO_LONG_FRAMES:
+		step = maxf(delta, real if real < 1.0 else 0.0)
 	if _intro_wait > 0.0:
 		_intro_wait -= step
 	elif Motion.reduced():
@@ -349,21 +403,28 @@ func _update_view(delta: float) -> void:
 	pivot = start + (pivot - start) * _free_fraction(start, pivot)
 	view_pitch = _look_over(pivot, view_pitch, view_yaw, distance, delta, t)
 	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
-	var room := distance * _free_fraction(pivot, pivot + look.z * distance)
+	var posts: Array[Vector2] = []
+	var room := _room(pivot, look.z, distance, posts)
 	var free := maxf(room, MIN_DISTANCE)
 	if delta <= 0.0 or t < 1.0:
 		_arm = free
 	else:
 		_arm = lerpf(_arm, free, 1.0 - exp(-(EASE_IN_RATE if free < _arm else EASE_OUT_RATE) * delta))
+	# On its way in or out the camera does not stop inside a post.
+	for post in posts:
+		if _arm > post.x and _arm < post.y:
+			_arm = post.y if free >= post.y else post.x
 	if _arm > room and not _in_the_open(pivot, pivot + look.z * _arm):
 		_arm = free
 	var place := pivot + look.z * (_arm if _arm > free else minf(_arm, room))
+	_covered_time = _covered_time + delta if not posts.is_empty() and _is_covered(pivot, place) else 0.0
 	var close := smoothstep(CLOSE_FROM, CLOSE_TO, _arm) * t
 	_close = close if delta <= 0.0 else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
 	if _close > 0.001:
 		var up := Vector3.UP * CLOSE_LIFT * _close
 		place += up * _free_fraction(place, place + up)
 		look = Basis.from_euler(Vector3(maxf(view_pitch - CLOSE_TILT * _close, PITCH_MIN), view_yaw, 0.0))
+	look = Basis.from_euler(Vector3(_keep_whole(feet, place, look.get_euler().x, t), view_yaw, 0.0))
 	if _intro > 0.0:
 		var to := _landmark - place
 		var share := smoothstep(0.0, 1.0, _intro)
@@ -374,18 +435,206 @@ func _update_view(delta: float) -> void:
 	_update_shake(delta)
 
 
+## The pitch at which the whole animal is in the picture, `now` if it is.
+func _keep_whole(feet: Vector3, place: Vector3, now: float, t: float) -> float:
+	var flat := Vector2(place.x - feet.x, place.z - feet.z).length()
+	if t < 1.0:
+		return now
+	var near := maxf(flat - BODY_RADIUS, 0.1)
+	var half := deg_to_rad(camera.fov) * 0.5 * BODY_EDGE
+	var up := place.y - feet.y
+	# The lowest edge is the near one from above; the top is the near one from below, else the far one.
+	var low := -atan2(up, near)
+	var high := -atan2(up - BODY_HEIGHT, flat + BODY_RADIUS if up > BODY_HEIGHT else near)
+	if high - low > half * 2.0:
+		return clampf((high + low) * 0.5, -PI * 0.49, PI * 0.49)
+	return clampf(now, high - half, low + half)
+
+
 ## Raises the view over something that takes most of the arm, if there is more room up there.
 func _look_over(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float, delta: float, t: float) -> float:
 	var goal := 0.0
+	var rate := LIFT_RATE
+	var tight := false
 	if t >= 1.0 and delta > 0.0 and _intro <= 0.0:
 		var level_look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
-		var room := distance * _free_fraction(pivot, pivot + level_look.z * distance)
+		var room := _room(pivot, level_look.z, distance)
 		if room < distance * LIFT_FROM:
 			var high := Basis.from_euler(Vector3(maxf(view_pitch - LIFT, PITCH_MIN), view_yaw, 0.0))
-			if distance * _free_fraction(pivot, pivot + high.z * distance) > room + LIFT_GAIN:
+			if room < TIGHT:
+				rate *= 2.0
+			var above := _room(pivot, high.z, distance)
+			if above > room + LIFT_GAIN:
 				goal = 1.0
-	_lift = lerpf(_lift, goal, 1.0 - exp(-LIFT_RATE * delta))
+				room = above
+			tight = room < TIGHT
+			# Try another direction before looking steeply down at the animal.
+			if tight and _tight_time > TIGHT_AFTER and (not _can_swing() or _search_retry > 0.0):
+				high = Basis.from_euler(Vector3(maxf(view_pitch - LIFT * LIFT_HIGH, PITCH_MIN), view_yaw, 0.0))
+				if _room(pivot, high.z, distance) > room + LIFT_GAIN:
+					goal = LIFT_HIGH
+		if not is_nan(_swing) and _swing_high:
+			goal = maxf(goal, 1.0)
+	_tight_time = _tight_time + delta if tight else 0.0
+	_lift = lerpf(_lift, goal, 1.0 - exp(-rate * delta))
 	return maxf(view_pitch - LIFT * _lift, minf(view_pitch, PITCH_MIN))
+
+
+## Turns a view that stays blocked to a better direction. Not while the player looks around or runs.
+func _run_swing(delta: float) -> void:
+	_search_retry = maxf(_search_retry - delta, 0.0)
+	if target.global_position.distance_to(_search_position) >= SWING_MOVE:
+		_search_retry = 0.0
+	var blocked := maxf(_tight_time, _covered_time) > 0.0
+	_swing_wait = _swing_wait + delta if blocked else 0.0
+	if not blocked:
+		_search_angle = -1
+	if not _can_swing():
+		_swing = NAN
+		_search_angle = -1
+		return
+	if is_nan(_swing):
+		if _swing_wait < SWING_AFTER or _search_retry > 0.0:
+			return
+		_swing = _better_yaw()
+		if _search_angle >= 0:
+			return
+		_swing_wait = 0.0
+		_covered_time = 0.0
+		if is_nan(_swing):
+			_search_retry = SWING_RETRY
+			_search_position = target.global_position
+			return
+		var distance := DISTANCE + _far
+		var there := Basis.from_euler(Vector3(pitch, _swing, 0.0)).z
+		_swing_high = _room(target.global_position + Vector3.UP * FOCUS_HEIGHT, there, distance) < distance * LIFT_FROM
+	var left := angle_difference(yaw, _swing)
+	var step := maxf(absf(left) * (1.0 - exp(-SWING_RATE * Motion.turn() * delta)), SWING_LEAST * Motion.turn() * delta)
+	yaw = wrapf(yaw + signf(left) * minf(step, absf(left)), -PI, PI)
+	if absf(angle_difference(yaw, _swing)) < 0.001:
+		_swing = NAN
+
+
+func _can_swing() -> bool:
+	var body := target as CharacterBody3D
+	var still := body == null or Vector2(body.velocity.x, body.velocity.z).length() < SWING_PACE
+	return Game.is_playing() and still and not _boss and _recentre <= 0.0 and _intro <= 0.0 and _since_look >= AUTO_TURN_DELAY and Game.setting("cam_assist")
+
+
+## The direction closest to the present one with most of the arm free and no post before the
+## animal, else the one with the most room if it wins enough. One left/right pair per frame;
+## NAN until done, with _search_angle back at -1 when the result is ready.
+func _better_yaw() -> float:
+	if _search_angle < 0:
+		_search_position = target.global_position
+		_search_yaw = yaw
+		_search_pitch = pitch
+		_search_distance = DISTANCE + _far
+		_search_most = _view_room(_search_position + Vector3.UP * FOCUS_HEIGHT, _search_yaw, _search_distance, _search_pitch) + SWING_GAIN
+		_search_best = NAN
+		_search_angle = 0
+		return NAN  # the present direction takes a frame of its own
+	var pivot := _search_position + Vector3.UP * FOCUS_HEIGHT
+	var angle := SWING_ANGLES[_search_angle]
+	var found := 0.0
+	for side: float in [-1.0, 1.0]:
+		var turned := wrapf(_search_yaw + deg_to_rad(angle) * side, -PI, PI)
+		var room := _view_room(pivot, turned, _search_distance, _search_pitch)
+		if room >= _search_distance * LIFT_FROM and room > found:
+			found = room
+			_search_best = turned
+		elif found == 0.0 and room > _search_most:
+			_search_most = room
+			_search_best = turned
+	_search_angle += 1
+	if found > 0.0 or _search_angle >= SWING_ANGLES.size():
+		_search_angle = -1
+		return _search_best
+	return NAN
+
+
+## Free arm in this direction, level or from higher up; 0 with a post before the animal.
+func _view_room(pivot: Vector3, view_yaw: float, distance: float, view_pitch: float) -> float:
+	var best := 0.0
+	for lift: float in [0.0, LIFT]:
+		var back := Basis.from_euler(Vector3(maxf(view_pitch - lift, PITCH_MIN), view_yaw, 0.0)).z
+		var posts: Array[Vector2] = []
+		var room := _room(pivot, back, distance, posts)
+		if room > best and (posts.is_empty() or not _is_covered(pivot, pivot + back * room)):
+			best = room
+	return best
+
+
+func _is_covered(pivot: Vector3, place: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(pivot, place, Game.WORLD)
+	if target is CollisionObject3D:
+		ray.exclude = [(target as CollisionObject3D).get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+## Metres free for the camera from `pivot` along `back`, at most `distance`. Thin things do not count,
+## but the camera never ends inside one: `posts` gets where each begins and ends along the way.
+func _room(pivot: Vector3, back: Vector3, distance: float, posts: Array[Vector2] = []) -> float:
+	var start := 0.0
+	for i in THIN_MOST + 1:
+		var free := start + (distance - start) * _free_fraction(pivot + back * start, pivot + back * distance)
+		if free >= distance - 0.001:
+			return distance
+		var end := free + 0.02
+		var thin := _touches(pivot + back * end)
+		if thin != 1 or i == THIN_MOST:
+			return free
+		while thin == 1 and end < distance:
+			end += THIN_STEP
+			thin = _touches(pivot + back * end)
+		if thin != 0:
+			return free
+		posts.append(Vector2(free, end))
+		start = end
+	return start
+
+
+## What the camera touches at this place: 0 nothing, 1 only thin things, 2 something else.
+func _touches(place: Vector3) -> int:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _feeler
+	query.transform = Transform3D(Basis.IDENTITY, place)
+	query.collision_mask = Game.WORLD
+	if target is CollisionObject3D:
+		query.exclude = [(target as CollisionObject3D).get_rid()]
+	var hits := get_world_3d().direct_space_state.intersect_shape(query, 8)
+	for hit in hits:
+		if not _is_thin(hit.collider as CollisionObject3D, hit.shape):
+			return 2
+	return mini(hits.size(), 1)
+
+
+## Narrow in both directions along the ground and higher than wide.
+func _is_thin(body: CollisionObject3D, index: int) -> bool:
+	if body == null:
+		return false
+	var node := body.shape_owner_get_owner(body.shape_find_owner(index)) as CollisionShape3D
+	if node == null or node.shape == null:
+		return false
+	if not _thin.has(node):
+		var size := (node.global_transform * _bounds(node.shape)).size
+		_thin[node] = maxf(size.x, size.z) <= THIN and size.y > maxf(size.x, size.z) * 2.0
+	return _thin[node]
+
+
+## Box around the shapes that posts and trunks are made of; a huge one for all others.
+static func _bounds(shape: Shape3D) -> AABB:
+	var size := Vector3.ONE * 1000.0
+	if shape is BoxShape3D:
+		size = shape.size
+	elif shape is CylinderShape3D or shape is CapsuleShape3D:
+		size = Vector3(shape.radius * 2.0, shape.height, shape.radius * 2.0)
+	elif shape is ConvexPolygonShape3D and not shape.points.is_empty():
+		var out := AABB(shape.points[0], Vector3.ZERO)
+		for point: Vector3 in shape.points:
+			out = out.expand(point)
+		return out
+	return AABB(size * -0.5, size)
 
 
 ## True when a camera beyond an obstacle is neither inside it nor touching it: then it may take a
@@ -447,6 +696,7 @@ func _on_look_input(delta: Vector2) -> void:
 	if not Game.is_playing():
 		return
 	_since_look = 0.0
+	_search_retry = 0.0
 	var turn: float = LOOK_SENSITIVITY * float(Game.setting("sensitivity"))
 	_recentre = 0.0
 	yaw = wrapf(yaw - delta.x * turn * (-1.0 if Game.setting("invert_x") else 1.0), -PI, PI)
@@ -480,6 +730,19 @@ func _on_respawn(xform: Transform3D) -> void:
 	_ahead = Vector3.ZERO
 	_close = 0.0
 	_lift = 0.0
+	_tight_time = 0.0
+	_covered_time = 0.0
+	_swing = NAN
+	_swing_high = false
+	_swing_wait = 0.0
+	_search_angle = -1
+	_search_position = Vector3.ZERO
+	_search_yaw = 0.0
+	_search_pitch = PITCH_DEFAULT
+	_search_distance = DISTANCE
+	_search_most = 0.0
+	_search_best = NAN
+	_search_retry = 0.0
 	_air = 0.0
 	_air_time = 0.0
 	_high = 0.0

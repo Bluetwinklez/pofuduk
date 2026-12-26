@@ -3,7 +3,8 @@ extends CharacterBody3D
 ## It charges, runs into the wall and is dizzy: only then a stomp, a ground pound or any other
 ## hit counts. Three hits win. After the first hit it also slams the ground (a ring to jump
 ## over), after the second it shakes seed pods from above (a shadow shows where they land).
-## Every attack has a warning pose with a colour flash and a sound of at least WARN_MIN seconds.
+## Every attack has a warning pose with a colour flash and a sound of at least WARN_MIN seconds, and
+## the area it will hit is shown on the floor (boss_marks.gd) for at least MARK_MIN seconds.
 ## The node stands on the arena floor; the fight starts when the player walks in and starts over
 ## whenever the player is sent back to the checkpoint.
 
@@ -21,6 +22,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const Calm := preload("res://scripts/motion.gd")
 const PodScript := preload("res://scripts/things/boss_pod.gd")
+const Marks := preload("res://scripts/things/boss_marks.gd")
 
 enum State { WAIT, INTRO, CHASE, WARN_CHARGE, CHARGE, DIZZY, RECOVER, HURT, WARN_SLAM, SLAM, WARN_PODS, PODS, BEATEN }
 
@@ -31,6 +33,8 @@ const TOUCH_RADIUS := 1.95
 const TOP := 2.5
 const TOP_DIZZY := 1.65
 const WARN_MIN := 0.6
+## The marked area stands still for at least this long before anything hits there.
+const MARK_MIN := 0.7
 ## One value for each phase (number of hits taken).
 const WALK_SPEED: Array[float] = [2.0, 2.4, 2.8]
 const CHASE_TIME: Array[float] = [1.7, 1.4, 1.2]
@@ -40,7 +44,9 @@ const DIZZY_TIME: Array[float] = [4.5, 4.0, 3.6]
 const SLAM_WARN: Array[float] = [0.9, 0.9, 0.8]
 const PODS_WARN := 0.8
 ## The aim is fixed this long before the charge starts, so a step aside is enough.
-const AIM_LOCK := 0.45
+const AIM_LOCK := MARK_MIN
+## The middle of the boss stays this far from the wall.
+const WALL_GAP := 1.7
 const SLAM_TIME := 0.65
 const SLAM_HEIGHT := 2.4
 const POD_COUNT := 5
@@ -78,6 +84,7 @@ var _hearts: Node3D
 var _stars: Node3D
 var _hazards: Array[Node3D] = []
 var _heart_tween: Tween
+var _marks: Marks
 
 
 ## Call before adding to the tree.
@@ -102,6 +109,10 @@ func _ready() -> void:
 	BlobShadows.follow(self, _look, 2.3)
 	_build_hearts()
 	_build_stars()
+	_marks = Marks.new()
+	_marks.name = "Marks"
+	_marks.setup(center, arena_radius)
+	add_child(_marks)
 	Game.respawn_requested.connect(_on_respawn)
 	reset()
 
@@ -335,6 +346,7 @@ func _physics_process(delta: float) -> void:
 		_keep_inside(player)
 		_check_touch(player)
 	if state != State.BEATEN:
+		_show_marks(delta)
 		_animate(delta)
 
 
@@ -405,6 +417,51 @@ func _run(player: Node3D, delta: float) -> void:
 				_enter(State.CHASE)
 
 
+## Marks on the floor what is about to be hit. Follows from the state, its age and the hazards
+## alone, like the poses.
+func _show_marks(delta: float) -> void:
+	_marks.begin(delta)
+	var phase := mini(hits, HEALTH - 1)
+	var shown := smoothstep(0.0, 0.15, _age)
+	match state:
+		State.WARN_CHARGE:
+			var ahead := -global_basis.z
+			_marks.add_lane(global_position, ahead, _way_to_wall(ahead), TOUCH_RADIUS, _age / CHARGE_WARN[phase], shown)
+		State.CHARGE:
+			_marks.add_lane(global_position, _aim, _way_to_wall(_aim), TOUCH_RADIUS, 1.0)
+		State.WARN_SLAM:
+			_marks.add_wave(global_position, _far_wall(global_position), 0.0, _age / (SLAM_WARN[phase] + SLAM_TIME), shown)
+		State.SLAM:
+			_marks.add_wave(global_position, _far_wall(global_position), 0.0, (SLAM_WARN[phase] + _age) / (SLAM_WARN[phase] + SLAM_TIME))
+	for hazard: Variant in _hazards:
+		if not is_instance_valid(hazard) or hazard.is_queued_for_deletion():
+			continue
+		if hazard is PodScript:
+			if hazard.progress() > 0.0:
+				_marks.add_spot(hazard.global_position, PodScript.HIT_RADIUS, hazard.progress())
+		elif hazard is RingScript and not hazard._hit:
+			# What the ring has passed is safe again.
+			var far := _far_wall(hazard.global_position)
+			var passed: float = hazard.radius - RingScript.THICK
+			if passed < far:
+				_marks.add_wave(hazard.global_position, far, passed, 1.0)
+	_marks.finish()
+
+
+## Metres until the wall stops a charge in this direction.
+func _way_to_wall(dir: Vector3) -> float:
+	var from := global_position - center
+	from.y = 0.0
+	var along := from.dot(dir)
+	var limit := arena_radius - WALL_GAP
+	return maxf(sqrt(maxf(along * along - from.length_squared() + limit * limit, 0.0)) - along, 0.0)
+
+
+## Metres from here to the farthest place of the floor.
+func _far_wall(from: Vector3) -> float:
+	return arena_radius + Vector2(from.x - center.x, from.z - center.z).length()
+
+
 func _face(dir: Vector3, speed: float, delta: float) -> void:
 	if dir.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-speed * delta))
@@ -414,7 +471,7 @@ func _face(dir: Vector3, speed: float, delta: float) -> void:
 func _move(step: Vector3) -> bool:
 	var spot := global_position + step - center
 	spot.y = 0
-	var limit := arena_radius - 1.7
+	var limit := arena_radius - WALL_GAP
 	var stopped := spot.length() >= limit and spot.dot(step) > 0.0
 	if spot.length() > limit:
 		spot = spot.limit_length(limit)
@@ -448,6 +505,7 @@ func _clear_hazards() -> void:
 		if is_instance_valid(hazard):
 			hazard.queue_free()
 	_hazards.clear()
+	_marks.clear()
 
 
 ## Nobody leaves the arena during the fight, not even over the low wall.
