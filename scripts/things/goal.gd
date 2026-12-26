@@ -3,6 +3,7 @@ extends Area3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 
 var _egg: MeshInstance3D
 
@@ -54,6 +55,7 @@ func _on_body_entered(_body: Node3D) -> void:
 	if not Game.is_playing():
 		return
 	Sfx.play(&"win")
+	Haptics.tap(&"goal")
 	Fx.goal(self, global_position + Vector3.UP * 1.5)
 	var tween := create_tween()
 	tween.tween_property(_egg, "scale", Vector3.ONE * 1.5, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

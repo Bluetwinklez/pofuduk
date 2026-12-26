@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
 const RADIUS := 0.55
@@ -182,6 +183,7 @@ func _defeat() -> void:
 	_touching = null
 	set_deferred("collision_layer", 0)
 	Sfx.play(&"enemy")
+	Haptics.tap(&"stomp")
 	Game.shake.emit(0.15)
 	Fx.defeat(self, global_position + Vector3.UP * 0.4)
 	Fx.hit_stop(self, 0.05)

@@ -1,0 +1,194 @@
+extends RefCounted
+## What the village gets for progress: a monument per finished level, the treasure case, the fire
+## place and the frame of the goal board. Everything is added to a section of the caller
+## (parts_hub.gd), so it costs no draw calls of its own. The front of each is +Z.
+
+const Parts := preload("res://scripts/level_parts.gd")
+const HubParts := preload("res://scripts/levels/parts_hub.gd")
+const Portal := preload("res://scripts/things/level_portal.gd")
+
+const STONE := Color(0.82, 0.76, 0.70)
+const WOOD := Color(0.66, 0.43, 0.26)
+const WOOD_DARK := Color(0.46, 0.29, 0.19)
+const GOLD := Color(1.0, 0.80, 0.22)
+const SNOW := Color(0.95, 0.98, 1.0)
+const GLOW := Color(1.0, 0.86, 0.42)
+const PAPER := Color(1.0, 0.96, 0.84)
+
+## Fire place: distance of the seats from the fire and their height.
+const SEATS := 5
+const SEAT_REACH := 1.5
+const SEAT_HEIGHT := 0.26
+## Goal board: the plank wall that holds the papers.
+const WALL := Vector3(3.4, 3.0, 0.14)
+const WALL_MIDDLE := 1.85
+
+
+## Shared shape: a round stone foot with the sign of the level on it.
+static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) -> void:
+	var place := Parts.at(foot, Vector3.ONE, Vector3(0, yaw, 0))
+	parts.solid_prism(foot + Vector3.UP * 1.3, 0.36, 0.36, 1.3)
+	parts.paint(Parts.cylinder(0.56, 0.64, 0.2, 12), STONE, place.translated_local(Vector3.UP * 0.1))
+	parts.paint(Parts.cylinder(0.46, 0.50, 0.12, 12), STONE.lightened(0.35), place.translated_local(Vector3.UP * 0.26))
+	parts._cast(Parts.cylinder(0.3, 0.4, 1.3, 6), place.translated_local(Vector3.UP * 0.65))
+	var top := place.translated_local(Vector3.UP * 0.32)
+	match level:
+		"meadow": _flag(parts, top)
+		"snow": _lantern(parts, top)
+		"forest": _mushroom_lamp(parts, top)
+		"desert": _sun_stone(parts, top)
+		"sky": _cloud_banner(parts, top)
+		_: _star(parts, top)
+
+
+static func _flag(parts: HubParts, top: Transform3D) -> void:
+	parts.paint(Parts.cylinder(0.05, 0.07, 2.1, 7), Color(0.98, 0.96, 0.90), top.translated_local(Vector3.UP * 1.05))
+	parts.paint(Parts.ball(0.12, 7), GOLD, top.translated_local(Vector3.UP * 2.14))
+	_model(parts, "flag", top.translated_local(Vector3(0.62, 1.74, 0)))
+	for i in 4:
+		var angle := TAU * i / 4 + 0.6
+		_model(parts, "flower", top.translated_local(Vector3(sin(angle) * 0.34, -0.04, cos(angle) * 0.34)).scaled_local(Vector3.ONE * 1.15))
+
+
+static func _lantern(parts: HubParts, top: Transform3D) -> void:
+	parts.paint(Parts.cylinder(0.36, 0.42, 0.26, 8), SNOW, top.translated_local(Vector3.UP * 0.13))
+	parts.paint(Parts.ball(0.24, 8), GLOW, top.translated_local(Vector3.UP * 0.52))
+	for i in 4:
+		var angle := TAU * (i + 0.5) / 4
+		parts.paint(Parts.cylinder(0.075, 0.085, 0.52, 6), Color(0.72, 0.87, 0.98), top.translated_local(Vector3(sin(angle) * 0.29, 0.5, cos(angle) * 0.29)))
+	parts.paint(Parts.cylinder(0.42, 0.44, 0.12, 8), SNOW, top.translated_local(Vector3.UP * 0.80))
+	parts.paint(Parts.cylinder(0.08, 0.40, 0.34, 8), SNOW, top.translated_local(Vector3.UP * 1.03))
+	parts.paint(Parts.ball(0.12, 7), Color(0.72, 0.87, 0.98), top.translated_local(Vector3.UP * 1.26))
+
+
+static func _mushroom_lamp(parts: HubParts, top: Transform3D) -> void:
+	parts.paint(Parts.cylinder(0.13, 0.19, 0.9, 8), Color(1.0, 0.95, 0.86), top.translated_local(Vector3.UP * 0.45))
+	parts.paint(Parts.cylinder(0.20, 0.40, 0.08, 10), GLOW, top.translated_local(Vector3.UP * 0.88))
+	parts.paint(_dome(), Color(0.62, 0.42, 0.86), top.translated_local(Vector3.UP * 0.92).scaled_local(Vector3(0.58, 0.44, 0.58)))
+	for i in 5:
+		var angle := TAU * i / 5
+		parts.paint(Parts.ball(0.075, 6), GLOW, top.translated_local(Vector3(sin(angle) * 0.44, 1.18, cos(angle) * 0.44)))
+	_model(parts, "forest_glow", top.translated_local(Vector3(0.22, -0.05, 0.3)).scaled_local(Vector3.ONE * 0.8))
+
+
+static func _sun_stone(parts: HubParts, top: Transform3D) -> void:
+	parts.paint(Parts.cylinder(0.22, 0.32, 0.4, 6), Color(0.88, 0.66, 0.44), top.translated_local(Vector3.UP * 0.2))
+	var disc := top.translated_local(Vector3.UP * 0.92)
+	var flat := Basis(Vector3.RIGHT, PI / 2)
+	parts.paint(Parts.cylinder(0.40, 0.40, 0.16, 14), Color(0.98, 0.76, 0.40), disc * Transform3D(flat, Vector3.ZERO))
+	parts.paint(Parts.cylinder(0.27, 0.27, 0.22, 12), Color(1.0, 0.62, 0.22), disc * Transform3D(flat, Vector3.ZERO))
+	for i in 10:
+		var turn := Basis(Vector3.BACK, TAU * i / 10)
+		parts.paint(Parts.cylinder(0.0, 0.11, 0.24, 4), Color(1.0, 0.70, 0.26), disc * Transform3D(turn, turn * Vector3(0, 0.50, 0)))
+
+
+static func _cloud_banner(parts: HubParts, top: Transform3D) -> void:
+	for spot: Vector4 in [Vector4(0, 0.10, 0.05, 0.30), Vector4(0.30, 0.06, 0.0, 0.22), Vector4(-0.30, 0.06, 0.08, 0.22), Vector4(0.05, 0.05, 0.28, 0.19)]:
+		parts.paint(Parts.ball(spot.w, 8), Color(1.0, 0.98, 0.98), top.translated_local(Vector3(spot.x, spot.y, spot.z)))
+	_model(parts, "sky_banner", top.scaled_local(Vector3.ONE * 0.62))
+
+
+## For a level that has no monument of its own.
+static func _star(parts: HubParts, top: Transform3D) -> void:
+	parts.paint(Parts.cylinder(0.1, 0.16, 0.6, 7), STONE, top.translated_local(Vector3.UP * 0.3))
+	_model(parts, "hub_star", top.translated_local(Vector3.UP * 1.0).scaled_local(Vector3(1, 1, 2)))
+
+
+## Upper half of a ball with a flat underside.
+static func _dome() -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 1.0
+	mesh.is_hemisphere = true
+	mesh.radial_segments = 12
+	mesh.rings = 3
+	return mesh
+
+
+## Shelves with a place for every treasure: one column per level in its colour, dark where one is
+## missing.
+static func treasure_case(parts: HubParts, foot: Vector3, yaw: float) -> void:
+	var turn := Vector3(0, yaw, 0)
+	var place := Parts.at(foot, Vector3.ONE, turn)
+	var columns := Game.LEVELS.size()
+	var rows := Game.TREASURES_PER_LEVEL
+	var step := Vector2(0.50, 0.54)
+	var width := columns * step.x + 0.16
+	var height := rows * step.y + 0.12
+	var low := 0.42
+	parts.solid_turned(place * Vector3(0, (low + height) * 0.5, 0), Vector3(width + 0.2, low + height, 0.6), turn)
+	parts._cast(Parts.box(Vector3(width, low + height, 0.4)), place.translated_local(Vector3.UP * (low + height) * 0.5))
+	for side: float in [-1.0, 1.0]:
+		parts.paint(Parts.box(Vector3(0.12, low + height, 0.5)), WOOD, place.translated_local(Vector3(side * width * 0.5, (low + height) * 0.5, 0)))
+	for row in rows + 1:
+		parts.paint(Parts.box(Vector3(width, 0.08, 0.5)), WOOD, place.translated_local(Vector3(0, low + row * step.y, 0)))
+	parts.paint(Parts.box(Vector3(width + 0.36, 0.14, 0.66)), GOLD, place.translated_local(Vector3(0, low + height + 0.0, 0)))
+	_model(parts, "hub_nut", place.translated_local(Vector3(0, low + height + 0.36, 0)).scaled_local(Vector3(0.62, 0.62, 1.4)))
+	for column in columns:
+		var id: String = Game.LEVELS[column].id
+		var tint: Color = Portal.THEMES[id].tint if Portal.THEMES.has(id) else Color(0.8, 0.8, 0.9)
+		var x := (column - (columns - 1) * 0.5) * step.x
+		parts.paint(Parts.box(Vector3(step.x - 0.03, height - 0.1, 0.04)), tint.darkened(0.25), place.translated_local(Vector3(x, low + height * 0.5, -0.20)))
+		for row in rows:
+			var nut := place.translated_local(Vector3(x, low + (rows - row - 0.5) * step.y, 0.04)).scaled_local(Vector3(0.40, 0.40, 0.7))
+			if Game.has_treasure(id, row):
+				_model(parts, "hub_nut", nut)
+			else:
+				parts.paint(Parts.model("hub_nut"), tint.darkened(0.55), nut.scaled_local(Vector3(0.86, 0.86, 0.3)))
+
+
+## Stones, logs and seats. The flame is a node of its own (level_hub.gd), once somebody sits here.
+static func fire_place(parts: HubParts, foot: Vector3) -> void:
+	parts.paint(Parts.cylinder(0.62, 0.66, 0.05, 10), Color(0.42, 0.34, 0.32), Parts.at(foot + Vector3.UP * 0.03))
+	for i in 9:
+		var angle := TAU * i / 9
+		parts.paint(Parts.ball(0.17, 6), STONE if i % 2 else STONE.darkened(0.2),
+			Parts.at(foot + Vector3(sin(angle) * 0.62, 0.08, cos(angle) * 0.62), Vector3(1.0, 0.8, 1.0), Vector3(0, i, 0)))
+	for i in 3:
+		var lean := Basis(Vector3.UP, TAU * i / 3) * Basis(Vector3.RIGHT, deg_to_rad(58))
+		parts.paint(Parts.cylinder(0.07, 0.09, 0.74, 6), WOOD_DARK, Transform3D(lean, foot + Vector3.UP * 0.22))
+	parts.solid_prism(foot + Vector3.UP * 0.3, 0.7, 0.7, 0.3)
+	for i in SEATS:
+		var spot := seat(foot, i)
+		parts.paint(Parts.cylinder(0.30, 0.32, SEAT_HEIGHT, 9), WOOD, Parts.at(spot + Vector3.DOWN * SEAT_HEIGHT * 0.5))
+		parts.paint(Parts.cylinder(0.24, 0.24, 0.02, 9), WOOD.lightened(0.45), Parts.at(spot + Vector3.UP * 0.005))
+
+
+## Top of a seat. The side toward the arriving player stays open.
+static func seat(foot: Vector3, index: int) -> Vector3:
+	var angle := deg_to_rad(128.0 + 58.0 * index)
+	return foot + Vector3(sin(angle) * SEAT_REACH, SEAT_HEIGHT, cos(angle) * SEAT_REACH)
+
+
+static func flame() -> ArrayMesh:
+	var pieces: Array[Array] = []
+	for part: Array in [[Color(1.0, 0.45, 0.14), 0.30, 0.86, Vector3.ZERO], [Color(1.0, 0.45, 0.14), 0.17, 0.52, Vector3(0.19, 0, 0.08)],
+			[Color(1.0, 0.45, 0.14), 0.16, 0.46, Vector3(-0.18, 0, 0.05)], [Color(1.0, 0.82, 0.26), 0.20, 0.54, Vector3(0, 0, 0.14)],
+			[Color(1.0, 0.82, 0.26), 0.20, 0.54, Vector3(0, 0, -0.14)]]:
+		var tall: float = part[2]
+		pieces.append([HubParts.painted(Parts.cylinder(0.0, part[1], tall, 6), part[0]), &"", Parts.at((part[3] as Vector3) + Vector3.UP * tall * 0.5)])
+	var mesh := Parts.merge(pieces)
+	mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE, true))
+	return mesh
+
+
+## Two posts, a wall of planks and a small roof. The papers and texts are hub_goals.gd.
+static func goal_board(parts: HubParts, foot: Vector3, yaw: float, size: float) -> void:
+	var turn := Vector3(0, yaw, 0)
+	var place := Parts.at(foot, Vector3.ONE * size, turn)
+	parts.solid_turned(place * Vector3(0, 1.7, 0), Vector3(WALL.x, 3.4, 0.3) * size, turn)
+	parts._cast(Parts.box(Vector3(WALL.x, WALL.y, 0.1)), place.translated_local(Vector3.UP * WALL_MIDDLE))
+	for side: float in [-1.0, 1.0]:
+		parts.paint(Parts.cylinder(0.11, 0.13, 3.4, 8), WOOD_DARK, place.translated_local(Vector3(side * (WALL.x * 0.5 + 0.06), 1.7, 0)))
+		parts.paint(Parts.box(Vector3(WALL.x * 0.5 + 0.42, 0.13, 0.62)), HubParts.ROOFS[1],
+			place * Parts.at(Vector3(side * (WALL.x * 0.25 + 0.10), 3.62, 0), Vector3.ONE, Vector3(0, 0, -side * 0.20)))
+	for i in 5:
+		var high := WALL.y / 5.0
+		parts.paint(Parts.box(Vector3(WALL.x, high - 0.02, WALL.z)), WOOD if i % 2 else WOOD.lightened(0.10),
+			place.translated_local(Vector3(0, WALL_MIDDLE + (i - 2) * high, 0)))
+
+
+static func _model(parts: HubParts, model_name: String, xform: Transform3D) -> void:
+	var mesh := Parts.model(model_name)
+	if mesh:
+		parts._look(mesh, &"", xform)

@@ -34,6 +34,8 @@ signal menu_requested(menu: String)
 signal gate_near(id: String)
 ## Another whole second of the run has passed.
 signal seconds_changed(seconds: int)
+## Another fall, a new checkpoint, or help taken or used up: see assist_offer() and shield.
+signal assist_changed
 
 enum State { TITLE, PLAYING, PAUSED, WON }
 
@@ -112,8 +114,15 @@ const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün arkadaşları kur
 
 ## shake: camera shake on. cam_assist: the camera helps by turning on its own.
 ## left_handed: stick right, buttons left. button_size: touch buttons, 0 small, 1 normal, 2 large.
+## haptics: vibration. game_speed: index into GAME_SPEEDS. pad_sensitivity: like sensitivity, for
+## the right stick of a controller. fall_assist: offer help after several falls.
 const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
-	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1}
+	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
+	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true}
+const GAME_SPEEDS: Array[float] = [1.0, 0.85, 0.7]
+## Falls (or lost lives) since the last checkpoint after which help is offered.
+const SHIELD_FALLS := 3
+const SKIP_FALLS := 5
 const QUALITY_SCALE: Array[float] = [0.6, 0.8, 1.0]
 
 # Physics layer bits (see project.godot layer names).
@@ -144,6 +153,12 @@ var checkpoint := Transform3D.IDENTITY
 var kill_y := -25.0
 ## Gold, silver, bronze times in seconds. Set by the level.
 var medal_times: Array[float] = [150.0, 240.0, 400.0]
+## Falls and lost lives since the last checkpoint.
+var falls := 0
+## The blue heart: takes the next hit or fall instead of a real one.
+var shield := false
+## A checkpoint was skipped in this run: no gold medal.
+var assisted := false
 ## The player node, set by the player itself in _ready.
 var player: Node3D
 ## True after "play again": the title screen is skipped.
@@ -158,6 +173,10 @@ var save := {
 	"level": "meadow", "levels": {}, "hat": "", "hats": [], "acc": "", "accs": [], "hub_coins": 0,
 	"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
+	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true,
+	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
+	# hub_party: the village has celebrated that all levels are finished.
+	"goals": {}, "level_coins": {}, "hub_party": false,
 }
 
 const AUTOSAVE_MSEC := 4000
@@ -167,6 +186,8 @@ var _regen := 0.0
 var _preview := ""
 var _unsaved := false
 var _saved_at := 0
+var _shield_taken := false  ## since the last checkpoint
+var _speed_set := 1.0  ## the time scale this node set last
 
 
 func _ready() -> void:
@@ -184,6 +205,10 @@ func _ready() -> void:
 	_drop_locked_character()
 	save.best_time = level_record().best_time
 	apply_settings.call_deferred()
+	# Loaded here, because the script itself uses this autoload.
+	goals = load("res://scripts/goals.gd").new()
+	goals.name = "Goals"
+	add_child(goals)
 
 
 func _process(delta: float) -> void:
@@ -216,8 +241,13 @@ func reset_run() -> void:
 	_regen = 0.0
 	_preview = ""
 	player = null
+	falls = 0
+	shield = false
+	assisted = false
+	_shield_taken = false
 	get_tree().paused = false
 	state = State.TITLE
+	_apply_speed()
 
 
 func start_level() -> void:
@@ -281,6 +311,11 @@ func damage(amount := 1) -> bool:
 	if state != State.PLAYING or in_hub:
 		return true
 	_regen = 0.0
+	if shield:
+		shield = false
+		toast.emit("Kalkan seni korudu!")
+		assist_changed.emit()
+		return true
 	hearts = maxi(hearts - amount, 0)
 	hearts_changed.emit(hearts, max_hearts)
 	if hearts > 0:
@@ -288,6 +323,7 @@ func damage(amount := 1) -> bool:
 	hearts = max_hearts
 	hearts_changed.emit(hearts, max_hearts)
 	toast.emit("Tekrar dene!")
+	_count_fall()
 	respawn_requested.emit(checkpoint)
 	return false
 
@@ -298,11 +334,15 @@ func fall_out() -> void:
 		respawn_requested.emit(checkpoint)
 		return
 	if damage(1):
+		_count_fall()
 		respawn_requested.emit(checkpoint)
 
 
 func set_checkpoint(xform: Transform3D, announce := true) -> void:
 	checkpoint = xform
+	falls = 0
+	_shield_taken = false
+	assist_changed.emit()
 	if announce:
 		checkpoint_reached.emit(xform)
 		_save()
@@ -317,6 +357,8 @@ func complete_level() -> void:
 		if time <= medal_times[i]:
 			medal = 3 - i
 			break
+	if assisted:
+		medal = mini(medal, 2)
 	var record := level_record()
 	var new_best: bool = record.best_time <= 0.0 or time < record.best_time
 	if new_best:
@@ -343,6 +385,55 @@ func complete_level() -> void:
 		## Bit masks of STAR_*: earned in this run, held in total, earned for the first time now.
 		"stars": run_stars, "stars_best": record.stars, "new_stars": new_stars,
 	})
+
+
+# --- Fall assist ---
+
+func _count_fall() -> void:
+	if in_hub:
+		return
+	falls += 1
+	assist_changed.emit()
+
+
+## The help the player may take now: "shield", "skip" or "" for none.
+func assist_offer() -> String:
+	if in_hub or not setting("fall_assist"):
+		return ""
+	if falls >= SKIP_FALLS and next_checkpoint() != null:
+		return "skip"
+	if falls >= SHIELD_FALLS and not _shield_taken:
+		return "shield"
+	return ""
+
+
+## Takes what assist_offer() says. The shield is given once between two checkpoints.
+func accept_assist() -> void:
+	if state != State.PLAYING:
+		return
+	match assist_offer():
+		"shield":
+			_shield_taken = true
+			shield = true
+			assist_changed.emit()
+		"skip":
+			assisted = true
+			# As if the player had walked into it: flag, toast, save, falls back to 0.
+			next_checkpoint().body_entered.emit(player)
+			respawn_requested.emit(checkpoint)
+
+
+## The first checkpoint after the furthest one reached, null after the last.
+func next_checkpoint() -> Area3D:
+	var reached := -1
+	for flag in get_tree().get_nodes_in_group(&"checkpoints"):
+		if flag.used:
+			reached = maxi(reached, flag.order)
+	var next: Area3D = null
+	for flag in get_tree().get_nodes_in_group(&"checkpoints"):
+		if flag.order > reached and (next == null or flag.order < next.order):
+			next = flag
+	return next
 
 
 func set_muted(muted: bool) -> void:
@@ -528,6 +619,45 @@ func mark_hub_coin(index: int) -> void:
 	_save()
 
 
+# --- Village goals and coins per level ---
+
+## The optional goals of the notice board (scripts/goals.gd).
+var goals: Node
+
+
+## Coins given for something else than a pickup: into the wallet, not onto the run's counter.
+func reward_coins(count: int) -> void:
+	save.bank += count
+	bank_changed.emit(save.bank)
+	_save()
+
+
+## Most coins of one run in a level and how many there are, 0 before it was played once.
+func level_coins(id := "") -> Vector2i:
+	var stored: Variant = save.level_coins.get(save.level if id == "" else id)
+	return Vector2i(int(stored[0]), int(stored[1])) if stored is Array and stored.size() == 2 else Vector2i.ZERO
+
+
+## Told by the goals while a level is played. Written to disk together with the wallet.
+func note_level_coins(count: int, all: int) -> void:
+	var most := mini(maxi(count, level_coins().x), all)
+	if in_hub or all <= 0 or level_coins() == Vector2i(most, all):
+		return
+	# A new dictionary, so a copy of the save taken earlier stays as it was.
+	save.level_coins = save.level_coins.duplicate()
+	save.level_coins[save.level] = [most, all]
+
+
+## "Para 57/94" for the card of a level, "" before it was played once.
+func level_coins_text(id := "") -> String:
+	var found := level_coins(id)
+	return "Para %d/%d" % [found.x, found.y] if found.y > 0 else ""
+
+
+func all_levels_done() -> bool:
+	return LEVELS.all(func(entry: Dictionary) -> bool: return level_record(entry.id).done)
+
+
 # --- Wallet and hats ---
 
 func bank() -> int:
@@ -616,9 +746,9 @@ func set_setting(key: String, value: Variant) -> void:
 	if not SETTING_DEFAULTS.has(key):
 		return
 	match key:
-		"sensitivity": value = clampf(float(value), 0.4, 2.0)
-		"quality", "button_size": value = clampi(int(value), 0, 2)
-		"shake", "cam_assist", "left_handed": value = bool(value)
+		"sensitivity", "pad_sensitivity": value = clampf(float(value), 0.4, 2.0)
+		"quality", "button_size", "game_speed": value = clampi(int(value), 0, 2)
+		"shake", "cam_assist", "left_handed", "haptics", "fall_assist": value = bool(value)
 		_: value = clampf(float(value), 0.0, 1.0)
 	save[key] = value
 	_save()
@@ -633,7 +763,23 @@ func apply_settings() -> void:
 		if sun is DirectionalLight3D:
 			sun.shadow_enabled = quality > 0
 	Sfx.set_volumes(float(save.music), float(save.sound))
+	_apply_speed()
 	settings_changed.emit()
+
+
+## Speed of the world now: the setting during play, 1 in every menu.
+func play_speed() -> float:
+	return GAME_SPEEDS[clampi(int(save.game_speed), 0, GAME_SPEEDS.size() - 1)] if state == State.PLAYING else 1.0
+
+
+## The level clock runs on game time, so it slows down with the world: a slow run needs the same
+## clock time for a medal. The time scale is only touched when the speed changes. A hit-stop that
+## is running then ends early, see Fx.hit_stop.
+func _apply_speed() -> void:
+	var speed := play_speed()
+	if speed != _speed_set:
+		_speed_set = speed
+		Engine.time_scale = speed
 
 
 ## Phones with very dense screens (3 or more device pixels per point) would draw the 3D
@@ -711,6 +857,7 @@ func _drop_locked_character() -> void:
 
 func _set_state(new_state: int) -> void:
 	state = new_state
+	_apply_speed()
 	state_changed.emit(state)
 
 

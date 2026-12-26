@@ -44,7 +44,7 @@ const PLANT_RANGE := 40.0
 ## The boss, the exit roots and the goal: seen from the last climb on.
 const FINALE_RANGE := 70.0
 ## Gold, silver, bronze in seconds, from the time of the test bot (tests/f_forest_run.gd): 130 s.
-const MEDAL_TIMES: Array[float] = [175.0, 300.0, 520.0]
+const MEDAL_TIMES: Array[float] = [190.0, 340.0, 585.0]
 
 const SPAWN := Vector3(0, 0, 8)
 
@@ -300,15 +300,13 @@ func _kill_height(pos: Vector3) -> float:
 	return Game.kill_y if lowest == INF else lowest - FALL_DEPTH
 
 
-## Each section is one merged mesh, so what is behind the camera is not drawn.
+## Each section is one merged mesh, so what is behind the camera is not drawn. Every section costs
+## draw calls of its own, so islands that are seen together share one.
 func _build_sections() -> void:
-	_section("Start", ["start", "terrace"], [])
-	_section("Grove", ["grove"], [0, 1, 3])
+	_section("Start", ["start", "terrace", "grove"], [0, 1, 3])
 	_section("Hollow", ["hollow", "clearing", "islet"], [])
 	_section("Knoll", ["knoll"], [2, 4])
-	_section("Lawn", ["lawn"], [])
-	_section("Arena", ["porch", "arena"], [])
-	_section("Goal", ["goal"], [])
+	_section("Finale", ["lawn", "porch", "arena", "goal"], [])
 
 
 func _section(section_name: String, islands: Array, caps: Array) -> void:
@@ -324,23 +322,20 @@ func _section(section_name: String, islands: Array, caps: Array) -> void:
 	match section_name:
 		"Start":
 			parts.root_arch(Vector3(0, 0, -10.6), 5.4, 8.6)
-		"Grove":
 			_pound_cap(parts)
 			parts.root_bridge(ROOT_BRIDGE, 0.75, 14)
-		"Lawn":
-			parts.root_arch(Vector3(-7, 15.6, -91.6), 4.6, 6.4)
-		"Goal":
-			for entry in SHELVES:
-				parts.shelf(entry[0], entry[1], ForestParts.VIOLET)
 		"Hollow":
 			# Foot of the turning post, so nobody runs through it.
 			parts.shaft(SPINS[0][0] + Vector3.DOWN * 1.9, 0.75, 1.9)
 			parts.pond(SPINS[0][0] + Vector3.DOWN * 1.9, 3.4, 2.6)
-		"Arena":
+		"Finale":
+			parts.root_arch(Vector3(-7, 15.6, -91.6), 4.6, 6.4)
 			parts.arena_wall(ISLANDS.arena[0], ARENA_RADIUS, ARENA_OPENING)
 			parts.bark_dais(DAIS[0], DAIS[1], DAIS[2])
 			parts.root_arch(DAIS[0] + Vector3(0, 0, -1.6), 4.4, 6.6, 0.7)
 			_watchers(parts)
+			for entry in SHELVES:
+				parts.shelf(entry[0], entry[1], ForestParts.VIOLET)
 	parts.finish()
 
 
@@ -572,10 +567,8 @@ func _build_sky() -> void:
 
 
 ## Ferns and small glowing mushrooms on the islands, never in the arena or on the path. Each
-## island has its own MultiMeshes, so the ones out of view or far away are not drawn.
+## island has one merged mesh of its plants, so the ones out of view or far away are not drawn.
 func _scatter_plants() -> void:
-	var fern := ForestParts.model_mesh("forest_fern")
-	var glow := ForestParts.model_mesh("forest_glow")
 	var count := 0
 	for key: String in ISLANDS:
 		if key == "arena":
@@ -588,9 +581,7 @@ func _scatter_plants() -> void:
 			_scatter_one(island, ferns, 1.1)
 		for i in int(area * 0.16):
 			_scatter_one(island, glows, 1.3)
-		var far := PLANT_RANGE + maxf(island[1], island[2])
-		_multimesh("Ferns%d" % count, fern, ferns, far)
-		_multimesh("Glows%d" % count, glow, glows, far)
+		_plants("Plants%d" % count, ferns, glows, PLANT_RANGE + maxf(island[1], island[2]))
 		count += 1
 	# A ring of glowing mushrooms at the foot of the arena wall.
 	var ring: Array[Transform3D] = []
@@ -598,7 +589,25 @@ func _scatter_plants() -> void:
 		var angle := TAU * i / 40.0
 		if absf(sin(angle)) > 0.28:
 			ring.append(Parts.at(ISLANDS.arena[0] + Vector3(sin(angle), 0, cos(angle)) * (ARENA_RADIUS - 0.25), Vector3.ONE * _rng.randf_range(0.9, 1.4), Vector3(0, angle * 3.0, 0)))
-	_multimesh("Glows%d" % count, glow, ring, PLANT_RANGE + ARENA_RADIUS)
+	_multimesh("Glows%d" % count, ForestParts.model_mesh("forest_glow"), ring, PLANT_RANGE + ARENA_RADIUS)
+
+
+## Ferns and glowing mushrooms of one island as one mesh: their matt parts share one surface.
+func _plants(node_name: String, ferns: Array[Transform3D], glows: Array[Transform3D], far: float) -> void:
+	var matt: Array[Array] = []
+	var glow: Array[Array] = []
+	for place in ferns:
+		ForestParts.add_model(matt, glow, "forest_fern", place)
+	for place in glows:
+		ForestParts.add_model(matt, glow, "forest_glow", place)
+	if matt.is_empty() and glow.is_empty():
+		return
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = ForestParts.join(matt, glow)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = far
+	add_child(node)
 
 
 func _scatter_one(island: Array, out: Array[Transform3D], path_width: float) -> void:

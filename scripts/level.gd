@@ -31,7 +31,7 @@ const KILL_Y := -12.0
 const SMALL_THINGS_RANGE := 50.0
 const FRIENDS_NEEDED := 3
 ## Gold, silver, bronze in seconds. The test bot (tests/b_run.gd) needs 65 s without a mistake.
-const MEDAL_TIMES: Array[float] = [80.0, 150.0, 270.0]
+const MEDAL_TIMES: Array[float] = [95.0, 170.0, 290.0]
 
 const SPAWN := Vector3(0, 0, 10)
 
@@ -42,7 +42,7 @@ const ISLANDS := {
 	"hollow": [-3.4, [[-5, -29, 5, 4.5], [-4, -35, 3.5, 4]], "root"],
 	"mill": [2.4, [[0, -45, 11, 10], [-10, -50, 8, 9], [9, -52, 8, 8], [1, -57, 8, 6]], "root"],
 	"loft": [6.0, [[8.5, -54, 4, 4]], "wall", 3.6],
-	"pillar_a": [5.4, [[19.1, -63.2, 2, 2]], "root"],
+	"pillar_a": [5.4, [[19.5, -63.6, 2, 2]], "root"],
 	"pillar_b": [4.6, [[13.15, -73.75, 2, 2]], "root"],
 	"foot": [2.4, [[0, -87, 8.5, 8], [9, -90, 7, 6], [9.5, -97, 4, 5]], "root"],
 	"shelf_a": [3.9, [[-3.5, -93, 2.8, 2.4]], "wall", 1.5],
@@ -79,7 +79,7 @@ const MOVERS: Array[Array] = [
 	[Vector3(44.8, 11.4, -139.6), Vector3(36, 12.4, -140.2), 2.8],
 ]
 ## Round steps that climb around the great tree, over its western side to the back.
-const SPIRAL := {"steps": 8, "radius": 9.5, "first_angle": -20.0, "angle_step": -30.0, "rise": 1.7, "size": 1.8}
+const SPIRAL := {"steps": 8, "radius": 9.5, "first_angle": -20.0, "angle_step": -36.8, "rise": 1.7, "size": 1.8}
 const TRUNK_RADIUS := 3.5
 
 const COTTAGE := [Vector3(-10.5, 0, 2.5), 55.0]

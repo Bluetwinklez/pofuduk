@@ -15,11 +15,12 @@ const CLEAR_DISTANCE := 2.6
 
 enum Phase { IDLE, SHAKING, FALLING, AWAY, GROWING }
 
-static var _mesh: ArrayMesh
-static var _sand_mesh: ArrayMesh
+## One mesh for each size and kind.
+static var _meshes := {}
 
-## Set before adding to the tree: cracked sandstone instead of snow.
+## Set before adding to the tree: cracked sandstone instead of snow, width of the square.
 var sand := false
+var size := SIZE
 
 var phase: int = Phase.IDLE
 
@@ -35,7 +36,7 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_shape = CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(SIZE, THICKNESS, SIZE)
+	box.size = Vector3(size, THICKNESS, size)
 	_shape.shape = box
 	_shape.position.y = -THICKNESS * 0.5
 	add_child(_shape)
@@ -47,14 +48,10 @@ func _ready() -> void:
 
 func _build_visual() -> MeshInstance3D:
 	var look := MeshInstance3D.new()
-	if sand:
-		if _sand_mesh == null:
-			_sand_mesh = load("res://scripts/levels/parts_desert.gd").cracked_mesh(SIZE)
-		look.mesh = _sand_mesh
-		return look
-	if _mesh == null:
-		_mesh = SnowParts.plate_mesh(SIZE)
-	look.mesh = _mesh
+	var key := Vector2(size, 1.0 if sand else 0.0)
+	if not _meshes.has(key):
+		_meshes[key] = load("res://scripts/levels/parts_desert.gd").cracked_mesh(size) if sand else SnowParts.plate_mesh(size)
+	look.mesh = _meshes[key]
 	return look
 
 
@@ -66,7 +63,7 @@ func _build_zone() -> void:
 	_zone.monitorable = false
 	var node := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(SIZE, 0.2, SIZE)
+	box.size = Vector3(size, 0.2, size)
 	node.shape = box
 	node.position.y = 0.1
 	_zone.add_child(node)
@@ -144,5 +141,5 @@ func _player_close() -> bool:
 	if not is_instance_valid(Game.player):
 		return false
 	var offset := to_local(Game.player.global_position)
-	var reach := SIZE * 0.5 + 0.5
+	var reach := size * 0.5 + 0.5
 	return absf(offset.x) < reach and absf(offset.z) < reach and absf(offset.y) < CLEAR_DISTANCE

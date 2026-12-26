@@ -175,8 +175,8 @@ func pole(foot: Vector3, height: float, color: Color) -> void:
 
 
 ## A sagging string of coloured pennants between two points.
-func bunting(from: Vector3, to: Vector3, sag := 0.9) -> void:
-	var count := maxi(int(from.distance_to(to) / 0.8), 3)
+func bunting(from: Vector3, to: Vector3, sag := 0.9, gap := 0.8) -> void:
+	var count := maxi(int(from.distance_to(to) / gap), 3)
 	var turn := atan2(-(to.z - from.z), to.x - from.x)
 	var last := from
 	for i in range(1, count + 1):

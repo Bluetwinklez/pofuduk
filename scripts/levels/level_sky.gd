@@ -39,9 +39,11 @@ const PLANT_RANGE := 34.0
 ## Sections farther away than this are drawn as plain shapes.
 const FULL_RANGE := 72.0
 ## Gold, silver, bronze in seconds, from the time of the test bot (tests/g_sky_run.gd).
-const MEDAL_TIMES: Array[float] = [95.0, 180.0, 330.0]
+const MEDAL_TIMES: Array[float] = [95.0, 170.0, 290.0]
 
 const SPAWN := Vector3(0, 0, 8)
+## Courts that are built as one section (see _build_sections).
+const SHARED_SECTIONS: Array[Array] = [["terrace", "shelf"], ["garden", "perch"], ["yard", "bell"]]
 
 ## Floating courts: centre of the top, x radius, z radius (parts_desert.gd, outline).
 const ISLANDS := {
@@ -275,36 +277,46 @@ func _kill_height(pos: Vector3) -> float:
 	return Game.kill_y if lowest == INF else lowest - FALL_DEPTH
 
 
-## Each section is one merged mesh, so what is behind the camera is not drawn.
+## Each section is one merged mesh, so what is behind the camera is not drawn. Neighbours that are
+## seen together share a section: every section costs draw calls of its own.
 func _build_sections() -> void:
+	var done: Array = []
+	for keys: Array in SHARED_SECTIONS:
+		_section(keys)
+		done.append_array(keys)
 	for key: String in ISLANDS:
-		_section(key)
+		if not done.has(key):
+			_section([key])
 	var wall := SkyParts.new(self, "SkyRampart")
 	wall.rampart(RAMPART[0], RAMPART[1], RAMPART[2])
 	wall.finish()
-	for i in WHEELS.size():
-		var mill := SkyParts.new(self, "SkyMill%d" % i)
-		mill.mill_tower(WHEELS[i], MILL_TOPS[i])
-		mill.finish_far(FULL_RANGE)
+	# The tower of the first windmill is part of the bailey's section; the last two stand together.
+	var mills := SkyParts.new(self, "SkyMills")
+	mills.mill_tower(WHEELS[1], MILL_TOPS[1])
+	mills.mill_tower(WHEELS[2], MILL_TOPS[2])
+	mills.finish_far(FULL_RANGE)
 
 
-func _section(key: String) -> void:
-	var parts := SkyParts.new(self, "Sky" + key.capitalize())
+func _section(keys: Array) -> void:
+	var parts := SkyParts.new(self, "Sky" + String(keys[0]).capitalize())
 	var path := main_path()
 	for i in range(1, path.size()):
 		if path[i][1] == "walk":
 			parts.route.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
-	var island: Array = ISLANDS[key]
-	parts.island(island[0], island[1], island[2])
-	parts.pave(island[0], island[1], island[2], [PADS[0][0]])
-	for entry in PROPS:
-		if _on_island(entry[1], island):
-			parts.thing(entry[0], entry[1], entry[2], entry[3])
-	for entry in TOWERS:
-		if _on_island(entry[0], island):
-			parts.keep_block(entry[0], entry[1])
-	if key == "top":
-		_build_castle(parts)
+	for key: String in keys:
+		var island: Array = ISLANDS[key]
+		parts.island(island[0], island[1], island[2])
+		parts.pave(island[0], island[1], island[2], [PADS[0][0]])
+		for entry in PROPS:
+			if _on_island(entry[1], island):
+				parts.thing(entry[0], entry[1], entry[2], entry[3])
+		for entry in TOWERS:
+			if _on_island(entry[0], island):
+				parts.keep_block(entry[0], entry[1])
+		if key == "top":
+			_build_castle(parts)
+		if key == "bailey":
+			parts.mill_tower(WHEELS[0], MILL_TOPS[0])
 	parts.finish_far(FULL_RANGE)
 
 

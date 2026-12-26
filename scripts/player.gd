@@ -7,6 +7,8 @@ signal impact(power: float)
 
 const PlayerModel := preload("res://scripts/player_model.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
+const Motion := preload("res://scripts/limb_motion.gd")
 
 # Ground and air movement
 const RUN_SPEED := 7.0
@@ -162,7 +164,11 @@ var _head_lead := 0.0
 var _bank := 0.0
 var _idle := 0.0
 var _turn_pause := 0.0
-var _limbs: Array[Limb] = []
+var _limbs: Array[Motion.Limb] = []
+var _cape: Motion.Limb  ## or null
+var _cape_rest := Transform3D.IDENTITY
+var _hat: Motion.Limb  ## or null
+var _drive := Motion.Drive.new()
 var _flash := 0.0
 var _flash_kept := {}  ## mesh node -> its own material override
 var _clock := 0.0
@@ -171,18 +177,6 @@ var _shadow_material: StandardMaterial3D
 var _trail: CPUParticles3D
 
 static var _flash_material: StandardMaterial3D
-
-
-## A tail, ear or arm that hangs on a spring and arrives a little later than the body.
-class Limb:
-	var node: Node3D
-	var at: Vector3
-	var kind: StringName  ## Tail, Ear or Arm
-	var side := 0.0  ## -1 left, 1 right
-	var hz := 3.2
-	var on_head := false  ## moves with the head although it is not its child
-	var bend := Vector2.ZERO  ## angle around X and its speed
-	var swing := Vector2.ZERO  ## around Y for a tail, around Z for the others
 
 
 func _ready() -> void:
@@ -214,6 +208,7 @@ func take_hit(from_pos: Vector3, amount := 1) -> void:
 		return
 	_invulnerable = INVULNERABLE_TIME
 	Sfx.play(&"hurt")
+	Haptics.tap(&"hurt")
 	Game.shake.emit(0.45)
 	Fx.hurt(self, global_position + Vector3.UP * 0.7)
 	_show_mood(&"hurt", 0.6)
@@ -674,6 +669,7 @@ func _land_pound() -> void:
 	_squash = -0.3
 	_kick_squash(-0.7)
 	Sfx.play(&"pound")
+	Haptics.tap(&"pound")
 	Game.shake.emit(0.6)
 	impact.emit(1.3)
 	_puff(2.0)
@@ -960,8 +956,25 @@ func _rebuild_model(id: String) -> void:
 
 
 ## Tail always; ears and arms when the animal has them, as children of the model or of its head.
+## The cape and the hat when they are worn. Everything starts at rest.
 func _find_limbs() -> void:
 	_limbs.clear()
+	_cape = null
+	_hat = null
+	_drive.forget()
+	var worn := Game.acc_id()
+	if worn == "cape" and _model.has_node("Body/Acc"):
+		_cape = Motion.Limb.new()
+		_cape.node = _model.get_node("Body/Acc")
+		_cape.setup(&"Cape")
+		_cape_rest = _cape.node.transform
+		if PlayerModel.CAPE_FITS.has(Game.character_id()):
+			_cape.room = 0.2  # a big tail stands right behind the hem
+	if _model.has_node("Head/Hat"):
+		_hat = Motion.Limb.new()
+		_hat.node = _model.get_node("Head/Hat")
+		_hat.setup(&"Hat")
+		_hat.at = _hat.node.position
 	for part: String in ["Tail", "EarL", "EarR", "ArmL", "ArmR"]:
 		var node := _model.get_node_or_null(part) as Node3D
 		var on_head := node != null and part.begins_with("Ear")
@@ -969,13 +982,22 @@ func _find_limbs() -> void:
 			node = _model.get_node_or_null("Head/" + part) as Node3D
 		if node == null:
 			continue
-		var limb := Limb.new()
+		var limb := Motion.Limb.new()
 		limb.node = node
 		limb.at = node.position
-		limb.kind = StringName(part.left(-1) if part != "Tail" else part)
 		limb.side = 0.0 if part == "Tail" else (-1.0 if part.ends_with("L") else 1.0)
-		limb.hz = 3.2 + limb.side * 0.25  # a pair never swings quite together
+		limb.setup(StringName(part.left(-1) if part != "Tail" else part))
 		limb.on_head = on_head
+		if part == "Tail" and (worn == "cape" or worn == "backpack"):
+			limb.room = 0.5
+			limb.keep_below(0.04)
+		elif part == "Tail" and Game.character_id() == "cat":
+			# The tip of the curled tail stands right behind the head, which nods and turns.
+			limb.lean = 0.12
+			limb.keep_below(0.02)
+		elif part.begins_with("Ear") and _hat:
+			limb.room = 0.3
+			limb.keep_out(0.0)
 		_limbs.append(limb)
 
 
@@ -1017,6 +1039,7 @@ func _build_dust() -> void:
 
 func _face_heading(delta: float) -> void:
 	if not Game.is_playing():
+		_yaw_rate = 0.0
 		return
 	var goal := atan2(-_heading.x, -_heading.z)
 	var before := rotation.y
@@ -1214,38 +1237,39 @@ func _footfall(is_left: bool, reach: float) -> void:
 		Sfx.play(&"land", 1.75 if is_left else 1.95, STEP_SOUND_DB)
 
 
-## Tail, ears and arms swing after the body on springs.
+## Tail, ears, arms, cape and hat swing after the body on springs (limb_motion.gd). Nothing is
+## computed while the model is hidden.
 func _animate_limbs(delta: float, running: float) -> void:
-	var ahead := -(global_basis.inverse() * velocity).z
-	var up := velocity.y if not _grounded else 0.0
-	var turn := clampf(_yaw_rate, -12.0, 12.0)
+	if not _visual.is_visible_in_tree():
+		return
+	_drive.read(global_basis, velocity, clampf(_yaw_rate, -12.0, 12.0), _grounded)
+	var up := _drive.up
 	var stride := sin(TAU * (_cycle - _duty(running) * 0.5)) * running
 	var head: Node3D = _rest.Head.node if _rest.has("Head") else null
 	for limb in _limbs:
-		var bend := 0.0
-		var swing := 0.0
+		if not limb.node.visible:
+			continue
+		var lift := 0.0
+		var sway := 0.0
 		match limb.kind:
-			&"Tail":  # left behind: down on the way up, up in a fall, out in a curve
-				bend = clampf(up * 0.05, -0.7, 0.6) - 0.12 * running
-				swing = -turn * 0.06 + sin(_clock * 3.0 + _cycle * TAU) * (0.2 + running * 0.2)
-			&"Ear":  # blown back by speed, lifted and spread in a fall
-				bend = clampf(ahead * 0.035, -0.1, 0.4) + clampf(up * 0.035, -0.25, 0.45)
-				swing = -turn * 0.03 - limb.side * clampf(-up * 0.025, 0.0, 0.35)
+			&"Tail":
+				sway = sin(_clock * 3.0 + _cycle * TAU) * (0.2 + running * 0.2)
 			&"Arm":  # against the leg of the same side; thrown up in a fall
-				bend = -limb.side * stride * 0.75
-				swing = limb.side * (clampf(up * -0.11, 0.35, 1.3) if not _grounded else 0.12 * running)
+				lift = -limb.side * stride * 0.75
+				sway = limb.side * (clampf(up * -0.11, 0.35, 1.3) if not _grounded else 0.12 * running)
 				if up < -3.0:
-					swing += limb.side * sin(_clock * 26.0) * 0.18
-		limb.bend = Fx.spring(limb.bend, bend, limb.hz, 0.35, delta)
-		limb.swing = Fx.spring(limb.swing, swing, limb.hz, 0.35, delta)
-		limb.bend.x = clampf(limb.bend.x, -1.1, 1.1)
-		limb.swing.x = clampf(limb.swing.x, -1.6, 1.6)
-		var pose := Basis.from_euler(Vector3(limb.bend.x, limb.swing.x, 0.0) if limb.kind == &"Tail"
-				else Vector3(limb.bend.x, 0.0, limb.swing.x))
+					sway += limb.side * sin(_clock * 26.0) * 0.18
+		limb.advance(_drive, lift, sway, delta)
 		if limb.on_head and head:
-			limb.node.transform = head.transform * Transform3D(pose, limb.at - _rest.Head.at)
+			limb.node.transform = head.transform * Transform3D(limb.pose(), limb.at - _rest.Head.at)
 		else:
-			limb.node.transform = Transform3D(pose, limb.at)
+			limb.node.transform = Transform3D(limb.pose(), limb.at)
+	if _cape:
+		_cape.advance(_drive, sin(_clock * 11.0) * 0.05 * running, sin(_clock * 7.0) * 0.03 * running, delta)
+		_cape.node.transform = Transform3D(_cape.pose() * _cape_rest.basis, _cape_rest.origin)
+	if _hat:
+		_hat.advance(_drive, 0.0, 0.0, delta)
+		_hat.node.position = _hat.at + Vector3.UP * _hat.bend_angle()
 
 
 ## One frame or two in a plain light colour: the hit is seen even when the sound is off.

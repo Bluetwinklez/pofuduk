@@ -29,8 +29,8 @@ const FALL_LOOK_AROUND := 28.0
 const FRIENDS_NEEDED := 3
 ## Enemies and crates farther away than this are not drawn.
 const SMALL_THINGS_RANGE := 50.0
-## Gold, silver, bronze in seconds, from the time of the test bot (tests/l_snow_run.gd): 51 s.
-const MEDAL_TIMES: Array[float] = [75.0, 140.0, 260.0]
+## Gold, silver, bronze in seconds, from the time of the test bot (tests/l_snow_run.gd): 53 s.
+const MEDAL_TIMES: Array[float] = [75.0, 140.0, 240.0]
 
 const SPAWN := Vector3(0, 0, 8)
 
@@ -61,12 +61,14 @@ const ICE_SLABS: Array[Array] = [
 ]
 ## Frozen pond on the first island: centre, radius.
 const POND: Array = [Vector3(0, 0.06, -3), 4.6]
-## Cracked plates (3 m square): centre of the top.
+## Cracked plates (square, 3 m unless listed in PLATE_SIZES): centre of the top.
 const PLATES: Array[Vector3] = [
 	Vector3(-30.7, 1.8, -43), Vector3(-34.1, 1.8, -43), Vector3(-37.5, 1.8, -43),
-	Vector3(-48, 2.4, -54.4), Vector3(-45.8, 3.0, -59.4), Vector3(-48, 3.6, -64.2),
-	Vector3(13.9, 17, -91),
+	Vector3(-48, 2.4, -56.55), Vector3(-42.4, 3.0, -60.35), Vector3(-48, 3.6, -64.2),
+	Vector3(15.15, 17, -91),
 ]
+## Wider plates, where a running jump needs the room: index into PLATES -> width.
+const PLATE_SIZES := {3: 3.6, 4: 3.6, 5: 3.6, 6: 3.6}
 ## Wind: foot of the column, height the player is carried to, radius.
 const WINDS: Array[Array] = [
 	[Vector3(-47, 4.2, -80), 11.9, 1.9],
@@ -421,7 +423,9 @@ func _build_things() -> void:
 		if CLIMB[i] == &"plate":
 			plates.append(climb_step(i))
 	for i in plates.size():
-		_put(CrumblePlateScript.new(), "Plate%d" % i, plates[i])
+		var plate := CrumblePlateScript.new()
+		plate.size = PLATE_SIZES.get(i, CrumblePlateScript.SIZE)
+		_put(plate, "Plate%d" % i, plates[i])
 	for i in WINDS.size():
 		var wind := WindColumnScript.new()
 		wind.name = "Wind%d" % i

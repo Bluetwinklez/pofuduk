@@ -17,6 +17,7 @@ const PlayerModel := preload("res://scripts/player_model.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
 const RingScript := preload("res://scripts/things/boss_ring.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 const PodScript := preload("res://scripts/things/boss_pod.gd")
 
 enum State { WAIT, INTRO, CHASE, WARN_CHARGE, CHARGE, DIZZY, RECOVER, HURT, WARN_SLAM, SLAM, WARN_PODS, PODS, BEATEN }
@@ -500,6 +501,7 @@ func _take_hit() -> void:
 	hits += 1
 	_set_flash(Color.WHITE, 1.0)
 	Sfx.play(&"enemy", 0.7, 3.0)
+	Haptics.tap(&"stomp")
 	Game.shake.emit(0.5)
 	Parts.puff(get_parent(), global_position + Vector3.UP * 2.0, Color(1.0, 0.92, 0.5), 16, 6.0)
 	var heart: Node3D = _hearts.get_child(HEALTH - hits)

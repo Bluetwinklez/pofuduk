@@ -45,10 +45,17 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not Game.is_playing():
 		return
+	var pace := STICK_LOOK * stick_pace(delta)
 	for pad in Input.get_connected_joypads():
 		var tilt := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
 		if tilt.length() > STICK_DEAD:
-			Game.look_input.emit(tilt * STICK_LOOK * delta)
+			Game.look_input.emit(tilt * pace)
+
+
+## The camera turns every drag by the touch setting; the stick has a setting of its own. A slower
+## world does not slow the hand.
+func stick_pace(delta: float) -> float:
+	return delta / Game.play_speed() * float(Game.setting("pad_sensitivity")) / float(Game.setting("sensitivity"))
 
 
 ## Room to keep free at the left, top, right and bottom, in units of a view of this size.

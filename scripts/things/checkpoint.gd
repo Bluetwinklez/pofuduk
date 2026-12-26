@@ -3,6 +3,7 @@ extends Area3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 const GROUP := &"checkpoints"
 const FLAG_SIDE := Vector3(2.2, 0, 0)
 
@@ -64,6 +65,7 @@ func _on_body_entered(_body: Node3D) -> void:
 	Game.set_checkpoint(Transform3D(global_basis.orthonormalized(), global_position + Vector3.UP * 0.1))
 	Game.toast.emit("Kayıt noktası")
 	Sfx.play(&"checkpoint")
+	Haptics.tap(&"checkpoint")
 
 
 func _raise_flag() -> void:

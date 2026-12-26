@@ -57,10 +57,15 @@ func _full_village() -> void:
 	_check(hub.get_node("Board/Treasures").text == "3/%d" % Game.max_treasures(), "board treasures: %s" % hub.get_node("Board/Treasures").text)
 	_check(hub.villagers.count == 4, "7 friends give 4 villagers: %d" % hub.villagers.count)
 	_check(hub.villagers.find_children("*", "CollisionObject3D", true, false).is_empty(), "villagers have no collision")
-	_check(Villagers.wanted(0) == 0 and Villagers.wanted(1) == 1 and Villagers.wanted(100) == Villagers.MOST, "number of villagers grows and is capped")
-	_check(hub.FRIEND_SPOTS.size() >= Villagers.MOST, "a place for every villager")
-	for spot in hub.FRIEND_SPOTS:
-		_check(absf(_ground(spot)) < 0.05, "villager place %s is on the lawn" % spot)
+	_check(Villagers.wanted(0) == 0 and Villagers.wanted(1) == 1 and Villagers.wanted(100) == Villagers.MOST_OF_LEVEL, "number of villagers of a level grows and is capped")
+	_check(hub.FRIEND_SPOTS.size() >= Game.LEVELS.size() and hub.villagers.seats.size() >= Game.LEVELS.size(), "a place for every villager")
+	for i in Game.LEVELS.size():
+		for spot: Vector3 in hub.FRIEND_SPOTS[i]:
+			_check(absf(_ground(spot)) < 0.05, "villager place %s is on the lawn" % spot)
+			for gate: Node3D in hub.portals:
+				_check(gate.spot.global_position.distance_to(spot) > 1.7, "and not in the ring of %s" % gate.entry.id)
+		_check(absf(_ground(hub.villagers.seats[i]) ) < 0.05, "seat %d stands on the lawn" % i)
+	_check(absf(_ground(hub.HOST_SPOT)) < 0.05, "the host stands on the lawn")
 	var places: PackedVector3Array = hub.coin_places()
 	_check(places.size() == 20 and hub.coins.multimesh.instance_count == 20, "20 coins")
 	for pos in places:

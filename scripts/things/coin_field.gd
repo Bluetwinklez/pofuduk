@@ -6,6 +6,7 @@ extends MultiMeshInstance3D
 const CoinScript := preload("res://scripts/things/coin.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 ## Coins farther from the camera than this are not drawn (6 pixels wide or less on a phone).
 const DRAW_RANGE := 46.0
 ## The list of drawn coins is made again when the camera has moved this far.
@@ -176,7 +177,10 @@ func on_collected(index: int, pos: Vector3) -> void:
 
 ## Sound with a rising pitch for quick pickups, and a small pop.
 func pickup_effect(pos: Vector3) -> void:
+	var before := _streak
 	_streak = mini(_streak + 1, COMBO_NOTES.size() - 1) if _clock - _last_pickup <= COMBO_TIME else 0
+	if _streak > before and _streak == COMBO_NOTES.size() - 1:
+		Haptics.tap(&"coin_streak")
 	_last_pickup = _clock
 	pitch = pow(2.0, COMBO_NOTES[_streak] / 12.0)
 	Sfx.play(&"coin", pitch)

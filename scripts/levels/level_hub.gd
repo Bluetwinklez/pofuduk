@@ -3,6 +3,11 @@ extends Node3D
 ## the player back at the start. Forward (-Z) is the fountain with the level gates on an arc behind
 ## it, one for each entry of Game.LEVELS. East is the hat stall, west the changing tent, south the
 ## houses. Angles below are degrees around the fountain: 0 = north (-Z), 90 = east.
+##
+## The village grows with the save: freed friends move in (villagers.gd), every finished level gets a
+## monument by its gate and every treasure stands in the case (hub_decor.gd). The goal board shows
+## three optional goals (hub_goals.gd, scripts/goals.gd). When all levels are finished more bunting
+## hangs over the square, and the first time there are fireworks.
 
 const Parts := preload("res://scripts/level_parts.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
@@ -10,6 +15,9 @@ const PortalScript := preload("res://scripts/things/level_portal.gd")
 const SpotScript := preload("res://scripts/things/hub_spot.gd")
 const VillagersScript := preload("res://scripts/things/villagers.gd")
 const CoinsScript := preload("res://scripts/things/village_coins.gd")
+const Decor := preload("res://scripts/things/hub_decor.gd")
+const GoalsScript := preload("res://scripts/things/hub_goals.gd")
+const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -35,9 +43,25 @@ const TREES: Array[Vector2] = [Vector2(1, 17.6), Vector2(-15, 17.4), Vector2(46,
 const LAMPS: Array[Vector2] = [Vector2(45, 8.8), Vector2(-45, 8.8), Vector2(79, 9.4), Vector2(-79, 9.4), Vector2(114, 11.0), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
 const POLES: Array[Vector2] = [Vector2(45, 15.4), Vector2(80, 14.8), Vector2(110, 14.4), Vector2(140, 13.2), Vector2(171, 14.6), Vector2(-171, 14.6), Vector2(-137, 16.6), Vector2(-110, 14.4), Vector2(-80, 14.8), Vector2(-45, 15.4)]
 const POLE_HEIGHT := 5.6
-## Places for freed friends, the first are taken first.
-const FRIEND_SPOTS: Array[Vector3] = [Vector3(4.0, 0, -1.4), Vector3(-7.6, 0, 4.6), Vector3(7.9, 0, 4.9), Vector3(-3.5, 0, -6.6),
-	Vector3(3.4, 0, -7.0), Vector3(-9.6, 0, -2.2), Vector3(9.8, 0, -2.4), Vector3(4.4, 0, 10.8)]
+## Places of the freed friends of each level: [stands, walks from, walks to]. The third one of a
+## level sits at the fire.
+const FRIEND_SPOTS: Array[Array] = [
+	[Vector3(-7.6, 0, -3.0), Vector3(-5.0, 0, -2.6), Vector3(-3.3, 0, -4.5)],
+	[Vector3(-3.1, 0, -7.7), Vector3(-1.9, 0, -4.7), Vector3(1.0, 0, -5.0)],
+	[Vector3(1.5, 0, -8.2), Vector3(3.4, 0, -4.0), Vector3(5.2, 0, -1.6)],
+	[Vector3(4.7, 0, -6.0), Vector3(8.9, 0, 3.8), Vector3(8.5, 0, 6.2)],
+	[Vector3(7.7, 0, -3.0), Vector3(-5.5, 0, -0.9), Vector3(-5.3, 0, 1.5)],
+]
+## Lives here from the start, close to where the player arrives.
+const HOST_SPOT := Vector3(2.3, 0, 4.5)
+const FIRE := Vector3(-5.9, 0, 7.1)
+const CASE := Vector3(-8.4, 0, 3.7)
+const GOALS := Vector3(5.8, 0, 6.2)
+const GOALS_SIZE := 1.0
+## Monuments stand beside the gates, away from the middle: metres to the side and to the front.
+const MONUMENT := Vector2(2.75, 3.0)
+## Extra strings of bunting for a finished village, between two POLES each.
+const FEAST_LINES: Array[Vector2i] = [Vector2i(1, 8), Vector2i(2, 7), Vector2i(3, 6)]
 
 ## Sign texts [from, to] metres from the camera: they fade in over the first band and out over the
 ## second. So a text never lies across the screen, and none is a smudge far away.
@@ -55,6 +79,11 @@ var stall_spot: Area3D
 var tent_spot: Area3D
 var villagers: Node3D
 var coins: Node3D
+var goal_board: Node3D
+## The flame of the fire place, null while nobody sits there.
+var flame: MeshInstance3D
+## Ids of the levels whose monument stands here.
+var monuments: Array[String] = []
 
 var _rng := RandomNumberGenerator.new()
 var _sails: Node3D
@@ -114,7 +143,13 @@ func _ready() -> void:
 	villagers = VillagersScript.new()
 	villagers.name = "Villagers"
 	villagers.places = FRIEND_SPOTS
+	villagers.host_place = HOST_SPOT
+	villagers.fire = FIRE
+	for i in Decor.SEATS:
+		villagers.seats.append(Decor.seat(FIRE, i))
 	add_child(villagers)
+	if villagers.sitting > 0:
+		_light_fire()
 	coins = CoinsScript.new()
 	coins.name = "Coins"
 	add_child(coins)
@@ -123,7 +158,21 @@ func _ready() -> void:
 		signs.append(gate.get_node("NameLabel"))
 	for label: Label3D in get_node("Board").get_children():
 		signs.append(label)
+	signs.append(goal_board.texts)
 	Game.state_changed.connect(_on_state_changed)
+	_celebrate.call_deferred()
+
+
+## Once in the life of a save: the first visit after the last level was finished.
+func _celebrate() -> void:
+	if Game.save.hub_party or not Game.is_playing() or not Game.all_levels_done():
+		return
+	Game.save.hub_party = true
+	Game._save()
+	var show := FireworksScript.new()
+	show.name = "Fireworks"
+	add_child(show)
+	Game.toast.emit("Bütün adalar tamam! Köyde bayram var ★")
 
 
 func _on_state_changed(state: int) -> void:
@@ -143,6 +192,9 @@ func _process(delta: float) -> void:
 	_sails.rotation.z = -_time * 0.6
 	_marker.position.y = _marker_height + 0.25 * absf(sin(_time * 3.0))
 	_marker.rotation.y = _time * 1.5
+	if flame:
+		flame.scale = Vector3(1.0 + 0.07 * sin(_time * 9.0), 1.0 + 0.13 * sin(_time * 7.3) + 0.06 * sin(_time * 17.0), 1.0 + 0.07 * cos(_time * 8.1))
+		flame.rotation.y = 0.3 * sin(_time * 1.7)
 	_update_signs()
 	_update_card()
 
@@ -257,6 +309,7 @@ func _build_middle() -> void:
 	for i in LAMPS.size():
 		parts.post("hub_lamp", around(LAMPS[i].x, LAMPS[i].y), i * 0.5, 0.26, 3.1)
 	_build_board(parts)
+	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
 	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
 	parts.finish()
@@ -269,6 +322,40 @@ func _build_middle() -> void:
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sails.add_child(look)
 	add_child(_sails)
+
+
+## What stands in the village for the player's progress, and the goal board.
+func _build_progress(parts: HubParts) -> void:
+	Decor.fire_place(parts, FIRE)
+	Decor.treasure_case(parts, CASE, HubParts.yaw_to(CASE, SPAWN + Vector3(-1, 0, -2)))
+	var turn := HubParts.yaw_to(GOALS, SPAWN + Vector3(0, 0, 1.5))
+	Decor.goal_board(parts, GOALS, turn, GOALS_SIZE)
+	goal_board = GoalsScript.new()
+	goal_board.name = "Goals"
+	goal_board.transform = Parts.at(GOALS, Vector3.ONE * GOALS_SIZE, Vector3(0, turn, 0))
+	add_child(goal_board)
+	for i in Game.LEVELS.size():
+		if Game.level_record(Game.LEVELS[i].id).done:
+			var foot := monument_place(i, Game.LEVELS.size())
+			Decor.monument(parts, Game.LEVELS[i].id, foot, HubParts.yaw_to(foot, Vector3.ZERO))
+			monuments.append(Game.LEVELS[i].id)
+
+
+static func monument_place(index: int, count: int) -> Vector3:
+	var angle := gate_angle(index, count)
+	var gate := Transform3D(Basis(Vector3.UP, HubParts.yaw_to(around(angle, 1.0), Vector3.ZERO)), around(angle, GATE_REACH))
+	# Seen from the square +X of a gate is to the right.
+	return gate * Vector3(MONUMENT.x * (1.0 if angle >= 0.0 else -1.0), 0, MONUMENT.y)
+
+
+func _light_fire() -> void:
+	flame = MeshInstance3D.new()
+	flame.name = "Flame"
+	flame.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	flame.mesh = Decor.flame()
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.position = FIRE + Vector3.UP * 0.12
+	add_child(flame)
 
 
 ## Totals of all levels, turned to the arriving player.
@@ -308,8 +395,15 @@ func _build_houses() -> void:
 	for i in POLES.size():
 		line.pole(around(POLES[i].x, POLES[i].y), POLE_HEIGHT, HubParts.FLAGS[i % 3])
 		if i > 0:
-			line.bunting(around(POLES[i - 1].x, POLES[i - 1].y, POLE_HEIGHT - 0.1), around(POLES[i].x, POLES[i].y, POLE_HEIGHT - 0.1))
+			line.bunting(_pole_top(i - 1), _pole_top(i))
+	if Game.all_levels_done():
+		for pair in FEAST_LINES:
+			line.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
 	line.finish()
+
+
+static func _pole_top(index: int) -> Vector3:
+	return around(POLES[index].x, POLES[index].y, POLE_HEIGHT - 0.1)
 
 
 func _build_gates() -> void:
@@ -469,6 +563,12 @@ func _free_lawn(pos: Vector3) -> bool:
 			return false
 	for i in count:
 		if pos.distance_to(around(gate_angle(i, count), GATE_REACH)) < 3.5:
+			return false
+	for spot: Vector3 in [CASE, GOALS, FIRE]:
+		if pos.distance_to(spot) < 2.0:
+			return false
+	for i in count:
+		if pos.distance_to(monument_place(i, count)) < 0.9:
 			return false
 	for spot in HOUSES + [STALL, TENT, MILL]:
 		if pos.distance_to(around(spot.x, spot.y)) < 3.4:

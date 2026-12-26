@@ -5,6 +5,7 @@ extends Area3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 const MODEL := "treasure_acorn"
 const FLOAT_HEIGHT := 0.95
 const REACH := 0.95
@@ -104,6 +105,7 @@ func _on_body_entered(_body: Node3D) -> void:
 	_hum.stop()
 	_sparkles.visible = false
 	Sfx.play(&"friend", 1.25)
+	Haptics.tap(&"treasure")
 	Sfx.play(&"coin", 0.7)
 	Fx.treasure(self, global_position + Vector3.UP * FLOAT_HEIGHT)
 	var tween := create_tween().set_parallel()

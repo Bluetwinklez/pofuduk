@@ -42,7 +42,7 @@ const PLANT_RANGE := 34.0
 ## Sections farther away than this are drawn as plain shapes.
 const FULL_RANGE := 72.0
 ## Gold, silver, bronze in seconds, from the time of the test bot (tests/d_desert_run.gd).
-const MEDAL_TIMES: Array[float] = [80.0, 150.0, 280.0]
+const MEDAL_TIMES: Array[float] = [90.0, 160.0, 280.0]
 
 const SPAWN := Vector3(0, 0, 8)
 
@@ -66,16 +66,18 @@ const DRUMS: Array[Array] = [
 ]
 ## Cracked stones (3 m wide): the first one, three on the aqueduct, then the shortcut.
 const PLATES: Array[Vector3] = [
-	Vector3(37, 6.5, -57.9),
-	Vector3(37, 7.4, -85.7), Vector3(37, 7.8, -97), Vector3(35.4, 8, -102.2),
+	Vector3(37, 6.5, -59.65),
+	Vector3(37, 7.4, -87.15), Vector3(37, 7.8, -101.1), Vector3(33.6, 8, -104),
 	Vector3(24.4, 6.6, -63.4), Vector3(23, 7.2, -76.1), Vector3(24.2, 7.6, -88.8), Vector3(26.6, 8, -101.4),
 ]
+## Wider stones, where a running jump needs the room: index into PLATES -> width.
+const PLATE_SIZES := {0: 3.6, 1: 3.6, 2: 3.6}
 ## Flat stone floors: centre of the top, size.
 const FLOORS: Array[Array] = [
 	[Vector3(28, 6.03, -44), Vector3(4.2, 1.0, 8.0)],
 	[Vector3(14.4, 9, -131.8), Vector3(8.0, 1.0, 3.8)],
 	[Vector3(14.4, 14.03, -155), Vector3(8.0, 1.0, 4.2)],
-	[Vector3(37, 7.6, -91.6), Vector3(4.2, 1.0, 3.8)],
+	[Vector3(37, 7.6, -92.85), Vector3(4.2, 1.0, 6.1)],
 ]
 ## Arches of the aqueduct that can be walked on, 6 m along X: middle of the top. The last one is a
 ## dive away from the others.
@@ -529,6 +531,7 @@ func _build_machines() -> void:
 	for i in PLATES.size():
 		var plate := PlateScript.new()
 		plate.sand = true
+		plate.size = PLATE_SIZES.get(i, PlateScript.SIZE)
 		_put(plate, "Plate%d" % i, PLATES[i])
 	for i in SLABS.size():
 		var slab := SlabScript.new()

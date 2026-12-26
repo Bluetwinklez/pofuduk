@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const TouchControlsScript := preload("res://scripts/touch_controls.gd")
 const Look := preload("res://scripts/look.gd")
+const AssistScript := preload("res://scripts/assist.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -20,10 +21,19 @@ const TOAST_FADE := 0.4
 const CHOICES := {
 	"quality": {"name": "Görüntü", "values": ["Düşük", "Orta", "Yüksek"]},
 	"button_size": {"name": "Düğme boyutu", "values": ["Küçük", "Normal", "Büyük"]},
+	"game_speed": {"name": "Oyun hızı", "values": ["%100", "%85", "%70"]},
 }
-const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el"}
+const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el",
+	"haptics": "Titreşim", "fall_assist": "Düşünce yardım"}
 ## Order on the settings page, left column and right column in turn.
 const SETTING_ORDER: Array[String] = ["sensitivity", "cam_assist", "music", "shake", "sound", "left_handed", "quality", "button_size"]
+## The second page of the settings, and what its rows mean.
+const COMFORT_ORDER: Array[String] = ["game_speed", "haptics", "pad_sensitivity", "fall_assist"]
+const COMFORT_NOTES: Array[String] = [
+	"Oyun hızı: yalnız oynarken yavaşlar, bölüm saati de. Madalyalar aynı kalır.",
+	"Kol kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.",
+	"Düşünce yardım: 3 düşüşten sonra bir kalkan, 5 düşüşten sonra yer atlama önerilir.",
+]
 const SETTING_NAME_WIDTH := 212.0
 const SETTING_WIDTH := 328.0
 ## Step of one press on - / + for each numeric setting, with its limits.
@@ -31,6 +41,9 @@ const STEPS := {
 	"sensitivity": {"name": "Kamera hızı", "step": 0.2, "min": 0.4, "max": 2.0},
 	"music": {"name": "Müzik", "step": 0.1, "min": 0.0, "max": 1.0},
 	"sound": {"name": "Sesler", "step": 0.1, "min": 0.0, "max": 1.0},
+}
+const COMFORT_STEPS := {
+	"pad_sensitivity": {"name": "Kol kamerası", "step": 0.2, "min": 0.4, "max": 2.0},
 }
 const INK := Color(0.12, 0.16, 0.28)
 const PANEL := Color("26386b")
@@ -126,6 +139,13 @@ var settings_panel: PanelContainer
 var settings_back_button: Button
 var pause_settings_button: Button
 var settings_grid: GridContainer
+var comfort_page: VBoxContainer
+var comfort_grid: GridContainer
+var settings_general_tab: Button
+var settings_comfort_tab: Button
+var speed_buttons: Array[Button] = []
+var comfort_minus: Dictionary = {}  # setting key -> Button
+var comfort_plus: Dictionary = {}
 var quality_buttons: Array[Button] = []
 var size_buttons: Array[Button] = []
 var toggle_buttons: Dictionary = {}  # setting key -> Button
@@ -412,6 +432,11 @@ func _ready() -> void:
 	flash.modulate.a = 0.0
 	_edge_to_edge.append(flash)
 	touch.pause_button = pause_button
+	# Above the touch controls, so that it sees a touch first; below every menu.
+	var assist := AssistScript.new()
+	root.add_child(assist)
+	root.move_child(assist, top_bar.get_index() + 1)
+	assist.setup(SIDE, MARGIN)
 
 	get_viewport().size_changed.connect(_fit_root)
 	Native.safe_area_changed.connect(_fit_root)
@@ -492,6 +517,7 @@ func _fit_root() -> void:
 		part.offset_bottom = (view.y - to.y) / factor
 	var columns := 1 if factor > 1.0 else 2
 	settings_grid.columns = columns
+	comfort_grid.columns = columns
 	help_grid.columns = columns
 	_place_gate_card.call_deferred()
 
@@ -945,19 +971,60 @@ func _build_settings() -> void:
 	settings_panel = parts[1]
 	var column: VBoxContainer = parts[2]
 	column.add_theme_constant_override("separation", 14)
-	_heading(column, "Ayarlar", 42)
+	var tabs := _row(column, 12)
+	_heading(tabs, "Ayarlar", 42).custom_minimum_size = Vector2(SETTING_NAME_WIDTH, 0)
+	settings_general_tab = _button(tabs, "Genel", Vector2(210, 76), func() -> void: _show_settings_page(false))
+	settings_comfort_tab = _button(tabs, "Rahatlık", Vector2(210, 76), func() -> void: _show_settings_page(true))
 	settings_grid = _grid(column, 24, 12)
 	for key in SETTING_ORDER:
-		var row := _row(settings_grid, 10)
-		_setting_name(row, STEPS[key].name if STEPS.has(key) else CHOICES[key].name if CHOICES.has(key) else TOGGLES[key])
-		if STEPS.has(key):
-			_build_stepper(row, key)
-		elif CHOICES.has(key):
-			_build_choice(row, key, quality_buttons if key == "quality" else size_buttons)
-		else:
-			toggle_buttons[key] = _button(row, "", Vector2(SETTING_WIDTH, 86),
-					func() -> void: Game.set_setting(key, not Game.setting(key)))
+		_build_setting(settings_grid, key)
+	comfort_page = _column(column, 14)
+	comfort_page.alignment = BoxContainer.ALIGNMENT_BEGIN
+	comfort_grid = _grid(comfort_page, 24, 12)
+	for key in COMFORT_ORDER:
+		_build_setting(comfort_grid, key)
+	for text in COMFORT_NOTES:
+		var note := _label(comfort_page, text, 23, CREAM)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	comfort_page.visible = false
 	settings_back_button = _back_button(column)
+
+
+func _build_setting(grid: GridContainer, key: String) -> void:
+	var row := _row(grid, 10)
+	var steps := STEPS.has(key) or COMFORT_STEPS.has(key)
+	_setting_name(row, _step_info(key).name if steps else CHOICES[key].name if CHOICES.has(key) else TOGGLES[key])
+	if STEPS.has(key):
+		_build_stepper(row, key, minus_buttons, plus_buttons)
+	elif steps:
+		_build_stepper(row, key, comfort_minus, comfort_plus)
+	elif CHOICES.has(key):
+		_build_choice(row, key, _choice_buttons(key))
+	else:
+		toggle_buttons[key] = _button(row, "", Vector2(SETTING_WIDTH, 86),
+				func() -> void: Game.set_setting(key, not Game.setting(key)))
+
+
+## Turns to a page of the settings. The panel keeps the size of the first page, so that the tabs
+## and "Geri" stay where they are.
+func _show_settings_page(comfort: bool) -> void:
+	comfort_page.custom_minimum_size = settings_grid.get_combined_minimum_size()
+	settings_grid.visible = not comfort
+	comfort_page.visible = comfort
+	settings_general_tab.theme_type_variation = &"" if comfort else &"Primary"
+	settings_comfort_tab.theme_type_variation = &"Primary" if comfort else &""
+
+
+func _step_info(key: String) -> Dictionary:
+	return STEPS[key] if STEPS.has(key) else COMFORT_STEPS[key]
+
+
+func _choice_buttons(key: String) -> Array[Button]:
+	match key:
+		"quality": return quality_buttons
+		"game_speed": return speed_buttons
+	return size_buttons
 
 
 func _grid(parent: Node, across: int, down: int) -> GridContainer:
@@ -1014,12 +1081,12 @@ func _setting_name(row: HBoxContainer, text: String) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
-func _build_stepper(row: HBoxContainer, key: String) -> void:
-	minus_buttons[key] = _button(row, "−", Vector2(100, 86), func() -> void: _step_setting(key, -1))
+func _build_stepper(row: HBoxContainer, key: String, minus: Dictionary, plus: Dictionary) -> void:
+	minus[key] = _button(row, "−", Vector2(100, 86), func() -> void: _step_setting(key, -1))
 	value_labels[key] = _label(row, "", 32, Color.WHITE, true)
 	value_labels[key].custom_minimum_size = Vector2(112, 86)
-	plus_buttons[key] = _button(row, "+", Vector2(100, 86), func() -> void: _step_setting(key, 1))
-	for button: Button in [minus_buttons[key], plus_buttons[key]]:
+	plus[key] = _button(row, "+", Vector2(100, 86), func() -> void: _step_setting(key, 1))
+	for button: Button in [minus[key], plus[key]]:
 		button.add_theme_font_size_override("font_size", 44)
 
 
@@ -1124,6 +1191,8 @@ func _open_overlay(overlay: String) -> void:
 	if overlay == "shop":
 		Game.cancel_preview()  # hats are tried on by the animal that is played
 		_show_shop_page(false)
+	elif overlay == "settings":
+		_show_settings_page(false)
 	_show_screens()
 	if overlay == "settings" or overlay == "help":
 		_appear(settings_panel if overlay == "settings" else help_panel)
@@ -1364,7 +1433,7 @@ func _hat_action() -> void:
 
 
 func _step_setting(key: String, direction: int) -> void:
-	var info: Dictionary = STEPS[key]
+	var info := _step_info(key)
 	var value := snappedf(float(Game.setting(key)) + direction * info.step, info.step)
 	Game.set_setting(key, clampf(value, info.min, info.max))
 
@@ -1375,12 +1444,17 @@ func _refresh_settings() -> void:
 		value_labels[key].text = "%.1f" % value if key == "sensitivity" else "%%%d" % roundi(value * 100.0)
 		minus_buttons[key].disabled = value <= STEPS[key].min + 0.001
 		plus_buttons[key].disabled = value >= STEPS[key].max - 0.001
+	for key: String in COMFORT_STEPS:
+		var value := float(Game.setting(key))
+		value_labels[key].text = "%.1f" % value
+		comfort_minus[key].disabled = value <= COMFORT_STEPS[key].min + 0.001
+		comfort_plus[key].disabled = value >= COMFORT_STEPS[key].max - 0.001
 	for key: String in toggle_buttons:
 		var on := bool(Game.setting(key))
 		toggle_buttons[key].text = "Açık" if on else "Kapalı"
 		toggle_buttons[key].theme_type_variation = &"Primary" if on else &""
 	for key: String in CHOICES:
-		var buttons := quality_buttons if key == "quality" else size_buttons
+		var buttons := _choice_buttons(key)
 		for i in buttons.size():
 			buttons[i].theme_type_variation = &"ChoiceOn" if int(Game.setting(key)) == i else &"Choice"
 	_place_gate_card.call_deferred()
@@ -1397,6 +1471,8 @@ func show_gate(id: String) -> void:
 	_fill_stars(gate_stars, int(record.stars))
 	_fill_treasures(gate_treasures, id)
 	gate_treasure_label.text = "%d/%d" % [Game.level_treasures(id), Game.TREASURES_PER_LEVEL]
+	if Game.level_coins_text(id) != "":
+		gate_treasure_label.text += "   " + Game.level_coins_text(id)
 	var medal: int = clampi(record.medal, 0, 3)
 	gate_best.text = "En iyi süre: %s" % format_time(record.best_time) if record.best_time > 0.0 else "Henüz bitmedi"
 	if record.best_time > 0.0 and medal > 0:

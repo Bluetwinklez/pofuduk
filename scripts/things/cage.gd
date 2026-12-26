@@ -3,6 +3,7 @@ extends StaticBody3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Haptics := preload("res://scripts/haptics.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const SIZE := 1.6
 ## Beyond this the friend (one mesh, about 1,100 triangles) is drawn as a few soft blobs.
@@ -70,6 +71,7 @@ func hit(_from: Node3D, _kind: StringName) -> void:
 	Game.toast.emit("Arkadaşını kurtardın! %d/%d" % [Game.friends_rescued + 1, Game.friends_total])
 	Game.rescue_friend()
 	Sfx.play(&"cage")
+	Haptics.tap(&"friend")
 	Game.shake.emit(0.25)
 	_burst()
 	_celebrate()
