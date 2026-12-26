@@ -97,9 +97,11 @@ const GATE_FAR := Vector2(40.0, 48.0)
 ## The names of the stall and the tent only come near their building: farther off they were cut by
 ## the counter and the posts in front of them.
 const HANGING_FAR := Vector2(11.0, 13.0)
-## The camera looks up a little more than in the levels and keeps a wider opening on screens that are
-## not wide, so that the signs of all gates stand clear of the buttons at the top.
+## Around the arrival the camera looks up a little more than elsewhere, and in the whole village it
+## keeps a wider opening on screens that are not wide: the signs of all gates stand clear of the
+## buttons at the top. Only around the arrival: the lower camera would stand behind the lamps.
 const CAMERA_PITCH := deg_to_rad(-14.0)
+const PITCH_REACH := 4.5
 const CAMERA_ACROSS := 80.0
 ## Seen from the side a text fades between these (1 = straight from the front).
 const SIGN_FACING := Vector2(0.18, 0.42)
@@ -108,7 +110,7 @@ const CARD_NEAR := 3.4
 const CARD_LEFT := 4.0
 
 ## Read by camera_rig.gd.
-var camera_view := {"pitch": CAMERA_PITCH, "across": CAMERA_ACROSS}
+var camera_view := {"across": CAMERA_ACROSS}
 var portals: Array[Node3D] = []
 var stall_spot: Area3D
 var tent_spot: Area3D
@@ -169,6 +171,7 @@ func _ready() -> void:
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	Game.kill_y = FALL_HEIGHT
 	_build_sky()
+	_build_camera_hint()
 	_build_ground()
 	_build_middle()
 	_build_houses()
@@ -281,6 +284,16 @@ func _update_card() -> void:
 	if id != _gate_told:
 		_gate_told = id
 		Game.gate_near.emit(id)
+
+
+## Read by camera_rig.gd.
+func _build_camera_hint() -> void:
+	var place := Node3D.new()
+	place.name = "ArrivalView"
+	place.position = SPAWN
+	place.set_meta(&"camera", {"radius": PITCH_REACH, "pitch": CAMERA_PITCH})
+	place.add_to_group(&"camera_hint")
+	add_child(place)
 
 
 # --- Sky ----------------------------------------------------------------------------------------

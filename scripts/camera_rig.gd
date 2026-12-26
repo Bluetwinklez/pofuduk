@@ -180,9 +180,7 @@ var _recentre := 0.0  ## seconds left
 var _far := 0.0  ## metres added by the hint of this place
 var _hint_pitch := PITCH_DEFAULT
 var _boss: Node3D
-## A level may ask for a view of its own: `camera_view` = {pitch (radians), across (least horizontal
-## opening, degrees)}.
-var _rest_pitch := PITCH_DEFAULT
+## A level may ask for a wider view: `camera_view` = {across (least horizontal opening, degrees)}.
 var _least_across := MIN_HORIZONTAL_FOV
 
 
@@ -199,10 +197,7 @@ func _ready() -> void:
 	var level := get_parent().get_node_or_null(^"Level")
 	var view: Variant = level.get(&"camera_view") if level else null
 	if view is Dictionary:
-		_rest_pitch = view.get("pitch", PITCH_DEFAULT)
 		_least_across = view.get("across", MIN_HORIZONTAL_FOV)
-		pitch = _rest_pitch
-		_hint_pitch = _rest_pitch
 	Game.look_input.connect(_on_look_input)
 	Game.recentre_requested.connect(recentre)
 	Game.shake.connect(_on_shake)
@@ -215,6 +210,8 @@ func _ready() -> void:
 			target.connect(&"impact", _on_impact)
 		yaw = target.global_rotation.y
 		_focus = target.global_position
+		pitch = _pitch_at(_focus)
+		_hint_pitch = pitch
 		_update_view(0.0)
 
 
@@ -226,7 +223,7 @@ func _process(delta: float) -> void:
 		_title_time += delta
 		_blend = 0.0
 		yaw = target.global_rotation.y
-		pitch = _rest_pitch
+		pitch = _pitch_at(target.global_position)
 	else:
 		_blend = minf(_blend + delta / TITLE_BLEND_SECONDS, 1.0)
 	if Game.is_playing():
@@ -311,13 +308,22 @@ func _use_hint(delta: float) -> void:
 		_boss = boss
 		hint = BOSS_HINT
 	else:
-		for place: Node3D in get_tree().get_nodes_in_group(HINT_GROUP):
-			var wants: Dictionary = place.get_meta(&"camera", {})
-			if place.global_position.distance_to(target.global_position) < float(wants.get("radius", 0.0)):
-				hint = wants
-				break
+		hint = _hint_at(target.global_position)
 	_far = lerpf(_far, float(hint.get("distance", 0.0)), 1.0 - exp(-HINT_RATE * delta))
-	_hint_pitch = float(hint.get("pitch", _rest_pitch))
+	_hint_pitch = float(hint.get("pitch", PITCH_DEFAULT))
+
+
+## What the place of this kind at `pos` asks for, {} where there is none.
+func _hint_at(pos: Vector3) -> Dictionary:
+	for place: Node3D in get_tree().get_nodes_in_group(HINT_GROUP):
+		var wants: Dictionary = place.get_meta(&"camera", {})
+		if place.global_position.distance_to(pos) < float(wants.get("radius", 0.0)):
+			return wants
+	return {}
+
+
+func _pitch_at(pos: Vector3) -> float:
+	return float(_hint_at(pos).get("pitch", PITCH_DEFAULT))
 
 
 ## Shows more of the way in front of a running player.
@@ -737,7 +743,7 @@ func _on_impact(power: float) -> void:
 ## Cut to the checkpoint instead of sweeping across the level.
 func _on_respawn(xform: Transform3D) -> void:
 	yaw = xform.basis.get_euler().y
-	pitch = _rest_pitch
+	pitch = _pitch_at(xform.origin)
 	_focus = xform.origin
 	_arm = _reach()
 	_since_look = 0.0
@@ -755,7 +761,7 @@ func _on_respawn(xform: Transform3D) -> void:
 	_search_angle = -1
 	_search_position = Vector3.ZERO
 	_search_yaw = 0.0
-	_search_pitch = _rest_pitch
+	_search_pitch = pitch
 	_search_distance = _reach()
 	_search_most = 0.0
 	_search_best = NAN
