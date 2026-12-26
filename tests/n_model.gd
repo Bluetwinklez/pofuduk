@@ -120,7 +120,16 @@ func _check_friend(id: String) -> void:
 	var kept: Dictionary = PlayerModel._models["friend_" + id]
 	PlayerModel._models["friend_" + id] = {}
 	PlayerModel._friends.erase(id)
-	_expect(_triangles(PlayerModel.friend(id)[0]) > 1500, id + ": friend without a file")
+	var whole := 0
+	var model: Node3D = PlayerModel.build(id)
+	for part in model.get_children():
+		if part is MeshInstance3D:
+			whole += _triangles(part.mesh)
+	model.free()
+	var made: Array = PlayerModel.friend(id)
+	print("friend %-8s without a file: near %d far %d, animal %d" % [id, _triangles(made[0]), _triangles(made[1]), whole])
+	_expect(made[0] != meshes[0] and _triangles(made[0]) == whole and whole > _triangles(meshes[0]), id + ": friend without a file")
+	_expect(made[1] != meshes[1] and _triangles(made[1]) > 0, id + ": far friend without a file")
 	PlayerModel._models["friend_" + id] = kept
 	PlayerModel._friends.erase(id)
 

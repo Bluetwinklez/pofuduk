@@ -18,43 +18,41 @@ def spot(s, x, z, w, h, y0, y1, n) = revolve([(0, 0.1 * s), (0.5, y0 * s), (0, y
 def put(m, x, y, z, yaw, pitch) = m | rot(pitch, 0, -yaw) | move(x, y, z)
 _white = (1.0, 0.985, 0.95)
 _ink = (0.12, 0.09, 0.17)
-_pink = (1.0, 0.56, 0.62)
-# One eye of size s in four layers: white, iris, pupil, two highlights. `side` is -1 or 1.
-def eye_white(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.5, s * 1.2, 0, 0, seg(12), 5) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(60)
-def eye_iris(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, -0.01, 0.84, 0.98, 0.20, 0.31, seg(14)) | put(side * x, y, z, side * yaw, pitch) | smooth(50)
-def eye_pupil(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, 0.03, 0.63, 0.82, 0.26, 0.325, seg(12)) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(50)
-def eye_light(s, side, x, y, z, yaw, pitch) = spot(s, 0.09 - side * 0.03, 0.23, 0.26, 0.31, 0.29, 0.34, 7) | add(spot(s, -0.11 - side * 0.03, -0.21, 0.13, 0.14, 0.27, 0.32, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
 # A plain dark eye: one glossy ball with its highlights.
-def eye_ball(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.44, s * 1.22, 0, 0.05, seg(14), 6) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(60)
+def eye_ball(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.44, s * 1.22, 0, 0.05, seg(12), 5) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(60)
 def eye_gleam(s, side, x, y, z, yaw, pitch) = spot(s, 0.12 - side * 0.04, 0.25, 0.32, 0.36, 0.18, 0.245, 8) | add(spot(s, -0.14 - side * 0.04, -0.22, 0.15, 0.16, 0.19, 0.24, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
 # Mitten arm hanging from the shoulder (x, y, z); `out` is how far it stands off the body.
 def limb(m, side, x, z, out) = m | rot(8, side * -out, 0) | move(side * x, 0, z)
 # Short leg on a round shoe.
 def leg(w, z) = blob(w, w, z * 1.5, 0, 0.3, seg(8), 4) | move(0, -0.01, z * 0.75)
 
-_fur = (1.0, 0.84, 0.30)
-_beak = (1.0, 0.57, 0.16)
+_fur = (1.0, 0.84, 0.16)
+_beak = (1.0, 0.49, 0.045)
 _hz = 0.80
 
-Body = blob(0.56, 0.52, 0.48, 0.16, 0.2, seg(18), 8) | move(0, 0, 0.34) | mat("fur", color=_fur) | smooth(60)
-Body_belly = blob(0.56, 0.52, 0.48, 0.16, 0.2, seg(18), 8) | scale(1.025) | intersect(front(0, -0.04, 0.40, 0.38, 16)) | move(0, 0, 0.34) | mat("cream", color=(1.0, 0.94, 0.66)) | smooth(60)
+Body = blob(0.55, 0.50, 0.48, 0.12, 0.22, seg(12), 6) | move(0, 0, 0.34) | mat("fur", color=_fur) | smooth(35)
+Body_belly = blob(0.55, 0.50, 0.48, 0.12, 0.22, seg(12), 6) | scale(1.025) | intersect(front(0, -0.04, 0.40, 0.38, 16)) | move(0, 0, 0.34) | mat("cream", color=(1.0, 0.93, 0.72)) | smooth(60)
 
-_headshape = blob(0.86, 0.78, 0.70, 0.08, 0.32, seg(24), 12)
-Head = _headshape | move(0, 0, _hz) | mat("fur", color=_fur) | smooth(60)
-def tuft(l, w, a, b) = blob(w, w * 0.7, l, -0.3, 0, 8, 4) | move(0, 0, l * 0.4) | rot(a, b, 0) | move(0, -0.03, _hz + 0.325)
-Head_tuft = tuft(0.17, 0.085, 14, 8) | add([tuft(0.14, 0.075, 22, 46), tuft(0.14, 0.075, 22, -40)]) | mat("fur", color=_fur) | smooth(60)
-Head_beak = blob(0.27, 0.24, 0.155, 0.05, 0.15, seg(12), 6) | rot(-4, 0, 0) | move(0, 0.385, _hz - 0.085) | mat("beak", color=_beak) | smooth(60)
-Head_blush = _headshape | scale(1.018) | intersect(front(0.29, -0.115, 0.13, 0.085, 10)) | mirror(x) | move(0, 0, _hz) | mat("pink", color=(1.0, 0.62, 0.36)) | smooth(60)
-Head_ink = eye_ball(0.165, 1, 0.215, 0.33, _hz + 0.0, 24, 0) | add(eye_ball(0.165, -1, 0.215, 0.33, _hz + 0.0, 24, 0))
-Head_light = eye_gleam(0.165, 1, 0.215, 0.33, _hz + 0.0, 24, 0) | add(eye_gleam(0.165, -1, 0.215, 0.33, _hz + 0.0, 24, 0))
+_headshape = blob(0.82, 0.75, 0.68, 0.10, 0.30, seg(14), 7)
+Head = _headshape | move(0, 0, _hz) | mat("fur", color=_fur) | smooth(35)
+def tuft(l, w, a, b) = blob(w, w * 0.7, l, -0.15, 0.2, 6, 4) | move(0, 0, l * 0.4) | rot(a, b, 0) | move(0, -0.03, _hz + 0.325)
+Head_tuft = tuft(0.17, 0.085, 14, 8) | add([tuft(0.17, 0.085, 8, 58), tuft(0.17, 0.085, 8, -58)]) | mat("fur", color=_fur) | smooth(35)
+Head_beak = blob(0.25, 0.24, 0.16, 0.05, 0.15, seg(10), 4) | rot(-4, 0, 0) | move(0, 0.385, _hz - 0.085) | mat("beak", color=_beak) | smooth(35)
+Head_ink = eye_ball(0.195, 1, 0.215, 0.318, _hz + 0.0, 24, 12) | add(eye_ball(0.195, -1, 0.215, 0.318, _hz + 0.0, 24, 12))
+Head_light = eye_gleam(0.195, 1, 0.215, 0.318, _hz + 0.0, 24, 12) | add(eye_gleam(0.195, -1, 0.215, 0.318, _hz + 0.0, 24, 12))
 
-_wing = blob(0.12, 0.23, 0.36, 0.05, 0.2, seg(12), 7) | rot(-6, 0, 0) | move(0, -0.01, -0.13)
-ArmR = limb(_wing, 1, 0.225, 0.485, 32) | mat("fur", color=_fur) | smooth(60)
-ArmL = limb(_wing, -1, 0.225, 0.485, 32) | mat("fur", color=_fur) | smooth(60)
+_wing = blob(0.15, 0.18, 0.34, 0.20, 0.15, seg(8), 5) | rot(-6, 0, 0) | move(0, -0.01, -0.13)
+ArmR = limb(_wing, 1, 0.225, 0.485, 32) | mat("fur", color=_fur) | smooth(35)
+ArmL = limb(_wing, -1, 0.225, 0.485, 32) | mat("fur", color=_fur) | smooth(35)
 
-Tail = blob(0.20, 0.16, 0.36, 0.55, 0.0, seg(10), 6) | move(0, 0, 0.12) | rot(58, 0, 0) | move(0, -0.18, 0.24) | mat("fur", color=_fur) | smooth(60)
+Tail = blob(0.20, 0.16, 0.36, 0.55, 0.0, seg(8), 4) | move(0, 0, 0.12) | rot(58, 0, 0) | move(0, -0.18, 0.24) | mat("fur", color=_fur) | smooth(35)
 
-def toe(x, a) = blob(0.10, 0.17, 0.085, 0, 0.2, 6, 4) | move(0, 0.075, 0) | rot(0, 0, a) | move(x, 0.05, 0.043)
-def foot(side) = leg(0.10, 0.12) | add([blob(0.21, 0.24, 0.12, 0.2, 0.2, seg(10), 4) | move(0, 0.03, 0.06), toe(0, 0), toe(0.05, -24), toe(-0.05, 24)]) | move(side * 0.14, 0, 0) | mat("beak", color=_beak) | smooth(60)
+def foot(side) = leg(0.10, 0.12) | move(side * 0.14, 0, 0) | mat("beak", color=_beak) | smooth(35)
+def toes(side) = blob(0.10, 0.25, 0.09, 0.0, 0.25, 6, 4) | move(0, 0.065, 0.045) | add([blob(0.10, 0.22, 0.09, 0, 0.25, 6, 4) | move(x, 0.045, 0.043) for x in [-0.065, 0.065]]) | move(side * 0.14, 0, 0) | align_z0(0) | mat("beak", color=_beak) | smooth(35)
 FootR = foot(1)
 FootL = foot(-1)
+
+FootR_toes = toes(1)
+FootL_toes = toes(-1)
+
+Head_blush = _headshape | scale(1.018) | intersect(front(0.29, -0.115, 0.14, 0.085, 8)) | mirror(x) | move(0, 0, _hz) | mat("pink", color=(1.0, 0.64, 0.69)) | smooth(35)

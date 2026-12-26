@@ -39,12 +39,12 @@ const PIVOTS := {
 ## The right eye in the finished animal: middle, size (width), turned outwards and up in degrees,
 ## colour of the lid. `far` is how far the eye stands out, as a part of its size.
 const FACES := {
-	"chick": {"at": Vector3(0.215, 0.80, -0.33), "size": 0.165, "yaw": 24.0, "pitch": 0.0, "far": 0.33, "lid": Color(1.0, 0.84, 0.30)},
-	"cat": {"at": Vector3(0.20, 0.81, -0.315), "size": 0.21, "yaw": 23.0, "pitch": 0.0, "far": 0.46, "lid": Color(1.0, 0.68, 0.32)},
-	"rabbit": {"at": Vector3(0.185, 0.715, -0.305), "size": 0.20, "yaw": 23.0, "pitch": 0.0, "far": 0.33, "lid": Color(1.0, 0.965, 0.93)},
-	"frog": {"at": Vector3(0.235, 0.975, -0.115), "size": 0.235, "yaw": 16.0, "pitch": 2.0, "far": 0.46, "lid": Color(0.47, 0.80, 0.22)},
-	"fox": {"at": Vector3(0.18, 0.815, -0.315), "size": 0.155, "yaw": 22.0, "pitch": 2.0, "far": 0.33, "lid": Color(1.0, 0.47, 0.13)},
-	"penguin": {"at": Vector3(0.19, 0.855, -0.325), "size": 0.16, "yaw": 22.0, "pitch": 2.0, "far": 0.33, "lid": Color(1.0, 0.985, 0.95)},
+	"chick": {"at": Vector3(0.215, 0.8, -0.318), "size": 0.195, "yaw": 24.0, "pitch": 12.0, "far": 0.33, "lid": Color(1.0, 0.84, 0.16)},
+	"cat": {"at": Vector3(0.2, 0.81, -0.309), "size": 0.235, "yaw": 23.0, "pitch": 8.0, "far": 0.33, "lid": Color(1.0, 0.57, 0.22)},
+	"rabbit": {"at": Vector3(0.185, 0.715, -0.291), "size": 0.225, "yaw": 23.0, "pitch": 12.0, "far": 0.33, "lid": Color(0.99, 0.96, 0.985)},
+	"frog": {"at": Vector3(0.235, 0.975, -0.145), "size": 0.28, "yaw": 16.0, "pitch": 2.0, "far": 0.46, "lid": Color(0.48, 0.82, 0.16)},
+	"fox": {"at": Vector3(0.18, 0.815, -0.301), "size": 0.2, "yaw": 22.0, "pitch": 14.0, "far": 0.33, "lid": Color(1.0, 0.47, 0.13)},
+	"penguin": {"at": Vector3(0.19, 0.855, -0.313), "size": 0.205, "yaw": 22.0, "pitch": 14.0, "far": 0.33, "lid": Color(1.0, 0.985, 0.95)},
 }
 
 ## Where the lower edge of a hat sits: point in the finished animal, tilt in degrees
@@ -55,15 +55,18 @@ const HAT_SPOTS := {
 	"cat": {"at": Vector3(0, 1.08, 0.0), "tilt": Vector3(0, 0, 0), "size": 0.78},
 	"rabbit": {"at": Vector3(0, 0.96, -0.09), "tilt": Vector3(-8, 0, 0), "size": 0.66},
 	# The frog's eyes stand above its head: its hats perch on top of the two eye bumps.
-	"frog": {"at": Vector3(0, 1.055, -0.01), "tilt": Vector3(4, 0, 0), "size": 0.80},
+	"frog": {"at": Vector3(0, 1.075, -0.01), "tilt": Vector3(4, 0, 0), "size": 0.80},
 	"fox": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(0, 0, 0), "size": 0.76},
 	"penguin": {"at": Vector3(0, 1.045, 0.02), "tilt": Vector3(4, 0, 0), "size": 1.0},
+	"chick/party": {"at": Vector3(0, 1.045, 0.02), "tilt": Vector3(4, 0, 0), "size": 1.1},
+	"chick/knight": {"at": Vector3(0, 1.045, 0.02), "tilt": Vector3(4, 0, 0), "size": 1.09},
 	"chick/cap": {"at": Vector3(0, 1.05, 0.03), "tilt": Vector3(12, 0, 0), "size": 1.06},
 	"penguin/cap": {"at": Vector3(0, 1.06, 0.03), "tilt": Vector3(12, 0, 0), "size": 1.0},
 	"cat/cap": {"at": Vector3(0, 1.08, 0.0), "tilt": Vector3(8, 0, 0), "size": 0.78},
 	"fox/cap": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(8, 0, 0), "size": 0.76},
-	"frog/crown": {"at": Vector3(0, 1.065, -0.03), "tilt": Vector3(4, 0, 0), "size": 0.78},
-	"frog/flowers": {"at": Vector3(0, 1.055, -0.02), "tilt": Vector3(4, 0, 0), "size": 1.0},
+	"frog/tophat": {"at": Vector3(0, 1.095, -0.01), "tilt": Vector3(4, 0, 0), "size": 0.80},
+	"frog/crown": {"at": Vector3(0, 1.085, -0.03), "tilt": Vector3(4, 0, 0), "size": 0.78},
+	"frog/flowers": {"at": Vector3(0, 1.075, -0.02), "tilt": Vector3(4, 0, 0), "size": 1.0},
 	"chick/headphones": {"at": Vector3(0, 1.05, 0.0), "tilt": Vector3(0, 0, 0), "size": 1.0},
 	"cat/headphones": {"at": Vector3(0, 1.08, -0.08), "tilt": Vector3(0, 0, 0), "size": 1.05},
 	"rabbit/headphones": {"at": Vector3(0, 0.96, -0.08), "tilt": Vector3(0, 0, 0), "size": 0.95},
@@ -111,7 +114,7 @@ const TAIL_FITS := {
 ## The cape of an animal with a big tail ends higher (drop) and flies further back (flare).
 const CAPE_FITS := {"cat": {"drop": 0.8, "flare": 0.3}, "fox": {"drop": 0.62, "flare": 0.62}}
 ## Glasses that do not follow from FACES alone: size and shift.
-const GLASSES_FITS := {"frog": {"size": Vector3(1.05, 1.2, 1.0), "move": Vector3(0, 0, 0.01)}}
+const GLASSES_FITS := {"frog": {"size": Vector3(1.12, 1.24, 1.0), "move": Vector3(0, 0, -0.02)}}
 const INK_LINE := Color(0.12, 0.09, 0.17)
 
 static var _material: ShaderMaterial

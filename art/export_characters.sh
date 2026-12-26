@@ -12,9 +12,11 @@ for name in "$@"; do
   node art/bake_characters.mjs $work "models/$name.glb" || exit 1
   if [[ $name == animal_* ]]; then
     friend=friend_${name#animal_}
+    # Blobs of the far friend: fewer for these two keeps them as cheap as the others.
+    case $name in animal_chick) far=10;; animal_frog) far=8;; *) far=12;; esac
     sed 's/^Q = .*/Q = 0.42/' "art/$name.sculta" > build/art/_friend.sculta
     node $SCULTA eval --strict --scene --out $work build/art/_friend.sculta > build/art/_raw.log 2>&1 || { echo "$friend failed:"; cat build/art/_raw.log; exit 1; }
-    node art/bake_characters.mjs $work "models/$friend.glb" --one Near || exit 1
+    node art/bake_characters.mjs $work "models/$friend.glb" --one Near --far "$far" || exit 1
   fi
 done
 rm -f $work build/art/_friend.sculta build/art/_raw.log

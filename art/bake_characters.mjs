@@ -1,11 +1,12 @@
 // Turns a Sculta export into a small game model with baked shading.
 //
-//   node art/bake_characters.mjs in.glb out.glb [--one NAME]
+//   node art/bake_characters.mjs in.glb out.glb [--one NAME] [--far N]
 //
 // Objects called <Part> or <Part>_<detail> become one mesh per part. Triangles hidden inside other
 // objects of the same part are dropped. The vertex colours (screen colours, not linear) hold the
 // material colour, soft contact shadows and a light gradient. With --one everything becomes a
-// single mesh NAME plus a mesh Far made of a few soft blobs, for friends that stand still.
+// single mesh NAME plus a mesh Far made of a few soft blobs (at most N, else 12), for friends that
+// stand still.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const RAYS = 48;
@@ -225,13 +226,13 @@ function ball(mid, size, color, n = 7, m = 5) {
 function farBlobs(things) {
   const bulk = (t) => t.box.size.reduce((a, b) => a * b, 1);
   return join(things.filter((t) => Math.max(...t.box.size) > 0.16 && (/_belly/.test(t.name) || !PATCH.test(t.name)) && !/ink|white|iris|pupil|light|mouth|smile|line/.test(t.name))
-    .sort((a, b) => bulk(b) - bulk(a)).slice(0, 12)
+    .sort((a, b) => bulk(b) - bulk(a)).slice(0, farLimit)
     .map((t, i) => ball(t.box.mid, t.box.size.map((x) => Math.max(x, 0.03) * (/_belly/.test(t.name) ? 1.08 : 1)), t.col[0], i < 2 ? 7 : 6, i < 2 ? 5 : 4)));
 }
 
 function writeGlb(path, meshes) {
   const doc = {
-    asset: { version: "2.0", generator: "bake_characters.mjs" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [],
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [],
     accessors: [], bufferViews: [], buffers: [{}],
     materials: [{ name: "vertex", pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.85 } }],
   };
@@ -269,7 +270,9 @@ function writeGlb(path, meshes) {
   writeFileSync(path, Buffer.concat([intro, head, middle, ...chunks]));
 }
 
-const [source, target, , one] = process.argv.slice(2);
+const [source, target, ...options] = process.argv.slice(2);
+const option = (name) => options.includes(name) ? options[options.indexOf(name) + 1] : undefined;
+const one = option("--one"), farLimit = Number(option("--far") ?? 12);
 const things = readGlb(source);
 const groups = {};
 for (const thing of things) {
