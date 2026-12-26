@@ -12,6 +12,7 @@ extends Node3D
 ##   the fall help, or finishes the level. If that happens in the air, a fall into the depth before
 ##   the next safe step is still free.
 ## Everything that is shown on the screen is in scripts/challenge_hud.gd.
+## In a brave run the posts sleep: no challenge starts, by touch or by a hit. The card says why.
 
 const List := preload("res://scripts/things/challenge_list.gd")
 const Looks := preload("res://scripts/things/challenge_looks.gd")
@@ -112,7 +113,7 @@ func _ready() -> void:
 		node.position.y = 0.9
 		post.add_child(node)
 		post.look = MeshInstance3D.new()
-		post.look.mesh = Looks.post(List.medal(level_id, list[i]))
+		post.look.mesh = Looks.post(0 if Game.brave else List.medal(level_id, list[i]))
 		post.look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		post.look.visibility_range_end = POST_RANGE
 		post.add_child(post.look)
@@ -168,6 +169,8 @@ func target() -> Vector3:
 # --- Start and end --------------------------------------------------------------------------------
 
 func start(index: int) -> void:
+	if Game.brave or index < 0 or index >= list.size():
+		return
 	if running >= 0 or not Game.is_playing() or not is_instance_valid(Game.player):
 		return
 	running = index
@@ -444,7 +447,7 @@ func _process(delta: float) -> void:
 	for i in posts.size():
 		# The post nods when somebody comes near.
 		var look: MeshInstance3D = posts[i].look
-		var want := sin(Time.get_ticks_msec() / 160.0) * 0.09 if near == i and not Calm.reduced() else 0.0
+		var want := sin(Time.get_ticks_msec() / 160.0) * 0.09 if near == i and not Game.brave and not Calm.reduced() else 0.0
 		look.rotation.z = lerpf(look.rotation.z, want, minf(delta * 10.0, 1.0))
 
 

@@ -22,6 +22,8 @@ const ResultShow := preload("res://scripts/ui/result_show.gd")
 const Rows := preload("res://scripts/ui/setting_rows.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const SettingsView := preload("res://scripts/ui/settings_view.gd")
+const BraveView := preload("res://scripts/ui/brave_view.gd")
+const SaveCodeView := preload("res://scripts/ui/save_code_view.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const MARGIN := 24.0
@@ -146,6 +148,8 @@ var unstuck_button: Button
 var settings_view: SettingsView
 var settings_grid: GridContainer
 ## Asks before settings or progress are thrown away; the screen for moving the touch buttons.
+var brave_view: BraveView
+var save_code_view: SaveCodeView
 var confirm_card: ConfirmCard
 var place_view: PlaceView
 ## The photo mode (from the pause menu) and the page with the pictures.
@@ -364,6 +368,7 @@ func _ready() -> void:
 
 	touch = TouchControlsScript.new()
 	root.add_child(touch)
+	brave_view = BraveView.new(self)
 	_build_top_bar()
 	_build_gate_card()
 	_build_toast()
@@ -373,6 +378,8 @@ func _ready() -> void:
 	_build_shop()
 	_build_settings()
 	_build_help()
+	save_code_view = SaveCodeView.new()
+	save_code_view.build(self)
 	confirm_card = ConfirmCard.new()
 	confirm_card.build(self)
 	place_view = PlaceView.new()
@@ -481,6 +488,7 @@ func _fit_root() -> void:
 	settings_view.lay_out(root.size, columns == 1)
 	help_grid.columns = columns
 	_lay_pause(columns == 1)
+	save_code_view.lay_out.call_deferred()
 	photo_page.lay_out(columns == 1)
 	album_view.lay_out(columns == 1)
 	_place_gate_card.call_deferred()
@@ -822,6 +830,7 @@ func _build_gate_card() -> void:
 	gate_treasure_label = _label(marks, "", 28, Color.WHITE, true)
 	gate_best = _label(column, "", 25)
 	gate_hint = _label(column, "", 22, ACCENT)
+	brave_view.add_gate(column)
 
 
 func _build_toast() -> void:
@@ -870,11 +879,15 @@ func _build_title() -> void:
 	_treasure_row(record_row, 28.0, 2, title_treasures)
 	best_label = _label(_row(lines, 0), "", 23)
 	level_next_button = _arrow_button(levels, 1, Vector2(88, 118), func() -> void: _step_level(1))
-	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _go_to_village)
+	# Brave mode stands beside "Oyna", so that the title grows neither wider nor higher for it.
+	var main_row := _row(title_controls, 12)
+	play_button = _button(main_row, "Oyna", Vector2(440, 124), _go_to_village)
+	play_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_button.add_theme_font_size_override("font_size", 60)
 	_make_primary(play_button)
 	MainGlow.add(play_button)
 	_shake_when_locked(play_button)
+	brave_view.add_title(main_row)
 	title_play_row = _row(title_controls, 12)
 	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), func() -> void: _open_overlay("shop"))
 	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
@@ -1247,6 +1260,12 @@ func _open_overlay(overlay: String) -> void:
 ## A row of the settings that opens something else: "place_buttons", "reset_all", "erase_progress".
 func settings_action(key: String) -> void:
 	_sub_from = settings_view.actions[key]
+	if key in ["show_code", "enter_code", "undo_code"]:
+		_overlay = "save_code"
+		save_code_view.open(key)
+		_show_screens()
+		_focus_later.call_deferred(save_code_view.no_button)
+		return
 	_overlay = "place" if key == "place_buttons" else "confirm"
 	if _overlay == "confirm":
 		confirm_card.ask(key)
@@ -1287,7 +1306,7 @@ func close_overlay() -> void:
 	_overlay = ""
 	if from != "":
 		Sfx.play(&"ui_close")
-	if from == "confirm" or from == "place":
+	if from in ["confirm", "place", "save_code"]:
 		_overlay = "settings"
 		_show_screens()
 		_focus_later.call_deferred(_sub_from)
@@ -1325,8 +1344,8 @@ func _show_screens() -> void:
 	shop_screen.visible = _overlay == "shop"
 	_show_dialogs({pause_screen: state == Game.State.PAUSED and _overlay == "",
 			settings_screen: _overlay == "settings", help_screen: _overlay == "help",
-			confirm_card.screen: _overlay == "confirm", photo_page.screen: _overlay == "photos",
-			album_view.screen: _overlay == "album"})
+			confirm_card.screen: _overlay == "confirm", save_code_view.screen: _overlay == "save_code",
+			photo_page.screen: _overlay == "photos", album_view.screen: _overlay == "album"})
 	place_view.set_open(_overlay == "place")
 	photo_view.set_open(_overlay == "photo" or (_overlay == "photos" and _photos_from == "photo"))
 	photo_view.set_covered(_overlay == "photos")
@@ -1493,6 +1512,7 @@ func _refresh_level() -> void:
 func _refresh_play() -> void:
 	var open: bool = Game.level_unlocked(Game.LEVELS[_level_shown].id) \
 			and Game.character_free(Game.shown_character_id())
+	brave_view.refresh_title(Game.LEVELS[_level_shown].id)
 	play_button.disabled = not open
 	play_button.text = "Oyna" if open else "Kilitli"
 	play_button.get_node(^"Glow").refresh()
@@ -1591,7 +1611,8 @@ func _refresh_settings() -> void:
 	settings_view.refresh()
 	hearts_view.refresh()
 	_refresh_sound_button()
-	time_label.get_parent().get_parent().visible = bool(Game.setting("show_clock"))
+	time_label.get_parent().get_parent().visible = Game.brave or bool(Game.setting("show_clock"))
+	_on_seconds_changed(int(Game.time))
 	fps_label.visible = bool(Game.setting("show_fps"))
 	if fps_label.visible == _fps_timer.is_stopped():
 		if fps_label.visible:
@@ -1622,6 +1643,7 @@ func show_gate(id: String) -> void:
 	if id == "":
 		return
 	var record := Game.level_record(id)
+	brave_view.refresh_gate(id)
 	gate_name.text = Game.level_name(id)
 	_fill_stars(gate_stars, int(record.stars))
 	_fill_treasures(gate_treasures, id)
@@ -1663,6 +1685,7 @@ func _place_toast() -> void:
 
 func show_result(stats: Dictionary) -> void:
 	_result_stats = stats
+	result_stars[0].get_parent().get_parent().visible = not stats.get("brave", false)
 	_fill_result_texts()
 	var medal: int = clampi(stats.get("medal", 0), 0, 3)
 	medal_disc.visible = medal > 0
@@ -1699,7 +1722,8 @@ func show_result(stats: Dictionary) -> void:
 
 ## `share` below 1: time and coins are still counting up.
 func _fill_result_texts(share := 1.0) -> void:
-	result_time.text = tr("Süre: %s") % format_time(_result_stats.get("time", 0.0) * share)
+	result_time.text = (tr("Cesur mod") + " • " if _result_stats.get("brave", false) else "") \
+			+ tr("Süre: %s") % format_time(_result_stats.get("time", 0.0) * share)
 	result_coins.text = tr("Altın para: %d") % roundi(_result_stats.get("coins", 0) * share)
 	result_friends.text = tr("Kurtarılan dostlar: %d/%d") % [_result_stats.get("friends", 0), _result_stats.get("friends_total", 0)]
 	result_best.text = tr("En iyi: %s") % format_time(_result_stats.get("best_time", 0.0))
@@ -1789,7 +1813,9 @@ func _on_hat_changed(_id: String) -> void:
 
 
 func _on_seconds_changed(seconds: int) -> void:
-	time_label.text = format_time(seconds)
+	time_label.text = (tr("Cesur mod") + " • " if Game.brave else "") + format_time(seconds)
+	if Game.brave and not Game.setting("show_clock"):
+		time_label.text = "Cesur mod"
 
 
 func _on_coins_changed(count: int) -> void:

@@ -41,6 +41,7 @@ func setup(start: Vector3, end: Vector3, ball_speed: float, seconds: float, offs
 
 
 func _ready() -> void:
+	speed *= Game.danger_speed()
 	_length = from.distance_to(to)
 	var ahead := (to - from).normalized()
 	var right := ahead.cross(Vector3.UP).normalized()

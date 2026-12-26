@@ -217,12 +217,18 @@ func _store(state: Dictionary) -> void:
 func _on_state_changed(state: int) -> void:
 	if state == Game.State.PLAYING and not _late.is_empty():
 		_tell_late.call_deferred()
-	if state == Game.State.TITLE or Game.in_hub:
+	# Brave runs count for no goal and leave the coins of the level alone.
+	if state == Game.State.TITLE or Game.in_hub or Game.brave:
 		_leave_run()
 	elif state == Game.State.PLAYING and Game.time == 0.0:
 		_start_run()
 	elif state == Game.State.WON:
 		set_physics_process(false)
+
+
+## Another progress was put in place: nothing of the old one is told any more.
+func forget_messages() -> void:
+	_late.clear()
 
 
 func _tell_late() -> void:
@@ -272,13 +278,15 @@ func _on_hearts_changed(hearts: int, _most: int) -> void:
 
 
 func _on_coins_changed(count: int) -> void:
-	if Game.in_hub or coins_there == 0:
+	if Game.in_hub or Game.brave or coins_there == 0:
 		return
 	Game.note_level_coins(count, coins_there)
 	_check("coins")
 
 
 func _on_level_completed(stats: Dictionary) -> void:
+	if stats.get("brave", false):
+		return
 	_stats = stats
 	_check("finish")
 	_stats = {}

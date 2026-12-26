@@ -369,7 +369,7 @@ func _run(player: Node3D, delta: float) -> void:
 		State.CHASE:
 			_face(to, 5.0, delta)
 			if to.length() > 2.6:
-				_move(-global_basis.z * WALK_SPEED[phase] * delta)
+				_move(-global_basis.z * WALK_SPEED[phase] * Game.danger_speed() * delta)
 			if _age > CHASE_TIME[phase]:
 				var pattern: Array = PATTERNS[phase]
 				_enter(pattern[_turn % pattern.size()])
@@ -381,7 +381,7 @@ func _run(player: Node3D, delta: float) -> void:
 				_aim = -global_basis.z
 				_enter(State.CHARGE)
 		State.CHARGE:
-			if _move(_aim * CHARGE_SPEED[phase] * delta):
+			if _move(_aim * CHARGE_SPEED[phase] * Game.danger_speed() * delta):
 				_enter(State.DIZZY)
 		State.DIZZY:
 			if _age > DIZZY_TIME[phase]:

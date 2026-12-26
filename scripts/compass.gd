@@ -132,7 +132,7 @@ func missing() -> Array:
 	var open := _open_way()
 	var places: Array[Vector3] = []
 	for node in _treasures:
-		if is_instance_valid(node) and not Game.has_treasure(Game.level_id(), node.index):
+		if not Game.brave and is_instance_valid(node) and not Game.has_treasure(Game.level_id(), node.index):
 			places.append(node.global_position + Vector3.UP * 0.5)
 	var best := _nearest(places, from, open)
 	if best.is_finite():

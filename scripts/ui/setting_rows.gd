@@ -37,6 +37,9 @@ const COMFORT_STEPS := {
 }
 ## Rows that do something when they are pressed: name and icon.
 const ACTIONS := {
+	"show_code": {"name": "Kodu göster", "icon": &"data"},
+	"enter_code": {"name": "Kod gir", "icon": &"data"},
+	"undo_code": {"name": "Geri al", "icon": &"restart"},
 	"place_buttons": {"name": "Düğmelerin yerini değiştir", "icon": &"move"},
 	"reset_all": {"name": "Bütün ayarları sıfırla", "icon": &"restart"},
 	"erase_progress": {"name": "İlerlemeyi sil", "icon": &"trash"},
@@ -50,7 +53,7 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Kamera", "icon": &"camera", "rows": ["sensitivity", "cam_assist", "sensitivity_y", "invert_x", "pad_sensitivity", "invert_y", "cam_distance"]},
 	{"name": "Görüntü", "icon": &"picture", "rows": ["quality", "auto_quality", "fps_limit", "shadows", "particles", "show_fps", "reduce_motion"]},
 	{"name": "Ses", "icon": &"sound_on", "rows": ["master", "music", "sound", "ui_sound", "muted"]},
-	{"name": "Veri", "icon": &"data", "rows": ["reset_all", "erase_progress"]},
+	{"name": "Veri", "icon": &"data", "rows": ["show_code", "enter_code", "undo_code", "reset_all", "erase_progress"]},
 ]
 const ICONS := {"language": &"globe", "sensitivity": &"camera", "cam_assist": &"eye", "music": &"music", "shake": &"shake",
 	"sound": &"sparkle", "quality": &"picture", "button_size": &"size", "button_opacity": &"button", "fixed_stick": &"stick",
@@ -60,6 +63,9 @@ const ICONS := {"language": &"globe", "sensitivity": &"camera", "cam_assist": &"
 	"sensitivity_y": &"upright", "cam_distance": &"far", "auto_quality": &"auto", "fps_limit": &"speed", "shadows": &"sun",
 	"particles": &"sparkle", "show_fps": &"bars", "master": &"sound_on", "ui_sound": &"button", "muted": &"sound_off"}
 const NOTES := {
+	"show_code": "Kayıt kodu: ilerlemeni sakla ya da başka cihazına taşı.",
+	"enter_code": "Bir kayıt koduna bak, sonra istersen ilerlemeni değiştir.",
+	"undo_code": "Son koddan önceki ilerlemene dön. Ayarların kalır.",
 	"": "Bir ayara dokun, ne yaptığı burada yazar.",
 	"language": "Oyunun bütün yazılarının dili.",
 	"sensitivity": "Parmakla sürükleyince kameranın ne kadar hızlı döndüğü.",

@@ -96,7 +96,7 @@ func _on_state_changed(state: int) -> void:
 func _begin() -> void:
 	_recording = false
 	_shown = false
-	if Game.in_hub or not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
+	if Game.brave or Game.in_hub or not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
 		return
 	# Only the real player has moves to record.
 	_recording = "move" in Game.player
@@ -116,10 +116,10 @@ func _begin() -> void:
 
 
 func _process(_delta: float) -> void:
-	if Game.state == Game.State.PAUSED and visible and Game.setting("ghost") and is_instance_valid(Game.player):
+	if not Game.brave and Game.state == Game.State.PAUSED and visible and Game.setting("ghost") and is_instance_valid(Game.player):
 		return  # it stands still, like everything else
 	# While a level restarts, the old player is out of the tree for a moment.
-	var playing: bool = Game.is_playing() and not Game.in_hub and is_instance_valid(Game.player) and Game.player.is_inside_tree()
+	var playing: bool = Game.is_playing() and not Game.brave and not Game.in_hub and is_instance_valid(Game.player) and Game.player.is_inside_tree()
 	if not playing:
 		visible = false
 		return
@@ -182,7 +182,7 @@ static func _pose_of(player: Node3D) -> int:
 
 
 func _on_level_completed(stats: Dictionary) -> void:
-	if not stats.new_best:
+	if stats.get("brave", false) or not stats.new_best:
 		return
 	if _recording and is_instance_valid(Game.player):
 		var place: Transform3D = Game.player.global_transform

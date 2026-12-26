@@ -160,7 +160,7 @@ func _set_mode(value: String) -> void:
 			one = _node.list[_card_of]
 			var best := List.best(_node.level_id, one.id)
 			name_label.text = one.name
-			_paint(goal_label, one.goal, Color.WHITE)
+			_paint(goal_label, "Cesur modda dinleniyor" if Game.brave else one.goal, Color.WHITE)
 			for i in 3:
 				_times[i].text = seconds(one.times[i])
 			time_label.text = seconds(best) if best > 0.0 else ""
@@ -170,9 +170,9 @@ func _set_mode(value: String) -> void:
 			name_label.text = _node.entry().name
 			_fill_goal()
 	quit_button.visible = mode == "run"
-	medal_row.visible = mode == "card"
-	_run_box.visible = time_label.text != "" or mode == "run"
-	medal_view.visible = mode != "card" or medal_view.medal > 0
+	medal_row.visible = mode == "card" and not Game.brave
+	_run_box.visible = not Game.brave and (time_label.text != "" or mode == "run")
+	medal_view.visible = not Game.brave and (mode != "card" or medal_view.medal > 0)
 	_refresh()
 	if panel.visible:
 		_place()

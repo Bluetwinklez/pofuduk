@@ -198,6 +198,8 @@ var device_locale := OS.get_locale()
 var skip_title := false
 ## The village is built instead of the level in the save. Survives scene reloads.
 var in_hub := false
+## Only this run; restarting keeps it, leaving the level clears it.
+var brave := false
 ## Saved between sessions. `levels` is level id -> {best_time, best_friends, medal, done, stars, treasures}.
 ## `hub_coins` has one bit for every village coin found; each is found once, for good.
 ## `bank` is the coin wallet. `best_time` is the current level's best, kept for older code.
@@ -215,8 +217,10 @@ var save := {
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	# challenges: see scripts/things/challenge_list.gd. compass: the arrow to what is missing is on.
+	# brave: level id -> {done, best_time} of the brave runs. progress_backup: see scripts/save_code.gd.
 	# album: the stickers, see scripts/album.gd.
-	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false, "album": {},
+	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
+	"brave": {}, "progress_backup": {}, "album": {},
 }
 
 ## The save of a new player.
@@ -271,10 +275,15 @@ func _process(delta: float) -> void:
 	time += delta
 	if int(time) != second:
 		seconds_changed.emit(int(time))
-	if hearts < max_hearts:
+	if hearts < max_hearts and not brave:
 		_regen += delta
 		if _regen >= REGEN_SECONDS:
 			heal(1)
+
+
+## Only single movement speeds change. Clocks, pauses and attack warnings keep their timing.
+func danger_speed() -> float:
+	return (1.1 if save.level == "forest" else 1.2) if brave else 1.0
 
 
 func is_playing() -> bool:
@@ -286,6 +295,7 @@ func reset_run() -> void:
 	coins = 0
 	friends_rescued = 0
 	friends_total = 0
+	max_hearts = 2 if brave else 3
 	hearts = max_hearts
 	time = 0.0
 	_regen = 0.0
@@ -413,6 +423,9 @@ func set_checkpoint(xform: Transform3D, announce := true) -> void:
 ## Called by the goal when the player reaches it.
 func complete_level() -> void:
 	if state != State.PLAYING or in_hub:
+		return
+	if brave:
+		load("res://scripts/brave.gd").finish()
 		return
 	var medal := 0
 	for i in medal_times.size():
@@ -564,7 +577,7 @@ func max_stars() -> int:
 ## Marks a treasure (0..2) of the current level as found and saves at once.
 ## Returns false when it was found before or does not exist.
 func collect_treasure(index: int) -> bool:
-	if in_hub or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
+	if in_hub or brave or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
 		return false
 	var before := total_treasures()
 	var record := level_record()
@@ -619,9 +632,12 @@ func next_level_id() -> String:
 
 ## Switches to another level and rebuilds the world. With `start` the title screen is skipped.
 ## Returns false when the level is unknown or locked.
-func set_level(id: String, start := false) -> bool:
+func set_level(id: String, start := false, as_brave := false) -> bool:
 	if not _level_exists(id) or not level_unlocked(id):
 		return false
+	if as_brave and (not start or not level_record(id).done):
+		return false
+	brave = as_brave
 	save.level = id
 	save.best_time = level_record().best_time
 	_save()
@@ -656,6 +672,7 @@ func _level_exists(id: String) -> bool:
 
 ## Leaves the title or the level and rebuilds the world as the village, ready to walk.
 func enter_hub() -> void:
+	brave = false
 	_save()
 	in_hub = true
 	skip_title = true

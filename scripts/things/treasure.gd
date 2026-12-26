@@ -1,7 +1,7 @@
 extends Area3D
 ## Hidden treasure: a golden acorn that turns and bobs, found once per save. A few metres away it
 ## sparkles and hums softly. One that was found in an earlier run is only a pale ghost.
-## The node stands on the ground below it.
+## The node stands on the ground below it. In a brave run one that is not found yet stays away.
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
@@ -56,6 +56,13 @@ func _ready() -> void:
 	_look.visibility_range_end = LOOK_RANGE
 	_look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_look)
+	if Game.brave and not ghost:
+		visible = false
+		collision_layer = 0
+		collision_mask = 0
+		monitoring = false
+		set_process(false)
+		return
 	if ghost:
 		_look.material_override = _ghost_look()
 		return
