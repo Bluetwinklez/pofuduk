@@ -1,0 +1,7 @@
+# Golden egg, centred, about 1.4 x 1.8.
+shell = revolve([(0.0,-0.88),(0.38,-0.80),(0.62,-0.55),(0.70,-0.18),(0.64,0.25),(0.47,0.62),(0.24,0.85),(0.0,0.92)], segs=16) | mat("gold", color=(1.0,0.79,0.20)) | smooth(50)
+band = torus(0.69, 0.055, segs=16, rings=5) | move(0,0,-0.14) | mat("cream", color=(1.0,0.95,0.70))
+dot = icosphere(0.11, subdiv=0) | scale(1,0.5,1) | move(0,-0.60,0.30) | mat("cream", color=(1.0,0.95,0.70))
+dot_b = dot | rot(0,0,90)
+dot_c = dot | rot(0,0,180)
+dot_d = dot | rot(0,0,270)

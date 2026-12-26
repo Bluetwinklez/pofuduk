@@ -1,0 +1,6 @@
+# Name plate on top of a village gate, 5.6 x 2.0, its middle at the origin. Front is -Y.
+plate = box(5.6,0.2,2.0) | bevel(all,0.05,segs=1) | mat("plate", color=(0.17,0.24,0.42))
+trim_a = box(5.8,0.3,0.16) | move(0,0,1.0) | mat("plank", color=(0.98,0.82,0.55))
+trim_b = box(5.8,0.3,0.16) | move(0,0,-1.0) | mat("plank", color=(0.98,0.82,0.55))
+trim_c = box(0.16,0.3,2.1) | move(-2.82,0,0) | mat("plank", color=(0.98,0.82,0.55))
+trim_d = box(0.16,0.3,2.1) | move(2.82,0,0) | mat("plank", color=(0.98,0.82,0.55))

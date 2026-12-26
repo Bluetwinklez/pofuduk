@@ -1,0 +1,11 @@
+# Palm, about 4.4 m: bent ringed trunk, seven drooping leaves, two dates.
+trunk = tube([(0,0,-0.1),(0.12,0,1.1),(0.34,0,2.3),(0.70,0,3.5)], r=0.19, segs=6) | mat("trunk", color=(0.66,0.43,0.26)) | smooth(60)
+foot = cone(0.40,0.20,0.5,segs=6,z0=-0.04) | mat("trunk_low", color=(0.54,0.34,0.21)) | smooth(60)
+ring_a = cone(0.20,0.28,0.16,segs=6,z0=1.0) | move(0.12,0,0) | mat("trunk_low", color=(0.54,0.34,0.21))
+ring_b = cone(0.20,0.27,0.16,segs=6,z0=1.9) | move(0.27,0,0) | mat("trunk_low", color=(0.54,0.34,0.21))
+ring_c = cone(0.20,0.26,0.16,segs=6,z0=2.75) | move(0.47,0,0) | mat("trunk_low", color=(0.54,0.34,0.21))
+def leaf(a, l, t) = loft([(0,[(0.03,-0.10),(0.03,0.10),(-0.09,0)]),(0.55*l,[(t-0.12,-0.36),(t-0.12,0.36),(t-0.32,0)]),(1.15*l,[(t+0.20,-0.30),(t+0.20,0.30),(t+0.02,0)]),(1.62*l,[(t+0.80,-0.03),(t+0.80,0.03),(t+0.75,0)])]) | rot(0,90,0) | rot(0,0,a) | move(0.70,0,3.5)
+leaves = leaf(0,1.0,0) | add([leaf(103,1.0,0.02), leaf(206,1.05,0), leaf(309,0.95,0.03)]) | mat("leaf", color=(0.36,0.62,0.26))
+leaves_b = leaf(52,1.0,-0.06) | add([leaf(155,0.95,-0.08), leaf(258,1.0,-0.05)]) | mat("leaf_light", color=(0.52,0.74,0.30))
+date_a = icosphere(0.17, subdiv=0) | move(0.52,-0.20,3.32) | mat("date", color=(0.90,0.42,0.16))
+date_b = icosphere(0.17, subdiv=0) | move(0.92,-0.14,3.30) | mat("date", color=(0.90,0.42,0.16))

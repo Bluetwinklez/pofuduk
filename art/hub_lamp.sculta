@@ -1,0 +1,6 @@
+# Lantern post, 3 m high.
+foot = cone(0.28,0.14,0.3,segs=8,z0=0) | mat("stone", color=(0.70,0.66,0.66))
+pole = cone(0.09,0.07,2.4,segs=6,z0=0.2) | mat("pole", color=(0.24,0.45,0.50))
+cup = cone(0.10,0.26,0.16,segs=6,z0=2.5) | mat("pole", color=(0.24,0.45,0.50))
+light = cone(0.22,0.28,0.42,segs=6,z0=2.64) | mat("light", color=(1.0,0.90,0.50))
+hood = cone(0.40,0.05,0.30,segs=6,z0=3.04) | mat("hood", color=(0.95,0.46,0.38))

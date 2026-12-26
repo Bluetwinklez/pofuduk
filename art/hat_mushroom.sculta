@@ -1,0 +1,11 @@
+# Mushroom cap: red dome with cream dots and a pale underside.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in
+# player_model.gd. Objects are Hat or Hat_<detail>; export_characters.sh joins and shades them.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+_cap = revolve([(0, 0.03), (0.33, 0.0), (0.375, 0.03), (0.36, 0.10), (0.29, 0.20), (0.17, 0.27), (0, 0.295)], segs=20)
+Hat = _cap | mat("red", color=(0.95, 0.24, 0.24)) | smooth(60)
+Hat_gill = revolve([(0, -0.02), (0.25, -0.015), (0.33, 0.012), (0, 0.03)], segs=16) | mat("cream", color=(1.0, 0.90, 0.76)) | smooth(40)
+def dot(a, t, s) = cyl(s, 1, segs=10, z0=0) | rot(0, t, 0) | rot(0, 0, a)
+Hat_spots = _cap | scale(1.02) | intersect([dot(60, 48, 0.075), dot(125, 62, 0.055), dot(200, 46, 0.075), dot(270, 60, 0.065), dot(335, 58, 0.055), dot(0, 4, 0.065)]) | mat("cream", color=(1.0, 0.96, 0.88)) | smooth(60)

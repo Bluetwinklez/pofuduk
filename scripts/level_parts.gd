@@ -1,0 +1,532 @@
+extends RefCounted
+## Helpers that build the static world. One instance = one section of the level: everything added
+## to it is merged into one mesh per colour, and all solid shapes go on one StaticBody3D.
+## Looks (*_visual functions) and collision (solid_* functions) are separate, so the graphics can
+## be replaced without touching the layout.
+
+const COLORS := {
+	&"grass": Color(0.45, 0.78, 0.33),
+	&"grass_dark": Color(0.33, 0.66, 0.29),
+	&"dirt": Color(0.66, 0.47, 0.31),
+	&"stone": Color(0.62, 0.62, 0.67),
+	&"stone_dark": Color(0.46, 0.46, 0.53),
+	&"wood": Color(0.74, 0.52, 0.31),
+	&"wood_dark": Color(0.50, 0.33, 0.20),
+	&"leaf": Color(0.30, 0.62, 0.32),
+	&"gold": Color(1.0, 0.78, 0.18),
+	&"red": Color(0.93, 0.32, 0.30),
+	&"white": Color(0.97, 0.97, 0.95),
+	&"dark": Color(0.16, 0.15, 0.20),
+	&"purple": Color(0.52, 0.36, 0.75),
+	&"teal": Color(0.20, 0.68, 0.70),
+	&"thorn": Color(0.55, 0.20, 0.38),
+}
+const SIDES := 14
+## The two versions of the shared scenery material; scripts/look.gd picks one and its colours.
+const WORLD_SHADER := preload("res://shaders/world.gdshader")
+const PLAIN_SHADER := preload("res://shaders/world_plain.gdshader")
+## Vertex alpha of Sculta models: tells the shader to leave their colours without ground detail.
+const MODEL_ALPHA := 0.98
+
+static var _materials := {}
+## Loaded Sculta models by name: one vertex-coloured surface each, null when missing.
+static var _models := {}
+
+## Route drawn as a sandy path on the grass of islands added after it is set (looks only).
+var route: Array[PackedVector3Array] = []
+
+var _root: Node3D
+var _body: StaticBody3D
+var _pieces: Array[Array] = []
+## Simple stand-ins that cast the section's shadows instead of the detailed mesh.
+var _shadows: Array[Array] = []
+
+
+func _init(parent: Node3D, section_name: String) -> void:
+	_root = Node3D.new()
+	_root.name = section_name
+	parent.add_child(_root)
+	_body = StaticBody3D.new()
+	_body.name = "Solid"
+	_body.collision_layer = Game.WORLD
+	_body.collision_mask = 0
+	_root.add_child(_body)
+
+
+## Call once when everything is added: creates the merged mesh.
+func finish() -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = "Looks"
+	instance.mesh = merge(_pieces)
+	_root.add_child(instance)
+	use_shadow_proxy(_root, instance, _shadows)
+	_pieces.clear()
+	_shadows.clear()
+
+
+## The detailed mesh casts no shadow; an unseen mesh of a few simple solids does it instead. The
+## shadow pass then draws a fraction of the triangles, in one draw call.
+static func use_shadow_proxy(root: Node3D, looks: MeshInstance3D, pieces: Array[Array]) -> void:
+	looks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if pieces.is_empty():
+		return
+	var proxy := MeshInstance3D.new()
+	proxy.name = "Shadows"
+	proxy.mesh = merge(pieces)
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	root.add_child(proxy)
+
+
+func _cast(mesh: Mesh, xform: Transform3D) -> void:
+	_shadows.append([mesh, &"", xform])
+
+
+# --- Shared resources ---------------------------------------------------------------------------
+
+static func material(key: StringName) -> StandardMaterial3D:
+	if not _materials.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = COLORS[key]
+		mat.roughness = 0.9
+		_materials[key] = mat
+	return _materials[key]
+
+
+## Merges [mesh, colour key, Transform3D] pieces into one mesh with a single vertex-coloured
+## surface, so a whole merged object is one draw call. The key &"" keeps the mesh's own colours.
+static func merge(pieces: Array[Array]) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for piece in pieces:
+		var source: Mesh = piece[0]
+		var key: StringName = piece[1]
+		var xform: Transform3D = piece[2]
+		var turn := Transform3D(xform.basis.inverse().transposed(), Vector3.ZERO)
+		for surface in source.get_surface_count():
+			var arrays := source.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var first := verts.size()
+			verts.append_array(xform * points)
+			var turned: PackedVector3Array = turn * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+			for i in turned.size():
+				turned[i] = turned[i].normalized()
+			normals.append_array(turned)
+			if key == &"" and arrays[Mesh.ARRAY_COLOR] != null:
+				colors.append_array(arrays[Mesh.ARRAY_COLOR])
+			else:
+				var fill := PackedColorArray()
+				fill.resize(points.size())
+				fill.fill(COLORS.get(key, Color.WHITE))
+				colors.append_array(fill)
+			var order := PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				order = arrays[Mesh.ARRAY_INDEX]
+			if order.is_empty():
+				order.resize(points.size())
+				for i in points.size():
+					order[i] = i
+			var at_index := indices.size()
+			indices.resize(at_index + order.size())
+			for i in order.size():
+				indices[at_index + i] = order[i] + first
+	return _colored_mesh(verts, normals, colors, indices)
+
+
+static func _colored_mesh(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if verts.is_empty():
+		return mesh
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, vertex_material())
+	return mesh
+
+
+## The one material shared by everything that carries its colours in the vertices. Plain colours
+## until scripts/look.gd gives it the paint of a place.
+static func vertex_material() -> ShaderMaterial:
+	if not _materials.has(&"vertex"):
+		var mat := ShaderMaterial.new()
+		mat.shader = WORLD_SHADER
+		_materials[&"vertex"] = mat
+	return _materials[&"vertex"]
+
+
+## A Sculta model from models/<model_name>.glb as one mesh, its material colours baked into the
+## vertices. Null when it cannot be loaded; callers then draw the primitive version.
+static func model(model_name: String) -> ArrayMesh:
+	if not _models.has(model_name):
+		_models[model_name] = _load_model("res://models/%s.glb" % model_name)
+	return _models[model_name]
+
+
+static func _load_model(path: String) -> ArrayMesh:
+	if not ResourceLoader.exists(path):
+		return null
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var nodes: Array[Node] = [root]
+	nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+	for node in nodes:
+		var instance := node as MeshInstance3D
+		if instance == null or instance.mesh == null:
+			continue
+		var xform := instance.transform
+		var above := instance.get_parent()
+		while above is Node3D:
+			xform = (above as Node3D).transform * xform
+			above = above.get_parent()
+		for surface in instance.mesh.get_surface_count():
+			var mat := instance.mesh.surface_get_material(surface) as BaseMaterial3D
+			var one := ArrayMesh.new()
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, instance.mesh.surface_get_arrays(surface))
+			var part := merge([[one, &"", xform]]).surface_get_arrays(0)
+			var first := verts.size()
+			verts.append_array(part[Mesh.ARRAY_VERTEX])
+			normals.append_array(part[Mesh.ARRAY_NORMAL])
+			var fill := PackedColorArray()
+			fill.resize((part[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+			fill.fill(Color(mat.albedo_color if mat else Color.WHITE, MODEL_ALPHA))
+			colors.append_array(fill)
+			for index: int in part[Mesh.ARRAY_INDEX]:
+				indices.append(index + first)
+	root.free()
+	return null if verts.is_empty() else _colored_mesh(verts, normals, colors, indices)
+
+
+## Adds a model to the section's merged mesh. False when the model is missing.
+func prop(model_name: String, xform: Transform3D) -> bool:
+	var mesh := model(model_name)
+	if mesh == null:
+		return false
+	_look(mesh, &"", xform)
+	# Trees and rocks get a simple stand-in; the other props are small and cast as they are.
+	# A stand-in stays well inside its model: where it sticks out, the model is shaded by it.
+	var at_foot := xform
+	match model_name:
+		"tree_round", "tree_fruit":
+			_cast(cylinder(0.2, 0.3, 2.2, 5), at_foot.translated_local(Vector3.UP * 1.1))
+			_cast(ball(0.9, 8), at_foot.translated_local(Vector3.UP * 2.8))
+		"tree_pine":
+			_cast(cylinder(0.2, 0.3, 1.0, 5), at_foot.translated_local(Vector3.UP * 0.5))
+			_cast(cylinder(0.0, 0.85, 2.8, 7), at_foot.translated_local(Vector3.UP * 2.2))
+		"leaf_puff":
+			_cast(ball(1.3, 8), xform)
+		"rock_a", "rock_b":
+			_cast(ball(0.6, 7), at_foot.translated_local(Vector3.UP * 0.25))
+		"bush":
+			var bounds := mesh.get_aabb()
+			_cast(ball(0.5, 6), xform * at(bounds.get_center(), bounds.size * 0.9))
+		"pebble":
+			pass
+		_:
+			_cast(mesh, xform)
+	return true
+
+
+static func box(size: Vector3) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return mesh
+
+
+static func cylinder(top: float, bottom: float, height: float, sides := 8) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = sides
+	mesh.rings = 0
+	return mesh
+
+
+static func ball(radius: float, segments := 10) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = segments
+	# The tiniest balls are specks on the screen: two bands are enough.
+	mesh.rings = 1 if segments <= 5 else maxi(segments / 2 - 1, 3)
+	return mesh
+
+
+static func at(pos: Vector3, scale := Vector3.ONE, euler := Vector3.ZERO) -> Transform3D:
+	return Transform3D(Basis.from_euler(euler) * Basis.from_scale(scale), pos)
+
+
+## One-shot burst of small balls. Frees itself.
+static func puff(parent: Node, pos: Vector3, color := Color.WHITE, count := 10, speed := 4.0) -> void:
+	var burst := CPUParticles3D.new()
+	burst.mesh = _puff_mesh()
+	burst.amount = count
+	burst.lifetime = 0.6
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.direction = Vector3.UP
+	burst.spread = 80.0
+	burst.initial_velocity_min = speed * 0.5
+	burst.initial_velocity_max = speed
+	burst.gravity = Vector3(0, -6, 0)
+	burst.scale_amount_min = 0.5
+	burst.color = color
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	burst.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	parent.add_child(burst)
+	burst.global_position = pos
+	burst.emitting = true
+	burst.finished.connect(burst.queue_free)
+
+
+static func _puff_mesh() -> Mesh:
+	if not _materials.has(&"puff_mesh"):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		var mesh := ball(0.13, 6)
+		mesh.material = mat
+		_materials[&"puff_mesh"] = mesh
+	return _materials[&"puff_mesh"]
+
+
+# --- Solid shapes (collision only) --------------------------------------------------------------
+
+func solid_box(center: Vector3, size: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_add_shape(shape, center)
+
+
+## Upright prism with an elliptic outline. `top` is the centre of the top face.
+func solid_prism(top: Vector3, rx: float, rz: float, height: float) -> void:
+	var points := PackedVector3Array()
+	for i in SIDES:
+		var angle := TAU * i / SIDES
+		var rim := Vector3(sin(angle) * rx, 0, cos(angle) * rz)
+		points.append(rim)
+		points.append(rim + Vector3.DOWN * height)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_add_shape(shape, top)
+
+
+func _add_shape(shape: Shape3D, pos: Vector3) -> void:
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.position = pos
+	_body.add_child(node)
+
+
+func _look(mesh: Mesh, key: StringName, xform: Transform3D) -> void:
+	_pieces.append([mesh, key, xform])
+
+
+# --- Terrain ------------------------------------------------------------------------------------
+
+func island(top: Vector3, rx: float, rz: float) -> void:
+	solid_prism(top, rx, rz, 2.2)
+	island_visual(top, rx, rz)
+
+
+func island_visual(top: Vector3, rx: float, rz: float) -> void:
+	var wide := Vector3(rx, 1, rz)
+	var depth := minf(rx, rz) * 0.7
+	_look(_grass_cap(top, rx, rz), &"", Transform3D.IDENTITY)
+	_look(cylinder(0.97, 0.93, 1.9, SIDES), &"dirt", at(top + Vector3.DOWN * 1.25, wide))
+	_cast(cylinder(0.95, 0.9, 1.9, SIDES), at(top + Vector3.DOWN * 1.25, wide))
+	_look(cylinder(0.93, 0.25, depth, SIDES), &"stone_dark", at(top + Vector3.DOWN * (2.2 + depth * 0.5), wide))
+	# A few stones poking out of the earth.
+	var stones := clampi(int((rx + rz) * 0.4), 2, 8)
+	for i in stones:
+		var angle := TAU * (i + 0.37 * (i % 3)) / stones + top.z
+		var spot := Vector3(sin(angle) * rx * 0.91, -1.05 - 0.45 * (i % 2), cos(angle) * rz * 0.91)
+		_look(ball(0.3 + 0.08 * (i % 3), 6), &"stone", at(top + spot, Vector3(1.0, 0.7, 1.0)))
+
+
+## Grass top with the outline of solid_prism(): darker rim, soft patches, the path, and a
+## scalloped edge hanging over the earth.
+func _grass_cap(top: Vector3, rx: float, rz: float) -> ArrayMesh:
+	const STEPS := 4
+	var outline: Array[Vector3] = []
+	for i in SIDES:
+		var a := TAU * i / SIDES
+		var b := TAU * (i + 1) / SIDES
+		for j in STEPS:
+			outline.append(Vector3(sin(a) * rx, 0, cos(a) * rz).lerp(Vector3(sin(b) * rx, 0, cos(b) * rz), j / float(STEPS)))
+	var count := outline.size()
+	var rings := clampi(ceili(maxf(rx, rz) / 0.85), 3, 18)
+	var noise := FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.16
+	var verts := PackedVector3Array([top])
+	var normals := PackedVector3Array([Vector3.UP])
+	var colors := PackedColorArray([_grass_color(noise, top, top, 0.0)])
+	var indices := PackedInt32Array()
+	for k in range(1, rings + 1):
+		var reach := k / float(rings)
+		for i in count:
+			var point := top + outline[i] * reach
+			verts.append(point)
+			normals.append(Vector3.UP)
+			colors.append(_grass_color(noise, point, top, reach))
+	for i in count:
+		var next := (i + 1) % count
+		indices.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
+		for k in range(1, rings):
+			var inner := 1 + (k - 1) * count
+			var outer := 1 + k * count
+			indices.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
+	var skirt := verts.size()
+	for i in count:
+		var out := Vector3(outline[i].x / (rx * rx), 0, outline[i].z / (rz * rz)).normalized()
+		var hang := 0.36 + 0.26 * sin(PI * (i % STEPS) / STEPS)
+		verts.append(top + outline[i])
+		verts.append(top + outline[i] * 0.965 + Vector3.DOWN * hang)
+		for k in 2:
+			normals.append((out + Vector3.UP * 0.25).normalized())
+			colors.append(Color(0.30, 0.54, 0.25) if k == 0 else Color(0.25, 0.46, 0.23))
+	for i in count:
+		var here := skirt + i * 2
+		var there := skirt + ((i + 1) % count) * 2
+		indices.append_array(PackedInt32Array([here, there, there + 1, here, there + 1, here + 1]))
+	return _colored_mesh(verts, normals, colors, indices)
+
+
+func _grass_color(noise: FastNoiseLite, point: Vector3, top: Vector3, reach: float) -> Color:
+	var color := Color(0.39, 0.64, 0.28)
+	var patch := noise.get_noise_2d(point.x, point.z)
+	color = color.lerp(Color(0.32, 0.57, 0.28), smoothstep(0.08, 0.28, patch))
+	color = color.lerp(Color(0.47, 0.68, 0.29), smoothstep(0.12, 0.34, -patch))
+	color = color.lerp(Color(0.30, 0.54, 0.26), smoothstep(0.78, 0.98, reach))
+	var nearest := 100.0
+	var flat := Vector2(point.x, point.z)
+	for leg in route:
+		if absf(leg[0].y - top.y) > 0.1 and absf(leg[1].y - top.y) > 0.1:
+			continue
+		var from := Vector2(leg[0].x, leg[0].z)
+		var to := Vector2(leg[1].x, leg[1].z)
+		nearest = minf(nearest, flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, from, to)))
+	nearest += noise.get_noise_2d(point.z * 3.0, point.x * 3.0) * 0.5
+	return color.lerp(Color(0.72, 0.57, 0.37), (1.0 - smoothstep(0.75, 1.5, nearest)) * 0.92)
+
+
+## Small round step. `height` reaches down to the ground when it should look like a stump.
+func disc(top: Vector3, radius: float, height := 0.5) -> void:
+	solid_prism(top, radius, radius, height)
+	disc_visual(top, radius, height)
+
+
+func disc_visual(top: Vector3, radius: float, height: float) -> void:
+	_look(cylinder(radius, radius, 0.2, SIDES), &"wood", at(top + Vector3.DOWN * 0.1))
+	_cast(cylinder(radius * 0.96, radius * 0.8, height - 0.05, 10), at(top + Vector3.DOWN * (0.05 + height * 0.5)))
+	# Tree rings (only their tops and edges are ever seen) and a bark edge.
+	_look(_ring_top(radius * 0.72), &"wood_dark", at(top + Vector3.DOWN * 0.006))
+	_look(_ring_top(radius * 0.62), &"wood", at(top + Vector3.DOWN * 0.002))
+	_look(_ring_top(radius * 0.32), &"wood_dark", at(top + Vector3.UP * 0.002))
+	_look(_ring_top(radius * 0.22), &"wood", at(top + Vector3.UP * 0.006))
+	_look(cylinder(radius * 0.96, radius * 0.8, height - 0.2, SIDES), &"wood_dark", at(top + Vector3.DOWN * (0.1 + height * 0.5)))
+
+
+static func _ring_top(radius: float) -> CylinderMesh:
+	var mesh := cylinder(radius, radius, 0.02, SIDES)
+	mesh.cap_bottom = false
+	return mesh
+
+
+## Climbable block of rock. `base` is the centre of its foot.
+func block(base: Vector3, size: Vector3) -> void:
+	solid_box(base + Vector3.UP * size.y * 0.5, size)
+	block_visual(base, size)
+
+
+func block_visual(base: Vector3, size: Vector3) -> void:
+	_look(box(size), &"stone", at(base + Vector3.UP * size.y * 0.5))
+	_cast(box(size - Vector3.ONE * 0.04), at(base + Vector3.UP * size.y * 0.5))
+	_look(box(Vector3(size.x + 0.06, 0.25, size.z + 0.06)), &"grass_dark", at(base + Vector3.UP * (size.y - 0.115)))
+	# Set stones on the four sides and grass hanging over the edge; both nearly flush.
+	for face in 4:
+		var turn := Basis(Vector3.UP, face * PI / 2)
+		var wide := size.x if face % 2 == 0 else size.z
+		var out := (size.z if face % 2 == 0 else size.x) * 0.5
+		for row in int(size.y / 1.1):
+			var across := wide * (0.22 if (row + face) % 2 == 0 else -0.2)
+			var spot := turn * Vector3(across, 0.55 + row * 1.1, out)
+			_look(box(Vector3(wide * 0.36, 0.55, 0.05)), &"stone_dark", Transform3D(turn, base + spot))
+		for k in int(wide / 0.9):
+			var x := -wide * 0.5 + 0.5 + k * 0.9
+			var long := 0.22 + 0.14 * ((k + face) % 3)
+			_look(box(Vector3(0.34, long, 0.05)), &"grass_dark", Transform3D(turn, base + turn * Vector3(x, size.y - 0.22 - long * 0.5, out + 0.01)))
+
+
+## The great tree in the middle of the last island: a straight trunk that carries the crown.
+func great_tree(base: Vector3, radius: float, height: float) -> void:
+	solid_prism(base + Vector3.UP * height, radius, radius, height)
+	great_tree_visual(base, radius, height)
+
+
+func great_tree_visual(base: Vector3, radius: float, height: float) -> void:
+	_look(cylinder(radius, radius, height, SIDES), &"wood_dark", at(base + Vector3.UP * height * 0.5))
+	_cast(cylinder(radius * 0.96, radius * 0.96, height, 10), at(base + Vector3.UP * height * 0.5))
+	for i in 5:
+		var angle := TAU * i / 5.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		_look(cylinder(0.1, 0.8, 2.0, 6), &"wood_dark", at(base + out * radius + Vector3.UP))
+		var crown := base + out * 3.2 + Vector3.UP * (height - 3.4)
+		if not prop("leaf_puff", at(crown, Vector3.ONE, Vector3(0, angle, 0))):
+			_look(ball(2.0), &"leaf", at(crown))
+	# Bark ridges, flush enough to keep the climb around the trunk clear.
+	for i in 9:
+		var angle := TAU * i / 9.0 + 0.2
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var long := height * (0.35 + 0.12 * (i % 3))
+		_look(cylinder(0.08, 0.16, long, 4), &"wood", at(base + out * (radius - 0.06) + Vector3.UP * (1.0 + long * 0.5 + 1.3 * (i % 2))))
+
+
+# --- Decoration ---------------------------------------------------------------------------------
+
+func tree(foot: Vector3, size := 1.0) -> void:
+	solid_box(foot + Vector3.UP * 1.1 * size, Vector3(0.5, 2.2, 0.5) * size)
+	tree_visual(foot, size)
+
+
+func tree_visual(foot: Vector3, size: float) -> void:
+	# The kind and turn follow from the position, so a layout always looks the same.
+	var mix := absi(roundi(foot.x * 2.0) * 5 + roundi(foot.z * 2.0) * 3)
+	var kinds: Array[String] = ["tree_round", "tree_pine", "tree_fruit"]
+	if prop(kinds[mix % 3], at(foot, Vector3.ONE * size, Vector3(0, mix * 0.7, 0))):
+		return
+	_look(cylinder(0.2 * size, 0.32 * size, 2.2 * size, 7), &"wood_dark", at(foot + Vector3.UP * 1.1 * size))
+	_look(ball(1.3 * size, 9), &"leaf", at(foot + Vector3.UP * 2.8 * size))
+	_look(ball(0.9 * size, 8), &"grass_dark", at(foot + Vector3(0.6, 3.6, 0.3) * size))
+
+
+## Round boulder that can hide things behind it.
+func boulder(foot: Vector3, radius: float, height: float) -> void:
+	solid_prism(foot + Vector3.UP * height, radius * 0.85, radius * 0.85, height)
+	boulder_visual(foot, radius, height)
+
+
+func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
+	var mix := absi(roundi(foot.x) + roundi(foot.z))
+	if prop("rock_a" if mix % 2 == 0 else "rock_b", at(foot, Vector3(radius, height, radius), Vector3(0, mix * 1.3, 0))):
+		return
+	_look(ball(1.0, 8), &"stone", at(foot + Vector3.UP * height * 0.35, Vector3(radius, height * 0.7, radius)))
+
+
+## Pebble without collision.
+func pebble_visual(foot: Vector3, size: float) -> void:
+	if prop("pebble", at(foot, Vector3.ONE * size, Vector3(0, foot.x * 3.0 + foot.z, 0))):
+		return
+	_look(ball(size, 6), &"stone", at(foot, Vector3(1.2, 0.7, 1.0)))

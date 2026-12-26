@@ -1,0 +1,7 @@
+# Low bush with berries, about 1.4 wide and 0.8 tall.
+mid = icosphere(0.48, subdiv=1) | move(0,0,0.36) | mat("leaf", color=(0.31,0.66,0.32)) | smooth(55)
+left = icosphere(0.36, subdiv=1) | move(-0.44,0.06,0.24) | mat("leaf_low", color=(0.26,0.58,0.31)) | smooth(55)
+right = icosphere(0.38, subdiv=1) | move(0.45,-0.05,0.26) | mat("leaf_top", color=(0.44,0.75,0.33)) | smooth(55)
+berry = icosphere(0.08, subdiv=0) | move(0.18,-0.40,0.58) | mat("berry", color=(0.96,0.45,0.55))
+berry_b = icosphere(0.08, subdiv=0) | move(-0.40,-0.24,0.46) | mat("berry", color=(0.96,0.45,0.55))
+berry_c = icosphere(0.08, subdiv=0) | move(0.56,-0.26,0.45) | mat("berry", color=(0.96,0.45,0.55))

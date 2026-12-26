@@ -1,0 +1,2 @@
+# Flat five-pointed star, about 0.5 across.
+star = extrude2d([((0.26 if i % 2 == 0 else 0.115)*sin(pi*i/5),(0.26 if i % 2 == 0 else 0.115)*cos(pi*i/5)) for i in range(10)], -0.05, 0.05, plane="xz") | mat("glow_star", color=(1.0,0.90,0.30))

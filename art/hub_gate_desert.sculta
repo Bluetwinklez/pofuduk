@@ -1,0 +1,11 @@
+# Village gate to the sand ruins: two sandstone towers, a lintel and a rising sun. Front is -Y.
+def tower(x) = cone(1.12,0.82,3.3,segs=4,z0=0) | rot(0,0,45) | move(x,0,0)
+towers = tower(-2.3) | add(tower(2.3)) | mat("sand", color=(0.96,0.78,0.52))
+def band(x) = box(1.5,1.5,0.3) | move(x,0,2.45)
+bands = band(-2.3) | add(band(2.3)) | mat("teal", color=(0.16,0.62,0.66))
+def foot(x) = box(1.95,1.75,0.4,z0=0) | move(x,0,0)
+feet = foot(-2.3) | add(foot(2.3)) | mat("brick", color=(0.80,0.48,0.32))
+lintel = box(6.2,1.1,0.5) | move(0,0,3.45) | mat("sand_light", color=(1.0,0.88,0.66))
+steps = box(5.0,0.9,0.26) | move(0,0,3.8) | mat("brick", color=(0.80,0.48,0.32))
+def eye(x) = cyl(0.3,0.16,segs=10) | rot(90,0,0) | move(x,-0.72,1.6)
+eyes = eye(-2.3) | add(eye(2.3)) | mat("gold", color=(1.0,0.76,0.20))

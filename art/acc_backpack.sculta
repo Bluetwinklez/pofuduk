@@ -1,0 +1,12 @@
+# Backpack: small brown school bag with a pocket, a flap, golden buckles and two straps.
+# Origin at the middle of the neck, Z-up, the front is +Y (Godot -Z); the neck is about 0.42 m wide there.
+# Placed per animal in player_model.gd (WEAR_SPOTS). Objects are Acc or Acc_<detail>.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+Acc = box(0.30, 0.17, 0.30) | bevel(all, 0.045) | move(0, -0.31, -0.13) | mat("brown", color=(0.68, 0.40, 0.22)) | smooth(40)
+Acc_flap = box(0.315, 0.185, 0.13) | bevel(all, 0.04) | move(0, -0.31, -0.035) | mat("tan", color=(0.82, 0.52, 0.29)) | smooth(40)
+Acc_pocket = box(0.20, 0.07, 0.13) | bevel(all, 0.025) | move(0, -0.405, -0.20) | mat("tan", color=(0.82, 0.52, 0.29)) | smooth(40)
+Acc_buckles = [box(0.035, 0.02, 0.05) | move(x, -0.41, -0.09) for x in [-0.08, 0.08]] | mat("gold", color=(1.0, 0.80, 0.24))
+Acc_roll = cyl(0.05, 0.29, segs=9, axis=x) | move(0, -0.29, 0.075) | mat("green", color=(0.35, 0.68, 0.42)) | smooth(50)
+Acc_straps = [tube([(s * 0.13, -0.24, 0.0), (s * 0.15, -0.10, 0.075), (s * 0.165, 0.09, 0.055), (s * 0.18, 0.20, -0.05), (s * 0.20, 0.16, -0.17), (s * 0.17, -0.24, -0.22)], r=0.022, segs=4) for s in [-1, 1]] | mat("dark", color=(0.46, 0.25, 0.15)) | smooth(60)

@@ -1,0 +1,5 @@
+# Broken column, radius 0.55, about 1.9 m, with a fallen drum beside it.
+foot = box(1.35,1.35,0.35, z0=0) | mat("stone_low", color=(0.76,0.54,0.36))
+shaft = cone(0.52,0.48,1.2,segs=8,z0=0.33) | mat("stone", color=(0.93,0.76,0.53))
+broken = cone(0.48,0.20,0.42,segs=6,z0=1.50) | move(-0.12,0.05,0) | mat("stone_light", color=(0.98,0.86,0.66))
+band = cone(0.56,0.56,0.18,segs=8,z0=0.9) | mat("blue", color=(0.18,0.62,0.66))

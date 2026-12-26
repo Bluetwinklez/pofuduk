@@ -1,0 +1,3 @@
+# Waving cloth, 1.1 x 0.65, centred on its middle. White: coloured by the game.
+def _col(i) = [(-0.55 + i*0.22, 0.09*sin(i*1.5)*(i/5), 0.325 - i*0.03), (-0.55 + i*0.22, 0.09*sin(i*1.5)*(i/5), -0.325 + i*0.03)]
+cloth = sheet([_col(i) for i in range(6)], t=0.05) | mat("cloth", color=(1.0,1.0,1.0))

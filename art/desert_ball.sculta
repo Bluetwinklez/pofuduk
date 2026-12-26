@@ -1,0 +1,5 @@
+# Rolling stone ball, radius 1, with a carved band and two dots so that the turning is easy to see.
+ball = icosphere(0.97, subdiv=1) | mat("stone", color=(0.62,0.45,0.40)) 
+band = cyl(1.0,0.34,segs=12) | rot(0,90,0) | mat("red", color=(0.86,0.30,0.20))
+dot_a = cyl(0.42,0.16,segs=7) | rot(0,90,0) | move(0.90,0,0) | mat("gold", color=(1.0,0.76,0.28))
+dot_b = cyl(0.42,0.16,segs=7) | rot(0,90,0) | move(-0.90,0,0) | mat("gold", color=(1.0,0.76,0.28))

@@ -1,0 +1,5 @@
+# Coin standing upright, faces toward -Y and +Y. Radius 0.34. Kept very light: a level shows
+# about a hundred of them at once.
+disc = cyl(0.34, 0.085, segs=12, axis=y) | mat("gold", color=(1.0,0.78,0.16))
+_pts = [((0.2 if i % 2 == 0 else 0.09)*sin(i*pi/5), (0.2 if i % 2 == 0 else 0.09)*cos(i*pi/5)) for i in range(10)]
+star = extrude2d(_pts, -0.06, 0.06, plane="xz") | mat("star", color=(0.95,0.56,0.06))

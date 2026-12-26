@@ -1,0 +1,5 @@
+# Puffy cloud, about 3.4 wide (radius 1 puffs), flat underside. Pale blue belly.
+# Low detail on purpose: clouds are far away and there are dozens of them.
+mid = icosphere(1.0, subdiv=1) | scale(1.15,1.0,0.8) | move(0,0,0.15) | mat("white", color=(0.98,0.99,1.0)) | smooth(60)
+left = icosphere(0.72, subdiv=1) | move(-1.15,0.1,-0.05) | mat("white", color=(0.98,0.99,1.0)) | smooth(60)
+right = icosphere(0.8, subdiv=1) | move(1.15,-0.05,0.0) | mat("white", color=(0.98,0.99,1.0)) | smooth(60)

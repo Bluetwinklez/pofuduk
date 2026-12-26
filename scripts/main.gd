@@ -1,0 +1,46 @@
+extends Node3D
+## Puts the level, the player, the camera and the HUD together.
+
+const PlayerScript := preload("res://scripts/player.gd")
+const CameraRigScript := preload("res://scripts/camera_rig.gd")
+const HudScript := preload("res://scripts/hud.gd")
+const Parts := preload("res://scripts/level_parts.gd")
+
+
+func _ready() -> void:
+	Game.reset_run()
+
+	var level_script: Script = load(Game.HUB.script if Game.in_hub else Game.level_entry().script)
+	if level_script == null:
+		level_script = load(Game.LEVELS[0].script)
+	var level: Node3D = level_script.new()
+	level.name = "Level"
+	add_child(level)
+	preload("res://scripts/look.gd").apply(level)
+
+	var player: CharacterBody3D = PlayerScript.new()
+	player.name = "Player"
+	# Placed before it enters the tree: entering at the origin would touch whatever is there.
+	player.transform = Game.checkpoint
+	add_child(player)
+	player.reset_physics_interpolation()
+
+	var rig: Node3D = CameraRigScript.new()
+	rig.name = "CameraRig"
+	rig.target = player
+	add_child(rig)
+
+	var hud: CanvasLayer = HudScript.new()
+	hud.name = "Hud"
+	add_child(hud)
+
+	# The first particle burst would otherwise compile its shader in the middle of play.
+	# One speck inside the player's body makes that happen while the title is showing.
+	Parts.puff(level, Game.checkpoint.origin + Vector3(0.0, 0.45, 0.0), Color.WHITE, 1, 0.0)
+
+	Sfx.set_muted(Game.save.muted)
+	Game.apply_settings()
+	add_child(preload("res://scripts/perf.gd").new())  # auto quality drop and shader warm-up
+	if Game.skip_title or Game.in_hub:
+		Game.start_level()
+		rig.play_intro(level)

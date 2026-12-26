@@ -1,0 +1,12 @@
+# Wizard hat: tall violet cone with a bent tip, wide brim and golden stars.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in
+# player_model.gd. Objects are Hat or Hat_<detail>; export_characters.sh joins and shades them.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+Hat = revolve([(0, 0), (0.40, 0.0), (0.42, 0.02), (0.38, 0.045), (0.245, 0.05), (0, 0.05)], segs=18) | mat("violet", color=(0.50, 0.24, 0.86)) | smooth(50)
+Hat_cone = loft([(z, [(r * cos(2 * pi * i / 14), y + r * sin(2 * pi * i / 14)) for i in range(14)]) for z, r, y in [(0.03, 0.245, 0), (0.16, 0.20, 0), (0.30, 0.145, -0.01), (0.43, 0.09, -0.035), (0.53, 0.04, -0.075), (0.57, 0.012, -0.10)]]) | mat("violet", color=(0.58, 0.32, 0.94)) | smooth(60)
+Hat_band = revolve([(0.2, 0.045), (0.262, 0.045), (0.25, 0.105), (0.2, 0.105)], segs=16) | mat("gold", color=(1.0, 0.78, 0.18)) | smooth(40)
+def star(s) = extrude2d([(s * (1 if i % 2 == 0 else 0.48) * sin(pi * i / 5), s * (1 if i % 2 == 0 else 0.48) * cos(pi * i / 5)) for i in range(10)], -0.02, 0.02, plane="xz")
+def place(m, a, r, z, tilt) = m | rot(tilt, 0, 0) | move(0, r, z) | rot(0, 0, a)
+Hat_stars = [place(star(0.062), 0, 0.186, 0.20, 20), place(star(0.05), 78, 0.165, 0.25, 20), place(star(0.055), 150, 0.195, 0.19, 20), place(star(0.045), 215, 0.155, 0.30, 20), place(star(0.055), 285, 0.19, 0.18, 20)] | mat("gold", color=(1.0, 0.80, 0.20))

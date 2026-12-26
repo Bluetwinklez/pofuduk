@@ -1,0 +1,7 @@
+# Bouncy mushroom cap: radius 1, foot of the dome at z = 0, top at z = 0.42. Soft dome with glowing rings.
+dome = revolve([(0.0,-0.10),(0.55,-0.09),(0.93,-0.05),(1.0,0.03),(0.97,0.13),(0.86,0.24),(0.66,0.34),(0.40,0.40),(0.0,0.42)], segs=16) | mat("dome", color=(0.98,0.36,0.62)) | smooth(60)
+gill = revolve([(0.0,-0.22),(0.20,-0.20),(0.88,-0.07),(0.88,-0.03),(0.0,-0.03)], segs=16) | mat("gill", color=(1.0,0.86,0.76)) | smooth(40)
+ring = revolve([(0.615,0.345),(0.72,0.303),(0.735,0.325),(0.625,0.372)], segs=16) | mat("glow_ring", color=(1.0,0.92,0.42)) | smooth(40)
+core = revolve([(0.0,0.40),(0.26,0.40),(0.25,0.432),(0.0,0.445)], segs=10) | mat("glow_ring", color=(1.0,0.92,0.42)) | smooth(40)
+def dot(a) = icosphere(0.085, subdiv=0) | scale(0.45,1,0.8) | move(0.965,0,0.10) | rot(0,0,a)
+dots = dot(0) | add([dot(45),dot(90),dot(135),dot(180),dot(225),dot(270),dot(315)]) | mat("glow_dot", color=(1.0,0.97,0.78)) | smooth(60)

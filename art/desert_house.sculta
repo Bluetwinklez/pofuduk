@@ -1,0 +1,10 @@
+# Flat mud-brick house, 5 x 4 m, roof at 3.6 m with a low rim; front is -Y.
+walls = box(5,4,3.6,z0=-0.4) | mat("plaster", color=(0.96,0.82,0.62))
+foot = box(5.16,4.16,0.5,z0=-0.4) | mat("foot", color=(0.78,0.52,0.36))
+rim = box(5.3,4.3,0.4,z0=3.2) | mat("rim", color=(0.90,0.64,0.42))
+door = box(1.1,0.2,1.9,z0=0) | move(-0.9,-2.0,0) | mat("door", color=(0.16,0.60,0.66))
+frame = box(1.5,0.14,2.15,z0=0) | move(-0.9,-2.0,0) | mat("frame", color=(0.80,0.56,0.36))
+_win = box(0.7,0.16,0.8,z0=1.4)
+window = _win | move(1.2,-2.0,0) | add([_win | rot(0,0,90) | move(2.5,0.4,0), _win | rot(0,0,90) | move(-2.5,0.4,0)]) | mat("dark", color=(0.38,0.22,0.24))
+def beam(i) = box(0.16,4.7,0.16,z0=2.82) | move(-2.0+1.0*i,0,0)
+beams = beam(0) | add([beam(1), beam(2), beam(3), beam(4)]) | mat("timber", color=(0.50,0.31,0.22))

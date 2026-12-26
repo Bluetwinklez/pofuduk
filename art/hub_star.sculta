@@ -1,0 +1,2 @@
+# Star for signs, 1 m across, front is -Y. Repainted in code when it is not earned.
+Star = extrude2d([(0.52*(1 if i%2==0 else 0.47)*sin(pi*i/5), 0.52*(1 if i%2==0 else 0.47)*cos(pi*i/5)) for i in range(10)],-0.05,0.05,plane="xz") | mat("gold", color=(1.0,0.83,0.12))

@@ -1,0 +1,9 @@
+# Mossy stump of the arena wall, radius about 0.95, 1.15 high.
+trunk = cone(0.95,0.76,1.1,segs=11,z0=-0.05) | mat("bark", color=(0.50,0.32,0.34)) | smooth(40)
+wood = cyl(0.62,0.06,segs=11) | move(0,0,1.055) | mat("wood", color=(0.96,0.76,0.52))
+ringa = torus(0.38,0.03,segs=7,rings=3) | move(0,0,1.085) | mat("bark", color=(0.62,0.42,0.36))
+moss = revolve([(0.66,0.98),(0.84,1.00),(0.74,1.12),(0.62,1.10)], segs=11) | mat("moss", color=(0.28,0.66,0.60)) | smooth(60)
+def root(a, s) = cone(0.30*s,0.06,0.95,segs=4) | rot(0,72,0) | move(0.98,0,0.16) | rot(0,0,a)
+roots = root(20,1) | add([root(95,0.9), root(170,1), root(245,0.85), root(310,1)]) | mat("bark", color=(0.44,0.27,0.31)) | smooth(40)
+shroom = revolve([(0,0.0),(0.30,0.0),(0.26,0.12),(0.12,0.20),(0,0.21)], segs=5) | move(0.82,-0.36,0.62) | mat("glow_shelf", color=(1.0,0.72,0.36)) | smooth(60)
+shroom_b = revolve([(0,0.0),(0.24,0.0),(0.20,0.10),(0.1,0.16),(0,0.17)], segs=5) | move(-0.80,-0.45,0.42) | mat("glow_shelf", color=(1.0,0.72,0.36)) | smooth(60)

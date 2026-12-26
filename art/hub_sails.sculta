@@ -1,0 +1,7 @@
+# Four windmill sails around the origin, in the XZ plane. Reach 2.6.
+def spar(a) = box(0.13,0.12,2.6,z0=0) | rot(0,a,0)
+def cloth(a) = box(0.72,0.05,1.75,z0=0.75) | move(0.42,-0.04,0) | rot(0,a,0)
+spars = spar(0) | add([spar(90),spar(180),spar(270)]) | mat("timber", color=(0.52,0.33,0.22))
+cloth_a = cloth(0) | add(cloth(180)) | mat("coral", color=(0.95,0.46,0.38))
+cloth_b = cloth(90) | add(cloth(270)) | mat("white", color=(1.0,0.97,0.92))
+hub = cyl(0.26,0.26,segs=8) | rot(90,0,0) | mat("gold", color=(1.0,0.80,0.22))

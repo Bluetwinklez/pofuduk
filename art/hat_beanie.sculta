@@ -1,0 +1,8 @@
+# Beanie: knitted dome with a thick cuff and a white pompom.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in player_model.gd.
+Hat = revolve([(0, 0.03), (0.27, 0.03), (0.275, 0.12), (0.245, 0.19), (0.18, 0.25), (0.09, 0.285), (0, 0.29)], segs=16)
+  | mat("teal", color=(0.10, 0.68, 0.70))
+  | add(revolve([(0, 0), (0.275, 0), (0.305, 0.03), (0.305, 0.08), (0.275, 0.11), (0, 0.11)], segs=16) | mat("cream", color=(1.0, 0.93, 0.78)))
+  | add(icosphere(0.085, subdiv=1) | move(0, 0, 0.33) | mat("white", color=(0.99, 0.98, 0.95)))
+  | decimate(ratio=0.82)
+  | smooth(50)

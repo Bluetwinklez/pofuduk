@@ -1,0 +1,7 @@
+# Banner on a pole, 3.6 m, the cloth hangs towards +X.
+pole = cyl(0.07,3.6,segs=5,z0=0) | mat("wood", color=(0.52,0.33,0.20))
+arm = cyl(0.05,1.3,segs=4) | rot(0,90,0) | move(0.55,0,3.35) | mat("wood", color=(0.52,0.33,0.20))
+cloth = extrude2d([(0.12,3.3),(1.12,3.3),(1.12,1.75),(0.62,1.35),(0.12,1.75)], -0.03, 0.03, plane="xz") | mat("red", color=(0.86,0.27,0.24))
+sun = cyl(0.27,0.12,segs=8) | rot(90,0,0) | move(0.62,0,2.55) | mat("gold", color=(1.0,0.78,0.24))
+knob = icosphere(0.14, subdiv=0) | move(0,0,3.68) | mat("gold", color=(1.0,0.78,0.24))
+foot = cone(0.30,0.16,0.2,segs=6,z0=0) | mat("stone_low", color=(0.76,0.54,0.36))

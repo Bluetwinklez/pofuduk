@@ -1,0 +1,356 @@
+extends Node3D
+## Third-person orbit camera with a title view that shows the player's face.
+## Follows the interpolated player position in _process, so it is smooth at any frame rate.
+
+const LOOK_SENSITIVITY := 0.005  ## radians per dragged pixel (1280x720 canvas)
+const PITCH_MIN := deg_to_rad(-70.0)
+const PITCH_MAX := deg_to_rad(12.0)
+const PITCH_DEFAULT := deg_to_rad(-20.0)
+const DISTANCE := 6.5
+const FOCUS_HEIGHT := 1.15
+const FOLLOW_RATE := 14.0
+const HEIGHT_RATE_GROUND := 7.0
+const HEIGHT_RATE_AIR := 1.8
+const HEIGHT_LAG_UP := 2.2  ## the player may rise this far above the smoothed height
+const HEIGHT_LAG_DOWN := 0.9
+
+const AUTO_TURN_DELAY := 2.0
+const AUTO_TURN_RATE := 1.1
+const AUTO_PITCH_RATE := 0.7
+
+const PROBE_RADIUS := 0.25
+const PROBE_START_HEIGHT := 0.35
+const MIN_DISTANCE := 0.6
+const EASE_OUT_RATE := 4.0
+
+const FOV := 55.0
+const MIN_HORIZONTAL_FOV := 58.0  ## keeps a portrait screen from becoming a slit
+const MAX_FOV := 88.0
+
+const TITLE_DISTANCE := 3.7
+const TITLE_HEIGHT := 0.62
+const TITLE_PITCH := deg_to_rad(-9.0)
+const TITLE_SWING := 0.65
+const TITLE_SWING_SPEED := 0.4
+const TITLE_BLEND_SECONDS := 0.9
+
+## In a long fall the view tips down so the landing spot comes into sight.
+const FALL_TILT := deg_to_rad(13.0)
+const FALL_TILT_SPEED := 14.0  ## m/s downward; an ordinary jump lands slower than this
+
+const SHAKE_DECAY := 1.5
+const SHAKE_OFFSET := 0.32
+const SHAKE_ROLL := 0.05
+const DIP := 0.11  ## metres the picture sinks after the hardest landing
+const DIP_FROM := 0.35  ## landings lighter than this (an ordinary small hop) do not move it
+const PULL_BACK := 0.6  ## metres farther away at roll and dive speed
+const PULL_FROM := 6.0
+const PULL_TO := 12.0
+
+## The view goes ahead of a running player by this much.
+const LOOK_AHEAD := 1.0
+const LOOK_AHEAD_RATE := 2.2
+const DRAG_HOLD := 0.4  ## seconds after a drag before the camera moves ahead again
+
+## Pushed close to the player's back by a wall, the camera rises to look over the head.
+const CLOSE_FROM := 1.4
+const CLOSE_TO := 0.7
+const CLOSE_LIFT := 0.9
+const CLOSE_TILT := deg_to_rad(12.0)
+
+## Level intro: a look at the landmark, then down into the normal view.
+const INTRO_HOLD := 0.7
+const INTRO_EASE := 1.8
+const INTRO_SKIP := 0.3  ## seconds the rest takes after a touch or a key
+const INTRO_PITCH_MIN := deg_to_rad(4.0)
+const INTRO_PITCH_MAX := deg_to_rad(40.0)
+const INTRO_FOV := 0.72  ## share of the normal opening: the landmark is far away
+
+enum Intro { AUTO, OFF, ON }
+
+## AUTO: not without a window and not in a run of a scene in res://tests/. Tests set OFF or ON.
+static var intro_mode: int = Intro.AUTO
+static var _intro_shown := ""  ## the last world built: "again" in the same level shows no intro
+
+const Fx := preload("res://scripts/fx.gd")
+
+var target: Node3D
+var camera: Camera3D
+var yaw := 0.0
+var pitch := PITCH_DEFAULT
+
+var _focus := Vector3.ZERO  ## smoothed feet position
+var _arm := DISTANCE
+var _since_look := 100.0
+var _title_time := 0.0
+var _title_yaw := 0.0
+var _blend := 0.0  ## 0 title view, 1 gameplay view
+var _trauma := 0.0
+var _fall_tilt := 0.0  ## 0..1
+var _shake_time := 0.0
+var _dip := Vector2.ZERO  ## spring: height and its speed
+var _pull := 0.0  ## 0..1
+var _ahead := Vector3.ZERO
+var _close := 0.0  ## 0..1
+var _intro := 0.0  ## 1 on the landmark, 0 normal view
+var _intro_wait := 0.0
+var _intro_time := INTRO_EASE
+var _landmark := Vector3.ZERO
+var _probe := SphereShape3D.new()
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_probe.radius = PROBE_RADIUS
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.near = 0.1
+	camera.far = 400.0
+	add_child(camera)
+	camera.make_current()
+	Game.look_input.connect(_on_look_input)
+	Game.shake.connect(_on_shake)
+	Game.respawn_requested.connect(_on_respawn)
+	Game.state_changed.connect(_on_state_changed)
+	if Game.state != Game.State.TITLE:
+		_blend = 1.0
+	if is_instance_valid(target):
+		if target.has_signal(&"impact"):
+			target.connect(&"impact", _on_impact)
+		yaw = target.global_rotation.y
+		_focus = target.global_position
+		_update_view(0.0)
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(target):
+		return
+	_since_look += delta
+	if Game.state == Game.State.TITLE:
+		_title_time += delta
+		_blend = 0.0
+		yaw = target.global_rotation.y
+		pitch = PITCH_DEFAULT
+	else:
+		_blend = minf(_blend + delta / TITLE_BLEND_SECONDS, 1.0)
+	if Game.is_playing():
+		_auto_turn(delta)
+	elif Game.state == Game.State.WON:
+		yaw += 0.25 * delta
+	var body := target as CharacterBody3D
+	var falling := Game.is_playing() and body != null and not body.is_on_floor() and body.velocity.y < -FALL_TILT_SPEED
+	_fall_tilt = move_toward(_fall_tilt, 1.0 if falling else 0.0, delta * (2.5 if falling else 3.5))
+	var pace := Vector2(body.velocity.x, body.velocity.z).length() if body and Game.is_playing() else 0.0
+	_pull = lerpf(_pull, smoothstep(PULL_FROM, PULL_TO, pace), 1.0 - exp(-3.0 * delta))
+	_look_ahead(delta, body)
+	_run_intro(delta, pace)
+	_follow(delta)
+	_update_view(delta)
+
+
+func _follow(delta: float) -> void:
+	var goal := target.get_global_transform_interpolated().origin
+	var flat := 1.0 - exp(-FOLLOW_RATE * delta)
+	_focus.x = lerpf(_focus.x, goal.x, flat)
+	_focus.z = lerpf(_focus.z, goal.z, flat)
+	var body := target as CharacterBody3D
+	var grounded := body == null or body.is_on_floor()
+	var rate := HEIGHT_RATE_GROUND if grounded else HEIGHT_RATE_AIR
+	_focus.y = lerpf(_focus.y, goal.y, 1.0 - exp(-rate * delta))
+	_focus.y = clampf(_focus.y, goal.y - HEIGHT_LAG_UP, goal.y + HEIGHT_LAG_DOWN)
+
+
+## Turns gently behind the player. The sine keeps the camera still when the player runs
+## straight toward it, so it never flips around.
+func _auto_turn(delta: float) -> void:
+	if not Game.setting("cam_assist"):
+		return
+	var body := target as CharacterBody3D
+	if body == null or _since_look < AUTO_TURN_DELAY:
+		return
+	var flat := Vector2(body.velocity.x, body.velocity.z)
+	if flat.length() < 2.0:
+		return
+	var diff := angle_difference(yaw, atan2(-flat.x, -flat.y))
+	yaw += sin(diff) * AUTO_TURN_RATE * minf(flat.length() / 7.0, 1.0) * delta
+	pitch = lerpf(pitch, PITCH_DEFAULT, 1.0 - exp(-AUTO_PITCH_RATE * delta))
+
+
+## Shows more of the way in front of a running player.
+func _look_ahead(delta: float, body: CharacterBody3D) -> void:
+	var goal := Vector3.ZERO
+	if Game.is_playing() and body and _since_look > DRAG_HOLD and Game.setting("cam_assist"):
+		goal = (Vector3(body.velocity.x, 0.0, body.velocity.z) / 7.0).limit_length(1.0) * LOOK_AHEAD
+	_ahead = _ahead.lerp(goal, 1.0 - exp(-LOOK_AHEAD_RATE * delta))
+
+
+# --- Level intro ---
+
+## Called by main.gd when a level starts without the title. The landmark is the level's optional
+## `landmark_position`, else the goal.
+func play_intro(level: Node3D) -> void:
+	var id: String = "hub" if Game.in_hub else Game.level_id()
+	var again := id == _intro_shown
+	_intro_shown = id
+	if again or Game.in_hub or intro_mode == Intro.OFF or (intro_mode == Intro.AUTO and _is_test_run()):
+		return
+	var place: Variant = level.get(&"landmark_position")
+	if not place is Vector3:
+		var goal := level.get_node_or_null("Goal") as Node3D
+		if goal == null:
+			return
+		place = goal.global_position + Vector3.UP * 2.0
+	_landmark = place
+	_intro = 1.0
+	_intro_wait = INTRO_HOLD
+	_intro_time = INTRO_EASE
+
+
+func is_intro_running() -> bool:
+	return _intro > 0.0
+
+
+func skip_intro() -> void:
+	_intro_wait = 0.0
+	_intro_time = INTRO_SKIP
+
+
+func _run_intro(delta: float, pace: float) -> void:
+	if _intro <= 0.0:
+		return
+	if pace > 0.5 or Game.state != Game.State.PLAYING:
+		skip_intro()
+	# The first frames of a level can be very long.
+	var step := minf(delta, 0.05)
+	if _intro_wait > 0.0:
+		_intro_wait -= step
+	else:
+		_intro = maxf(_intro - step / _intro_time, 0.0)
+
+
+func _input(event: InputEvent) -> void:
+	if _intro > 0.0 and event.is_pressed() and not event.is_echo():
+		skip_intro()
+
+
+static func _is_test_run() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	for argument in OS.get_cmdline_args():
+		if argument.contains("tests/"):
+			return true
+	return false
+
+
+func _update_view(delta: float) -> void:
+	if Game.state == Game.State.TITLE:
+		_title_yaw = target.global_rotation.y + PI + sin(_title_time * TITLE_SWING_SPEED) * TITLE_SWING
+	var t := smoothstep(0.0, 1.0, _blend)
+	var view_yaw := lerp_angle(_title_yaw, yaw, t)
+	var view_pitch := lerpf(TITLE_PITCH, pitch, t)
+	view_pitch = maxf(view_pitch - FALL_TILT * smoothstep(0.0, 1.0, _fall_tilt) * t, PITCH_MIN)
+	var distance := lerpf(TITLE_DISTANCE, DISTANCE + PULL_BACK * _pull, t)
+	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
+
+	# From the player's real position to the smoothed focus, then back along the arm.
+	var feet := target.get_global_transform_interpolated().origin
+	var start := feet + Vector3.UP * PROBE_START_HEIGHT
+	var pivot := _focus + Vector3.UP * lerpf(TITLE_HEIGHT, FOCUS_HEIGHT, t) + _ahead * t
+	pivot = start + (pivot - start) * _free_fraction(start, pivot)
+	var free := distance * _free_fraction(pivot, pivot + look.z * distance)
+	var room := free
+	free = maxf(free, MIN_DISTANCE)
+	if free < _arm or delta <= 0.0 or t < 1.0:
+		_arm = free
+	else:
+		_arm = lerpf(_arm, free, 1.0 - exp(-EASE_OUT_RATE * delta))
+	var place := pivot + look.z * minf(_arm, room)  # never into the wall
+	var close := smoothstep(CLOSE_FROM, CLOSE_TO, _arm) * t
+	_close = close if delta <= 0.0 else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
+	if _close > 0.001:
+		var up := Vector3.UP * CLOSE_LIFT * _close
+		place += up * _free_fraction(place, place + up)
+		look = Basis.from_euler(Vector3(maxf(view_pitch - CLOSE_TILT * _close, PITCH_MIN), view_yaw, 0.0))
+	if _intro > 0.0:
+		var to := _landmark - place
+		var share := smoothstep(0.0, 1.0, _intro)
+		var up_there := clampf(atan2(to.y, Vector2(to.x, to.z).length()), INTRO_PITCH_MIN, INTRO_PITCH_MAX)
+		look = Basis.from_euler(Vector3(lerpf(view_pitch, up_there, share), lerp_angle(view_yaw, atan2(-to.x, -to.z), share), 0.0))
+	global_transform = Transform3D(look, place)
+	_update_fov()
+	_update_shake(delta)
+
+
+## How much of the way from `from` to `to` is free of world geometry, 0..1.
+func _free_fraction(from: Vector3, to: Vector3) -> float:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _probe
+	query.transform = Transform3D(Basis.IDENTITY, from)
+	query.motion = to - from
+	query.collision_mask = Game.WORLD
+	if target is CollisionObject3D:
+		query.exclude = [(target as CollisionObject3D).get_rid()]
+	var result := get_world_3d().direct_space_state.cast_motion(query)
+	return result[0] if result.size() > 0 else 1.0
+
+
+func _update_fov() -> void:
+	var size := get_viewport().get_visible_rect().size
+	var aspect := size.x / maxf(size.y, 1.0)
+	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(MIN_HORIZONTAL_FOV) * 0.5) / aspect))
+	camera.fov = clampf(needed, FOV, MAX_FOV) * lerpf(1.0, INTRO_FOV, smoothstep(0.0, 1.0, _intro))
+
+
+func _update_shake(delta: float) -> void:
+	_trauma = maxf(_trauma - SHAKE_DECAY * delta, 0.0)
+	var amount := _trauma * _trauma
+	_shake_time += delta * 30.0
+	_dip = Fx.spring(_dip, 0.0, 3.6, 0.6, delta)
+	if absf(_dip.x) < 0.0005 and absf(_dip.y) < 0.02:
+		_dip = Vector2.ZERO
+	camera.position = Vector3(sin(_shake_time * 1.7), sin(_shake_time * 2.3), 0.0) * SHAKE_OFFSET * amount \
+			+ Vector3(0.0, _dip.x, 0.0)
+	camera.rotation = Vector3(0.0, 0.0, sin(_shake_time * 1.1) * SHAKE_ROLL * amount)
+
+
+func _on_look_input(delta: Vector2) -> void:
+	if not Game.is_playing():
+		return
+	_since_look = 0.0
+	var turn: float = LOOK_SENSITIVITY * float(Game.setting("sensitivity"))
+	yaw = wrapf(yaw - delta.x * turn, -PI, PI)
+	pitch = clampf(pitch - delta.y * turn, PITCH_MIN, PITCH_MAX)
+
+
+func _on_shake(amount: float) -> void:
+	if not Game.setting("shake"):
+		return
+	_trauma = minf(_trauma + amount, 1.0)
+
+
+## A landing pushes the picture down once; the spring brings it back.
+func _on_impact(power: float) -> void:
+	if not Game.setting("shake"):
+		return
+	# Half of the start speed is lost to the damping before the lowest point.
+	_dip.y -= maxf(power - DIP_FROM, 0.0) / (1.0 - DIP_FROM) * DIP * TAU * 3.6 * 2.0
+
+
+## Cut to the checkpoint instead of sweeping across the level.
+func _on_respawn(xform: Transform3D) -> void:
+	yaw = xform.basis.get_euler().y
+	pitch = PITCH_DEFAULT
+	_focus = xform.origin
+	_arm = DISTANCE
+	_since_look = 0.0
+	_fall_tilt = 0.0
+	_dip = Vector2.ZERO
+	_pull = 0.0
+	_ahead = Vector3.ZERO
+	_close = 0.0
+
+
+func _on_state_changed(state: int) -> void:
+	# "Play again" starts at once: no blend from a title view that was never shown.
+	if state == Game.State.PLAYING and _title_time < 0.1:
+		_blend = 1.0

@@ -1,0 +1,8 @@
+# Windmill tower at the back of the village, 7 m high; the sails (hub_sails) turn at (0,-1.55,5.4). Front is -Y.
+base = cyl(1.95,0.4,segs=10,z0=0) | mat("stone", color=(0.70,0.66,0.66))
+tower = cone(1.8,1.2,5.0,segs=10,z0=0.2) | mat("plaster", color=(0.99,0.91,0.78))
+band = cone(1.58,1.53,0.4,segs=10,z0=2.4) | mat("band", color=(0.98,0.74,0.34))
+cap = cone(1.55,0.9,0.8,segs=10,z0=5.1) | add(cone(0.95,0.1,0.9,segs=10,z0=5.85)) | mat("cap", color=(0.24,0.60,0.62))
+door = box(1.0,0.4,1.7,z0=0) | add(cyl(0.5,0.4,segs=10) | rot(90,0,0) | move(0,0,1.7)) | move(0,-1.68,0) | mat("timber", color=(0.52,0.33,0.22))
+window = cyl(0.34,0.3,segs=10) | rot(90,0,0) | move(0,-1.34,3.7) | mat("light", color=(1.0,0.87,0.45))
+axle = cyl(0.2,0.6,segs=8) | rot(90,0,0) | move(0,-1.35,5.4) | mat("timber", color=(0.52,0.33,0.22))

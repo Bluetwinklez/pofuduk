@@ -1,0 +1,9 @@
+# Great golden sun of the temple: disc and rays between two horns of stone, 7 m high.
+disc = cyl(1.7,0.6,segs=14) | rot(90,0,0) | move(0,0,4.6) | mat("gold", color=(1.0,0.76,0.20))
+core = cyl(1.05,0.8,segs=12) | rot(90,0,0) | move(0,0,4.6) | mat("sun", color=(1.0,0.90,0.52))
+def ray(a) = cone(0.42,0.0,1.1,segs=4) | move(0,0,1.75) | rot(0,a,0) | move(0,0,4.6)
+rays = ray(0) | add([ray(40), ray(80), ray(120), ray(160), ray(200), ray(240), ray(280), ray(320)]) | mat("gold_deep", color=(0.95,0.58,0.16))
+post = box(1.6,1.2,1.7, z0=0) | mat("stone", color=(0.93,0.76,0.53))
+base = box(5.4,1.8,0.6, z0=0) | mat("stone_low", color=(0.76,0.54,0.36))
+horn_l = cone(0.62,0.30,4.6,segs=4,z0=0.55) | rot(0,-9,0) | move(-2.3,0,0) | mat("stone_light", color=(0.98,0.86,0.66))
+horn_r = cone(0.62,0.30,4.6,segs=4,z0=0.55) | rot(0,9,0) | move(2.3,0,0) | mat("stone_light", color=(0.98,0.86,0.66))

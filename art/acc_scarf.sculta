@@ -1,0 +1,15 @@
+# Scarf: thick striped ring with two ends hanging down the back, easy to see from the camera.
+# Origin at the middle of the neck, Z-up, the front is +Y (Godot -Z); the neck is about 0.42 m wide there.
+# Placed per animal in player_model.gd (WEAR_SPOTS). Objects are Acc or Acc_<detail>.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+_n = 12
+def wrap(i0, i1) = tube([(0.235 * sin(2 * pi * i / _n), 0.215 * cos(2 * pi * i / _n), -0.012 * cos(2 * pi * i / _n)) for i in range(i0, i1 + 1)], r=0.058, segs=5)
+Acc = [wrap(2 * i, 2 * i + 1) for i in range(6)] | mat("brown", color=(0.80, 0.42, 0.22)) | smooth(60)
+Acc_cream = [wrap(2 * i + 1, 2 * i + 2) for i in range(6)] | mat("cream", color=(1.0, 0.91, 0.74)) | smooth(60)
+Acc_knot = blob(0.13, 0.10, 0.13, 0, 0.3, 8, 5) | move(0.05, -0.245, 0) | mat("brown", color=(0.80, 0.42, 0.22)) | smooth(60)
+def end(z, l) = box(0.115, 0.04, l) | bevel(all, 0.012) | move(0, 0, z)
+def hang(m, x, a, b) = m | rot(b, a, 0) | move(x, -0.265, -0.02)
+Acc_ends = [hang(end(-0.07, 0.09), 0.07, -14, -22), hang(end(-0.21, 0.08), 0.07, -14, -22), hang(end(-0.06, 0.08), 0.02, 16, -15)] | mat("brown", color=(0.80, 0.42, 0.22))
+Acc_tips = [hang(end(-0.14, 0.07), 0.07, -14, -22), hang(end(-0.27, 0.05), 0.07, -14, -22), hang(end(-0.13, 0.07), 0.02, 16, -15)] | mat("cream", color=(1.0, 0.91, 0.74))

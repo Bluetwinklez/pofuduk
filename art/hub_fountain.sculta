@@ -1,0 +1,12 @@
+# Village fountain: round basin, a raised bowl, six arcs of water and a gold star. r 2.2, 3 m high.
+basin = revolve([(0,0),(2.25,0),(2.25,0.18),(2.05,0.24),(2.10,0.56),(1.72,0.56),(1.72,0.30),(0,0.30)],segs=16) | mat("stone", color=(0.93,0.87,0.80))
+rim = cyl(2.2,0.12,segs=16,z0=0.54) | cut(cyl(1.68,0.5,segs=16,z0=0.4)) | mat("tile", color=(0.95,0.52,0.42))
+water = cyl(1.75,0.12,segs=16,z0=0.32) | mat("water", color=(0.38,0.80,0.92))
+stem = revolve([(0,0.3),(0.42,0.3),(0.24,0.8),(0.26,1.35),(0.92,1.62),(0.95,1.76),(0.78,1.76),(0.70,1.68),(0,1.68)],segs=12) | mat("stone", color=(0.93,0.87,0.80))
+water_b = cyl(0.77,0.06,segs=12,z0=1.68) | mat("water", color=(0.38,0.80,0.92))
+def jet(a) = tube([(0.80,0,1.74),(1.06,0,1.72),(1.26,0,1.25),(1.36,0,0.42)],r=0.075,segs=5) | rot(0,0,a)
+jets = jet(0) | add([jet(60),jet(120),jet(180),jet(240),jet(300)]) | mat("splash", color=(0.80,0.96,1.0))
+def ring(a) = cyl(0.26,0.05,segs=8,z0=0.42) | move(1.36,0,0) | rot(0,0,a)
+rings = ring(0) | add([ring(60),ring(120),ring(180),ring(240),ring(300)]) | mat("splash", color=(0.80,0.96,1.0))
+post = cyl(0.12,0.6,segs=8,z0=1.68) | mat("tile", color=(0.95,0.52,0.42))
+star = extrude2d([(0.55*(1 if i%2==0 else 0.46)*sin(pi*i/5), 0.55*(1 if i%2==0 else 0.46)*cos(pi*i/5)) for i in range(10)],-0.12,0.12,plane="xz") | move(0,0,2.68) | mat("gold", color=(1.0,0.80,0.22))

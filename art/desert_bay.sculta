@@ -1,0 +1,8 @@
+# One bay of the old aqueduct: 6 m along X, 2.2 m deep, channel floor at z=0, legs 11 m down.
+_cut = cyl(2.0,4,segs=14) | rot(90,0,0) | move(0,0,-3.6)
+_low = box(4,4,12) | move(0,0,-9.6)
+wall = box(6,2.0,10.6,z0=-11.2) | cut(_cut) | cut(_low) | mat("stone", color=(0.93,0.76,0.53))
+band = box(6.0,2.3,0.35,z0=-1.0) | mat("blue", color=(0.18,0.62,0.66))
+cap = box(6.0,2.5,0.45,z0=-0.65) | mat("stone_light", color=(0.98,0.86,0.66))
+foot_l = box(1.0,2.5,1.0,z0=-7.4) | move(-2.5,0,0) | mat("stone_low", color=(0.76,0.54,0.36))
+foot_r = box(1.0,2.5,1.0,z0=-7.4) | move(2.5,0,0) | mat("stone_low", color=(0.76,0.54,0.36))

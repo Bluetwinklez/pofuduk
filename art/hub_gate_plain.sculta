@@ -1,0 +1,8 @@
+# Village gate for a level without a gate of its own: round pillars, a beam and two gold balls. Front is -Y.
+def pillar(x) = cyl(0.55,3.2,segs=10,z0=0) | move(x,0,0)
+pillars = pillar(-2.2) | add(pillar(2.2)) | mat("cream", color=(0.97,0.90,0.80))
+def foot(x) = cyl(0.75,0.35,segs=10,z0=0) | add(cyl(0.7,0.25,segs=10,z0=2.95)) | move(x,0,0)
+feet = foot(-2.2) | add(foot(2.2)) | mat("stone", color=(0.70,0.66,0.66))
+beam = box(5.8,0.9,0.5) | move(0,0,3.42) | mat("cream", color=(0.97,0.90,0.80))
+def orb(x) = icosphere(0.42,subdiv=1) | move(x,0,4.05)
+orbs = orb(-2.75) | add(orb(2.75)) | mat("gold", color=(1.0,0.80,0.22))

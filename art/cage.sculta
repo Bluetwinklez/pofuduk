@@ -1,0 +1,7 @@
+# Bird-cage style box, 1.6 wide and tall, feet at origin. 12 gold bars, 3 per side.
+base = box(1.6,1.6,0.16, z0=0) | bevel(vertical, 0.16, segs=2) | mat("wood_dark", color=(0.56,0.35,0.21))
+roof = box(1.6,1.6,0.16, z0=1.44) | bevel(vertical, 0.16, segs=2) | mat("wood_dark", color=(0.56,0.35,0.21))
+dome = cone(0.72, 0.2, 0.1, segs=8, z0=1.6) | rot(0,0,22.5) | mat("roof", color=(0.93,0.36,0.32))
+knob = icosphere(0.11, subdiv=1) | move(0,0,1.72) | mat("gold", color=(1.0,0.80,0.20)) | smooth(60)
+def _bar(x,y) = cyl(0.06, 1.3, segs=6) | move(x,y,0.8)
+bars = union([_bar(-0.7,0.7), _bar(-0.233,0.7), _bar(0.233,0.7), _bar(0.7,0.233), _bar(0.7,-0.233), _bar(0.7,0.7), _bar(0.7,-0.7), _bar(0.233,-0.7), _bar(-0.233,-0.7), _bar(-0.7,-0.7), _bar(-0.7,-0.233), _bar(-0.7,0.233)]) | mat("gold", color=(1.0,0.80,0.20))

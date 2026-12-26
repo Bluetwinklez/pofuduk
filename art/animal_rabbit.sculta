@@ -1,0 +1,73 @@
+# Rabbit: white with long upright ears, pink inside, big dark eyes, cotton tail and big hind feet.
+# Z-up, metres, feet at z = 0. The animal looks along +Y, which becomes Godot -Z.
+# Objects are named <Part> or <Part>_<detail>; player_model.gd joins them by that first word into the
+# parts Body, Head, Tail, FootL, FootR, EarL, EarR, ArmL, ArmR (L is x < 0). Shapes overlap instead
+# of being united, so every colour edge stays clean and no triangle is spent on seams.
+# Q scales the number of segments: 1 for the player's animal, less for friends (see export_characters.sh).
+Q = 1.0
+def seg(n) = max(6, floor(n * Q / 2 + 0.5) * 2)
+# blob(): round body from its full size. k > 0 makes the lower half wider, b (0..1) makes it boxier.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def lathe_blob(sx, sy, sz, k, b, n, m) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+def blob(sx, sy, sz, k=0, b=0, n=20, m=10) = lathe_blob(sx, sy, sz, k, b, n, max(3, floor(m * (0.3 + 0.7 * Q) + 0.5)))
+# front(): an elliptic bar towards +Y, to cut a clean patch out of a shape that is a little larger.
+def front(x, z, w, h, n=18, tilt=0) = cyl(0.5, 1, segs=n, axis=y) | scale(w, 1, h) | rot(0, tilt, 0) | move(x, 0.5, z)
+# leaf(): flat lens outline for stripes, along the first axis.
+def leaf(l, w, n=4) = [(-l / 2 + l * i / n, w / 2 * sin(pi * i / n)) for i in range(n)] + [(l / 2 - l * i / n, -w / 2 * sin(pi * i / n)) for i in range(n)]
+def spot(s, x, z, w, h, y0, y1, n) = revolve([(0, 0.1 * s), (0.5, y0 * s), (0, y1 * s)], segs=n) | rot(-90, 0, 0) | scale(w * s, 1, h * s) | move(x * s, 0, z * s)
+def put(m, x, y, z, yaw, pitch) = m | rot(pitch, 0, -yaw) | move(x, y, z)
+_white = (1.0, 0.985, 0.95)
+_ink = (0.12, 0.09, 0.17)
+_pink = (1.0, 0.56, 0.62)
+# One eye of size s in four layers: white, iris, pupil, two highlights. `side` is -1 or 1.
+def eye_white(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.5, s * 1.2, 0, 0, seg(12), 5) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(60)
+def eye_iris(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, -0.01, 0.84, 0.98, 0.20, 0.31, seg(14)) | put(side * x, y, z, side * yaw, pitch) | smooth(50)
+def eye_pupil(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, 0.03, 0.63, 0.82, 0.26, 0.325, seg(12)) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(50)
+def eye_light(s, side, x, y, z, yaw, pitch) = spot(s, 0.09 - side * 0.03, 0.23, 0.26, 0.31, 0.29, 0.34, 7) | add(spot(s, -0.11 - side * 0.03, -0.21, 0.13, 0.14, 0.27, 0.32, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
+# A plain dark eye: one glossy ball with its highlights.
+def eye_ball(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.44, s * 1.22, 0, 0.05, seg(14), 6) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(60)
+def eye_gleam(s, side, x, y, z, yaw, pitch) = spot(s, 0.12 - side * 0.04, 0.25, 0.32, 0.36, 0.18, 0.245, 8) | add(spot(s, -0.14 - side * 0.04, -0.22, 0.15, 0.16, 0.19, 0.24, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
+# Mitten arm hanging from the shoulder (x, y, z); `out` is how far it stands off the body.
+def limb(m, side, x, z, out) = m | rot(8, side * -out, 0) | move(side * x, 0, z)
+# Short leg on a round shoe.
+def leg(w, z) = blob(w, w, z * 1.5, 0, 0.3, seg(8), 4) | move(0, -0.01, z * 0.75)
+
+_fur = (1.0, 0.965, 0.93)
+_ear_in = (1.0, 0.62, 0.68)
+_hz = 0.715
+
+_bodyshape = blob(0.48, 0.44, 0.44, 0.20, 0.2, seg(16), 8)
+Body = _bodyshape | move(0, 0, 0.32) | mat("fur", color=_fur) | smooth(60)
+Body_belly = _bodyshape | scale(1.03) | intersect(front(0, -0.03, 0.32, 0.36, 16)) | move(0, 0, 0.32) | mat("cream", color=(1.0, 0.80, 0.82)) | smooth(60)
+
+_headshape = blob(0.80, 0.72, 0.60, 0.12, 0.3, seg(24), 12)
+Head = _headshape | move(0, 0, _hz) | mat("fur", color=_fur) | smooth(60)
+Head_muzzle = blob(0.145, 0.11, 0.11, 0, 0.1, seg(10), 5) | move(0.055, 0.34, _hz - 0.13) | mirror(x) | mat("white", color=_white) | smooth(60)
+Head_nose = blob(0.09, 0.06, 0.06, -0.3, 0, 8, 4) | move(0, 0.385, _hz - 0.08) | mat("deep", color=(1.0, 0.46, 0.54)) | smooth(60)
+Head_blush = _headshape | scale(1.018) | intersect(front(0.275, -0.12, 0.13, 0.08, 10)) | mirror(x) | move(0, 0, _hz) | mat("pink", color=(1.0, 0.66, 0.70)) | smooth(60)
+Head_ink = eye_ball(0.20, 1, 0.185, 0.305, _hz + 0.0, 23, 0) | add(eye_ball(0.20, -1, 0.185, 0.305, _hz + 0.0, 23, 0))
+Head_light = eye_gleam(0.20, 1, 0.185, 0.305, _hz + 0.0, 23, 0) | add(eye_gleam(0.20, -1, 0.185, 0.305, _hz + 0.0, 23, 0))
+
+_ear = blob(0.185, 0.10, 0.50, -0.12, 0.35, seg(12), 8) | move(0, 0, 0.17)
+_inner = _ear | scale(1.03, 1.06, 1.0) | intersect(front(0, 0.18, 0.105, 0.38, 12))
+def ear(m, side, a) = m | rot(4, side * a, 0) | move(side * 0.155, -0.02, _hz + 0.225)
+EarR = ear(_ear, 1, 13) | mat("fur", color=_fur) | smooth(60)
+EarR_in = ear(_inner, 1, 13) | mat("pink", color=_ear_in) | smooth(60)
+EarL = ear(_ear, -1, 13) | mat("fur", color=_fur) | smooth(60)
+EarL_in = ear(_inner, -1, 13) | mat("pink", color=_ear_in) | smooth(60)
+
+_armshape = blob(0.135, 0.145, 0.27, 0.12, 0.2, seg(10), 6) | move(0, 0, -0.095)
+_paw = blob(0.15, 0.16, 0.13, 0, 0.2, seg(10), 5) | move(0, 0.005, -0.18)
+ArmR = limb(_armshape, 1, 0.185, 0.445, 32) | mat("fur", color=_fur) | smooth(60)
+ArmR_paw = limb(_paw, 1, 0.185, 0.445, 32) | mat("white", color=_white) | smooth(60)
+ArmL = limb(_armshape, -1, 0.185, 0.445, 32) | mat("fur", color=_fur) | smooth(60)
+ArmL_paw = limb(_paw, -1, 0.185, 0.445, 32) | mat("white", color=_white) | smooth(60)
+
+Tail = blob(0.26, 0.23, 0.25, 0, 0.1, seg(12), 7) | move(0, -0.275, 0.27) | mat("cream", color=(1.0, 0.72, 0.76)) | smooth(60)
+
+def foot(side) = blob(0.22, 0.40, 0.15, 0.25, 0.25, seg(12), 5) | move(side * 0.13, 0.07, 0.075) | mat("white", color=_white) | smooth(60)
+def shin(side) = leg(0.18, 0.15) | move(side * 0.12, 0, 0.03) | mat("fur", color=_fur) | smooth(60)
+FootR = foot(1)
+FootR_leg = shin(1)
+FootL = foot(-1)
+FootL_leg = shin(-1)

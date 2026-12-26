@@ -1,0 +1,4 @@
+# Sandstone boulder, normalised: radius 1, top at z=1.
+low = cone(1.0,0.90,0.42,segs=7,z0=-0.05) | rot(0,0,12) | mat("clay", color=(0.80,0.48,0.31))
+mid = cone(0.88,0.78,0.30,segs=7,z0=0.35) | move(0.05,0.03,0) | mat("stone", color=(0.91,0.67,0.43))
+high = cone(0.74,0.46,0.38,segs=6,z0=0.62) | move(-0.04,0.05,0) | mat("clay_light", color=(0.86,0.55,0.35))

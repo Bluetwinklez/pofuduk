@@ -1,0 +1,8 @@
+# Sliding stone door, 4 wide, 4 high, 0.6 thick, standing on z=0.
+slab = box(4.0,0.6,4.0, z0=0) | mat("blue", color=(0.16,0.55,0.60))
+rim_l = box(0.4,0.72,4.0, z0=0) | move(-1.8,0,0) | mat("gold", color=(0.98,0.74,0.24))
+rim_r = box(0.4,0.72,4.0, z0=0) | move(1.8,0,0) | mat("gold", color=(0.98,0.74,0.24))
+bar_a = box(3.3,0.72,0.3, z0=0.45) | mat("gold", color=(0.98,0.74,0.24))
+bar_b = box(3.3,0.72,0.3, z0=3.3) | mat("gold", color=(0.98,0.74,0.24))
+sun = cyl(0.8,0.78,segs=10) | rot(90,0,0) | move(0,0,2.05) | mat("sun", color=(1.0,0.86,0.45))
+eye = cyl(0.4,0.9,segs=8) | rot(90,0,0) | move(0,0,2.05) | mat("red", color=(0.88,0.30,0.22))

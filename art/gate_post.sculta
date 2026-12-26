@@ -1,0 +1,8 @@
+# Stone gate post, 1 x 1, about 4.4 tall, gold ball on top.
+foot = box(1.1,1.1,0.5, z0=0) | bevel(all, 0.1, segs=1) | mat("stone_low", color=(0.52,0.51,0.62))
+low = box(0.94,0.94,1.2, z0=0.45) | bevel(all, 0.1, segs=1) | mat("stone", color=(0.70,0.68,0.77))
+mid = box(0.98,0.98,1.2, z0=1.65) | bevel(all, 0.1, segs=1) | mat("stone_alt", color=(0.63,0.61,0.71))
+high = box(0.94,0.94,1.2, z0=2.85) | bevel(all, 0.1, segs=1) | mat("stone", color=(0.70,0.68,0.77))
+cap = box(1.14,1.14,0.35, z0=4.05) | bevel(all, 0.1, segs=1) | mat("stone_low", color=(0.52,0.51,0.62))
+neck = cyl(0.3, 0.14, segs=8, z0=4.38) | mat("gold_deep", color=(0.90,0.62,0.14))
+ball = icosphere(0.45, subdiv=1) | move(0,0,4.9) | mat("gold", color=(1.0,0.80,0.20)) | smooth(50)

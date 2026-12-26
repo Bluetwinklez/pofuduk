@@ -1,0 +1,11 @@
+# Lighter round tree with red fruit.
+trunk = cone(0.33, 0.20, 2.2, segs=6, z0=0) | mat("bark", color=(0.62,0.43,0.27))
+crown = sphere(1.25, segs=12, rings=8) | scale(1.05,1.05,0.95) | move(0,0,2.9) | mat("leaf", color=(0.52,0.76,0.28)) | smooth(50)
+puff_a = icosphere(0.78, subdiv=1) | move(-0.8,0.3,3.4) | mat("leaf_top", color=(0.65,0.83,0.32)) | smooth(50)
+puff_b = icosphere(0.72, subdiv=1) | move(0.8,-0.3,2.5) | mat("leaf_low", color=(0.42,0.66,0.27)) | smooth(50)
+fruit = icosphere(0.19, subdiv=0) | move(0.55,-1.12,3.0) | mat("apple", color=(0.95,0.30,0.27)) | smooth(70)
+fruit_b = fruit | rot(0,0,75)
+fruit_c = fruit | rot(0,0,150)
+fruit_d = fruit | rot(0,0,230)
+fruit_e = icosphere(0.19, subdiv=0) | move(-0.4,-0.9,3.75) | mat("apple", color=(0.95,0.30,0.27)) | smooth(70)
+fruit_f = fruit_e | rot(0,0,170)

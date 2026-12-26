@@ -1,0 +1,4 @@
+# Second boulder: two leaning stones, same normalised size.
+main = icosphere(0.92, subdiv=1) | scale(1.0,1.0,0.82) | rot(0,12,55) | move(-0.08,0,0.3) | mat("stone", color=(0.70,0.66,0.68))
+side = icosphere(0.62, subdiv=1) | scale(0.9,1.0,0.8) | rot(0,-18,0) | move(0.52,0.2,0.24) | mat("stone_low", color=(0.58,0.55,0.62))
+chip = icosphere(0.3, subdiv=1) | scale(1.0,1.0,0.7) | move(-0.62,-0.6,0.08) | mat("stone_low", color=(0.58,0.55,0.62))

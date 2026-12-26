@@ -1,0 +1,7 @@
+# Small round castle tower, 2 m wide, 4.6 m high. Ground z=0.
+body = cyl(0.92,3.0,segs=10) | move(0,0,1.5) | mat("wall", color=(0.92,0.83,0.80))
+low = cyl(1.08,0.5,segs=10) | move(0,0,0.25) | mat("wall_low", color=(0.66,0.54,0.64))
+top = cyl(1.14,0.35,segs=10) | move(0,0,2.9) | mat("wall_light", color=(1.0,0.94,0.88))
+roof = cone(1.32,0.04,1.6,segs=10,z0=3.05) | mat("roof", color=(0.86,0.36,0.44))
+orb = icosphere(0.16, subdiv=1) | move(0,0,4.7) | mat("gold", color=(1.0,0.78,0.24))
+win = box(0.34,0.2,0.75) | move(0,-0.86,1.9) | mat("window", color=(0.30,0.34,0.56))

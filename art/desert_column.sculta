@@ -1,0 +1,6 @@
+# Whole column, radius 0.55, 4 m high.
+foot = box(1.35,1.35,0.35, z0=0) | mat("stone_low", color=(0.76,0.54,0.36))
+shaft = cone(0.52,0.44,3.1,segs=8,z0=0.33) | mat("stone", color=(0.93,0.76,0.53))
+band = cone(0.56,0.56,0.22,segs=8,z0=1.2) | mat("blue", color=(0.18,0.62,0.66))
+neck = cone(0.46,0.70,0.32,segs=8,z0=3.40) | mat("stone_light", color=(0.98,0.86,0.66))
+cap = box(1.4,1.4,0.3, z0=3.70) | mat("stone_low", color=(0.76,0.54,0.36))

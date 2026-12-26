@@ -1,0 +1,10 @@
+# Stone arch over the way: opening 5.2 wide, 4.1 high; 7.4 wide in all, legs 1.1 x 1.1.
+leg_l = box(1.1,1.1,4.1, z0=0) | move(-3.15,0,0) | mat("stone", color=(0.93,0.76,0.53))
+leg_r = box(1.1,1.1,4.1, z0=0) | move(3.15,0,0) | mat("stone", color=(0.93,0.76,0.53))
+foot_l = box(1.4,1.4,0.5, z0=0) | move(-3.15,0,0) | mat("stone_low", color=(0.76,0.54,0.36))
+foot_r = box(1.4,1.4,0.5, z0=0) | move(3.15,0,0) | mat("stone_low", color=(0.76,0.54,0.36))
+band_l = box(1.22,1.22,0.3, z0=3.1) | move(-3.15,0,0) | mat("blue", color=(0.18,0.62,0.66))
+band_r = box(1.22,1.22,0.3, z0=3.1) | move(3.15,0,0) | mat("blue", color=(0.18,0.62,0.66))
+beam = box(7.8,1.3,0.8, z0=4.05) | mat("stone_light", color=(0.98,0.86,0.66))
+top = box(3.4,1.0,0.6, z0=4.8) | mat("stone", color=(0.93,0.76,0.53))
+sun = cyl(0.62,1.5,segs=10) | rot(90,0,0) | move(0,0,4.75) | mat("gold", color=(1.0,0.76,0.20))

@@ -1,0 +1,5 @@
+# Heart for the boss display, about 0.62 wide, facing -Y and +Y, with a dark rim behind.
+_h = [(0.0,-0.30),(0.17,-0.13),(0.29,0.02),(0.31,0.14),(0.25,0.24),(0.15,0.27),(0.06,0.23),(0.0,0.15),(-0.06,0.23),(-0.15,0.27),(-0.25,0.24),(-0.31,0.14),(-0.29,0.02),(-0.17,-0.13)]
+heart = extrude2d(_h, -0.05, 0.05, plane="xz") | mat("glow_heart", color=(1.0,0.26,0.36))
+rim = extrude2d([(p*1.24, q*1.24+0.005) for (p,q) in _h], -0.03, 0.03, plane="xz") | mat("glow_rim", color=(0.26,0.10,0.24))
+shine = icosphere(0.055, subdiv=0) | scale(1,0.4,1) | move(-0.15,-0.05,0.14) | mat("glow_shine", color=(1.0,0.86,0.88))

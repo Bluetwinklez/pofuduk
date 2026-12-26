@@ -1,0 +1,12 @@
+# Crate 1 x 1 x 1, feet at origin.
+core = box(0.9,0.9,0.9, z0=0.05) | mat("wood", color=(0.86,0.62,0.34))
+_post = box(0.15,0.15,1.0, z0=0)
+posts = union([_post | move(0.425,0.425,0), _post | move(-0.425,0.425,0), _post | move(0.425,-0.425,0), _post | move(-0.425,-0.425,0)]) | mat("frame", color=(0.58,0.36,0.20))
+_bx = box(0.72,0.12,0.14)
+rails_x = union([_bx | move(0,0.44,0.07), _bx | move(0,-0.44,0.07), _bx | move(0,0.44,0.93), _bx | move(0,-0.44,0.93)]) | mat("frame", color=(0.58,0.36,0.20))
+_by = box(0.12,0.72,0.14)
+rails_y = union([_by | move(0.44,0,0.07), _by | move(-0.44,0,0.07), _by | move(0.44,0,0.93), _by | move(-0.44,0,0.93)]) | mat("frame", color=(0.58,0.36,0.20))
+brace_f = box(0.95,0.06,0.13) | rot(0,45,0) | move(0,0.452,0.5) | mat("brace", color=(0.70,0.46,0.25))
+brace_b = box(0.95,0.06,0.13) | rot(0,-45,0) | move(0,-0.452,0.5) | mat("brace", color=(0.70,0.46,0.25))
+brace_r = box(0.06,0.95,0.13) | rot(45,0,0) | move(0.452,0,0.5) | mat("brace", color=(0.70,0.46,0.25))
+brace_l = box(0.06,0.95,0.13) | rot(-45,0,0) | move(-0.452,0,0.5) | mat("brace", color=(0.70,0.46,0.25))

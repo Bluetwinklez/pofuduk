@@ -1,0 +1,4 @@
+# Low fern tuft, about 0.5 high: arched leaves and one curled shoot.
+_leaf = loft([(0,[(-0.04,-0.012),(0.04,-0.012),(0,0.016)]),(0.25,[(-0.09,-0.14),(0.09,-0.14),(0,-0.11)]),(0.42,[(-0.008,-0.40),(0.008,-0.40),(0,-0.385)])])
+leaves = _leaf | add([_leaf | rot(0,0,72), _leaf | rot(0,0,144), _leaf | rot(0,0,216), _leaf | rot(0,0,288)]) | decimate(ratio=0.3) | mat("fern", color=(0.17,0.50,0.52))
+shoot = cone(0.035,0.006,0.5,segs=4,z0=-0.01) | rot(0,12,0) | add(icosphere(0.055, subdiv=0) | move(0.103,0,0.47)) | mat("shoot", color=(0.55,0.82,0.55))

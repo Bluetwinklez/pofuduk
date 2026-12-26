@@ -1,0 +1,13 @@
+# Hat stall: counter, striped awning, back shelf. Front is -Y. Counter top at 1.0.
+post_a = box(0.16,0.16,2.5,z0=0) | move(-1.95,-0.75,0) | mat("timber", color=(0.52,0.33,0.22))
+post_b = box(0.16,0.16,2.5,z0=0) | move(1.95,-0.75,0) | mat("timber", color=(0.52,0.33,0.22))
+post_c = box(0.16,0.16,3.2,z0=0) | move(-1.95,0.95,0) | mat("timber", color=(0.52,0.33,0.22))
+post_d = box(0.16,0.16,3.2,z0=0) | move(1.95,0.95,0) | mat("timber", color=(0.52,0.33,0.22))
+counter = box(3.9,0.7,0.86,z0=0) | move(0,-0.55,0) | mat("plank", color=(0.80,0.58,0.36))
+top = box(4.2,0.95,0.14,z0=0.86) | move(0,-0.55,0) | mat("plank_light", color=(0.93,0.75,0.50))
+back = box(3.9,0.1,2.3,z0=0.2) | move(0,0.95,0) | mat("cloth_back", color=(0.98,0.88,0.72))
+shelf = box(3.7,0.5,0.1,z0=1.55) | move(0,0.7,0) | mat("plank", color=(0.80,0.58,0.36))
+def strip(i) = box(0.7,2.5,0.12) | rot(16,0,0) | move(-1.75+0.7*i,0,2.86)
+def flap(i) = cyl(0.35,0.12,segs=8) | rot(90,0,0) | move(-1.75+0.7*i,-1.2,2.5)
+red = strip(0) | add([strip(2), strip(4), flap(0), flap(2), flap(4)]) | mat("red", color=(0.95,0.36,0.40))
+white = strip(1) | add([strip(3), strip(5), flap(1), flap(3), flap(5)]) | mat("white", color=(1.0,0.97,0.92))

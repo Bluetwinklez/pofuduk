@@ -1,0 +1,10 @@
+# Bouncy pad: stone base, two coil rings, red cap with cream dots. Top at about 0.5.
+base = cyl(0.62, 0.1, segs=10, z0=0) | mat("stone", color=(0.60,0.59,0.68))
+core = cyl(0.3, 0.24, segs=8, z0=0.08) | mat("stone_low", color=(0.40,0.39,0.48))
+coil_a = torus(0.44, 0.06, segs=10, rings=4) | move(0,0,0.14) | mat("cream", color=(0.97,0.95,0.88))
+coil_b = torus(0.44, 0.06, segs=10, rings=4) | move(0,0,0.26) | mat("cream", color=(0.97,0.95,0.88))
+cap = revolve([(0.0,0.29),(0.84,0.31),(0.85,0.40),(0.70,0.47),(0.0,0.50)], segs=12) | mat("cap", color=(0.94,0.32,0.30)) | smooth(40)
+dot = cyl(0.11, 0.04, segs=6) | move(0.45,0,0.485) | mat("cream", color=(0.97,0.95,0.88))
+dot_b = dot | rot(0,0,90)
+dot_c = dot | rot(0,0,180)
+dot_d = dot | rot(0,0,270)

@@ -1,0 +1,7 @@
+# Notice board near the fountain. Front is -Y. The panel is 3.3 x 2.2, its middle at 1.95.
+post_a = box(0.22,0.22,3.3,z0=0) | move(-1.72,0,0) | mat("timber", color=(0.52,0.33,0.22))
+post_b = box(0.22,0.22,3.3,z0=0) | move(1.72,0,0) | mat("timber", color=(0.52,0.33,0.22))
+panel = box(3.3,0.14,2.3) | move(0,0,1.95) | mat("panel", color=(0.18,0.36,0.44))
+edge = box(3.5,0.22,0.16) | move(0,0,0.78) | add(box(3.5,0.22,0.16) | move(0,0,3.10)) | mat("plank", color=(0.80,0.58,0.36))
+roof_l = box(2.25,0.75,0.14) | rot(0,-20,0) | move(-1.02,0,3.48) | mat("roof", color=(0.95,0.46,0.38))
+roof_r = box(2.25,0.75,0.14) | rot(0,20,0) | move(1.02,0,3.48) | mat("roof", color=(0.95,0.46,0.38))

@@ -1,0 +1,6 @@
+# Five soft blades. Very light: a level shows hundreds of tufts.
+a = cone(0.065, 0.0, 0.40, segs=3, z0=0) | mat("blade", color=(0.35,0.67,0.28))
+b = cone(0.055, 0.0, 0.30, segs=3, z0=0) | rot(0,28,0) | move(0.07,0,0) | mat("blade", color=(0.35,0.67,0.28))
+c = cone(0.055, 0.0, 0.32, segs=3, z0=0) | rot(0,-30,0) | move(-0.07,0.02,0) | mat("blade", color=(0.35,0.67,0.28))
+d = cone(0.05, 0.0, 0.25, segs=3, z0=0) | rot(32,0,0) | move(0,-0.07,0) | mat("blade_light", color=(0.50,0.77,0.33))
+e = cone(0.05, 0.0, 0.27, segs=3, z0=0) | rot(-28,0,0) | move(0.02,0.07,0) | mat("blade_light", color=(0.50,0.77,0.33))

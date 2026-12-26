@@ -1,0 +1,10 @@
+# Plank gate 5.0 x 3.6 with rounded plank tops, two beams, gold studs and a lock.
+def _plank(x) = extrude2d([(x-0.36,0.0),(x+0.36,0.0),(x+0.36,3.35),(x+0.22,3.52),(x,3.6),(x-0.22,3.52),(x-0.36,3.35)], -0.17, 0.17, plane="xz")
+planks_a = union([_plank(-2.08), _plank(-0.416), _plank(1.248)]) | mat("wood", color=(0.86,0.61,0.34))
+planks_b = union([_plank(-1.248), _plank(0.416), _plank(2.08)]) | mat("wood_alt", color=(0.76,0.52,0.29))
+beam_lo = box(5.0,0.5,0.36) | move(0,0,0.7) | mat("frame", color=(0.55,0.34,0.20))
+beam_hi = box(5.0,0.5,0.36) | move(0,0,2.9) | mat("frame", color=(0.55,0.34,0.20))
+_stud = icosphere(0.11, subdiv=0)
+studs = union([_stud | move(x,y,z) for (x,y) in [(-2.1,-0.27),(-0.9,-0.27),(0.9,-0.27),(2.1,-0.27),(-2.1,0.27),(-0.9,0.27),(0.9,0.27),(2.1,0.27)] for z in [0.7,2.9]]) | mat("gold", color=(1.0,0.80,0.20))
+lock = cyl(0.34, 0.6, segs=10, axis=y) | move(0,0,1.8) | mat("gold", color=(1.0,0.80,0.20))
+keyhole = box(0.11,0.66,0.26) | move(0,0,1.76) | mat("dark", color=(0.20,0.16,0.22))

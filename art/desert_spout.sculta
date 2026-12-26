@@ -1,0 +1,9 @@
+# Little stone house the balls roll out of; the hole looks to -Y (Godot +Z). 2.7 wide, 1.9 deep, 2.8 high.
+wall_l = box(0.36,1.9,2.3, z0=0) | move(-1.17,0,0) | mat("stone", color=(0.93,0.76,0.53))
+wall_r = box(0.36,1.9,2.3, z0=0) | move(1.17,0,0) | mat("stone", color=(0.93,0.76,0.53))
+back = box(2.0,0.3,2.3, z0=0) | move(0,0.80,0) | mat("dark", color=(0.24,0.14,0.13))
+inner = box(2.0,0.02,2.2, z0=0) | move(0,0.63,0) | mat("dark", color=(0.24,0.14,0.13))
+roof = box(2.9,2.1,0.42, z0=2.2) | mat("stone_low", color=(0.76,0.54,0.36))
+ridge = box(1.9,1.5,0.34, z0=2.58) | mat("stone_light", color=(0.98,0.86,0.66))
+eye_l = cyl(0.17,0.16,segs=8) | rot(90,0,0) | move(-0.55,-1.06,2.42) | mat("red", color=(0.88,0.26,0.20))
+eye_r = cyl(0.17,0.16,segs=8) | rot(90,0,0) | move(0.55,-1.06,2.42) | mat("red", color=(0.88,0.26,0.20))

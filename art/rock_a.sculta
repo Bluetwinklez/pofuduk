@@ -1,0 +1,4 @@
+# Boulder, normalised: radius 1, top at z=1, sunk a little into the ground.
+main = icosphere(1.0, subdiv=1) | scale(1.0,0.95,0.68) | rot(0,0,20) | move(0,0,0.36) | mat("stone", color=(0.66,0.65,0.72))
+side = icosphere(0.5, subdiv=1) | scale(1.0,1.0,0.75) | rot(10,15,0) | move(0.58,-0.42,0.2) | mat("stone_low", color=(0.55,0.54,0.63))
+moss = icosphere(0.62, subdiv=1) | scale(1.0,0.95,0.34) | move(-0.14,0.08,0.86) | mat("moss", color=(0.47,0.72,0.34))

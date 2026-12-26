@@ -1,0 +1,12 @@
+# Bandana: warm orange cloth, a big triangle down the back with cream dots, tied in front.
+# Origin at the middle of the neck, Z-up, the front is +Y (Godot -Z); the neck is about 0.42 m wide there.
+# Placed per animal in player_model.gd (WEAR_SPOTS). Objects are Acc or Acc_<detail>.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+def edge(r, z) = [(r * sin(pi * (0.55 + 0.9 * i / 10)), r * cos(pi * (0.55 + 0.9 * i / 10)), z - 0.0) for i in range(11)]
+def low(k, z) = [(k * 0.25 * sin(pi * (0.55 + 0.9 * i / 10)), 0.25 * cos(pi * (0.55 + 0.9 * i / 10)) * (0.6 + 0.4 * k) - 0.05 * (1 - k), z * sin(pi * i / 10)) for i in range(11)]
+Acc = sheet([edge(0.235, 0.02), low(1.05, -0.12), low(0.7, -0.24)], t=0.024) | mat("orange", color=(0.98, 0.52, 0.16)) | smooth(60)
+Acc_band = tube([(0.235 * sin(2 * pi * i / 14), 0.218 * cos(2 * pi * i / 14), 0.012) for i in range(15)], r=0.034, segs=5) | mat("orange", color=(0.90, 0.40, 0.12)) | smooth(60)
+Acc_knot = [blob(0.08, 0.07, 0.07, 0, 0.2, 7, 4) | move(0, 0.24, 0.0)] + [blob(0.055, 0.035, 0.13, 0.4, 0, 6, 4) | move(0, 0, -0.07) | rot(0, s * 35, 0) | move(0, 0.25, 0) for s in [-1, 1]] | mat("orange", color=(0.98, 0.52, 0.16)) | smooth(60)
+Acc_dots = [cyl(0.026, 0.02, segs=8, axis="y") | rot(6, 0, 0) | move(x, d, z) for x, d, z in [(0, -0.268, -0.055), (0.085, -0.250, -0.10), (-0.085, -0.250, -0.10), (0, -0.265, -0.155)]] | mat("cream", color=(1.0, 0.94, 0.82)) | smooth(60)

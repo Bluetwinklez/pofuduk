@@ -1,0 +1,12 @@
+# Village gate to the cloud castle: two round towers with pointed roofs on clouds, a battlement between them. Front is -Y.
+def tower(x) = cyl(0.72,3.5,segs=10) | move(x,0,1.75)
+towers = tower(-2.35) | add(tower(2.35)) | mat("wall", color=(0.93,0.84,0.82))
+def ring(x) = cyl(0.88,0.3,segs=10) | move(x,0,3.4)
+rings = ring(-2.35) | add(ring(2.35)) | mat("light", color=(1.0,0.95,0.90))
+def roof(x) = cone(1.0,0.03,1.5,segs=10,z0=3.55) | move(x,0,0)
+roofs = roof(-2.35) | add(roof(2.35)) | mat("gold", color=(1.0,0.76,0.24))
+lintel = box(4.6,0.9,0.5) | move(0,0,3.45) | mat("light", color=(1.0,0.95,0.90))
+def puff(x,y,z,r) = icosphere(r, subdiv=1) | move(x,y,z)
+puffs = puff(-2.9,-0.35,0.25,0.6) | add([puff(-2.0,-0.55,0.15,0.45), puff(2.9,-0.35,0.25,0.6), puff(2.0,-0.55,0.15,0.45)]) | mat("cloud", color=(1.0,0.90,0.92)) | smooth(60)
+def win(x) = box(0.3,0.2,0.7) | move(x,-0.68,2.2)
+wins = win(-2.35) | add(win(2.35)) | mat("blue", color=(0.28,0.46,0.80))

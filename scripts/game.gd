@@ -1,0 +1,787 @@
+extends Node
+## Autoload "Game": shared run state and the contract between player, level, camera and HUD.
+## Nothing here knows how the player, the level or the HUD are built.
+
+signal coins_changed(count: int)
+signal friends_changed(rescued: int, total: int)
+signal hearts_changed(hearts: int, max_hearts: int)
+signal state_changed(state: int)
+## The player must move to this transform (after a fall or losing all hearts).
+signal respawn_requested(xform: Transform3D)
+signal checkpoint_reached(xform: Transform3D)
+signal level_completed(stats: Dictionary)
+## Pixels dragged on the camera area of the screen. Emitted by the touch controls, used by the camera.
+signal look_input(delta: Vector2)
+## Short message for the player, shown by the HUD.
+signal toast(text: String)
+## Camera shake request, 0..1.
+signal shake(amount: float)
+## The player picked another animal on the title screen.
+signal character_changed(id: String)
+## The player put on another hat ("" = none) or another accessory: the animal must be built again.
+signal hat_changed(id: String)
+## Coins in the wallet (kept between runs, spent on hats).
+signal bank_changed(bank: int)
+## A setting changed (see SETTING_DEFAULTS).
+signal settings_changed
+## A hidden treasure of the current level was found for the first time: its number, how many now.
+signal treasure_collected(index: int, count: int)
+## The treasures now in hand are enough for this animal.
+signal character_unlocked(id: String)
+## The village wants a menu on screen: "shop" (hats) or "animals". Shown by the HUD.
+signal menu_requested(menu: String)
+## The player stands before the village gate of this level ("" = left it). Shown by the HUD.
+signal gate_near(id: String)
+## Another whole second of the run has passed.
+signal seconds_changed(seconds: int)
+
+enum State { TITLE, PLAYING, PAUSED, WON }
+
+## Selectable animals. All play the same; only the look differs.
+const CHARACTERS: Array[Dictionary] = [
+	{"id": "chick", "name": "Civciv"},
+	{"id": "cat", "name": "Kedi"},
+	{"id": "rabbit", "name": "Tavşan"},
+	{"id": "frog", "name": "Kurbağa"},
+	{"id": "fox", "name": "Tilki"},
+	{"id": "penguin", "name": "Penguen"},
+]
+
+## Treasures (over all levels) needed to play as an animal. An animal that is not listed is free.
+const FROG_TREASURES := 2
+const FOX_TREASURES := 4
+const PENGUIN_TREASURES := 6
+const CHARACTER_TREASURES := {"frog": FROG_TREASURES, "fox": FOX_TREASURES, "penguin": PENGUIN_TREASURES}
+
+## Hidden treasures in every level, kept as bits in the level record. Found once, found for good.
+const TREASURES_PER_LEVEL := 3
+
+## Levels in play order. `needs` is the id of the level that must be finished first ("" = open).
+const LEVELS: Array[Dictionary] = [
+	{"id": "meadow", "name": "Çayır Adaları", "script": "res://scripts/level.gd", "needs": ""},
+	{"id": "snow", "name": "Kar Tepeleri", "script": "res://scripts/levels/level_snow.gd", "needs": ""},
+	{"id": "forest", "name": "Mantar Ormanı", "script": "res://scripts/levels/level_forest.gd", "needs": ""},
+	{"id": "desert", "name": "Kum Harabeleri", "script": "res://scripts/levels/level_desert.gd", "needs": ""},
+	{"id": "sky", "name": "Bulut Şatosu", "script": "res://scripts/levels/level_sky.gd", "needs": ""},
+]
+
+## The village between the levels. Not a level: no stars, treasures, timer, friends or medal.
+const HUB := {"id": "hub", "name": "Pofuduk Köyü", "script": "res://scripts/levels/level_hub.gd"}
+
+## Hats bought with coins from the wallet. The first entry means "no hat".
+const HATS: Array[Dictionary] = [
+	{"id": "", "name": "Şapkasız", "price": 0},
+	{"id": "cap", "name": "Kasket", "price": 40},
+	{"id": "bucket", "name": "Kova Şapka", "price": 50},
+	{"id": "straw", "name": "Hasır Şapka", "price": 60},
+	{"id": "flowers", "name": "Çiçek Tacı", "price": 70},
+	{"id": "party", "name": "Parti Şapkası", "price": 80},
+	{"id": "chef", "name": "Aşçı Şapkası", "price": 90},
+	{"id": "beanie", "name": "Bere", "price": 100},
+	{"id": "pompom", "name": "Ponponlu Bere", "price": 110},
+	{"id": "mushroom", "name": "Mantar Şapka", "price": 120},
+	{"id": "explorer", "name": "Kâşif Şapkası", "price": 130},
+	{"id": "cowboy", "name": "Kovboy Şapkası", "price": 140},
+	{"id": "tophat", "name": "Silindir Şapka", "price": 150},
+	{"id": "propeller", "name": "Pervaneli Şapka", "price": 160},
+	{"id": "pirate", "name": "Korsan Şapkası", "price": 180},
+	{"id": "headphones", "name": "Kulaklık", "price": 200},
+	{"id": "wizard", "name": "Büyücü Şapkası", "price": 240},
+	{"id": "knight", "name": "Şövalye Miğferi", "price": 280},
+	{"id": "crown", "name": "Taç", "price": 300},
+]
+
+## Things worn on the body, bought and worn like the hats, together with one. First entry: none.
+const ACCS: Array[Dictionary] = [
+	{"id": "", "name": "Aksesuarsız", "price": 0},
+	{"id": "bowtie", "name": "Papyon", "price": 50},
+	{"id": "bandana", "name": "Bandana", "price": 70},
+	{"id": "scarf", "name": "Atkı", "price": 90},
+	{"id": "glasses", "name": "Gözlük", "price": 120},
+	{"id": "backpack", "name": "Sırt Çantası", "price": 180},
+	{"id": "cape", "name": "Pelerin", "price": 300},
+]
+
+## sensitivity: camera turn speed multiplier (0.4 .. 2.0). quality: 0 low, 1 medium, 2 high.
+## music, sound: volume 0 .. 1.
+## Three stars per level, kept as bits in the level record. A star stays once earned.
+const STAR_FINISH := 1
+const STAR_FRIENDS := 2
+const STAR_TIME := 4
+const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün arkadaşları kurtar", "Gümüş süreyi geç"]
+
+## shake: camera shake on. cam_assist: the camera helps by turning on its own.
+## left_handed: stick right, buttons left. button_size: touch buttons, 0 small, 1 normal, 2 large.
+const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
+	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1}
+const QUALITY_SCALE: Array[float] = [0.6, 0.8, 1.0]
+
+# Physics layer bits (see project.godot layer names).
+const WORLD := 1
+const PLAYER := 2
+const ENEMY := 4
+const TRIGGER := 8
+const HITTABLE := 16
+
+## Runs of a scene in res://tests/ get a file of their own, so that they never touch the real save.
+var SAVE_PATH := "user://pofuduk_save_test.json" if _is_test_run() else "user://pofuduk_save.json"
+## Seconds without damage before one heart comes back.
+const REGEN_SECONDS := 14.0
+
+var state: int = State.TITLE
+var coins := 0
+var friends_rescued := 0
+var friends_total := 0
+## Rescued friends needed to open the gate. Set by the level.
+var friends_needed := 3
+var max_hearts := 3
+var hearts := 3
+## Seconds played in this run.
+var time := 0.0
+## Where the player returns after a fall. Set by the level and by checkpoints.
+var checkpoint := Transform3D.IDENTITY
+## Below this height the player has fallen off the world. Set by the level.
+var kill_y := -25.0
+## Gold, silver, bronze times in seconds. Set by the level.
+var medal_times: Array[float] = [150.0, 240.0, 400.0]
+## The player node, set by the player itself in _ready.
+var player: Node3D
+## True after "play again": the title screen is skipped.
+var skip_title := false
+## The village is built instead of the level in the save. Survives scene reloads.
+var in_hub := false
+## Saved between sessions. `levels` is level id -> {best_time, best_friends, medal, done, stars, treasures}.
+## `hub_coins` has one bit for every village coin found; each is found once, for good.
+## `bank` is the coin wallet. `best_time` is the current level's best, kept for older code.
+var save := {
+	"best_time": 0.0, "best_friends": 0, "bank": 0, "muted": false, "character": "chick",
+	"level": "meadow", "levels": {}, "hat": "", "hats": [], "acc": "", "accs": [], "hub_coins": 0,
+	"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
+	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
+}
+
+const AUTOSAVE_MSEC := 4000
+
+var _regen := 0.0
+## Locked animal that is only looked at on the title screen, "" = none.
+var _preview := ""
+var _unsaved := false
+var _saved_at := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input()
+	_load()
+	if not _level_exists(save.level):
+		save.level = LEVELS[0].id
+	# A save from before levels existed has only one record: it belongs to the first level.
+	if save.levels.is_empty() and float(save.best_time) > 0.0:
+		save.levels[LEVELS[0].id] = {
+			"best_time": float(save.best_time), "best_friends": int(save.best_friends),
+			"medal": 0, "done": true, "stars": STAR_FINISH,
+		}
+	_drop_locked_character()
+	save.best_time = level_record().best_time
+	apply_settings.call_deferred()
+
+
+func _process(delta: float) -> void:
+	# Coins collected just after a save would otherwise wait for the next pickup to be written.
+	if _unsaved and Time.get_ticks_msec() - _saved_at > AUTOSAVE_MSEC:
+		_save()
+	if state != State.PLAYING or in_hub:
+		return
+	var second := int(time)
+	time += delta
+	if int(time) != second:
+		seconds_changed.emit(int(time))
+	if hearts < max_hearts:
+		_regen += delta
+		if _regen >= REGEN_SECONDS:
+			heal(1)
+
+
+func is_playing() -> bool:
+	return state == State.PLAYING
+
+
+## Called by main.gd before the level is built.
+func reset_run() -> void:
+	coins = 0
+	friends_rescued = 0
+	friends_total = 0
+	hearts = max_hearts
+	time = 0.0
+	_regen = 0.0
+	_preview = ""
+	player = null
+	get_tree().paused = false
+	state = State.TITLE
+
+
+func start_level() -> void:
+	cancel_preview()
+	_set_state(State.PLAYING)
+	coins_changed.emit(coins)
+	friends_changed.emit(friends_rescued, friends_total)
+	hearts_changed.emit(hearts, max_hearts)
+
+
+func set_paused(paused: bool) -> void:
+	if paused and state == State.PLAYING:
+		get_tree().paused = true
+		_set_state(State.PAUSED)
+		_save_if_changed()
+	elif not paused and state == State.PAUSED:
+		get_tree().paused = false
+		_set_state(State.PLAYING)
+
+
+func restart_level() -> void:
+	_save()
+	skip_title = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func add_coins(count := 1) -> void:
+	coins += count
+	coins_changed.emit(coins)
+	# Coins go straight into the wallet; it is written to disk at checkpoints and at the goal.
+	save.bank += count
+	bank_changed.emit(save.bank)
+	# Written at once at checkpoints, the goal and on pause; otherwise a few seconds later,
+	# so closing the page loses at most the last handful of coins.
+	_unsaved = true
+	if Time.get_ticks_msec() - _saved_at > AUTOSAVE_MSEC:
+		_save()
+
+
+## Every cage calls this once in _ready.
+func register_friend() -> void:
+	friends_total += 1
+	friends_changed.emit(friends_rescued, friends_total)
+
+
+func rescue_friend() -> void:
+	friends_rescued += 1
+	friends_changed.emit(friends_rescued, friends_total)
+
+
+func heal(amount := 1) -> void:
+	hearts = mini(hearts + amount, max_hearts)
+	_regen = 0.0
+	hearts_changed.emit(hearts, max_hearts)
+
+
+## Takes hearts away. Returns false when the player lost the last one;
+## the player is then sent back to the checkpoint with full hearts.
+func damage(amount := 1) -> bool:
+	if state != State.PLAYING or in_hub:
+		return true
+	_regen = 0.0
+	hearts = maxi(hearts - amount, 0)
+	hearts_changed.emit(hearts, max_hearts)
+	if hearts > 0:
+		return true
+	hearts = max_hearts
+	hearts_changed.emit(hearts, max_hearts)
+	toast.emit("Tekrar dene!")
+	respawn_requested.emit(checkpoint)
+	return false
+
+
+## The player fell off the world: one heart, back to the checkpoint.
+func fall_out() -> void:
+	if state != State.PLAYING:
+		respawn_requested.emit(checkpoint)
+		return
+	if damage(1):
+		respawn_requested.emit(checkpoint)
+
+
+func set_checkpoint(xform: Transform3D, announce := true) -> void:
+	checkpoint = xform
+	if announce:
+		checkpoint_reached.emit(xform)
+		_save()
+
+
+## Called by the goal when the player reaches it.
+func complete_level() -> void:
+	if state != State.PLAYING or in_hub:
+		return
+	var medal := 0
+	for i in medal_times.size():
+		if time <= medal_times[i]:
+			medal = 3 - i
+			break
+	var record := level_record()
+	var new_best: bool = record.best_time <= 0.0 or time < record.best_time
+	if new_best:
+		record.best_time = time
+	record.best_friends = maxi(record.best_friends, friends_rescued)
+	record.medal = maxi(record.medal, medal)
+	record.done = true
+	var run_stars := STAR_FINISH
+	if friends_total > 0 and friends_rescued >= friends_total:
+		run_stars |= STAR_FRIENDS
+	if medal >= 2:
+		run_stars |= STAR_TIME
+	var new_stars: int = run_stars & ~int(record.stars)
+	record.stars = int(record.stars) | run_stars
+	save.levels[save.level] = record
+	save.best_time = record.best_time
+	save.best_friends = record.best_friends
+	_save()
+	_set_state(State.WON)
+	## medal: 3 gold, 2 silver, 1 bronze, 0 none.
+	level_completed.emit({
+		"time": time, "coins": coins, "friends": friends_rescued, "friends_total": friends_total,
+		"medal": medal, "best_time": save.best_time, "new_best": new_best,
+		## Bit masks of STAR_*: earned in this run, held in total, earned for the first time now.
+		"stars": run_stars, "stars_best": record.stars, "new_stars": new_stars,
+	})
+
+
+func set_muted(muted: bool) -> void:
+	save.muted = muted
+	_save()
+	Sfx.set_muted(muted)
+
+
+# --- Levels ---
+
+func level_id() -> String:
+	return save.level
+
+
+## The LEVELS entry of a level (default: the current one).
+func level_entry(id := "") -> Dictionary:
+	var wanted: String = save.level if id == "" else id
+	for entry in LEVELS:
+		if entry.id == wanted:
+			return entry
+	return LEVELS[0]
+
+
+func level_name(id := "") -> String:
+	return level_entry(id).name
+
+
+## {best_time (0 = none), best_friends, medal (0..3), done, stars, treasures (both bits)} of a level (default: the current one).
+func level_record(id := "") -> Dictionary:
+	var wanted: String = save.level if id == "" else id
+	var record := {"best_time": 0.0, "best_friends": 0, "medal": 0, "done": false, "stars": 0, "treasures": 0}
+	var stored: Variant = save.levels.get(wanted)
+	if stored is Dictionary:
+		record.best_time = float(stored.get("best_time", 0.0))
+		record.best_friends = int(stored.get("best_friends", 0))
+		record.medal = int(stored.get("medal", 0))
+		record.done = bool(stored.get("done", false))
+		record.stars = int(stored.get("stars", STAR_FINISH if record.done else 0))
+		record.treasures = int(stored.get("treasures", 0)) & ((1 << TREASURES_PER_LEVEL) - 1)
+	return record
+
+
+## How many of the three stars a level has (default: the current level).
+func level_stars(id := "") -> int:
+	var bits: int = level_record(id).stars
+	return (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1)
+
+
+func total_stars() -> int:
+	var total := 0
+	for entry in LEVELS:
+		total += level_stars(entry.id)
+	return total
+
+
+func max_stars() -> int:
+	return LEVELS.size() * 3
+
+
+## Marks a treasure (0..2) of the current level as found and saves at once.
+## Returns false when it was found before or does not exist.
+func collect_treasure(index: int) -> bool:
+	if in_hub or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
+		return false
+	var before := total_treasures()
+	var record := level_record()
+	record.treasures = int(record.treasures) | (1 << index)
+	# A new dictionary, so a copy of the save taken earlier stays as it was.
+	save.levels = save.levels.duplicate()
+	save.levels[save.level] = record
+	_save()
+	treasure_collected.emit(index, level_treasures())
+	for id: String in CHARACTER_TREASURES:
+		var needed: int = CHARACTER_TREASURES[id]
+		if before < needed and total_treasures() >= needed:
+			character_unlocked.emit(id)
+	return true
+
+
+func has_treasure(id: String, index: int) -> bool:
+	return index >= 0 and int(level_record(id).treasures) & (1 << index) != 0
+
+
+## How many treasures of a level have been found (default: the current level).
+func level_treasures(id := "") -> int:
+	var count := 0
+	for i in TREASURES_PER_LEVEL:
+		count += (int(level_record(id).treasures) >> i) & 1
+	return count
+
+
+func total_treasures() -> int:
+	var total := 0
+	for entry in LEVELS:
+		total += level_treasures(entry.id)
+	return total
+
+
+func max_treasures() -> int:
+	return LEVELS.size() * TREASURES_PER_LEVEL
+
+
+func level_unlocked(id: String) -> bool:
+	var needs: String = level_entry(id).needs
+	return needs == "" or level_record(needs).done
+
+
+## Id of the level after the current one, "" when this is the last.
+func next_level_id() -> String:
+	for i in LEVELS.size() - 1:
+		if LEVELS[i].id == save.level:
+			return LEVELS[i + 1].id
+	return ""
+
+
+## Switches to another level and rebuilds the world. With `start` the title screen is skipped.
+## Returns false when the level is unknown or locked.
+func set_level(id: String, start := false) -> bool:
+	if not _level_exists(id) or not level_unlocked(id):
+		return false
+	save.level = id
+	save.best_time = level_record().best_time
+	_save()
+	skip_title = start
+	in_hub = false
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+	return true
+
+
+## Next (step 1) or previous (step -1) unlocked level; rebuilds the world when it changes.
+func cycle_level(step: int) -> void:
+	var index := 0
+	for i in LEVELS.size():
+		if LEVELS[i].id == save.level:
+			index = i
+	for k in range(1, LEVELS.size()):
+		var entry: Dictionary = LEVELS[posmod(index + step * k, LEVELS.size())]
+		if level_unlocked(entry.id):
+			set_level(entry.id)
+			return
+
+
+func _level_exists(id: String) -> bool:
+	for entry in LEVELS:
+		if entry.id == id:
+			return true
+	return false
+
+
+# --- Village ---
+
+## Leaves the title or the level and rebuilds the world as the village, ready to walk.
+func enter_hub() -> void:
+	_save()
+	in_hub = true
+	skip_title = true
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+
+
+## Opens a menu in the village. The player stands still meanwhile and the camera turns to its
+## face, as on the title screen.
+func open_hub_menu(menu: String) -> void:
+	if in_hub and state == State.PLAYING:
+		_set_state(State.TITLE)
+		menu_requested.emit(menu)
+
+
+func close_hub_menu() -> void:
+	if in_hub and state == State.TITLE:
+		cancel_preview()
+		_set_state(State.PLAYING)
+
+
+func has_hub_coin(index: int) -> bool:
+	return int(save.hub_coins) & (1 << index) != 0
+
+
+## Remembers a village coin for good, so it cannot be collected again on the next visit.
+func mark_hub_coin(index: int) -> void:
+	save.hub_coins = int(save.hub_coins) | (1 << index)
+	_save()
+
+
+# --- Wallet and hats ---
+
+func bank() -> int:
+	return save.bank
+
+
+func hat_id() -> String:
+	return save.hat
+
+
+func hat_entry(id: String) -> Dictionary:
+	for entry in HATS:
+		if entry.id == id:
+			return entry
+	return {}
+
+
+func owns_hat(id: String) -> bool:
+	return id == "" or save.hats.has(id)
+
+
+## Pays for a hat and puts it on. Returns false when it is unknown, owned already or too expensive.
+func buy_hat(id: String) -> bool:
+	var entry := hat_entry(id)
+	if entry.is_empty() or owns_hat(id) or save.bank < int(entry.price):
+		return false
+	save.bank -= int(entry.price)
+	save.hats.append(id)
+	bank_changed.emit(save.bank)
+	set_hat(id)
+	return true
+
+
+## Puts on a hat the player owns ("" takes it off).
+func set_hat(id: String) -> void:
+	if not owns_hat(id) or hat_entry(id).is_empty():
+		return
+	save.hat = id
+	_save()
+	hat_changed.emit(id)
+
+
+func acc_id() -> String:
+	return save.acc
+
+
+func acc_entry(id: String) -> Dictionary:
+	for entry in ACCS:
+		if entry.id == id:
+			return entry
+	return {}
+
+
+func owns_acc(id: String) -> bool:
+	return id == "" or save.accs.has(id)
+
+
+## Pays for an accessory and puts it on. Returns false like buy_hat.
+func buy_acc(id: String) -> bool:
+	var entry := acc_entry(id)
+	if entry.is_empty() or owns_acc(id) or save.bank < int(entry.price):
+		return false
+	save.bank -= int(entry.price)
+	save.accs.append(id)
+	bank_changed.emit(save.bank)
+	set_acc(id)
+	return true
+
+
+## Puts on an accessory the player owns ("" takes it off). Tells it with hat_changed.
+func set_acc(id: String) -> void:
+	if not owns_acc(id) or acc_entry(id).is_empty():
+		return
+	save.acc = id
+	_save()
+	hat_changed.emit(save.hat)
+
+
+# --- Settings ---
+
+func setting(key: String) -> Variant:
+	return save.get(key, SETTING_DEFAULTS.get(key))
+
+
+func set_setting(key: String, value: Variant) -> void:
+	if not SETTING_DEFAULTS.has(key):
+		return
+	match key:
+		"sensitivity": value = clampf(float(value), 0.4, 2.0)
+		"quality", "button_size": value = clampi(int(value), 0, 2)
+		"shake", "cam_assist", "left_handed": value = bool(value)
+		_: value = clampf(float(value), 0.0, 1.0)
+	save[key] = value
+	_save()
+	apply_settings()
+
+
+## Pushes the saved settings into the engine. Levels put their sun in the group "sun".
+func apply_settings() -> void:
+	var quality: int = clampi(int(save.quality), 0, 2)
+	get_tree().root.scaling_3d_scale = QUALITY_SCALE[quality] * _dense_screen_factor()
+	for sun in get_tree().get_nodes_in_group("sun"):
+		if sun is DirectionalLight3D:
+			sun.shadow_enabled = quality > 0
+	Sfx.set_volumes(float(save.music), float(save.sound))
+	settings_changed.emit()
+
+
+## Phones with very dense screens (3 or more device pixels per point) would draw the 3D
+## picture at nine times the pixel count for little visible gain. The 3D picture is drawn as if
+## the screen had 2 device pixels per point; menus and text keep the full sharpness.
+func _dense_screen_factor() -> float:
+	if not OS.has_feature("web"):
+		return 1.0
+	var density := DisplayServer.screen_get_scale()
+	return clampf(2.0 / density, 0.5, 1.0) if density > 2.0 else 1.0
+
+
+## The animal that is played. Never a locked one.
+func character_id() -> String:
+	return save.character
+
+
+## The animal on show on the title screen; may be a locked one.
+func shown_character_id() -> String:
+	return save.character if _preview == "" else _preview
+
+
+## Treasures still missing for an animal, 0 when it can be played.
+func character_missing(id: String) -> int:
+	return maxi(int(CHARACTER_TREASURES.get(id, 0)) - total_treasures(), 0)
+
+
+func character_free(id: String) -> bool:
+	return character_missing(id) == 0
+
+
+## Picks an animal. A locked one is only shown: the choice in the save stays as it was.
+func set_character(id: String) -> void:
+	for entry in CHARACTERS:
+		if entry.id == id:
+			if character_free(id):
+				_preview = ""
+				save.character = id
+				_save()
+			else:
+				_preview = id
+			character_changed.emit(id)
+			return
+
+
+## Shows the animal that is played again when a locked one was on show.
+func cancel_preview() -> void:
+	if _preview != "":
+		_preview = ""
+		character_changed.emit(save.character)
+
+
+## Shows the next (step 1) or previous (step -1) animal, locked ones too.
+func cycle_character(step: int) -> void:
+	var index := 0
+	for i in CHARACTERS.size():
+		if CHARACTERS[i].id == shown_character_id():
+			index = i
+	set_character(CHARACTERS[posmod(index + step, CHARACTERS.size())].id)
+
+
+## Name of an animal (default: the one that is played).
+func character_name(id := "") -> String:
+	for entry in CHARACTERS:
+		if entry.id == (save.character if id == "" else id):
+			return entry.name
+	return ""
+
+
+## A save from before animals had to be unlocked, or an unknown name: back to the first animal.
+func _drop_locked_character() -> void:
+	if character_name() == "" or not character_free(save.character):
+		save.character = CHARACTERS[0].id
+
+
+func _set_state(new_state: int) -> void:
+	state = new_state
+	state_changed.emit(state)
+
+
+func _setup_input() -> void:
+	var keys := {
+		"move_left": [KEY_A, KEY_LEFT],
+		"move_right": [KEY_D, KEY_RIGHT],
+		"move_forward": [KEY_W, KEY_UP],
+		"move_back": [KEY_S, KEY_DOWN],
+		"jump": [KEY_SPACE],
+		"attack": [KEY_J, KEY_ENTER],
+		"roll": [KEY_K, KEY_SHIFT],
+		"pause": [KEY_ESCAPE, KEY_P],
+	}
+	for action: String in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, 0.2)
+		for code: int in keys[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			InputMap.action_add_event(action, ev)
+
+
+static func _is_test_run() -> bool:
+	for argument in OS.get_cmdline_args():
+		if argument.contains("tests/"):
+			return true
+	return false
+
+
+func _load() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if data is Dictionary:
+		for key: String in save:
+			if not data.has(key):
+				continue
+			# JSON has only one number type, so whole numbers come back as floats.
+			var value: Variant = data[key]
+			match typeof(save[key]):
+				TYPE_INT:
+					if value is float or value is int:
+						save[key] = int(value)
+				TYPE_FLOAT:
+					if value is float or value is int:
+						save[key] = float(value)
+				_:
+					if typeof(value) == typeof(save[key]):
+						save[key] = value
+
+
+func _save_if_changed() -> void:
+	if _unsaved:
+		_save()
+
+
+func _notification(what: int) -> void:
+	# The page or app is going to the background or closing: keep what was collected.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_if_changed()
+		# On a phone a call or another app takes the screen: wait in the pause menu.
+		if what != NOTIFICATION_WM_CLOSE_REQUEST and state == State.PLAYING \
+				and (OS.has_feature("web") or OS.has_feature("mobile")):
+			set_paused(true)
+
+
+func _save() -> void:
+	_unsaved = false
+	_saved_at = Time.get_ticks_msec()
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(save))

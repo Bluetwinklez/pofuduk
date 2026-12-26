@@ -1,0 +1,54 @@
+# Beetle enemy: round violet shell in two halves, a big grumpy face, stubby dark feet. 1.1 wide, 0.9 tall.
+# Z-up, metres, feet at z = 0. The animal looks along +Y, which becomes Godot -Z.
+# Objects are named <Part> or <Part>_<detail>; player_model.gd joins them by that first word into the
+# parts Body, Head, Tail, FootL, FootR, EarL, EarR, ArmL, ArmR (L is x < 0). Shapes overlap instead
+# of being united, so every colour edge stays clean and no triangle is spent on seams.
+# Q scales the number of segments: 1 for the player's animal, less for friends (see export_characters.sh).
+Q = 1.0
+def seg(n) = max(6, floor(n * Q / 2 + 0.5) * 2)
+# blob(): round body from its full size. k > 0 makes the lower half wider, b (0..1) makes it boxier.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=20, m=10) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+# front(): an elliptic bar towards +Y, to cut a clean patch out of a shape that is a little larger.
+def front(x, z, w, h, n=18, tilt=0) = cyl(0.5, 1, segs=n, axis=y) | scale(w, 1, h) | rot(0, tilt, 0) | move(x, 0.5, z)
+# leaf(): flat lens outline for stripes, along the first axis.
+def leaf(l, w, n=4) = [(-l / 2 + l * i / n, w / 2 * sin(pi * i / n)) for i in range(n)] + [(l / 2 - l * i / n, -w / 2 * sin(pi * i / n)) for i in range(n)]
+def spot(s, x, z, w, h, y0, y1, n) = revolve([(0, 0.1 * s), (0.5, y0 * s), (0, y1 * s)], segs=n) | rot(-90, 0, 0) | scale(w * s, 1, h * s) | move(x * s, 0, z * s)
+def put(m, x, y, z, yaw, pitch) = m | rot(pitch, 0, -yaw) | move(x, y, z)
+_white = (1.0, 0.985, 0.95)
+_ink = (0.12, 0.09, 0.17)
+_pink = (1.0, 0.56, 0.62)
+# One eye of size s in four layers: white, iris, pupil, two highlights. `side` is -1 or 1.
+def eye_white(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.5, s * 1.2, 0, 0, seg(12), 5) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(60)
+def eye_iris(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, -0.01, 0.84, 0.98, 0.20, 0.31, seg(14)) | put(side * x, y, z, side * yaw, pitch) | smooth(50)
+def eye_pupil(s, side, x, y, z, yaw, pitch) = spot(s, -side * 0.05, 0.03, 0.63, 0.82, 0.26, 0.325, seg(12)) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(50)
+def eye_light(s, side, x, y, z, yaw, pitch) = spot(s, 0.09 - side * 0.03, 0.23, 0.26, 0.31, 0.29, 0.34, 7) | add(spot(s, -0.11 - side * 0.03, -0.21, 0.13, 0.14, 0.27, 0.32, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
+# A plain dark eye: one glossy ball with its highlights.
+def eye_ball(s, side, x, y, z, yaw, pitch) = blob(s, s * 0.44, s * 1.22, 0, 0.05, seg(14), 6) | put(side * x, y, z, side * yaw, pitch) | mat("ink", color=_ink) | smooth(60)
+def eye_gleam(s, side, x, y, z, yaw, pitch) = spot(s, 0.12 - side * 0.04, 0.25, 0.32, 0.36, 0.18, 0.245, 8) | add(spot(s, -0.14 - side * 0.04, -0.22, 0.15, 0.16, 0.19, 0.24, 5)) | put(side * x, y, z, side * yaw, pitch) | mat("white", color=_white) | smooth(50)
+# Mitten arm hanging from the shoulder (x, y, z); `out` is how far it stands off the body.
+def limb(m, side, x, z, out) = m | rot(8, side * -out, 0) | move(side * x, 0, z)
+# Short leg on a round shoe.
+def leg(w, z) = blob(w, w, z * 1.5, 0, 0.3, seg(8), 4) | move(0, -0.01, z * 0.75)
+
+_shell = (0.62, 0.36, 0.90)
+_face = (0.44, 0.24, 0.72)
+_foot = (0.24, 0.13, 0.42)
+_shape = blob(1.06, 1.06, 0.80, 0.12, 0.2, seg(16), 8)
+Beetle = _shape | move(0, -0.06, 0.47) | mat("shell", color=_shell) | smooth(60)
+Beetle_seam = torus(0.5, 0.028, segs=16, rings=3) | rot(0, 90, 0) | scale(1, 1.07, 0.83) | move(0, -0.06, 0.475) | mat("dark", color=_foot) | smooth(60)
+def dot(a, t, s) = cyl(s, 1, segs=10, z0=0) | rot(0, t, 0) | rot(0, 0, a)
+Beetle_spots = _shape | scale(1.015) | intersect([dot(-20, 38, 0.115), dot(200, 38, 0.115), dot(-42, 66, 0.09), dot(222, 66, 0.09), dot(-75, 44, 0.075), dot(255, 44, 0.075)]) | move(0, -0.06, 0.47) | mat("spot", color=(0.80, 0.60, 1.0)) | smooth(60)
+Beetle_head = blob(0.78, 0.60, 0.64, 0.12, 0.25, seg(14), 7) | move(0, 0.34, 0.42) | mat("face", color=_face) | smooth(60)
+_eyecut = box(1, 1, 1) | move(0, 0, 0.5)
+def eye(s) = blob(0.22, 0.10, 0.25, 0, 0, 12, 6) | cut(_eyecut | rot(0, s * -24, 0) | move(0, 0, 0.035)) | rot(4, 0, s * -20) | move(s * 0.17, 0.60, 0.49)
+Beetle_white = eye(1) | add(eye(-1)) | mat("white", color=_white) | smooth(60)
+def pupil(s) = blob(0.125, 0.08, 0.17, 0, 0, 10, 6) | cut(_eyecut | rot(0, s * -24, 0) | move(s * 0.03, 0, 0.03)) | rot(4, 0, s * -20) | move(s * 0.145, 0.632, 0.485)
+Beetle_pupil = pupil(1) | add(pupil(-1)) | mat("ink", color=_ink) | smooth(60)
+def brow(s) = blob(0.29, 0.13, 0.085, 0, 0.3, 8, 4) | rot(4, s * -24, s * -20) | move(s * 0.165, 0.605, 0.555)
+Beetle_brow = brow(1) | add(brow(-1)) | mat("dark", color=_foot) | smooth(60)
+Beetle_mouth = sweep(circle2d(0.016, segs=5), [(-0.075, 0.628, 0.285), (-0.04, 0.636, 0.315), (0, 0.638, 0.325), (0.04, 0.636, 0.315), (0.075, 0.628, 0.285)], cap="flat") | mat("dark", color=(0.13, 0.06, 0.24)) | smooth(60)
+def horn(s) = blob(0.07, 0.07, 0.24, -0.4, 0, 6, 4) | rot(-24, s * 34, 0) | move(s * 0.20, 0.43, 0.80)
+Beetle_horn = horn(1) | add(horn(-1)) | mat("spot", color=(1.0, 0.76, 0.34)) | smooth(60)
+def foot(x, y, a) = blob(0.22, 0.27, 0.20, 0.1, 0.2, 8, 4) | rot(0, 0, a) | move(x, y, 0.09)
+Beetle_feet = [foot(0.36, 0.30, -25), foot(-0.36, 0.30, 25), foot(0.47, -0.06, -80), foot(-0.47, -0.06, 80), foot(0.36, -0.40, -140), foot(-0.36, -0.40, 140)] | mat("foot", color=_foot) | smooth(60)

@@ -1,0 +1,9 @@
+# Chef's hat: tall band and a puffy top of five soft folds.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in
+# player_model.gd. Objects are Hat or Hat_<detail>; export_characters.sh joins and shades them.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+Hat = revolve([(0, 0), (0.235, 0), (0.245, 0.02), (0.23, 0.17), (0, 0.17)], segs=18) | mat("cloth", color=(0.92, 0.95, 1.0)) | smooth(50)
+Hat_puffs = [blob(0.27, 0.25, 0.25, -0.25, 0.1, 8, 5) | move(0, 0.165, 0.27) | rot(0, 0, 360 * i / 6) for i in range(6)] | mat("cloth", color=(1.0, 1.0, 1.0)) | smooth(60)
+Hat_top = blob(0.40, 0.40, 0.22, 0, 0.1, 12, 5) | move(0, 0, 0.335) | mat("cloth", color=(1.0, 1.0, 1.0)) | smooth(60)

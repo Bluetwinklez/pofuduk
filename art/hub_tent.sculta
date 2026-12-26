@@ -1,0 +1,16 @@
+# Changing tent: striped round tent with an open curtain and a star on top. Front is -Y. r 1.95, 4.4 m high.
+def px(r,k) = r*cos(2*pi*(k-3.5)/12)
+def py(r,k) = r*sin(2*pi*(k-3.5)/12)
+def wedge(r,k) = [(px(r*0.6,k),py(r*0.6,k)),(px(r,k),py(r,k)),(px(r,k+1),py(r,k+1)),(px(r*0.6,k+1),py(r*0.6,k+1))]
+def full(r) = [(px(r,k),py(r,k)) for k in range(12)]
+def side(k) = loft([(0,wedge(1.79,k)),(2.05,wedge(1.99,k))])
+def top(k) = loft([(1.98,wedge(2.30,k)),(2.75,wedge(1.40,k)),(3.75,wedge(0.20,k))])
+wall = loft([(0,full(1.75)),(2.05,full(1.95))]) | mat("cream", color=(1.0,0.95,0.86))
+roof = loft([(2.0,full(2.25)),(2.75,full(1.35)),(3.78,full(0.16))]) | mat("cream", color=(1.0,0.95,0.86))
+lilac = side(1) | add([side(3),side(5),side(7),side(9),side(11)]) | mat("lilac", color=(0.58,0.42,0.86))
+lilac_top = top(1) | add([top(3),top(5),top(7),top(9),top(11)]) | mat("lilac", color=(0.58,0.42,0.86))
+inside = box(1.1,0.3,1.75,z0=0) | move(0,-1.78,0) | mat("inside", color=(0.28,0.18,0.45))
+curtain_l = cone(0.36,0.12,1.85,segs=6,z0=0) | move(-0.62,-1.92,0) | mat("gold", color=(1.0,0.80,0.22))
+curtain_r = cone(0.36,0.12,1.85,segs=6,z0=0) | move(0.62,-1.92,0) | mat("gold", color=(1.0,0.80,0.22))
+rod = box(1.7,0.12,0.12) | move(0,-1.98,1.86) | mat("timber", color=(0.52,0.33,0.22))
+star = extrude2d([(0.42*(1 if i%2==0 else 0.46)*sin(pi*i/5), 0.42*(1 if i%2==0 else 0.46)*cos(pi*i/5)) for i in range(10)],-0.08,0.08,plane="xz") | move(0,0,4.05) | mat("gold", color=(1.0,0.80,0.22))

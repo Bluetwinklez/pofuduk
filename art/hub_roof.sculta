@@ -1,0 +1,5 @@
+# Three rows of shingles for hub_house; one colour, painted per house in code. Rim at 2.25, flat top at 3.75.
+Roof = cone(2.62,2.02,0.62,segs=14,z0=2.25)
+  | add(cone(2.16,1.38,0.62,segs=14,z0=2.75) | rot(0,0,12.8))
+  | add(cone(1.52,0.72,0.55,segs=14,z0=3.2))
+  | mat("roof", color=(0.95,0.46,0.38))

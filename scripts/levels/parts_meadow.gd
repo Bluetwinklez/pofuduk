@@ -1,0 +1,621 @@
+extends "res://scripts/level_parts.gd"
+## Building helpers of the meadow only: islands with free shapes, cliffs, bridges, arches, water,
+## the great tree. A piece of land is a flat top made of overlapping ovals ("lobes"):
+## [height, [[centre x, centre z, x radius, z radius], ...], kind, depth].
+## Kinds: "root" hangs in the air and narrows downwards, "wall" stands on other land and has steep
+## sides `depth` deep, "slab" is a thick plate with a flat underside, "base" is the rock under a slab.
+## The collision is one upright prism per lobe with exactly the outline that is drawn.
+
+const LOBE_SIDES := 13
+const SMOOTH: Array[StringName] = [&"wood", &"wood_dark", &"leaf"]
+const THICK := 2.2
+const EARTH := Color(0.68, 0.49, 0.33)
+const EARTH_DARK := Color(0.56, 0.39, 0.29)
+const ROCK := Color(0.60, 0.57, 0.62)
+const ROCK_DARK := Color(0.45, 0.42, 0.51)
+
+## Colours of the cliffs and of the skirt that hangs over the edge; parts_snow.gd has others.
+var earth := EARTH
+var earth_dark := EARTH_DARK
+var rock := ROCK
+var rock_dark := ROCK_DARK
+var skirt_light := Color(0.33, 0.58, 0.26)
+var skirt_dark := Color(0.24, 0.45, 0.23)
+
+static var _outlines := {}
+static var _water: ShaderMaterial
+static var _fall: ShaderMaterial
+
+
+func _init(parent: Node3D, section_name: String) -> void:
+	super(parent, section_name)
+
+
+## Wood and leaves stay smooth: without this the world shader draws rock cracks on them.
+func _look(mesh: Mesh, key: StringName, xform: Transform3D) -> void:
+	if key in SMOOTH:
+		super(smooth(merge([[mesh, key, Transform3D.IDENTITY]])), &"", xform)
+	else:
+		super(mesh, key, xform)
+
+
+## The same merged mesh with colours that the world shader leaves plain.
+static func smooth(mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		colors[i].a = MODEL_ALPHA
+	return _colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+
+
+# --- Shapes -------------------------------------------------------------------------------------
+
+## Outline of one lobe on the ground plane (x, z): an oval with uneven corners, always convex.
+static func lobe(data: Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in LOBE_SIDES:
+		var angle := TAU * i / LOBE_SIDES
+		var bump := 1.02 + 0.05 * sin(i * 2.4 + data[0] * 1.7 + data[1])
+		points.append(Vector2(data[0] + sin(angle) * data[2] * bump, data[1] + cos(angle) * data[3] * bump))
+	var hull := Geometry2D.convex_hull(points)
+	hull.remove_at(hull.size() - 1)
+	return hull
+
+
+## Outline of all lobes together.
+static func outline(lobes: Array) -> PackedVector2Array:
+	var key := hash(lobes)
+	if _outlines.has(key):
+		return _outlines[key]
+	var whole := lobe(lobes[0])
+	for i in range(1, lobes.size()):
+		var best := whole
+		var size := 0.0
+		for shape in Geometry2D.merge_polygons(whole, lobe(lobes[i])):
+			var bounds := _bounds(shape)
+			if bounds.get_area() > size:
+				size = bounds.get_area()
+				best = shape
+		whole = best
+	_outlines[key] = whole
+	return whole
+
+
+static func _bounds(shape: PackedVector2Array) -> Rect2:
+	var bounds := Rect2(shape[0], Vector2.ZERO)
+	for point in shape:
+		bounds = bounds.expand(point)
+	return bounds
+
+
+## How far a place is inside the outline; negative outside.
+static func inside(shape: PackedVector2Array, spot: Vector2) -> float:
+	var near := INF
+	for i in shape.size():
+		near = minf(near, spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, shape[i], shape[(i + 1) % shape.size()])))
+	return near if Geometry2D.is_point_in_polygon(spot, shape) else -near
+
+
+## The same outline with corners about `step` apart.
+static func _even(shape: PackedVector2Array, step: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in shape.size():
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		var count := maxi(roundi(a.distance_to(b) / step), 1)
+		for k in count:
+			points.append(a.lerp(b, k / float(count)))
+	return points
+
+
+## Collects flat-shaded triangles that face the wanted way.
+class Facets:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+
+	func tri(a: Vector3, b: Vector3, c: Vector3, facing: Vector3, ca: Color, cb: Color, cc: Color, fixed := Vector3.ZERO) -> void:
+		var normal := (c - a).cross(b - a)
+		if normal.length_squared() < 0.000001:
+			return
+		var flip := normal.dot(facing) < 0.0
+		normal = fixed if fixed != Vector3.ZERO else (-normal if flip else normal).normalized()
+		verts.append_array(PackedVector3Array([a, c, b] if flip else [a, b, c]))
+		colors.append_array(PackedColorArray([ca, cc, cb] if flip else [ca, cb, cc]))
+		normals.append_array(PackedVector3Array([normal, normal, normal]))
+
+	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3, color: Color) -> void:
+		tri(a, b, c, facing, color, color, color)
+		tri(a, c, d, facing, color, color, color)
+
+
+func _add_facets(facets: Facets) -> void:
+	var order := PackedInt32Array(range(facets.verts.size()))
+	_look(_colored_mesh(facets.verts, facets.normals, facets.colors, order), &"", Transform3D.IDENTITY)
+
+
+# --- Land ---------------------------------------------------------------------------------------
+
+func land(data: Array) -> void:
+	var y: float = data[0]
+	var lobes: Array = data[1]
+	var kind: String = data[2]
+	var depth: float = data[3] if data.size() > 3 else THICK
+	for one: Array in lobes:
+		var hull := PackedVector3Array()
+		for point in lobe(one):
+			hull.append(Vector3(point.x - one[0], 0, point.y - one[1]))
+			hull.append(Vector3(point.x - one[0], -depth, point.y - one[1]))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = hull
+		_add_shape(shape, Vector3(one[0], y, one[1]))
+		_cast(cylinder(0.96, 0.92, depth - 0.2, 12), at(Vector3(one[0], y - 0.1 - depth * 0.5, one[1]), Vector3(one[2], 1, one[3])))
+	var rim := outline(lobes)
+	if kind != "base":
+		_look(_top(rim, y), &"", Transform3D.IDENTITY)
+		_skirt(rim, y)
+	_cliff(rim, y, lobes, kind, depth)
+
+
+## Grass: a loose net of triangles, finer along the drawn path so its edge stays soft.
+func _top(rim: PackedVector2Array, y: float) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.16
+	var points := _even(rim, 1.5)
+	var border := points.size()
+	var legs: Array[PackedVector2Array] = []
+	for leg in route:
+		if absf(leg[0].y - y) < 0.1 or absf(leg[1].y - y) < 0.1:
+			legs.append(PackedVector2Array([Vector2(leg[0].x, leg[0].z), Vector2(leg[1].x, leg[1].z)]))
+	for leg in legs:
+		var along := leg[1] - leg[0]
+		var side := along.normalized().orthogonal()
+		for i in int(along.length() / 1.15):
+			for offset: float in [-1.55, -0.65, 0.65, 1.55]:
+				var spot := leg[0] + along.normalized() * (i + 0.5) * 1.15 + side * offset
+				if inside(rim, spot) > 0.5:
+					points.append(spot)
+	var bounds := _bounds(rim)
+	var size := 1.9
+	for i in int(bounds.size.x / size) + 1:
+		for j in int(bounds.size.y / size) + 1:
+			var spot := bounds.position + Vector2(i + 0.5 * (j % 2) + 0.2 * sin(i * 3.1 + j * 1.7), j + 0.2 * sin(i * 1.3 + j * 4.1)) * size
+			var free := inside(rim, spot) > 0.9
+			for leg in legs:
+				free = free and spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, leg[0], leg[1])) > 2.3
+			if free:
+				points.append(spot)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var top := Vector3(bounds.get_center().x, y, bounds.get_center().y)
+	for i in points.size():
+		var place := Vector3(points[i].x, y, points[i].y)
+		var reach := 1.0 if i < border else lerpf(1.0, 0.6, clampf(inside(rim, points[i]) / 2.6, 0.0, 1.0))
+		verts.append(place)
+		normals.append(Vector3.UP)
+		colors.append(_grass_color(noise, place, top, reach))
+	var indices := PackedInt32Array()
+	var net := Geometry2D.triangulate_delaunay(points)
+	for i in range(0, net.size(), 3):
+		var a := points[net[i]]
+		var b := points[net[i + 1]]
+		var c := points[net[i + 2]]
+		var turn := (b - a).cross(c - a)
+		if absf(turn) < 0.01 or not Geometry2D.is_point_in_polygon((a + b + c) / 3.0, rim):
+			continue
+		# Seen from above, front faces run clockwise; z points down on that map.
+		indices.append_array(PackedInt32Array([net[i], net[i + 1], net[i + 2]] if turn > 0.0 else [net[i], net[i + 2], net[i + 1]]))
+	return _colored_mesh(verts, normals, colors, indices)
+
+
+## Tongues of grass that hang over the edge.
+func _skirt(rim: PackedVector2Array, y: float) -> void:
+	var facets := Facets.new()
+	var points := _even(rim, 1.3)
+	var light := skirt_light
+	var dark := skirt_dark
+	for i in points.size():
+		var a := points[i]
+		var b := points[(i + 1) % points.size()]
+		var out2 := (b - a).orthogonal().normalized()
+		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out2 * 0.05, rim):
+			out2 = -out2
+		var out := Vector3(out2.x, 0.25, out2.y).normalized()
+		var push := Vector3(out2.x, 0, out2.y) * 0.07
+		var top_a := Vector3(a.x, y, a.y)
+		var top_b := Vector3(b.x, y, b.y)
+		var low_a := top_a + push + Vector3.DOWN * 0.3
+		var low_b := top_b + push + Vector3.DOWN * 0.3
+		var tip := (top_a + top_b) * 0.5 + push + Vector3.DOWN * (0.72 + 0.28 * sin(i * 2.7))
+		facets.tri(top_a, top_b, low_b, out, light, light, dark, out)
+		facets.tri(top_a, low_b, low_a, out, light, dark, dark, out)
+		facets.tri(low_a, low_b, tip, out, dark, dark, dark, out)
+	_add_facets(facets)
+
+
+## Faceted earth and rock under the grass.
+func _cliff(rim: PackedVector2Array, y: float, lobes: Array, kind: String, depth: float) -> void:
+	var points := _even(rim, 2.1)
+	var count := points.size()
+	var downs: Array[float] = [0.1, 1.1, 2.2, 3.7, 7.0]
+	var pulls: Array[float] = [0.985, 0.985, 0.93, 0.66, 0.1]
+	match kind:
+		"wall":
+			downs = [0.1, depth * 0.5, depth + 0.25]
+			pulls = [0.98, 1.0, 1.01]
+		"slab":
+			downs = [0.1, depth * 0.5, depth]
+			pulls = [0.985, 0.99, 0.95]
+		"base":
+			downs = [-0.1, depth * 0.35, depth * 0.75, depth + 1.8, depth + 7.0]
+			pulls = [1.0, 1.0, 0.98, 0.72, 0.12]
+	var rings: Array[PackedVector3Array] = []
+	for k in downs.size():
+		var ring := PackedVector3Array()
+		for i in count:
+			var center := Vector2.ZERO
+			var width := 1.0
+			var best := INF
+			for one: Array in lobes:
+				var away := Vector2((points[i].x - one[0]) / one[2], (points[i].y - one[1]) / one[3]).length()
+				if away < best:
+					best = away
+					center = Vector2(one[0], one[1])
+					width = minf(one[2], one[3])
+			var mix := sin(i * 5.3 + k * 2.9 + y)
+			var spot := center + (points[i] - center) * pulls[k]
+			if k > 0:
+				spot += (points[i] - center).normalized() * mix * (0.12 if kind in ["wall", "slab", "base"] and k < 3 else 0.35)
+			var down := downs[k]
+			# Small islands do not hang as deep as large ones.
+			if kind == "root" and k >= 3:
+				down = THICK + (down - THICK) * clampf(width / 7.0, 0.35, 1.5)
+			ring.append(Vector3(spot.x, y - down - (0.25 * sin(i * 3.7 + k) if k > 0 and k < downs.size() - 1 else 0.0), spot.y))
+		rings.append(ring)
+	var facets := Facets.new()
+	for k in range(1, rings.size()):
+		for i in count:
+			var next := (i + 1) % count
+			var mid := (points[i] + points[next]) * 0.5
+			var out2 := (points[next] - points[i]).orthogonal().normalized()
+			if Geometry2D.is_point_in_polygon(mid + out2 * 0.05, rim):
+				out2 = -out2
+			var color := rock if k % 2 == 1 else rock_dark
+			if kind == "root" or kind == "slab":
+				color = [earth, earth_dark, rock, rock_dark][k - 1]
+			color = color * (0.94 + 0.09 * sin(i * 4.1 + k * 2.2))
+			color.a = 1.0
+			var out := Vector3(out2.x, -0.35 if k > 2 else 0.0, out2.y)
+			facets.quad(rings[k - 1][i], rings[k - 1][next], rings[k][next], rings[k][i], out, color)
+	if kind == "slab":
+		var under := rings[rings.size() - 1]
+		var flat := PackedVector2Array()
+		for point in under:
+			flat.append(Vector2(point.x, point.z))
+		var net := Geometry2D.triangulate_polygon(flat)
+		for i in range(0, net.size(), 3):
+			facets.tri(under[net[i]], under[net[i + 1]], under[net[i + 2]], Vector3.DOWN, rock_dark, rock_dark, rock_dark)
+	_add_facets(facets)
+
+
+# --- Bridges ------------------------------------------------------------------------------------
+
+static func _curve(a: Vector3, b: Vector3, rise: float, t: float) -> Vector3:
+	return a.lerp(b, t) + Vector3.UP * rise * 4.0 * t * (1.0 - t)
+
+
+func _solid_way(a: Vector3, b: Vector3, width: float, rise: float) -> void:
+	var side := (b - a).slide(Vector3.UP).normalized().cross(Vector3.UP) * width * 0.5
+	var count := maxi(ceili(a.distance_to(b) / 1.6), 2)
+	for i in count:
+		var from := _curve(a, b, rise, i / float(count))
+		var to := _curve(a, b, rise, (i + 1) / float(count))
+		var hull := PackedVector3Array()
+		for corner: Vector3 in [from - side, from + side, to - side, to + side]:
+			hull.append(corner - from)
+			hull.append(corner - from + Vector3.DOWN * 0.45)
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = hull
+		_add_shape(shape, from)
+
+
+## Wooden bridge with posts and ropes. `broken` leaves the last planks crooked.
+func bridge(a: Vector3, b: Vector3, width: float, rise: float) -> void:
+	_solid_way(a, b, width, rise)
+	var ahead := (b - a).slide(Vector3.UP).normalized()
+	var side := ahead.cross(Vector3.UP)
+	var count := roundi(a.distance_to(b) / 0.62)
+	for i in count:
+		var from := _curve(a, b, rise, i / float(count))
+		var to := _curve(a, b, rise, (i + 1) / float(count))
+		var along := (to - from).normalized()
+		var turn := Basis(side, side.cross(along).normalized(), -along)
+		var extra := 0.12 * sin(i * 2.6)
+		_look(box(Vector3(width + 0.2 + extra, 0.14, 0.5)), &"wood" if i % 3 != 1 else &"wood_dark", Transform3D(turn, (from + to) * 0.5 + Vector3.DOWN * 0.07))
+	_cast(box(Vector3(width, 0.15, a.distance_to(b))), Transform3D(Basis.looking_at(b - a), (a + b) * 0.5 + Vector3.DOWN * 0.2))
+	var posts := maxi(roundi(a.distance_to(b) / 2.6), 1)
+	for edge: float in [-1.0, 1.0]:
+		for i in posts + 1:
+			var foot := _curve(a, b, rise, i / float(posts)) + side * edge * (width * 0.5 + 0.05)
+			_look(cylinder(0.09, 0.11, 1.15, 5), &"wood_dark", at(foot + Vector3.UP * 0.4))
+			_look(ball(0.13, 5), &"wood", at(foot + Vector3.UP * 1.0))
+			if i > 0:
+				var last := _curve(a, b, rise, (i - 1) / float(posts)) + side * edge * (width * 0.5 + 0.05)
+				var middle := (last + foot) * 0.5 + Vector3.UP * 0.62
+				for half: Array in [[last + Vector3.UP * 0.85, middle], [middle, foot + Vector3.UP * 0.85]]:
+					var rope: Vector3 = half[1] - half[0]
+					_look(box(Vector3(0.06, 0.06, rope.length())), &"wood", Transform3D(Basis.looking_at(rope), (half[0] + half[1]) * 0.5))
+
+
+## Bridge of living rock: thick at the ends, thin in the middle, grass on top.
+func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) -> void:
+	_solid_way(a, b, width, rise)
+	var side := (b - a).slide(Vector3.UP).normalized().cross(Vector3.UP) * width * 0.5
+	var facets := Facets.new()
+	const PARTS := 9
+	var grass := Color(0.41, 0.66, 0.29)
+	for i in PARTS:
+		var t0 := i / float(PARTS)
+		var t1 := (i + 1) / float(PARTS)
+		var p0 := _curve(a, b, rise, t0)
+		var p1 := _curve(a, b, rise, t1)
+		var low0 := p0 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t0 * 2.0 - 1.0), 2.0))
+		var low1 := p1 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t1 * 2.0 - 1.0), 2.0))
+		var shade := 0.95 + 0.07 * sin(i * 2.7)
+		for strip: Array in [[-1.0, -0.45, grass], [-0.45, 0.45, Color(0.74, 0.58, 0.38)], [0.45, 1.0, grass]]:
+			facets.quad(p0 + side * strip[0], p0 + side * strip[1], p1 + side * strip[1], p1 + side * strip[0], Vector3.UP, strip[2] * shade)
+		for s: float in [-1.0, 1.0]:
+			var out := side * s
+			var lip := out * 1.05 + Vector3.DOWN * (0.32 + 0.14 * sin(i * 3.0 + s))
+			facets.quad(p0 + out, p1 + out, p1 + lip, p0 + lip, out + Vector3.UP * 0.1, Color(0.30, 0.54, 0.25))
+			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, ROCK * shade)
+		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, ROCK_DARK * shade)
+	for i in facets.colors.size():
+		facets.colors[i].a = 1.0
+	_add_facets(facets)
+	_cast(box(Vector3(width * 0.9, 0.4, a.distance_to(b))), Transform3D(Basis.looking_at(b - a), (a + b) * 0.5 + Vector3.UP * rise * 0.4 + Vector3.DOWN * 0.4))
+
+
+# --- Buildings ----------------------------------------------------------------------------------
+
+func solid_turned(center: Vector3, size: Vector3, yaw: float) -> void:
+	solid_box(center, size)
+	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
+
+
+func cottage(foot: Vector3, yaw: float) -> void:
+	solid_turned(foot + Vector3.UP * 1.35, Vector3(4.2, 2.7, 3.7), yaw)
+	var roof := ConvexPolygonShape3D.new()
+	roof.points = PackedVector3Array([Vector3(-2.4, 2.4, 2.2), Vector3(2.4, 2.4, 2.2), Vector3(0, 4.45, 2.2), Vector3(-2.4, 2.4, -2.2), Vector3(2.4, 2.4, -2.2), Vector3(0, 4.45, -2.2)])
+	_add_shape(roof, foot)
+	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
+	if not prop("meadow_cottage", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+		_look(box(Vector3(4.2, 2.7, 3.7)), &"white", at(foot + Vector3.UP * 1.35, Vector3.ONE, Vector3(0, yaw, 0)))
+		_look(cylinder(0.1, 3.2, 1.8, 4), &"red", at(foot + Vector3.UP * 3.5, Vector3.ONE, Vector3(0, yaw + PI / 4, 0)))
+
+
+func windmill(foot: Vector3, yaw: float, size: float) -> void:
+	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
+	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
+		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
+
+
+func well(foot: Vector3, yaw: float) -> void:
+	solid_prism(foot + Vector3.UP * 0.9, 1.0, 1.0, 0.9)
+	if not prop("meadow_well", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+		_look(cylinder(0.95, 1.0, 0.9, 10), &"stone", at(foot + Vector3.UP * 0.45))
+
+
+func pillar(foot: Vector3, size: float) -> void:
+	solid_prism(foot + Vector3.UP * 2.3 * size, 0.5 * size, 0.5 * size, 2.3 * size)
+	if not prop("meadow_pillar", at(foot, Vector3.ONE * size, Vector3(0, foot.x * 2.1, 0))):
+		_look(cylinder(0.45 * size, 0.55 * size, 2.3 * size, 8), &"stone", at(foot + Vector3.UP * 1.15 * size))
+
+
+## Ruined gateway to walk through, 4 m wide inside.
+func gateway(foot: Vector3, yaw: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		solid_turned(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3(1.2, 2.6, 1.3), yaw)
+	if not prop("meadow_arch", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+		for s: float in [-1.0, 1.0]:
+			_look(box(Vector3(1.2, 2.6, 1.3)), &"stone", at(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3.ONE, Vector3(0, yaw, 0)))
+
+
+## Wall of the old tower: large stones in rows, battlements on top.
+func old_wall(base: Vector3, size: Vector3, teeth := true) -> void:
+	solid_box(base + Vector3.UP * size.y * 0.5, size)
+	var middle := base + Vector3.UP * size.y * 0.5
+	_look(box(size - Vector3(0.02, 0, 0.02)), &"stone_dark", at(middle))
+	_cast(box(size - Vector3.ONE * 0.06), at(middle))
+	for face in 4:
+		var turn := Basis(Vector3.UP, face * PI / 2)
+		var wide := size.x if face % 2 == 0 else size.z
+		var out := (size.z if face % 2 == 0 else size.x) * 0.5
+		var rows := int(size.y / 0.95)
+		for row in rows:
+			var stones := maxi(roundi(wide / 1.5), 1)
+			for k in stones:
+				# A stone is missing here and there.
+				if (row * 5 + k * 3 + face) % 7 == 0:
+					continue
+				var x := -wide * 0.5 + (k + 0.5) * wide / stones
+				_look(_front_box(Vector3(wide / stones - 0.12, size.y / rows - 0.12, 0.06)), &"stone", Transform3D(turn, base + turn * Vector3(x, (row + 0.5) * size.y / rows, out + 0.01)))
+	_look(box(Vector3(size.x + 0.04, 0.12, size.z + 0.04)), &"grass", at(base + Vector3.UP * (size.y - 0.055)))
+	if teeth:
+		for x: float in [-1.0, 1.0]:
+			_look(box(Vector3(0.6, 0.55, 0.6)), &"stone", at(base + Vector3(x * (size.x * 0.5 - 0.3), size.y + 0.27, -size.z * 0.5 + 0.3)))
+
+
+## A plate of which only the front and the edges are built.
+static func _front_box(size: Vector3) -> ArrayMesh:
+	var h := size * 0.5
+	var facets := Facets.new()
+	var c := Color.WHITE
+	var i := Vector3(0.05, 0.05, 0)
+	var f: Array[Vector3] = [Vector3(-h.x, -h.y, h.z) + i, Vector3(h.x - i.x, -h.y + i.y, h.z), Vector3(h.x, h.y, h.z) - i, Vector3(-h.x + i.x, h.y - i.y, h.z)]
+	var b: Array[Vector3] = [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z)]
+	facets.quad(f[0], f[1], f[2], f[3], Vector3.BACK, c)
+	for k in 4:
+		var n := (k + 1) % 4
+		facets.quad(f[k], f[n], b[n], b[k], (f[k] + f[n]) * 0.5 * Vector3(1, 1, 0), c)
+	return _colored_mesh(facets.verts, facets.normals, facets.colors, PackedInt32Array(range(facets.verts.size())))
+
+
+# --- The great tree -----------------------------------------------------------------------------
+
+## `open_from`..`open_to` (degrees): the side where the crown leaves room for the last steps.
+func landmark_tree(base: Vector3, radius: float, height: float, open_from: float, open_to: float) -> void:
+	solid_prism(base + Vector3.UP * height, radius, radius, height)
+	const SIDES_T := 11
+	var downs: Array[float] = [-0.1, 0.9, 2.6, height * 0.5, height - 2.5, height]
+	var wide: Array[float] = [1.55, 1.22, 1.03, 0.97, 1.03, 1.5]
+	var facets := Facets.new()
+	for k in range(1, downs.size()):
+		for i in SIDES_T:
+			var corners: Array[Vector3] = []
+			for step: Array in [[k - 1, i], [k - 1, i + 1], [k, i + 1], [k, i]]:
+				var turn: float = TAU * step[1] / SIDES_T + 0.12 * step[0]
+				var bulge: float = 1.0 + 0.07 * sin((step[1] % SIDES_T) * 2.9)
+				corners.append(base + Vector3(sin(turn), 0, cos(turn)) * radius * wide[step[0]] * bulge + Vector3.UP * downs[step[0]])
+			var out := (corners[0] + corners[2]) * 0.5 - base
+			var color: Color = COLORS.wood_dark.lerp(COLORS.wood, 0.25 + 0.22 * sin(i * 2.3 + k * 0.6))
+			color.a = MODEL_ALPHA  # the world shader draws no stone wall on it
+			facets.quad(corners[0], corners[1], corners[2], corners[3], out.slide(Vector3.UP), color)
+	_add_facets(facets)
+	_cast(cylinder(radius * 0.92, radius * 0.95, height, 10), at(base + Vector3.UP * height * 0.5))
+	for i in 6:
+		var angle := TAU * i / 6.0 + 0.4
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var lean := Basis(out.cross(Vector3.UP), 1.15) * Basis.IDENTITY
+		_look(cylinder(0.12, 0.75, 3.6, 6), &"wood_dark", Transform3D(lean, base + out * (radius + 1.0) + Vector3.UP * 0.35))
+	# The crown: full and wide on the sunny side, tucked in close where the steps pass, so that
+	# neither the player nor the camera behind him ends up in the leaves.
+	for ring: Array in [[11, 7.4, 2.4, 1.75, 0.0, false], [12, 11.0, 5.2, 1.45, 14.0, false], [11, 4.9, 2.0, 1.1, 0.0, true]]:
+		for i: int in ring[0]:
+			var degrees: float = 360.0 * i / ring[0] + ring[4]
+			var climb := fposmod(degrees - open_from, 360.0) < fposmod(open_to - open_from, 360.0)
+			if climb != ring[5]:
+				continue
+			var angle := deg_to_rad(degrees)
+			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
+			if not prop("leaf_puff", at(spot, Vector3.ONE * ring[3], Vector3(0, angle * 2.0, 0))):
+				_look(ball(2.0 * ring[3], 8), &"leaf", at(spot))
+
+
+## Step of the climb: a wooden disc on a branch that grows out of the trunk.
+func branch_step(top: Vector3, radius: float, trunk: Vector3, trunk_radius: float) -> void:
+	solid_prism(top, radius, radius, 0.5)
+	disc_visual(top, radius, 0.5)
+	var flat := Vector3(trunk.x - top.x, 0, trunk.z - top.z)
+	var from := top + Vector3.DOWN * 0.45
+	var to := top + flat.normalized() * (flat.length() - trunk_radius + 0.3) + Vector3.DOWN * 1.7
+	var up := (from - to).normalized()
+	var x := up.cross(Vector3.UP).normalized()
+	_look(cylinder(0.28, 0.5, from.distance_to(to), 6), &"wood_dark", Transform3D(Basis(x, up, x.cross(up)), (from + to) * 0.5))
+
+
+# --- Water --------------------------------------------------------------------------------------
+
+## Pieces for one water mesh: flat ponds with a pale edge. Add with water_mesh().
+static func pond(center: Vector3, rx: float, rz: float) -> ArrayMesh:
+	var facets := Facets.new()
+	const CORNERS := 16
+	for i in CORNERS:
+		var a := TAU * i / CORNERS
+		var b := TAU * (i + 1) / CORNERS
+		var pa := Vector3(sin(a) * rx, 0, cos(a) * rz) * (1.0 + 0.06 * sin(i * 2.6))
+		var pb := Vector3(sin(b) * rx, 0, cos(b) * rz) * (1.0 + 0.06 * sin(((i + 1) % CORNERS) * 2.6))
+		var deep := Color(0, 0, 0)
+		var edge := Color(1, 0, 0)
+		facets.tri(center, center + pa * 0.8, center + pb * 0.8, Vector3.UP, deep, deep, deep)
+		facets.tri(center + pa * 0.8, center + pa, center + pb, Vector3.UP, deep, edge, edge)
+		facets.tri(center + pa * 0.8, center + pb, center + pb * 0.8, Vector3.UP, deep, edge, deep)
+	return _colored_mesh(facets.verts, facets.normals, facets.colors, PackedInt32Array(range(facets.verts.size())))
+
+
+static func water_material() -> ShaderMaterial:
+	if _water == null:
+		var shader := Shader.new()
+		shader.code = WATER_SHADER
+		_water = ShaderMaterial.new()
+		_water.shader = shader
+	return _water
+
+
+static func fall_material() -> ShaderMaterial:
+	if _fall == null:
+		var shader := Shader.new()
+		shader.code = FALL_SHADER
+		_fall = ShaderMaterial.new()
+		_fall.shader = shader
+	return _fall
+
+
+const WATER_SHADER := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+varying vec3 place;
+void vertex() {
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float wave = sin(place.x * 1.7 + TIME * 0.9 + sin(place.z * 1.3 + TIME * 0.6) * 1.6) * sin(place.z * 2.1 - TIME * 0.7);
+	vec3 color = mix(vec3(0.24, 0.66, 0.86), vec3(0.42, 0.80, 0.92), smoothstep(0.1, 0.9, wave));
+	color = mix(color, vec3(0.93, 0.99, 1.0), smoothstep(0.86, 0.95, wave));
+	color = mix(color, vec3(0.88, 0.97, 0.98), smoothstep(0.55, 0.75, COLOR.r + wave * 0.12));
+	if (!OUTPUT_IS_SRGB) {
+		color = pow(color, vec3(2.2));
+	}
+	ALBEDO = color;
+}"
+
+const FALL_SHADER := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, cull_disabled;
+uniform float cover = 0.93;
+void fragment() {
+	float across = UV.x * 9.0 + 0.25 * sin(UV.y * 5.0 + TIME);
+	float lane = floor(across);
+	float speed = 0.7 + 0.35 * fract(sin(lane * 12.9) * 43.7);
+	float run = fract(UV.y * 1.1 - TIME * speed + fract(sin(lane * 78.2) * 91.3));
+	float streak = smoothstep(0.2, 0.75, run) * (1.0 - smoothstep(0.75, 1.0, run)) * pow(sin(fract(across) * 3.1416), 1.5);
+	vec3 color = mix(vec3(0.36, 0.76, 0.93), vec3(0.95, 1.0, 1.0), streak * 0.8);
+	color = mix(color, vec3(0.97, 1.0, 1.0), 1.0 - smoothstep(0.02, 0.07, min(UV.x, 1.0 - UV.x)));
+	color = mix(color, vec3(0.97, 1.0, 1.0), smoothstep(0.82, 1.0, UV.y + 0.06 * sin(UV.x * 30.0 + TIME * 6.0)));
+	if (!OUTPUT_IS_SRGB) {
+		color = pow(color, vec3(2.2));
+	}
+	ALBEDO = color;
+	ALPHA = cover;
+}"
+
+
+# --- Far away -----------------------------------------------------------------------------------
+
+## One distant island with a few trees; about 90 triangles, no light needed.
+static func far_island(hazy: Color) -> ArrayMesh:
+	var pieces: Array[Array] = [
+		[cylinder(1.0, 0.94, 0.16, 9), &"grass", at(Vector3.ZERO)],
+		[cylinder(0.92, 0.12, 0.95, 7), &"stone", at(Vector3(0, -0.55, 0))],
+		[cylinder(0.45, 0.5, 0.22, 7), &"grass_dark", at(Vector3(0.3, 0.18, 0.2))],
+	]
+	for spot: Vector3 in [Vector3(-0.45, 0.3, 0.1), Vector3(-0.2, 0.34, -0.45), Vector3(0.35, 0.5, 0.2)]:
+		pieces.append([cylinder(0.0, 0.17, 0.5, 5), &"leaf", at(spot)])
+	var mesh := merge(pieces)
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in colors.size():
+		colors[i] = (colors[i] * (0.85 + 0.2 * normals[i].y)).lerp(hazy, 0.62)
+		colors[i].a = 1.0
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	out.surface_set_material(0, mat)
+	return out

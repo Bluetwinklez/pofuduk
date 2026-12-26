@@ -1,0 +1,7 @@
+# Castle flag on a pole, 3.6 m high. Ground z=0, the cloth goes to +X.
+pole = cyl(0.06,3.5,segs=6) | move(0,0,1.75) | mat("pole", color=(0.95,0.88,0.80))
+foot = cyl(0.22,0.25,segs=8) | move(0,0,0.125) | mat("foot", color=(0.66,0.54,0.64))
+orb = icosphere(0.13, subdiv=1) | move(0,0,3.56) | mat("gold", color=(1.0,0.78,0.24))
+cloth = box(1.1,0.07,0.95) | move(0.6,0,2.85) | mat("blue", color=(0.28,0.46,0.80))
+tip = cyl(0.5,0.07,segs=3) | rot(90,0,0) | move(1.35,0,2.85) | mat("blue", color=(0.28,0.46,0.80))
+sun = cyl(0.26,0.11,segs=10) | rot(90,0,0) | move(0.6,0,2.85) | mat("gold", color=(1.0,0.78,0.24))

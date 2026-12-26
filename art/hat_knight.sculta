@@ -1,0 +1,15 @@
+# Knight's helmet: steel dome with a visor band and a dark eye slit, golden trim and a plume in three colours.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in
+# player_model.gd. Objects are Hat or Hat_<detail>; export_characters.sh joins and shades them.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+Hat = revolve([(0, -0.04), (0.26, -0.04), (0.275, 0.05), (0.25, 0.15), (0.18, 0.235), (0.08, 0.28), (0, 0.285)], segs=16) | mat("steel", color=(0.66, 0.71, 0.82)) | smooth(60)
+Hat_trim = torus(0.268, 0.022, segs=12, rings=3) | move(0, 0, -0.03) | mat("gold", color=(1.0, 0.77, 0.24)) | smooth(60)
+Hat_comb = extrude2d([(0.285 * cos(a), 0.03 + 0.285 * sin(a)) for a in [0.35, 0.8, 1.25, 1.7, 2.2, 2.75]] + [(0.2 * cos(a), 0.03 + 0.2 * sin(a)) for a in [2.75, 1.57, 0.35]], -0.022, 0.022, plane="yz") | mat("gold", color=(1.0, 0.77, 0.24)) | smooth(40)
+Hat_visor = revolve([(0.20, 0.02), (0.29, 0.02), (0.315, 0.085), (0.285, 0.15), (0.20, 0.15)], segs=14) | intersect(box(1, 1, 1) | move(0, 0.55, 0)) | rot(8, 0, 0) | mat("steel", color=(0.82, 0.86, 0.95)) | smooth(40)
+Hat_slits = [box(0.05, 0.03, 0.022) | move(0, 0.327, 0.125) | rot(0, 0, a) for a in [-40, -20, 0, 20, 40]] | mat("ink", color=(0.14, 0.13, 0.22))
+def feather(l, w, a, y) = blob(w, w * 0.6, l, -0.3, 0, 6, 4) | move(0, 0, l * 0.42) | rot(a, 0, 0) | move(0, y, 0.265)
+Hat_plume = feather(0.26, 0.10, 12, -0.02) | mat("red", color=(0.98, 0.32, 0.30)) | smooth(60)
+Hat_plumes = feather(0.27, 0.10, 44, -0.03) | mat("orange", color=(1.0, 0.66, 0.18)) | smooth(60)
+Hat_tail = feather(0.25, 0.09, 76, -0.04) | mat("violet", color=(0.62, 0.34, 0.92)) | smooth(60)

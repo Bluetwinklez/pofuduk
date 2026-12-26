@@ -1,0 +1,6 @@
+# Chunky tiered pine. Same height and trunk as tree_round.
+trunk = cone(0.32, 0.22, 1.6, segs=6, z0=0) | mat("bark", color=(0.52,0.33,0.21))
+tier_a = cone(1.45, 0.45, 1.3, segs=9, z0=1.25) | mat("pine_low", color=(0.17,0.52,0.36))
+tier_b = cone(1.18, 0.34, 1.2, segs=9, z0=2.25) | rot(0,0,18) | mat("pine_mid", color=(0.22,0.60,0.39))
+tier_c = cone(0.90, 0.10, 1.3, segs=9, z0=3.20) | rot(0,0,36) | mat("pine_top", color=(0.30,0.69,0.42))
+tip = icosphere(0.17, subdiv=1) | move(0,0,4.55) | mat("cone_gold", color=(0.98,0.80,0.28)) | smooth(60)

@@ -1,0 +1,1601 @@
+extends CanvasLayer
+## HUD, title screen, pause menu, settings, hat shop, animal picker, how-to page, gate card, result
+## screen, toasts and damage flash. One look for all of them: see _make_theme.
+## Everything lives under one root Control that is scaled up in portrait.
+
+const TouchControlsScript := preload("res://scripts/touch_controls.gd")
+const Look := preload("res://scripts/look.gd")
+
+const MARGIN := 24.0
+## Room left and right for phone notches and rounded corners.
+const SIDE := 60.0
+const PORTRAIT_SCALE := 1.6
+const TOAST_SECONDS := 2.5
+const TOAST_FADE := 0.4
+## Settings with a few named values, and those that are only on or off.
+const CHOICES := {
+	"quality": {"name": "Görüntü", "values": ["Düşük", "Orta", "Yüksek"]},
+	"button_size": {"name": "Düğme boyutu", "values": ["Küçük", "Normal", "Büyük"]},
+}
+const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el"}
+## Order on the settings page, left column and right column in turn.
+const SETTING_ORDER: Array[String] = ["sensitivity", "cam_assist", "music", "shake", "sound", "left_handed", "quality", "button_size"]
+const SETTING_NAME_WIDTH := 212.0
+const SETTING_WIDTH := 328.0
+## Step of one press on - / + for each numeric setting, with its limits.
+const STEPS := {
+	"sensitivity": {"name": "Kamera hızı", "step": 0.2, "min": 0.4, "max": 2.0},
+	"music": {"name": "Müzik", "step": 0.1, "min": 0.0, "max": 1.0},
+	"sound": {"name": "Sesler", "step": 0.1, "min": 0.0, "max": 1.0},
+}
+const INK := Color(0.12, 0.16, 0.28)
+const PANEL := Color("26386b")
+const PANEL_EDGE := Color("5d79c4")
+const BLUE := Color("3f6fd6")
+## The one accent colour: main buttons, chosen values, highlights.
+const ACCENT := Color("ffc93c")
+const CREAM := Color("fff3b0")
+const PRESSED_SCALE := 0.92
+const HOVER_SCALE := 1.05
+## Smallest text: 11 points on a 844x390 phone (the canvas there is 720 units high).
+const MIN_FONT := 21
+## The moves on the how-to page: badges (text, colour) and what happens.
+const JUMP_COLOR := Color("2f9e4d")
+const ATTACK_COLOR := Color("d9532d")
+const ROLL_COLOR := Color("3a78c8")
+const HAND_COLOR := Color("5a668c")
+const MOVES: Array[Array] = [
+	[[["Yürü", HAND_COLOR]], "Sol yarıda parmağını sürükle."],
+	[[["Bak", HAND_COLOR]], "Sağ yarıda sürükle, kamera döner."],
+	[[["Zıpla", JUMP_COLOR]], "Basılı tutarsan daha yükseğe zıplarsın."],
+	[[["Vur", ATTACK_COLOR]], "Kafesleri aç, sandıkları kır, düşmanları kov."],
+	[[["Yuvarlan", ROLL_COLOR]], "Hızlan ve alçak yerlerin altından geç."],
+	[[["Zıpla", JUMP_COLOR], ["Vur", ATTACK_COLOR]], "Havada ileri atıl, geniş boşlukları geç."],
+	[[["Zıpla", JUMP_COLOR], ["Yuvarlan", ROLL_COLOR]], "Yere çakıl. Hemen zıplarsan çok yükselirsin."],
+	[[["Zıpla", JUMP_COLOR]], "Duvara yaslanınca bas, duvardan sekersin."],
+]
+const MEDAL_NAMES: Array[String] = ["", "Bronz", "Gümüş", "Altın"]
+const MEDAL_COLORS: Array[Color] = [Color(0, 0, 0, 0), Color("eda26b"), Color("c8d1da"), Color("ffc928")]
+
+var root: Control
+var touch: Control
+
+var top_bar: Control
+## Hearts, coins, friends and time of a level.
+var run_row: Control
+var hearts_view: Hearts
+var coin_label: Label
+var friends_label: Label
+var time_label: Label
+var pause_button: Button
+## Hidden treasures of this level, three slots under the hearts.
+var treasure_view: HBoxContainer
+var treasure_slots: Array[TreasureIcon] = []
+
+var toast_panel: PanelContainer
+var toast_label: Label
+
+var title_screen: Control
+var character_label: Label
+var prev_button: Button
+var next_button: Button
+var play_button: Button
+var best_label: Label
+var level_label: Label
+var level_prev_button: Button
+var level_next_button: Button
+var lock_icon: LockIcon
+var shop_button: Button
+var settings_button: Button
+## The level's three goal stars on the title screen, and the total over all levels.
+var title_stars: Array[StarIcon] = []
+var title_treasures: Array[TreasureIcon] = []
+var total_treasure_label: Label
+## Shown with the name of an animal that still needs treasures.
+var character_lock: LockIcon
+var character_need: Label
+var character_need_row: HBoxContainer
+var total_panel: PanelContainer
+var total_label: Label
+## Title parts that are hidden while the title's animal picker is used in the village.
+var title_top: Control
+var title_play_row: Control
+var animals_heading: Label
+var animals_done_button: Button
+
+## Wallet shown in the corner of the title screen and the shop.
+var wallet: PanelContainer
+var wallet_label: Label
+
+var shop_screen: Control
+var shop_hats_tab: Button
+var shop_accs_tab: Button
+var hat_name_label: Label
+var hat_price_label: Label
+var hat_prev_button: Button
+var hat_next_button: Button
+var hat_action_button: Button
+var shop_back_button: Button
+
+var settings_screen: Control
+var settings_panel: PanelContainer
+var settings_back_button: Button
+var pause_settings_button: Button
+var settings_grid: GridContainer
+var quality_buttons: Array[Button] = []
+var size_buttons: Array[Button] = []
+var toggle_buttons: Dictionary = {}  # setting key -> Button
+var minus_buttons: Dictionary = {}  # setting key -> Button
+var plus_buttons: Dictionary = {}
+var value_labels: Dictionary = {}
+
+var help_screen: Control
+var help_panel: PanelContainer
+var help_grid: GridContainer
+var help_back_button: Button
+var help_button: Button
+var pause_help_button: Button
+
+## Shown in the village while the player stands before a gate.
+var gate_card: PanelContainer
+var gate_name: Label
+var gate_stars: Array[StarIcon] = []
+var gate_treasures: Array[TreasureIcon] = []
+var gate_treasure_label: Label
+var gate_best: Label
+var gate_hint: Label
+
+var pause_screen: Control
+var pause_panel: PanelContainer
+var pause_heading: Label
+## Goals and treasures of the level; not shown in the village.
+var pause_level_info: Control
+var pause_hub_button: Button
+var pause_menu_button: Button
+var resume_button: Button
+var restart_button: Button
+var sound_button: Button
+var pause_stars: Array[StarIcon] = []
+var pause_goal_labels: Array[Label] = []
+var pause_treasures: Array[TreasureIcon] = []
+var pause_treasure_label: Label
+
+var result_screen: Control
+var result_panel: PanelContainer
+var medal_disc: MedalDisc
+var medal_label: Label
+var result_time: Label
+var result_coins: Label
+var result_friends: Label
+var result_best: Label
+var record_label: Label
+var again_button: Button
+var next_level_button: Button
+var menu_button: Button
+var result_hub_button: Button
+var result_stars: Array[StarIcon] = []
+var result_goal_labels: Array[Label] = []
+var result_treasures: Array[TreasureIcon] = []
+var result_treasure_label: Label
+var _star_tween: Tween
+
+var flash: EdgeFlash
+
+var _toast_queue: Array[String] = []
+var _toast_left := 0.0
+var toast_star: StarIcon
+var _all_friends_told := false
+var _hearts_shown := 0
+## Extra render layer of the animal that the menus show: only PreviewLight lights it.
+const PREVIEW_LAYER := 1 << 10
+var _preview_light: DirectionalLight3D  ## exists only while the menus show the animal
+## The one running size animation of a control.
+var _pops: Dictionary = {}
+## Menu opened on top of the title or pause screen: "", "shop", "settings", "help" or "animals" (village).
+var _overlay := ""
+var _last_state := -1
+## Level named on the gate card, "" = no card.
+var _gate_shown := ""
+var _display_font: FontVariation
+## Index in Game.LEVELS of the level named on the title screen (may be a locked one).
+var _level_shown := 0
+## Page and entry shown in the shop: hats (Game.HATS) or accessories (Game.ACCS).
+var _shop_accs := false
+var _hat_shown := 0
+## A level change is on its way; further presses are ignored.
+var _leaving := false
+
+
+class Hearts extends Control:
+	var count := 3
+	var maximum := 3
+
+	func set_values(value: int, max_value: int) -> void:
+		count = value
+		maximum = max_value
+		custom_minimum_size = Vector2(46.0 * maximum, 48.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		for i in maximum:
+			var center := Vector2(23.0 + 46.0 * i, 24.0)
+			var points := PackedVector2Array()
+			for step in 32:
+				var t := TAU * step / 32.0
+				var x := 16.0 * pow(sin(t), 3.0)
+				var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+				points.append(center + Vector2(x, y) * 1.2)
+			draw_colored_polygon(points, Color("f2415a") if i < count else Color(0.0, 0.02, 0.1, 0.5))
+			points.append(points[0])
+			draw_polyline(points, Color.WHITE, 3.0, true)
+
+
+class CoinIcon extends Control:
+	func _draw() -> void:
+		var center := size * 0.5
+		draw_circle(center, 19.0, Color("ffc928"), true, -1.0, true)
+		draw_circle(center, 19.0, Color("9a6a00"), false, 3.0, true)
+		draw_circle(center, 9.0, Color("ffe58a"), true, -1.0, true)
+
+
+## Paw print: the freed friends.
+class PawIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var spots: Array[Vector3] = [Vector3(0, 7, 11), Vector3(-14, -3, 5.5), Vector3(-5.5, -12, 6), Vector3(5.5, -12, 6), Vector3(14, -3, 5.5)]
+		for spot in spots:
+			draw_circle(c + Vector2(spot.x, spot.y), spot.z + 2.5, Color.WHITE, true, -1.0, true)
+		for spot in spots:
+			draw_circle(c + Vector2(spot.x, spot.y), spot.z, Color("ff8a5c"), true, -1.0, true)
+
+
+class ClockIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c, 17.0, Color.WHITE, true, -1.0, true)
+		draw_circle(c, 17.0, Color("7f9be0"), false, 4.0, true)
+		draw_line(c, c + Vector2(0, -10), INK, 3.5, true)
+		draw_line(c, c + Vector2(7, 4), INK, 3.5, true)
+
+
+class PauseIcon extends Control:
+	func _draw() -> void:
+		var bar := StyleBoxFlat.new()
+		bar.bg_color = Color.WHITE
+		bar.set_corner_radius_all(5)
+		for x: float in [-14.0, 4.0]:
+			draw_style_box(bar, Rect2(size * 0.5 + Vector2(x, -20.0), Vector2(10, 34)))
+
+
+## Triangle with round corners on the arrow buttons; `side` is -1 (left) or 1 (right).
+class ArrowIcon extends Control:
+	var side := 1.0
+
+	func _draw() -> void:
+		var c := size * 0.5 + Vector2(0, -3)
+		var points := PackedVector2Array([c + Vector2(-9 * side, -15), c + Vector2(12 * side, 0), c + Vector2(-9 * side, 15)])
+		draw_colored_polygon(points, Color.WHITE)
+		points.append(points[0])
+		draw_polyline(points, Color.WHITE, 7.0, true)
+		for point in points:
+			draw_circle(point, 3.5, Color.WHITE, true, -1.0, true)
+
+
+class MedalDisc extends Control:
+	var color := Color.WHITE
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var r := minf(size.x, size.y) * 0.5 - 4.0
+		draw_circle(center, r, color, true, -1.0, true)
+		draw_circle(center, r, color.darkened(0.35), false, 5.0, true)
+		draw_circle(center, r * 0.5, color.lightened(0.45), true, -1.0, true)
+
+
+## A goal star, drawn as a shape (the default font has no star glyph).
+class StarIcon extends Control:
+	## The star is held.
+	var filled := false
+	## Earned for the first time in the run just finished.
+	var fresh := false
+	## Still drawn empty while its pop-in waits for its turn.
+	var waiting := false
+
+	func set_star(is_filled: bool, is_fresh := false) -> void:
+		filled = is_filled
+		fresh = is_fresh
+		waiting = is_fresh
+		scale = Vector2.ONE
+		queue_redraw()
+
+	func reveal() -> void:
+		waiting = false
+		queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		center.y += r * 0.07
+		var lit := filled and not waiting
+		if lit and fresh:
+			draw_circle(size * 0.5, r * 1.08, Color(1.0, 0.95, 0.5, 0.3), true, -1.0, true)
+		var points := PackedVector2Array()
+		for i in 10:
+			var reach := r * (0.98 if i % 2 == 0 else 0.46)
+			points.append(center + Vector2.UP.rotated(TAU * i / 10.0) * reach)
+		draw_colored_polygon(points, Color("ffd21f") if lit else Color(0.0, 0.02, 0.1, 0.5))
+		points.append(points[0])
+		draw_polyline(points, Color.WHITE if lit else Color(1, 1, 1, 0.65), maxf(2.0, r * 0.08), true)
+
+
+## A hidden treasure (golden acorn), drawn as a shape; dark while it is not found.
+class TreasureIcon extends Control:
+	var filled := false
+
+	func set_filled(value: bool) -> void:
+		filled = value
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		var nut := PackedVector2Array()
+		for p: Vector2 in [Vector2(-0.66, -0.2), Vector2(0.66, -0.2), Vector2(0.62, 0.2), Vector2(0.4, 0.58),
+				Vector2(0.13, 0.78), Vector2(0, 0.98), Vector2(-0.13, 0.78), Vector2(-0.4, 0.58), Vector2(-0.62, 0.2)]:
+			nut.append(c + p * r)
+		var cap := PackedVector2Array()
+		for p: Vector2 in [Vector2(-0.82, -0.14), Vector2(-0.78, -0.4), Vector2(-0.5, -0.66), Vector2(-0.1, -0.76),
+				Vector2(-0.06, -0.98), Vector2(0.14, -0.98), Vector2(0.12, -0.76), Vector2(0.5, -0.66),
+				Vector2(0.78, -0.4), Vector2(0.82, -0.14)]:
+			cap.append(c + p * r)
+		var empty := Color(0.0, 0.02, 0.1, 0.5)
+		draw_colored_polygon(nut, Color("ffc928") if filled else empty)
+		draw_colored_polygon(cap, Color("e0434f") if filled else empty)
+		if filled:
+			draw_circle(c + Vector2(-0.28, 0.12) * r, r * 0.14, Color("fff0b0"), true, -1.0, true)
+		nut.append(nut[0])
+		cap.append(cap[0])
+		var line := Color.WHITE if filled else Color(1, 1, 1, 0.65)
+		draw_polyline(nut, line, maxf(2.0, r * 0.09), true)
+		draw_polyline(cap, line, maxf(2.0, r * 0.09), true)
+
+
+class LockIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_arc(c + Vector2(0, -4), 10.0, PI, TAU, 16, Color("ffe36e"), 5.0, true)
+		draw_rect(Rect2(c + Vector2(-15, -4), Vector2(30, 22)), Color("ffe36e"))
+		draw_circle(c + Vector2(0, 6), 4.0, INK, true, -1.0, true)
+
+
+class EdgeFlash extends Control:
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var d := 110.0
+		var outer := Color(0.95, 0.05, 0.1, 0.75)
+		var inner := Color(0.95, 0.05, 0.1, 0.0)
+		var corners := [Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]
+		var insets := [Vector2(d, d), Vector2(w - d, d), Vector2(w - d, h - d), Vector2(d, h - d)]
+		for i in 4:
+			var j := (i + 1) % 4
+			draw_polygon(PackedVector2Array([corners[i], corners[j], insets[j], insets[i]]),
+					PackedColorArray([outer, outer, inner, inner]))
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	root = _full(Control.new(), self)
+	root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	root.theme = _make_theme()
+
+	touch = TouchControlsScript.new()
+	root.add_child(touch)
+	_build_top_bar()
+	_build_gate_card()
+	_build_toast()
+	_build_title()
+	_build_pause()
+	_build_result()
+	_build_shop()
+	_build_settings()
+	_build_help()
+	_build_wallet()
+	flash = _full(EdgeFlash.new(), root)
+	flash.modulate.a = 0.0
+	touch.pause_button = pause_button
+
+	get_viewport().size_changed.connect(_fit_root)
+	_fit_root()
+
+	Game.coins_changed.connect(_on_coins_changed)
+	Game.friends_changed.connect(_on_friends_changed)
+	Game.hearts_changed.connect(_on_hearts_changed)
+	Game.state_changed.connect(_on_state_changed)
+	Game.level_completed.connect(show_result)
+	Game.toast.connect(_on_toast)
+	Game.character_changed.connect(_on_character_changed)
+	Game.bank_changed.connect(_on_bank_changed)
+	Game.hat_changed.connect(_on_hat_changed)
+	Game.settings_changed.connect(_refresh_settings)
+	Game.treasure_collected.connect(_on_treasure_collected)
+	Game.character_unlocked.connect(_on_character_unlocked)
+	Game.menu_requested.connect(_open_overlay)
+	Game.gate_near.connect(show_gate)
+	Game.seconds_changed.connect(_on_seconds_changed)
+
+	_hearts_shown = Game.hearts
+	hearts_view.set_values(Game.hearts, Game.max_hearts)
+	coin_label.text = str(Game.coins)
+	friends_label.text = "%d/%d" % [Game.friends_rescued, Game.friends_total]
+	for i in Game.LEVELS.size():
+		if Game.LEVELS[i].id == Game.level_id():
+			_level_shown = i
+	_on_bank_changed(Game.bank())
+	_refresh_settings()
+	_on_character_changed(Game.character_id())
+	_fill_treasures(treasure_slots)
+	_on_state_changed(Game.state)
+	# The player, connected earlier, has built the new animal by now.
+	Game.character_changed.connect(func(_id: String) -> void: _update_preview_light())
+	Game.hat_changed.connect(func(_id: String) -> void: _update_preview_light())
+
+
+func _process(delta: float) -> void:
+	_update_toast(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _overlay != "" and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+		close_overlay()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("pause"):
+		if Game.state == Game.State.PLAYING:
+			Game.set_paused(true)
+		elif Game.state == Game.State.PAUSED:
+			Game.set_paused(false)
+		else:
+			return
+		get_viewport().set_input_as_handled()
+
+
+static func format_time(seconds: float) -> String:
+	var total := int(seconds)
+	@warning_ignore("integer_division")
+	return "%02d:%02d" % [total / 60, total % 60]
+
+
+func _fit_root() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var factor := PORTRAIT_SCALE if view.y > view.x else 1.0
+	root.scale = Vector2(factor, factor)
+	root.position = Vector2.ZERO
+	root.size = view / factor
+	var columns := 1 if factor > 1.0 else 2
+	settings_grid.columns = columns
+	help_grid.columns = columns
+	_place_gate_card.call_deferred()
+
+
+# --- building --------------------------------------------------------------
+
+func _full(control: Control, parent: Node) -> Control:
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(control)
+	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return control
+
+
+func _box(color: Color, radius: int, border := 0, border_color := Color.WHITE) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.set_border_width_all(border)
+	box.border_color = border_color
+	box.content_margin_left = 18.0
+	box.content_margin_right = 18.0
+	box.content_margin_top = 8.0
+	box.content_margin_bottom = 8.0
+	return box
+
+
+## Button face: a lighter top and a dark underside, `depth` units high.
+func _key(color: Color, depth: int, side_margin := 18.0) -> StyleBoxFlat:
+	var box := _box(color, 24)
+	box.border_width_bottom = depth
+	box.border_color = color.darkened(0.38)
+	box.content_margin_left = side_margin
+	box.content_margin_right = side_margin
+	box.content_margin_top = 14.0 - depth
+	box.content_margin_bottom = 6.0 + depth
+	return box
+
+
+func _panel_box(color := PANEL, margin := 28.0) -> StyleBoxFlat:
+	var box := _box(color, 34, 4, PANEL_EDGE)
+	box.set_content_margin_all(margin)
+	return box
+
+
+## Dark plate behind texts that stand over the 3D picture.
+func _plate(radius := 24) -> StyleBoxFlat:
+	return _box(Color(PANEL.darkened(0.35), 0.82), radius, 3, Color(PANEL_EDGE, 0.9))
+
+
+## The look of every screen. Buttons are blue; "Primary" (what to press next, or the value that is
+## chosen) is the accent colour with dark text; "Choice" has narrow sides for short rows.
+func _make_theme() -> Theme:
+	# The built-in font, a little bolder, for buttons, headings and numbers.
+	_display_font = FontVariation.new()
+	_display_font.base_font = ThemeDB.fallback_font
+	_display_font.variation_embolden = 0.55
+	var theme := Theme.new()
+	_button_look(theme, "Button", BLUE, Color.WHITE)
+	theme.set_stylebox("disabled", "Button", _key(Color("55607f"), 5))
+	theme.set_color("font_disabled_color", "Button", Color("c3cbe0"))
+	var ring := _box(Color(0, 0, 0, 0), 28, 4, Color.WHITE)
+	ring.set_expand_margin_all(3.0)
+	theme.set_stylebox("focus", "Button", ring)
+	theme.set_font("font", "Button", _display_font)
+	theme.set_font_size("font_size", "Button", 32)
+	theme.set_type_variation("Primary", "Button")
+	_button_look(theme, "Primary", ACCENT, INK)
+	for pair: Array in [["Choice", BLUE, Color.WHITE], ["ChoiceOn", ACCENT, INK]]:
+		theme.set_type_variation(pair[0], "Button")
+		_button_look(theme, pair[0], pair[1], pair[2], 4.0)
+		theme.set_font_size("font_size", pair[0], 25)
+	theme.set_color("font_color", "Label", Color.WHITE)
+	theme.set_color("font_outline_color", "Label", INK)
+	theme.set_constant("outline_size", "Label", 8)
+	theme.set_font_size("font_size", "Label", 30)
+	theme.set_type_variation("Display", "Label")
+	theme.set_font("font", "Display", _display_font)
+	return theme
+
+
+func _button_look(theme: Theme, type: String, color: Color, text: Color, side_margin := 18.0) -> void:
+	theme.set_stylebox("normal", type, _key(color, 8, side_margin))
+	theme.set_stylebox("hover", type, _key(color.lightened(0.12), 8, side_margin))
+	theme.set_stylebox("pressed", type, _key(color.darkened(0.12), 3, side_margin))
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		theme.set_color(state, type, text)
+
+
+## Texts on a panel need no outline; texts over the 3D picture keep it.
+func _label(parent: Node, text: String, font_size: int, color := Color.WHITE, display := false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", maxi(font_size, MIN_FONT))
+	label.add_theme_color_override("font_color", color)
+	if display:
+		label.theme_type_variation = &"Display"
+	var above := parent
+	while above and above != root:
+		if above is PanelContainer:
+			label.add_theme_constant_override("outline_size", 0)
+			break
+		above = above.get_parent()
+	parent.add_child(label)
+	return label
+
+
+func _heading(parent: Node, text: String, font_size: int) -> Label:
+	return _label(parent, text, font_size, CREAM, true)
+
+
+func _button(parent: Node, text: String, min_size: Vector2, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = min_size
+	button.pressed.connect(func() -> void:
+		Sfx.play(&"click")
+		action.call())
+	_animate(button)
+	parent.add_child(button)
+	return button
+
+
+## Button with a drawn arrow instead of a text; `step` is -1 (left) or 1 (right).
+func _arrow_button(parent: Node, step: int, min_size: Vector2, action: Callable) -> Button:
+	var button := _button(parent, "", min_size, action)
+	var arrow := ArrowIcon.new()
+	arrow.side = step
+	_full(arrow, button)
+	return button
+
+
+## Every button sinks to 0.92 when pressed, springs back on release and grows a little under the
+## mouse or the keyboard focus.
+func _animate(button: BaseButton) -> void:
+	button.button_down.connect(func() -> void: _scale_to(button, PRESSED_SCALE, 0.05, false))
+	button.button_up.connect(func() -> void: _scale_to(button, 1.0, 0.24, true))
+	for event: Signal in [button.mouse_entered, button.focus_entered]:
+		event.connect(func() -> void:
+			if not button.disabled:
+				_scale_to(button, HOVER_SCALE, 0.1, false))
+	for event: Signal in [button.mouse_exited, button.focus_exited]:
+		event.connect(func() -> void: _scale_to(button, 1.0, 0.1, false))
+
+
+func _scale_to(control: Control, goal: float, seconds: float, spring: bool) -> void:
+	if not control.is_inside_tree():
+		return
+	var old: Tween = _pops.get(control)
+	if old:
+		old.kill()
+	control.pivot_offset = control.size * 0.5
+	var tween := control.create_tween()
+	tween.tween_property(control, "scale", Vector2.ONE * goal, seconds) \
+			.set_trans(Tween.TRANS_BACK if spring else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_pops[control] = tween
+
+
+## A panel that has just been shown grows into place.
+func _appear(panel: Control) -> void:
+	panel.scale = Vector2.ONE * 0.94
+	_scale_to(panel, 1.0, 0.2, true)
+	panel.modulate.a = 0.0
+	panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.12)
+
+
+func _icon(parent: Node, icon: Control, min_size: Vector2) -> Control:
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.custom_minimum_size = min_size
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(icon)
+	return icon
+
+
+func _card(parent: Node, min_size: Vector2, radius := 24) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = min_size
+	card.add_theme_stylebox_override("panel", _plate(radius))
+	parent.add_child(card)
+	return card
+
+
+func _row(parent: Node, separation: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", separation)
+	parent.add_child(row)
+	return row
+
+
+func _column(parent: Node, separation: int) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", separation)
+	parent.add_child(column)
+	return column
+
+
+func _star(parent: Node, side: float) -> StarIcon:
+	var star := StarIcon.new()
+	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star.custom_minimum_size = Vector2(side, side)
+	star.pivot_offset = Vector2(side, side) * 0.5
+	star.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	star.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(star)
+	return star
+
+
+func _treasure(parent: Node, side: float) -> TreasureIcon:
+	var icon := TreasureIcon.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.custom_minimum_size = Vector2(side, side)
+	icon.pivot_offset = Vector2(side, side) * 0.5
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(icon)
+	return icon
+
+
+## A row with the three treasure marks of a level. Fills `icons`.
+func _treasure_row(parent: Node, side: float, separation: int, icons: Array[TreasureIcon]) -> HBoxContainer:
+	var row := _row(parent, separation)
+	for i in Game.TREASURES_PER_LEVEL:
+		icons.append(_treasure(row, side))
+	return row
+
+
+## The three goals side by side, each a star above its text. Fills `stars` and `labels`.
+func _goals(parent: Node, side: float, font_size: int, width: float,
+		stars: Array[StarIcon], labels: Array[Label]) -> void:
+	var row := _row(parent, 6)
+	for text: String in Game.STAR_NAMES:
+		var cell := _column(row, 0)
+		cell.alignment = BoxContainer.ALIGNMENT_BEGIN
+		stars.append(_star(cell, side))
+		var label := _label(cell, text, font_size)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(width, font_size * 2.85)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		label.add_theme_constant_override("line_spacing", -4)
+		labels.append(label)
+
+
+## A counter: icon and number on a dark plate.
+func _counter(parent: Node, icon: Control, text: String) -> Label:
+	var plate := _card(parent, Vector2(0, 60), 30)
+	var style := _plate(30)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	plate.add_theme_stylebox_override("panel", style)
+	var row := _row(plate, 6)
+	_icon(row, icon, Vector2(42, 46))
+	return _label(row, text, 32, Color.WHITE, true)
+
+
+func _build_top_bar() -> void:
+	top_bar = _full(Control.new(), root)
+	var row := _row(top_bar, 10)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	row.position = Vector2(SIDE, MARGIN)
+	row.size = Vector2(0, 60)
+	run_row = row
+	hearts_view = Hearts.new()
+	_icon(row, hearts_view, Vector2(138, 48))
+	coin_label = _counter(row, CoinIcon.new(), "0")
+	friends_label = _counter(row, PawIcon.new(), "")
+	time_label = _counter(row, ClockIcon.new(), "00:00")
+
+	# Under the hearts: the first row has no room left on a narrow screen.
+	treasure_view = _treasure_row(top_bar, 34.0, 8, treasure_slots)
+	treasure_view.position = Vector2(SIDE + 4.0, MARGIN + 62.0)
+	treasure_view.size = Vector2(118, 34)
+	run_row.visible = not Game.in_hub
+	treasure_view.visible = not Game.in_hub
+
+	pause_button = Button.new()
+	pause_button.name = "PauseButton"
+	pause_button.focus_mode = Control.FOCUS_NONE
+	_full(PauseIcon.new(), pause_button)
+	# The touch controls press it, so it also works with a second finger.
+	pause_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_button.pressed.connect(func() -> void:
+		Sfx.play(&"click")
+		Game.set_paused(true))
+	top_bar.add_child(pause_button)
+	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.offset_left = -SIDE - 92.0
+	pause_button.offset_right = -SIDE
+	pause_button.offset_top = MARGIN
+	pause_button.offset_bottom = MARGIN + 92.0
+
+
+## The card of a level in the village: name, stars, treasures, best time.
+func _build_gate_card() -> void:
+	gate_card = _card(top_bar, Vector2(430, 0), 28)
+	gate_card.name = "GateCard"
+	gate_card.visible = false
+	var column := _column(gate_card, 2)
+	gate_name = _heading(column, "", 34)
+	var marks := _row(column, 4)
+	for i in 3:
+		gate_stars.append(_star(marks, 38.0))
+	_icon(marks, Control.new(), Vector2(14, 0))
+	_treasure_row(marks, 34.0, 4, gate_treasures)
+	gate_treasure_label = _label(marks, "", 28, Color.WHITE, true)
+	gate_best = _label(column, "", 25)
+	gate_hint = _label(column, "", 22, ACCENT)
+
+
+func _build_toast() -> void:
+	var holder := CenterContainer.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	holder.offset_top = 124.0
+	holder.offset_bottom = 194.0
+	toast_panel = PanelContainer.new()
+	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.add_theme_stylebox_override("panel", _plate(30))
+	toast_panel.visible = false
+	holder.add_child(toast_panel)
+	var line := _row(toast_panel, 10)
+	toast_label = _label(line, "", 28, Color.WHITE, true)
+	toast_star = _star(line, 40.0)
+	toast_star.set_star(true)
+	toast_star.visible = false
+
+
+func _build_title() -> void:
+	title_screen = _full(Control.new(), root)
+
+	var top := _column(title_screen, 4)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_top = 4.0
+	title_top = top
+	var title := _heading(top, "Pofuduk", 82)
+	title.add_theme_constant_override("outline_size", 22)
+	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var levels := _row(top, 16)
+	level_prev_button = _arrow_button(levels, -1, Vector2(96, 92), func() -> void: _step_level(-1))
+	var lines := _column(_card(levels, Vector2(490, 92)), -4)
+	var name_row := _row(lines, 10)
+	lock_icon = _icon(name_row, LockIcon.new(), Vector2(36, 40))
+	level_label = _label(name_row, "", 32, Color.WHITE, true)
+	var record_row := _row(lines, 12)
+	var star_row := _row(record_row, 2)
+	for i in 3:
+		title_stars.append(_star(star_row, 34.0))
+	_treasure_row(record_row, 28.0, 2, title_treasures)
+	best_label = _label(record_row, "", 24)
+	level_next_button = _arrow_button(levels, 1, Vector2(96, 92), func() -> void: _step_level(1))
+
+	var bottom := _column(title_screen, 10)
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -300.0
+	bottom.offset_bottom = -14.0
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var picker := _row(bottom, 16)
+	prev_button = _arrow_button(picker, -1, Vector2(96, 88), func() -> void: Game.cycle_character(-1))
+	var animal := _column(_card(picker, Vector2(290, 88)), -4)
+	var animal_row := _row(animal, 8)
+	character_lock = _icon(animal_row, LockIcon.new(), Vector2(34, 40))
+	character_label = _label(animal_row, "", 34, Color.WHITE, true)
+	character_need_row = _row(animal, 6)
+	_treasure(character_need_row, 28.0).set_filled(true)
+	character_need = _label(character_need_row, "", 24, ACCENT)
+	next_button = _arrow_button(picker, 1, Vector2(96, 88), func() -> void: Game.cycle_character(1))
+	var play_row := _row(bottom, 16)
+	title_play_row = play_row
+	shop_button = _button(play_row, "Şapkalar", Vector2(190, 100), func() -> void: _open_overlay("shop"))
+	play_button = _button(play_row, "Oyna", Vector2(290, 100), _go_to_village)
+	play_button.add_theme_font_size_override("font_size", 50)
+	_make_primary(play_button)
+	settings_button = _button(play_row, "Ayarlar", Vector2(190, 100), func() -> void: _open_overlay("settings"))
+	help_button = _button(bottom, "Nasıl oynanır?", Vector2(290, 72), func() -> void: _open_overlay("help"))
+	help_button.add_theme_font_size_override("font_size", 26)
+	help_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	animals_done_button = _button(bottom, "Tamam", Vector2(290, 96), close_overlay)
+	animals_done_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_make_primary(animals_done_button)
+	animals_heading = _heading(title_screen, "Hayvanını seç", 56)
+	animals_heading.add_theme_constant_override("outline_size", 18)
+	animals_heading.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	animals_heading.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	animals_heading.offset_top = 12.0
+
+	# Stars of all levels together, quietly in the top right corner.
+	total_panel = _card(title_screen, Vector2.ZERO, 28)
+	total_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	total_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	total_panel.offset_left = -SIDE
+	total_panel.offset_right = -SIDE
+	total_panel.offset_top = MARGIN
+	var totals := _column(total_panel, 2)
+	var total_row := _row(totals, 8)
+	_star(total_row, 36.0).set_star(true)
+	total_label = _label(total_row, "", 28, Color.WHITE, true)
+	var treasure_row := _row(totals, 8)
+	_treasure(treasure_row, 36.0).set_filled(true)
+	total_treasure_label = _label(treasure_row, "", 28, Color.WHITE, true)
+
+
+## Coin and wallet total, top left (title screen and shop).
+func _build_wallet() -> void:
+	wallet_label = _counter(root, CoinIcon.new(), "0")
+	wallet = wallet_label.get_parent().get_parent()
+	wallet.position = Vector2(SIDE, MARGIN)
+
+
+## Shop with a page of hats and one of accessories: no dimmer and nothing in the middle, the real player behind is the preview.
+func _build_shop() -> void:
+	shop_screen = _full(Control.new(), root)
+	var top := _column(shop_screen, 0)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_top = 12.0
+	var tabs := _row(top, 12)
+	shop_hats_tab = _button(tabs, "Şapkalar", Vector2(224, 80), func() -> void: _show_shop_page(false))
+	shop_accs_tab = _button(tabs, "Aksesuarlar", Vector2(224, 80), func() -> void: _show_shop_page(true))
+
+	var bottom := _column(shop_screen, 12)
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -260.0
+	bottom.offset_bottom = -MARGIN
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var picker := _row(bottom, 16)
+	hat_prev_button = _arrow_button(picker, -1, Vector2(96, 92), func() -> void: _step_hat(-1))
+	var lines := _column(_card(picker, Vector2(380, 92)), -4)
+	hat_name_label = _label(lines, "", 34, Color.WHITE, true)
+	hat_price_label = _label(lines, "", 24, ACCENT)
+	hat_next_button = _arrow_button(picker, 1, Vector2(96, 92), func() -> void: _step_hat(1))
+	var actions := _row(bottom, 16)
+	shop_back_button = _button(actions, "Geri", Vector2(210, 96), close_overlay)
+	hat_action_button = _button(actions, "", Vector2(378, 96), _hat_action)
+	_make_primary(hat_action_button)
+	shop_screen.visible = false
+
+
+func _build_settings() -> void:
+	var parts := _build_dialog(18.0)
+	settings_screen = parts[0]
+	settings_panel = parts[1]
+	var column: VBoxContainer = parts[2]
+	column.add_theme_constant_override("separation", 14)
+	_heading(column, "Ayarlar", 42)
+	settings_grid = _grid(column, 24, 12)
+	for key in SETTING_ORDER:
+		var row := _row(settings_grid, 10)
+		_setting_name(row, STEPS[key].name if STEPS.has(key) else CHOICES[key].name if CHOICES.has(key) else TOGGLES[key])
+		if STEPS.has(key):
+			_build_stepper(row, key)
+		elif CHOICES.has(key):
+			_build_choice(row, key, quality_buttons if key == "quality" else size_buttons)
+		else:
+			toggle_buttons[key] = _button(row, "", Vector2(SETTING_WIDTH, 86),
+					func() -> void: Game.set_setting(key, not Game.setting(key)))
+	settings_back_button = _back_button(column)
+
+
+func _grid(parent: Node, across: int, down: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", across)
+	grid.add_theme_constant_override("v_separation", down)
+	parent.add_child(grid)
+	return grid
+
+
+func _back_button(column: Node) -> Button:
+	var button := _button(column, "Geri", Vector2(SETTING_WIDTH, 86), close_overlay)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return button
+
+
+## The moves with their touch buttons.
+func _build_help() -> void:
+	var parts := _build_dialog(20.0)
+	help_screen = parts[0]
+	help_panel = parts[1]
+	var column: VBoxContainer = parts[2]
+	column.add_theme_constant_override("separation", 14)
+	_heading(column, "Nasıl oynanır?", 42)
+	help_grid = _grid(column, 26, 12)
+	for move: Array in MOVES:
+		var row := _row(help_grid, 14)
+		row.alignment = BoxContainer.ALIGNMENT_BEGIN
+		var badges := _row(row, 6)
+		badges.custom_minimum_size = Vector2(230, 92)
+		for i in move[0].size():
+			if i > 0:
+				_label(badges, "+", 26, Color.WHITE, true)
+			var badge := PanelContainer.new()
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var face := _key(move[0][i][1], 5, 12.0)
+			face.set_corner_radius_all(22)
+			badge.add_theme_stylebox_override("panel", face)
+			badges.add_child(badge)
+			_label(badge, move[0][i][0], 23, Color.WHITE, true)
+		var text := _label(row, move[1], 25)
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.custom_minimum_size = Vector2(290, 0)
+	help_back_button = _back_button(column)
+
+
+func _setting_name(row: HBoxContainer, text: String) -> void:
+	var label := _label(row, text, 26)
+	label.custom_minimum_size = Vector2(SETTING_NAME_WIDTH, 0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _build_stepper(row: HBoxContainer, key: String) -> void:
+	minus_buttons[key] = _button(row, "−", Vector2(100, 86), func() -> void: _step_setting(key, -1))
+	value_labels[key] = _label(row, "", 32, Color.WHITE, true)
+	value_labels[key].custom_minimum_size = Vector2(112, 86)
+	plus_buttons[key] = _button(row, "+", Vector2(100, 86), func() -> void: _step_setting(key, 1))
+	for button: Button in [minus_buttons[key], plus_buttons[key]]:
+		button.add_theme_font_size_override("font_size", 44)
+
+
+func _build_choice(row: HBoxContainer, key: String, buttons: Array[Button]) -> void:
+	for i in CHOICES[key].values.size():
+		var button := _button(row, CHOICES[key].values[i], Vector2(104, 86), func() -> void: Game.set_setting(key, i))
+		button.theme_type_variation = &"Choice"
+		buttons.append(button)
+
+
+## Full-screen dimmer with a centred panel. Returns [screen, panel, column].
+func _build_dialog(margin := 26.0) -> Array:
+	var screen: Control = _full(Control.new(), root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.12, 0.55)
+	screen.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	screen.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _panel_box(PANEL, margin))
+	center.add_child(panel)
+	var column := _column(panel, 10)
+	column.custom_minimum_size = Vector2(440, 0)
+	screen.visible = false
+	return [screen, panel, column]
+
+
+func _build_pause() -> void:
+	var parts := _build_dialog()
+	pause_screen = parts[0]
+	pause_panel = parts[1]
+	var column: VBoxContainer = parts[2]
+	column.custom_minimum_size = Vector2(626, 0)
+	pause_heading = _heading(column, Game.HUB.name if Game.in_hub else "Duraklatıldı", 42)
+	pause_level_info = _column(column, 10)
+	_goals(pause_level_info, 42.0, 22, 204.0, pause_stars, pause_goal_labels)
+	var found := _row(pause_level_info, 14)
+	_treasure_row(found, 34.0, 6, pause_treasures)
+	pause_treasure_label = _label(found, "", 25)
+	var first := _row(column, 12)
+	resume_button = _button(first, "Devam", Vector2(388, 90), func() -> void: Game.set_paused(false))
+	_make_primary(resume_button)
+	resume_button.add_theme_font_size_override("font_size", 38)
+	sound_button = _button(first, "", Vector2(226, 90), _toggle_sound)
+	var leave := _row(column, 12)
+	restart_button = _button(leave, "Yeniden başla", Vector2(307, 86), func() -> void: Game.restart_level())
+	pause_hub_button = _button(leave, "Köye dön", Vector2(307, 86), _go_to_village)
+	var extra := _row(column, 12)
+	pause_settings_button = _button(extra, "Ayarlar", Vector2(307, 86), func() -> void: _open_overlay("settings"))
+	pause_help_button = _button(extra, "Nasıl oynanır?", Vector2(307, 86), func() -> void: _open_overlay("help"))
+	pause_menu_button = _button(column, "Ana menü", Vector2(626, 86),
+			func() -> void: _change_level(Game.level_id(), false))
+	# The village has no goals and nothing to restart; its way out is the title screen.
+	pause_level_info.visible = not Game.in_hub
+	leave.visible = not Game.in_hub
+	pause_menu_button.visible = Game.in_hub
+
+
+func _build_result() -> void:
+	var parts := _build_dialog(22.0)
+	result_screen = parts[0]
+	result_panel = parts[1]
+	var column: VBoxContainer = parts[2]
+	column.add_theme_constant_override("separation", 6)
+	column.custom_minimum_size = Vector2(640, 0)
+	_heading(column, "Bölüm tamam!", 46)
+	_goals(column, 80.0, 23, 208.0, result_stars, result_goal_labels)
+	var medal_row := _row(column, 14)
+	medal_disc = _icon(medal_row, MedalDisc.new(), Vector2(56, 56))
+	medal_label = _label(medal_row, "", 34, Color.WHITE, true)
+	result_time = _label(medal_row, "", 34, Color.WHITE, true)
+	record_label = _label(medal_row, "Yeni rekor!", 28, ACCENT, true)
+	var counts := _row(column, 28)
+	result_coins = _label(counts, "", 25)
+	result_friends = _label(counts, "", 25)
+	var found := _row(column, 14)
+	_treasure_row(found, 36.0, 4, result_treasures)
+	result_treasure_label = _label(found, "", 25)
+	result_best = _label(found, "", 25)
+	var onward := _row(column, 12)
+	next_level_button = _button(onward, "Sonraki bölüm", Vector2(364, 88), _next_level)
+	_make_primary(next_level_button)
+	result_hub_button = _button(onward, "Köye dön", Vector2(264, 88), _go_to_village)
+	var buttons := _row(column, 12)
+	again_button = _button(buttons, "Tekrar oyna", Vector2(314, 88), func() -> void: Game.restart_level())
+	menu_button = _button(buttons, "Ana menü", Vector2(314, 88), func() -> void: _change_level(Game.level_id(), false))
+
+
+func _make_primary(button: Button) -> void:
+	button.theme_type_variation = &"Primary"
+
+
+# --- menus -----------------------------------------------------------------
+
+func _open_overlay(overlay: String) -> void:
+	_overlay = overlay
+	Sfx.play(&"ui_open")
+	if overlay == "shop":
+		Game.cancel_preview()  # hats are tried on by the animal that is played
+		_show_shop_page(false)
+	_show_screens()
+	if overlay == "settings" or overlay == "help":
+		_appear(settings_panel if overlay == "settings" else help_panel)
+	var buttons := {"shop": hat_action_button, "animals": animals_done_button, "help": help_back_button}
+	_focus_later.call_deferred(buttons.get(overlay, settings_back_button))
+
+
+func close_overlay() -> void:
+	var from := _overlay
+	_overlay = ""
+	if from != "":
+		Sfx.play(&"ui_close")
+	if Game.in_hub and Game.state == Game.State.TITLE:
+		Game.close_hub_menu()
+		return
+	_show_screens()
+	if from == "shop":
+		_focus_later.call_deferred(shop_button)
+	elif from == "settings":
+		_focus_later.call_deferred(pause_settings_button if Game.state == Game.State.PAUSED
+				else settings_button)
+	elif from == "help":
+		_focus_later.call_deferred(pause_help_button if Game.state == Game.State.PAUSED else help_button)
+
+
+func _show_screens() -> void:
+	var state: int = Game.state
+	var picking := _overlay == "animals"
+	title_screen.visible = picking or (state == Game.State.TITLE and _overlay == "" and not Game.in_hub)
+	for part: Control in [title_top, title_play_row, help_button, total_panel]:
+		part.visible = not picking
+	animals_heading.visible = picking
+	animals_done_button.visible = picking
+	pause_screen.visible = state == Game.State.PAUSED and _overlay == ""
+	shop_screen.visible = _overlay == "shop"
+	settings_screen.visible = _overlay == "settings"
+	help_screen.visible = _overlay == "help"
+	wallet.visible = title_screen.visible or shop_screen.visible or Game.in_hub
+	_update_preview_light()
+
+
+## The menus look at the animal's front, which the level's sun mostly leaves in shade. While they
+## do (title, animal picker, shop, result) a soft light without a shadow shines from the camera
+## onto the animal alone. It adds no draw call and is gone during play.
+func _update_preview_light() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var shown: bool = Game.state == Game.State.TITLE or Game.state == Game.State.WON
+	if not shown or camera == null or not is_instance_valid(Game.player):
+		if is_instance_valid(_preview_light):
+			_preview_light.queue_free()
+		_preview_light = null
+		return
+	if not is_instance_valid(_preview_light):
+		_preview_light = DirectionalLight3D.new()
+		_preview_light.name = "PreviewLight"
+		_preview_light.rotation_degrees = Vector3(-12.0, 18.0, 0.0)
+		_preview_light.light_color = Color(1.0, 0.97, 0.92)
+		_preview_light.light_energy = Look.PLACES.get(Look.current_place(), Look.PLACES.meadow).fill
+		_preview_light.light_specular = 0.0
+		_preview_light.light_cull_mask = PREVIEW_LAYER
+		_preview_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		camera.add_child(_preview_light)
+	for part: VisualInstance3D in Game.player.find_children("*", "VisualInstance3D", true, false):
+		part.layers |= PREVIEW_LAYER
+
+
+## Shows the neighbouring level on the title screen. An open one is loaded right away (the
+## scene reloads to the title); a locked one is only named, with its lock.
+func _step_level(step: int) -> void:
+	if _leaving:
+		return
+	_level_shown = posmod(_level_shown + step, Game.LEVELS.size())
+	var id: String = Game.LEVELS[_level_shown].id
+	if id != Game.level_id() and Game.level_unlocked(id):
+		_change_level(id, false)
+	_refresh_level()
+
+
+func _change_level(id: String, start: bool) -> void:
+	if not _leaving:
+		_leaving = Game.set_level(id, start)
+
+
+func _go_to_village() -> void:
+	if not _leaving:
+		_leaving = true
+		Game.enter_hub()
+
+
+func _next_level() -> void:
+	var id := Game.next_level_id()
+	if id != "":
+		_change_level(id, true)
+
+
+func _refresh_level() -> void:
+	var id: String = Game.LEVELS[_level_shown].id
+	var open := Game.level_unlocked(id)
+	var record := Game.level_record(id)
+	level_label.text = Game.level_name(id)
+	_fill_stars(title_stars, int(record.stars))
+	total_label.text = "%d/%d" % [Game.total_stars(), Game.max_stars()]
+	_fill_treasures(title_treasures, id)
+	total_treasure_label.text = "%d/%d" % [Game.total_treasures(), Game.max_treasures()]
+	lock_icon.visible = not open
+	var medal: int = clampi(record.medal, 0, 3)
+	var color := Color.WHITE
+	if not open:
+		best_label.text = "Önce: %s" % Game.level_name(Game.level_entry(id).needs)
+	elif record.best_time > 0.0:
+		best_label.text = "En iyi: %s" % format_time(record.best_time)
+		if medal > 0:
+			best_label.text += "  •  %s" % MEDAL_NAMES[medal]
+			color = MEDAL_COLORS[medal]
+	else:
+		best_label.text = "Henüz bitmedi"
+	best_label.add_theme_color_override("font_color", color)
+	_refresh_play()
+
+
+## A locked level or a locked animal cannot be started.
+func _refresh_play() -> void:
+	var open: bool = Game.level_unlocked(Game.LEVELS[_level_shown].id) \
+			and Game.character_free(Game.shown_character_id())
+	play_button.disabled = not open
+	play_button.text = "Oyna" if open else "Kilitli"
+
+
+## Marks the treasures of a level (default: the current one) that have been found.
+func _fill_treasures(icons: Array[TreasureIcon], id := "") -> void:
+	for i in icons.size():
+		icons[i].set_filled(Game.has_treasure(id, i))
+
+
+func _treasure_text() -> String:
+	return "Gizli hazine: %d/%d" % [Game.level_treasures(), Game.TREASURES_PER_LEVEL]
+
+
+## Fills the stars whose bit (Game.STAR_*, in order) is set.
+func _fill_stars(stars: Array[StarIcon], bits: int) -> void:
+	for i in stars.size():
+		stars[i].set_star(bits & (1 << i) != 0)
+
+
+## The result stars: held ones are filled, first-time ones pop in one after another.
+func _show_result_stars(held: int, fresh: int) -> void:
+	if _star_tween:
+		_star_tween.kill()
+	_star_tween = null
+	var order := 0
+	for i in result_stars.size():
+		var star := result_stars[i]
+		var bit := 1 << i
+		var is_new := fresh & bit != 0
+		star.set_star(held & bit != 0, is_new)
+		var color := Color.WHITE
+		if is_new:
+			color = Color("ffe36e")
+		elif held & bit == 0:
+			color = Color("aab6d4")
+		result_goal_labels[i].add_theme_color_override("font_color", color)
+		if not is_new:
+			continue
+		if not _star_tween:
+			_star_tween = create_tween()
+			_star_tween.tween_interval(0.45)
+		var pitch := 1.0 + 0.2 * order
+		order += 1
+		_star_tween.tween_callback(func() -> void:
+			star.reveal()
+			star.scale = Vector2(1.9, 1.9)
+			Sfx.play(&"star", pitch))
+		_star_tween.tween_property(star, "scale", Vector2.ONE, 0.35) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Turns to a page of the shop, at what is worn now.
+func _show_shop_page(accs: bool) -> void:
+	_shop_accs = accs
+	var worn: String = Game.acc_id() if accs else Game.hat_id()
+	var goods := _shop_goods()
+	for i in goods.size():
+		if goods[i].id == worn:
+			_hat_shown = i
+	_refresh_shop()
+
+
+func _shop_goods() -> Array[Dictionary]:
+	return Game.ACCS if _shop_accs else Game.HATS
+
+
+func _step_hat(step: int) -> void:
+	_hat_shown = posmod(_hat_shown + step, _shop_goods().size())
+	_refresh_shop()
+
+
+func _refresh_shop() -> void:
+	var item: Dictionary = _shop_goods()[_hat_shown]
+	var price := int(item.price)
+	shop_hats_tab.theme_type_variation = &"" if _shop_accs else &"Primary"
+	shop_accs_tab.theme_type_variation = &"Primary" if _shop_accs else &""
+	hat_name_label.text = item.name
+	hat_action_button.disabled = false
+	if item.id == (Game.acc_id() if _shop_accs else Game.hat_id()):
+		hat_price_label.text = "Şu an böylesin"
+		hat_action_button.text = "Takılı"
+		hat_action_button.disabled = true
+	elif Game.owns_acc(item.id) if _shop_accs else Game.owns_hat(item.id):
+		hat_price_label.text = "Senin"
+		hat_action_button.text = "Tak" if item.id != "" else "Çıkar"
+	elif Game.bank() >= price:
+		hat_price_label.text = "Fiyat: %d altın" % price
+		hat_action_button.text = "Satın al: %d" % price
+	else:
+		hat_price_label.text = "Fiyat: %d  •  %d eksik" % [price, price - Game.bank()]
+		hat_action_button.text = "Yetersiz altın"
+		hat_action_button.disabled = true
+
+
+func _hat_action() -> void:
+	var id: String = _shop_goods()[_hat_shown].id
+	var bought := false
+	if _shop_accs:
+		if Game.owns_acc(id):
+			Game.set_acc(id)
+		else:
+			bought = Game.buy_acc(id)
+	elif Game.owns_hat(id):
+		Game.set_hat(id)
+	else:
+		bought = Game.buy_hat(id)
+	_refresh_shop()
+	if bought and is_instance_valid(Game.player):
+		# The model has just been built again with the new thing on: it is glad.
+		for model in Game.player.find_children("Model_*", "Node3D", true, false):
+			if model.has_method(&"set_mood") and not model.is_queued_for_deletion():
+				model.set_mood(&"happy", 1.6)
+
+
+func _step_setting(key: String, direction: int) -> void:
+	var info: Dictionary = STEPS[key]
+	var value := snappedf(float(Game.setting(key)) + direction * info.step, info.step)
+	Game.set_setting(key, clampf(value, info.min, info.max))
+
+
+func _refresh_settings() -> void:
+	for key: String in STEPS:
+		var value := float(Game.setting(key))
+		value_labels[key].text = "%.1f" % value if key == "sensitivity" else "%%%d" % roundi(value * 100.0)
+		minus_buttons[key].disabled = value <= STEPS[key].min + 0.001
+		plus_buttons[key].disabled = value >= STEPS[key].max - 0.001
+	for key: String in toggle_buttons:
+		var on := bool(Game.setting(key))
+		toggle_buttons[key].text = "Açık" if on else "Kapalı"
+		toggle_buttons[key].theme_type_variation = &"Primary" if on else &""
+	for key: String in CHOICES:
+		var buttons := quality_buttons if key == "quality" else size_buttons
+		for i in buttons.size():
+			buttons[i].theme_type_variation = &"ChoiceOn" if int(Game.setting(key)) == i else &"Choice"
+	_place_gate_card.call_deferred()
+
+
+## Fills the card of a level in the village and shows it; "" hides it.
+func show_gate(id: String) -> void:
+	_gate_shown = id
+	gate_card.visible = id != ""
+	if id == "":
+		return
+	var record := Game.level_record(id)
+	gate_name.text = Game.level_name(id)
+	_fill_stars(gate_stars, int(record.stars))
+	_fill_treasures(gate_treasures, id)
+	gate_treasure_label.text = "%d/%d" % [Game.level_treasures(id), Game.TREASURES_PER_LEVEL]
+	var medal: int = clampi(record.medal, 0, 3)
+	gate_best.text = "En iyi süre: %s" % format_time(record.best_time) if record.best_time > 0.0 else "Henüz bitmedi"
+	if record.best_time > 0.0 and medal > 0:
+		gate_best.text += "  •  %s" % MEDAL_NAMES[medal]
+	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
+	gate_hint.text = "Girmek için halkada bekle" if Game.level_unlocked(id) \
+			else "Önce: %s" % Game.level_name(Game.level_entry(id).needs)
+	_place_gate_card()
+	_appear(gate_card)
+
+
+## Between the stick and the buttons; above them where that is too narrow.
+func _place_gate_card() -> void:
+	gate_card.reset_size()
+	var box := gate_card.get_combined_minimum_size()
+	var span: Vector2 = touch.free_span()
+	var spot := Vector2((span.x + span.y - box.x) * 0.5, root.size.y - 14.0 - box.y)
+	if span.y - span.x < box.x + 16.0:
+		var highest: Control = touch.buttons[&"roll"]
+		spot = Vector2((root.size.x - box.x) * 0.5, highest.position.y - box.y - 20.0)
+	gate_card.position = spot
+	gate_card.pivot_offset = box * 0.5
+
+
+# --- reactions -------------------------------------------------------------
+
+func show_result(stats: Dictionary) -> void:
+	var medal: int = clampi(stats.get("medal", 0), 0, 3)
+	medal_disc.visible = medal > 0
+	medal_disc.color = MEDAL_COLORS[medal]
+	medal_disc.queue_redraw()
+	medal_label.visible = medal > 0
+	medal_label.text = MEDAL_NAMES[medal]
+	medal_label.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
+	result_time.text = "Süre: %s" % format_time(stats.get("time", 0.0))
+	result_coins.text = "Altın para: %d" % stats.get("coins", 0)
+	result_friends.text = "Kurtarılan dostlar: %d/%d" % [stats.get("friends", 0), stats.get("friends_total", 0)]
+	var best: float = stats.get("best_time", 0.0)
+	result_best.visible = best > 0.0
+	result_best.text = "En iyi: %s" % format_time(best)
+	record_label.visible = stats.get("new_best", false)
+	_fill_treasures(result_treasures)
+	result_treasure_label.text = _treasure_text()
+	var fresh: int = stats.get("new_stars", 0)
+	_show_result_stars(int(stats.get("stars_best", 0)) | int(stats.get("stars", 0)) | fresh, fresh)
+	_overlay = ""
+	_show_screens()
+	var next := Game.next_level_id()
+	next_level_button.visible = next != "" and Game.level_unlocked(next)
+	result_hub_button.custom_minimum_size.x = 264.0 if next_level_button.visible else 640.0
+	top_bar.visible = false
+	result_screen.visible = true
+	result_screen.modulate.a = 0.0
+	result_panel.pivot_offset = result_panel.get_combined_minimum_size() * 0.5
+	result_panel.scale = Vector2(0.6, 0.6)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(result_screen, "modulate:a", 1.0, 0.25)
+	tween.tween_property(result_panel, "scale", Vector2.ONE, 0.45) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Focus late, so a jump key still held at the goal does not restart at once.
+	tween.chain().tween_interval(0.5)
+	tween.chain().tween_callback(func() -> void:
+		_focus_later(next_level_button if next_level_button.visible else again_button))
+
+
+func _on_state_changed(state: int) -> void:
+	var before := _last_state
+	_last_state = state
+	_overlay = ""
+	_show_screens()
+	top_bar.visible = state == Game.State.PLAYING or state == Game.State.PAUSED
+	if state != Game.State.WON:
+		result_screen.visible = false
+	match state:
+		Game.State.TITLE:
+			_refresh_level()
+			_focus_later.call_deferred(play_button)
+		Game.State.PAUSED:
+			_refresh_sound_button()
+			_fill_stars(pause_stars, int(Game.level_record().stars))
+			_fill_treasures(pause_treasures)
+			pause_treasure_label.text = _treasure_text()
+			_focus_later.call_deferred(resume_button)
+			if before == Game.State.PLAYING:
+				Sfx.play(&"ui_open")
+				_appear(pause_panel)
+		Game.State.PLAYING:
+			if before == Game.State.PAUSED:
+				Sfx.play(&"ui_close")
+			_on_seconds_changed(int(Game.time))
+			_fill_treasures(treasure_slots)
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused:
+				focused.release_focus()
+
+
+func _toggle_sound() -> void:
+	Game.set_muted(not Game.save.muted)
+	_refresh_sound_button()
+
+
+func _refresh_sound_button() -> void:
+	sound_button.text = "Ses: Kapalı" if Game.save.muted else "Ses: Açık"
+
+
+func _on_character_changed(_id: String) -> void:
+	var id := Game.shown_character_id()
+	var missing := Game.character_missing(id)
+	character_label.text = Game.character_name(id)
+	character_label.add_theme_color_override("font_color", Color.WHITE if missing == 0 else Color("b8c2d6"))
+	character_lock.visible = missing > 0
+	character_need_row.visible = missing > 0
+	character_need.text = "%d hazine daha" % missing
+	# A locked animal is only looked at: the button then goes back without a change.
+	animals_done_button.text = "Tamam" if missing == 0 else "Geri"
+	_refresh_play()
+
+
+func _on_treasure_collected(index: int, count: int) -> void:
+	_fill_treasures(treasure_slots)
+	_pop(treasure_slots[index], 2.2)
+	Game.toast.emit("Gizli hazine! %d/%d" % [count, Game.TREASURES_PER_LEVEL])
+
+
+func _on_character_unlocked(id: String) -> void:
+	Game.toast.emit("Yeni hayvan: %s!" % Game.character_name(id))
+
+
+func _on_bank_changed(bank: int) -> void:
+	var text := str(bank)
+	if wallet_label.text != text:
+		wallet_label.text = text
+		_pop(wallet_label)
+	wallet.reset_size()
+	if shop_screen.visible:
+		_refresh_shop()
+
+
+func _on_hat_changed(_id: String) -> void:
+	_refresh_shop()
+
+
+func _on_seconds_changed(seconds: int) -> void:
+	time_label.text = format_time(seconds)
+
+
+func _on_coins_changed(count: int) -> void:
+	if coin_label.text != str(count):
+		coin_label.text = str(count)
+		_pop(coin_label)
+
+
+func _on_friends_changed(rescued: int, total: int) -> void:
+	var text := "%d/%d" % [rescued, total]
+	if friends_label.text != text:
+		friends_label.text = text
+		_pop(friends_label)
+	if total > 0 and rescued >= total:
+		if not _all_friends_told:
+			_all_friends_told = true
+			Game.toast.emit("Bütün arkadaşlar kurtuldu! ★")
+	else:
+		_all_friends_told = false
+
+
+func _on_hearts_changed(value: int, maximum: int) -> void:
+	hearts_view.set_values(value, maximum)
+	if value != _hearts_shown:
+		_pop(hearts_view, 1.15)
+		if value < _hearts_shown:
+			flash.modulate.a = 1.0
+			create_tween().tween_property(flash, "modulate:a", 0.0, 0.5)
+	_hearts_shown = value
+
+
+func _pop(control: Control, from := 1.25) -> void:
+	var old: Tween = _pops.get(control)
+	if old:
+		old.kill()
+	control.pivot_offset = control.size * 0.5
+	control.scale = Vector2(from, from)
+	var tween := create_tween()
+	tween.tween_property(control, "scale", Vector2.ONE, 0.25 if from < 1.5 else 0.6) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pops[control] = tween
+
+
+func _on_toast(text: String) -> void:
+	if text.is_empty():
+		return
+	var last: String = _toast_queue.back() if not _toast_queue.is_empty() \
+			else (toast_label.text if _toast_left > 0.0 else "")
+	if text != last:
+		_toast_queue.append(text)
+	_update_toast(0.0)
+
+
+func _update_toast(delta: float) -> void:
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		toast_panel.modulate.a = clampf(minf(_toast_left / TOAST_FADE,
+				(TOAST_SECONDS - _toast_left) / 0.15), 0.0, 1.0)
+		if _toast_left > 0.0:
+			return
+		toast_panel.visible = false
+	if not _toast_queue.is_empty():
+		var text: String = _toast_queue.pop_front()
+		# A closing star is drawn as a shape, the font has no glyph for it.
+		toast_star.visible = text.ends_with("★")
+		toast_label.text = text.trim_suffix("★").strip_edges()
+		toast_panel.reset_size()
+		toast_panel.modulate.a = 0.0
+		toast_panel.visible = true
+		_toast_left = TOAST_SECONDS
+
+
+## Focus for keyboard and gamepad; skipped if the HUD left the tree in the meantime (a restart).
+func _focus_later(button: Control) -> void:
+	if is_instance_valid(button) and button.is_inside_tree() and button.is_visible_in_tree():
+		button.grab_focus()

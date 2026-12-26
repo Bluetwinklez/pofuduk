@@ -1,0 +1,10 @@
+# Crown: gold band with five points, coloured gems and pearls.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in player_model.gd.
+_n = 20
+def ring(r, k) = [(r * sin(2 * pi * i / _n), r * cos(2 * pi * i / _n), k * (0.235 if i % 4 == 0 else 0.09 if i % 4 == 2 else 0.15)) for i in range(_n)]
+Hat = sheet([ring(0.205, 0), ring(0.232, 1)], t=0.024, closed=true)
+  | mat("gold", color=(1.0, 0.76, 0.12))
+  | add([icosphere(0.034, subdiv=0) | move(0, 0.232, 0.25) | rot(0, 0, 360 * i / 5) for i in range(5)] | mat("pearl", color=(1.0, 0.97, 0.90)))
+  | add([icosphere(0.036, subdiv=0) | move(0, 0.222, 0.075) | rot(0, 0, 360 * i / 5) for i in range(5)] | mat("ruby", color=(0.93, 0.16, 0.36)))
+  | decimate(ratio=0.56)
+  | smooth(35)

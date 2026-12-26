@@ -1,0 +1,171 @@
+extends Node3D
+## Village gate to one level: an arch in the look of the level with a picture of it, a sign with
+## its name, stars, treasures and best medal from the save, and a ring to stand in that starts it.
+## A level without an entry in THEMES gets the plain arch in a colour of its own.
+## The front is +Z.
+
+const Parts := preload("res://scripts/level_parts.gd")
+const HubParts := preload("res://scripts/levels/parts_hub.gd")
+const SpotScript := preload("res://scripts/things/hub_spot.gd")
+
+## arch: model; sky, glow: picture from top to bottom; far, near: its hills; prop: model standing in
+## the picture with its size; tint: the ring on the ground.
+const THEMES := {
+	"meadow": {"arch": "hub_gate_meadow", "sky": Color(0.30, 0.64, 0.96), "glow": Color(0.84, 0.95, 1.0),
+		"far": Color(0.56, 0.82, 0.44), "near": Color(0.36, 0.70, 0.30), "sun": Color(1.0, 0.92, 0.45),
+		"prop": "tree_round", "size": 0.36, "tint": Color(0.52, 0.86, 0.40)},
+	"snow": {"arch": "hub_gate_snow", "sky": Color(0.28, 0.50, 0.88), "glow": Color(0.84, 0.93, 1.0),
+		"far": Color(0.72, 0.84, 0.97), "near": Color(0.97, 0.99, 1.0), "sun": Color(1.0, 0.99, 0.92),
+		"prop": "tree_pine", "size": 0.36, "tint": Color(0.62, 0.86, 1.0)},
+	"forest": {"arch": "hub_gate_forest", "sky": Color(0.40, 0.28, 0.70), "glow": Color(1.0, 0.68, 0.52),
+		"far": Color(0.46, 0.34, 0.62), "near": Color(0.24, 0.42, 0.40), "sun": Color(1.0, 0.86, 0.58),
+		"prop": "mushroom", "size": 1.9, "tint": Color(0.82, 0.58, 0.96)},
+	"desert": {"arch": "hub_gate_desert", "sky": Color(0.22, 0.60, 0.88), "glow": Color(1.0, 0.88, 0.62),
+		"far": Color(0.90, 0.60, 0.40), "near": Color(0.95, 0.76, 0.46), "sun": Color(1.0, 0.70, 0.22),
+		"prop": "desert_palm", "size": 0.42, "tint": Color(1.0, 0.80, 0.44)},
+	"sky": {"arch": "hub_gate_sky", "sky": Color(0.46, 0.68, 0.98), "glow": Color(1.0, 0.80, 0.72),
+		"far": Color(0.98, 0.76, 0.80), "near": Color(1.0, 0.95, 0.94), "sun": Color(1.0, 0.86, 0.40),
+		"prop": "sky_turret", "size": 0.36, "tint": Color(1.0, 0.74, 0.80)},
+}
+const PICTURE_WIDTH := 3.9
+const PICTURE_HEIGHT := 3.4
+const SIGN_HEIGHT := 4.62
+## Size of the whole gate. The sign has to stay in the picture when the player stands before it.
+const SIZE := 0.86
+const SPOT := Vector3(0, 0, 1.9)
+const EMPTY := Color(0.36, 0.44, 0.64)
+const MEDAL_COLORS: Array[Color] = [Color(0, 0, 0, 0), Color("c57b43"), Color("d5dde6"), Color("ffc928")]
+
+## Set before the gate enters the tree: a Game.LEVELS entry and its place in the list.
+var entry := {}
+var index := 0
+
+## What the sign shows.
+var stars := 0
+var treasures := 0
+var medal := 0
+var spot: Area3D
+
+var _open := true
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var record := Game.level_record(entry.id)
+	stars = int(record.stars)
+	treasures = int(record.treasures)
+	medal = clampi(record.medal, 0, 3)
+	_open = Game.level_unlocked(entry.id)
+	var theme := _theme()
+	var parts := HubParts.new(self, "Arch")
+	var arch := Parts.model(theme.arch)
+	if arch:
+		parts._look(arch, &"", Transform3D.IDENTITY)
+	parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
+	var plate := Parts.model("hub_sign")
+	if plate:
+		parts._look(plate, &"", Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
+	for side: float in [-2.2, 2.2]:
+		parts.paint(Parts.box(Vector3(0.18, 0.7, 0.18)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(side, SIGN_HEIGHT - 1.0, -0.1)))
+		parts.solid_box(Vector3(side * 1.05, 1.9, 0) * SIZE, Vector3(1.4, 3.8, 1.3) * SIZE)
+		parts._cast(Parts.box(Vector3(1.0, 3.4, 0.8)), Parts.at(Vector3(side * 1.05, 1.7, 0)))
+	parts.solid_box(Vector3(0, 1.9, -0.35) * SIZE, Vector3(PICTURE_WIDTH, 3.8, 0.5) * SIZE)
+	# The sign too, so that the camera does not slip into it.
+	parts.solid_box(Vector3(0, SIGN_HEIGHT, 0.1) * SIZE, Vector3(5.8, 2.1, 0.5) * SIZE)
+	parts._cast(Parts.box(Vector3(4.4, 1.2, 0.5)), Parts.at(Vector3(0, 3.0, -0.1)))
+	parts._cast(Parts.box(Vector3(5.4, 1.8, 0.12)), Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
+	for piece in parts._pieces + parts._shadows:
+		piece[2] = Transform3D(Basis.from_scale(Vector3.ONE * SIZE), Vector3.ZERO) * piece[2]
+	SpotScript.add_ring(parts, SPOT, theme.tint)
+	parts.finish()
+	_build_picture(theme)
+	var name_label := HubParts.label(entry.name, 0.82 * SIZE, 5.3 * SIZE)
+	name_label.name = "NameLabel"
+	name_label.position = Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
+	add_child(name_label)
+	spot = SpotScript.new()
+	spot.name = "Spot"
+	spot.position = SPOT
+	spot.chosen.connect(_enter)
+	add_child(spot)
+
+
+func _theme() -> Dictionary:
+	if THEMES.has(entry.id):
+		return THEMES[entry.id]
+	var hue := fposmod(0.88 + index * 0.17, 1.0)
+	return {"arch": "hub_gate_plain", "sky": Color.from_hsv(hue, 0.55, 0.85), "glow": Color.from_hsv(hue, 0.15, 1.0),
+		"far": Color.from_hsv(hue, 0.45, 0.70), "near": Color.from_hsv(hue, 0.55, 0.55), "sun": Color(1.0, 0.95, 0.7),
+		"prop": "", "size": 1.0, "tint": Color.from_hsv(hue, 0.4, 1.0)}
+
+
+## The picture in the arch and the marks on the sign: one unshaded mesh.
+func _build_picture(theme: Dictionary) -> void:
+	var pieces: Array[Array] = []
+	var w := PICTURE_WIDTH * 0.5
+	var h := PICTURE_HEIGHT
+	var z := -0.25
+	pieces.append([HubParts.face(PackedVector2Array([Vector2(-w, 0), Vector2(w, 0), Vector2(w, h), Vector2(-w, h)]),
+		PackedColorArray([theme.glow, theme.glow, theme.sky, theme.sky]), z), &"", Transform3D.IDENTITY])
+	pieces.append([HubParts.flat_disc(Vector2(0.75, 2.25), 0.42, theme.sun, z + 0.01), &"", Transform3D.IDENTITY])
+	pieces.append([_hills(1.35, 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
+	pieces.append([_hills(0.75, 0.22, 2.4, theme.near, z + 0.03), &"", Transform3D.IDENTITY])
+	if theme.prop != "":
+		var prop := Parts.model(theme.prop)
+		if prop:
+			var flat := Vector3(1, 1, 0.05) * float(theme.size)
+			pieces.append([prop, &"", Parts.at(Vector3(-0.85, 0.62, z + 0.12), flat)])
+			pieces.append([prop, &"", Parts.at(Vector3(0.75, 0.42, z + 0.14), flat * 1.25)])
+	_add_marks(pieces)
+	var mesh := Parts.merge(pieces)
+	mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE if _open else Color(0.45, 0.48, 0.60), true))
+	var node := MeshInstance3D.new()
+	node.name = "Picture"
+	node.mesh = mesh
+	node.scale = Vector3.ONE * SIZE
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+func _hills(height: float, wave: float, start: float, color: Color, z: float) -> ArrayMesh:
+	var points := PackedVector2Array([Vector2(0, 0), Vector2(PICTURE_WIDTH * 0.5, 0)])
+	for i in 13:
+		var t := 1.0 - i / 12.0
+		points.append(Vector2((t - 0.5) * PICTURE_WIDTH, height + wave * sin(start + t * 6.5)))
+	points.append(Vector2(-PICTURE_WIDTH * 0.5, 0))
+	var colors := PackedColorArray()
+	colors.resize(points.size())
+	colors.fill(color)
+	return HubParts.face(points, colors, z)
+
+
+## Three stars, three acorns and the medal, side by side in the lower half of the sign.
+func _add_marks(pieces: Array[Array]) -> void:
+	var y := SIGN_HEIGHT - 0.44
+	var x := -2.2 if medal > 0 else -1.75
+	for i in 3:
+		_mark(pieces, "hub_star", Vector3(x, y, 0.28), 0.68, stars & (1 << i) != 0)
+		x += 0.66
+	x += 0.24
+	for i in Game.TREASURES_PER_LEVEL:
+		_mark(pieces, "hub_nut", Vector3(x, y, 0.30), 0.62, treasures & (1 << i) != 0)
+		x += 0.58
+	if medal > 0:
+		x += 0.12
+		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.34, MEDAL_COLORS[medal].darkened(0.35), 0.24), &"", Transform3D.IDENTITY])
+		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.28, MEDAL_COLORS[medal], 0.25), &"", Transform3D.IDENTITY])
+		pieces.append([HubParts.flat_disc(Vector2(x, y), 0.13, MEDAL_COLORS[medal].lightened(0.5), 0.26), &"", Transform3D.IDENTITY])
+
+
+func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, held: bool) -> void:
+	var mesh := Parts.model(model_name)
+	if mesh:
+		pieces.append([mesh if held else HubParts.painted(mesh, EMPTY), &"", Parts.at(pos, Vector3.ONE * size)])
+
+
+func _enter() -> void:
+	if not _open:
+		Game.toast.emit("Önce: %s" % Game.level_name(entry.needs))
+		return
+	Sfx.play(&"gate")
+	Game.set_level(entry.id, true)

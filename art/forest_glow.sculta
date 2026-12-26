@@ -1,0 +1,5 @@
+# Three tiny glowing mushrooms, about 0.4 high.
+def stem(x,y,h) = cone(0.035,0.026,h,segs=3,z0=-0.01) | move(x,y,0)
+stems = stem(0,0,0.30) | add([stem(0.16,0.06,0.19), stem(-0.12,0.11,0.15)]) | mat("stem", color=(0.96,0.88,0.80))
+def cap(x,y,z,s) = revolve([(1.0,0.0),(0.66,0.66),(0,0.88)], segs=6) | scale(s,s,s) | move(x,y,z)
+caps = cap(0,0,0.27,0.13) | add([cap(0.16,0.06,0.17,0.095), cap(-0.12,0.11,0.13,0.08)]) | mat("glow_cap", color=(0.55,1.0,0.90)) | smooth(60)

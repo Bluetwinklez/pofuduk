@@ -1,0 +1,9 @@
+# Bucket hat: soft sky-blue hat with a drooping brim and a darker band.
+# Origin at the middle of the hat's lower edge, Z-up, the front is +Y (Godot -Z). Placed per animal in
+# player_model.gd. Objects are Hat or Hat_<detail>; export_characters.sh joins and shades them.
+def ring_r(a, k, b) = 0.5 * (cos(a) * (1 - b) + sqrt(abs(cos(a))) * b) * (1 - k * sin(a))
+def blob(sx, sy, sz, k=0, b=0, n=10, m=6) = revolve([(0 if i == 0 or i == m else ring_r(pi * i / m - pi / 2, k, b), 0.5 * sin(pi * i / m - pi / 2)) for i in range(m + 1)], segs=n) | scale(sx, sy, sz)
+
+Hat = revolve([(0, 0), (0.245, 0.0), (0.355, -0.065), (0.375, -0.05), (0.36, -0.02), (0.262, 0.075), (0.235, 0.20), (0.20, 0.245), (0, 0.262)], segs=22) | mat("sky", color=(0.26, 0.70, 1.0)) | smooth(50)
+Hat_band = revolve([(0.2, 0.05), (0.278, 0.052), (0.262, 0.115), (0.2, 0.115)], segs=22) | mat("blue", color=(0.12, 0.42, 0.88)) | smooth(40)
+Hat_badge = blob(0.10, 0.04, 0.10, 0, 0, 10, 4) | rot(8, 0, 0) | move(0, 0.268, 0.085) | mat("yellow", color=(1.0, 0.84, 0.24)) | smooth(60)

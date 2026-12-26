@@ -1,0 +1,8 @@
+# Fallen log lying along X, about 1.8 long.
+bark = cyl(0.27, 1.7, segs=9, axis=x) | move(0,0,0.24) | mat("bark", color=(0.55,0.36,0.22))
+end_a = cyl(0.21, 0.05, segs=9, axis=x) | move(0.86,0,0.24) | mat("cut_wood", color=(0.90,0.72,0.46))
+ring_a = cyl(0.10, 0.03, segs=9, axis=x) | move(0.89,0,0.24) | mat("bark", color=(0.55,0.36,0.22))
+end_b = end_a | rot(0,0,180)
+ring_b = ring_a | rot(0,0,180)
+branch = cone(0.11, 0.08, 0.4, segs=6) | rot(-25,0,0) | move(-0.3,0.08,0.55) | mat("bark", color=(0.55,0.36,0.22))
+moss = icosphere(0.26, subdiv=1) | scale(1.5,0.9,0.35) | move(0.25,0,0.49) | mat("moss", color=(0.47,0.72,0.34)) | smooth(60)

@@ -1,0 +1,6 @@
+# Stump of the arena wall: forest_stump without the roots and the ring, which the wall hides.
+trunk = cone(0.95,0.76,1.1,segs=11,z0=-0.05) | mat("bark", color=(0.50,0.32,0.34)) | smooth(40)
+wood = cyl(0.62,0.06,segs=11) | move(0,0,1.055) | mat("wood", color=(0.96,0.76,0.52))
+moss = revolve([(0.66,0.98),(0.84,1.00),(0.74,1.12),(0.62,1.10)], segs=11) | mat("moss", color=(0.28,0.66,0.60)) | smooth(60)
+shroom = revolve([(0,0.0),(0.30,0.0),(0.26,0.12),(0.12,0.20),(0,0.21)], segs=5) | move(0.82,-0.36,0.62) | mat("glow_shelf", color=(1.0,0.72,0.36)) | smooth(60)
+shroom_b = revolve([(0,0.0),(0.24,0.0),(0.20,0.10),(0.1,0.16),(0,0.17)], segs=5) | move(-0.80,-0.45,0.42) | mat("glow_shelf", color=(1.0,0.72,0.36)) | smooth(60)

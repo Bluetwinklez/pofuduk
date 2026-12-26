@@ -1,0 +1,8 @@
+# Round cartoon tree, about 4 m tall. Z-up, metres, origin at the base centre.
+trunk = cone(0.34, 0.22, 1.7, segs=10, z0=0)
+  | mat("bark", color=(0.50, 0.33, 0.20), roughness=0.9)
+crown = icosphere(1.25, subdiv=2) | scale(1.0, 1.0, 0.88) | move(0, 0, 2.45)
+  | add(icosphere(0.8, subdiv=2) | move(0.75, 0.2, 2.0))
+  | add(icosphere(0.72, subdiv=2) | move(-0.7, -0.3, 2.1))
+  | add(icosphere(0.7, subdiv=2) | move(0.1, 0.1, 3.35))
+  | mat("leaf", color=(0.33, 0.68, 0.30), roughness=0.85)
