@@ -173,6 +173,19 @@ const WEAR: Array[Dictionary] = [
 	{"id": "kite", "name": "Uçurtma", "slot": "back", "price": 200},
 	{"id": "beewings", "name": "Arı Kanatları", "slot": "back", "price": 200},
 	{"id": "ribbon", "name": "Büyük Kurdele", "slot": "back", "price": 200},
+	{"id": "forest_hood", "name": "Tüylü Kapüşon", "slot": "head", "price": 160},
+	{"id": "trail_wrap", "name": "Bakır Tokalı Atkı", "slot": "neck", "price": 140},
+	{"id": "forest_pack", "name": "Yapraklı Çanta", "slot": "back", "price": 200},
+	{"id": "survey_tie", "name": "Kâşif Fuları", "slot": "neck", "price": 140},
+	{"id": "survey_satchel", "name": "Harita Çantası", "slot": "back", "price": 200},
+	{"id": "work_helmet", "name": "Sarı Baret", "slot": "head", "price": 160},
+	{"id": "signal_collar", "name": "Reflektörlü Yaka", "slot": "neck", "price": 140},
+	{"id": "tool_pack", "name": "Alet Çantası", "slot": "back", "price": 200},
+	{"id": "ridge_collar", "name": "Dağcı Boyunluğu", "slot": "neck", "price": 140},
+	{"id": "ridge_pack", "name": "Dağcı Çantası", "slot": "back", "price": 200},
+	{"id": "rune_hood", "name": "Büyücü Kapüşonu", "slot": "head", "price": 160},
+	{"id": "star_pendant", "name": "Yıldız Kolye", "slot": "neck", "price": 140},
+	{"id": "scroll_pack", "name": "Parşömen Çantası", "slot": "back", "price": 200},
 ]
 
 ## Compatibility lists for callers that still group wear into hats and accessories.
