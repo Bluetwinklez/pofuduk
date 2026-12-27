@@ -98,7 +98,7 @@ the enemy is defeated; else `player.take_hit(enemy.global_position)`.
 |---|---|
 | Run speed | 7 m/s, full air control |
 | Jump | apex 2.6 m held, 1.1 m tapped; flat gap up to 5.5 m; coyote time 0.12 s, jump buffer 0.12 s |
-| Dive (attack in air) | forward burst 12 m/s, flat gap up to 8 m; one more dive allowed before landing |
+| Dive (attack in air) | forward burst 12 m/s, flat gap up to 8 m; one dive per airtime. Landing, respawn, launch, bounce and wall jump refill it |
 | Roll (roll on ground) | 11 m/s for 0.5 s, body height 0.6 m |
 | Ground pound (roll in air) | fast fall, shockwave radius 1.8 m; jump within 0.2 s after landing reaches 4 m |
 | Wall jump | on walls steeper than 70 degrees, gains about 2.2 m per jump |

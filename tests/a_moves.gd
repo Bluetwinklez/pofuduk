@@ -4,6 +4,8 @@ extends Node3D
 
 const PlayerScript := preload("res://scripts/player.gd")
 const ACTIONS := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
+const SINGLE_DIVE_RANGE_M := 8.0
+const GAP_DIVE_TIMING_FRAMES := 24
 
 
 class Dummy extends StaticBody3D:
@@ -52,7 +54,7 @@ func _ready() -> void:
 	await _test_characters()
 
 	Game.set_character(saved)
-	print("a_moves: ", "ALL OK" if failed == 0 else "%d FAILED" % failed)
+	print("RESULT a_moves: ", "ok" if failed == 0 else "%d FAILED" % failed)
 	get_tree().quit(mini(failed, 1))
 
 
@@ -100,7 +102,7 @@ func _test_jumps() -> void:
 
 func _test_gaps() -> void:
 	# Platform edges at z = -100; the far side starts after the gap. Tops at y = 10.
-	for data: Array in [[3.5, "jump", true], [5.0, "jump", true], [6.5, "dive", true], [8.0, "dive", true], [9.5, "dive", false]]:
+	for data: Array in [[3.5, "jump", true], [5.0, "jump", true], [6.5, "dive", true], [SINGLE_DIVE_RANGE_M, "dive", true], [9.5, "dive", false]]:
 		var near := _box(Vector3(0, 9.5, -95), Vector3(4, 1, 10))
 		var far := _box(Vector3(0, 9.5, -110 - data[0]), Vector3(4, 1, 20))
 		await _place(Vector3(0, 10, -92))
@@ -108,7 +110,7 @@ func _test_gaps() -> void:
 		while p.global_position.z > -99.8:
 			await _frames(1)
 		Input.action_press("jump")
-		await _frames(24)
+		await _frames(GAP_DIVE_TIMING_FRAMES)
 		if data[1] == "dive":
 			Input.action_press("attack")
 		await _until_floor(90)
@@ -118,27 +120,21 @@ func _test_gaps() -> void:
 		near.queue_free()
 		far.queue_free()
 		await _frames(2)
-	# Longest reach: jump, dive at the top, second dive as soon as allowed; measured back at y = 10.
+	# Single-dive reach: jump, dive at the top, and measure back at y = 10.
 	var start := _box(Vector3(0, 9.5, -95), Vector3(4, 1, 10))
-	for dives: int in [1, 2]:
-		await _place(Vector3(0, 10, -92))
-		Input.action_press("move_forward")
-		while p.global_position.z > -99.8:
-			await _frames(1)
-		Input.action_press("jump")
-		await _frames(24)
-		var frame := 0
-		var used := 0
-		while p.global_position.y > 10.0:
-			if used < dives and frame % 24 == 0:
-				Input.action_press("attack")
-				used += 1
-			elif frame % 24 == 4:
-				Input.action_release("attack")
-			frame += 1
-			await _frames(1)
-		print("info  reach with %d dive(s): %.1f m" % [dives, -100.0 - p.global_position.z])
-		await _release()
+	await _place(Vector3(0, 10, -92))
+	Input.action_press("move_forward")
+	while p.global_position.z > -99.8:
+		await _frames(1)
+	Input.action_press("jump")
+	await _frames(GAP_DIVE_TIMING_FRAMES)
+	Input.action_press("attack")
+	await _frames(4)
+	Input.action_release("attack")
+	while p.global_position.y > 10.0:
+		await _frames(1)
+	print("info  reach with one dive: %.1f m" % (-100.0 - p.global_position.z))
+	await _release()
 	start.queue_free()
 	# Coyote: jump 5 frames after leaving the edge.
 	var ledge := _box(Vector3(0, 9.5, -95), Vector3(4, 1, 10))
@@ -227,18 +223,19 @@ func _test_attacks() -> void:
 	enemy.queue_free()
 	crate.queue_free()
 	behind.queue_free()
-	# Two dives per jump, not three.
-	await _place(Vector3(0, 12, 25), false)
+	# Keep all five attack presses in the same airtime.
+	await _place(Vector3(0, 25, 25), false)
 	var dives := 0
+	var stayed_airborne := true
 	for i in 5:
 		Input.action_press("attack")
 		await _frames(2)
+		stayed_airborne = stayed_airborne and not p.is_on_floor()
 		if p.velocity.y > 2.5:
 			dives += 1
 		Input.action_release("attack")
 		await _frames(15)
-	_check("two dives in the air", dives == 2, dives)
-	print("info  height lost, distance after two dives: ", p.global_position)
+	_check("exactly one dive in the air", stayed_airborne and dives == 1, dives)
 	await _until_floor(120)
 	_check("dive lands in a slide", p.move == p.Move.SLIDE, p.move)
 	Input.action_press("jump")
