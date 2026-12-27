@@ -3,6 +3,7 @@ extends "res://tests/g_sky_bot.gd"
 ## need the high throw, and the rules of the clouds and windmills.
 
 const PadScript := preload("res://scripts/things/cloud_pad.gd")
+const BossBot := preload("res://tests/boss_bot.gd")
 ## Waypoint after which the bot frees this cage: cage index -> [waypoint, spot next to the cage].
 const CAGE_STOPS := {
 	0: [Vector3(0, 4.6, -19), Vector3(-3.2, 4.6, -16.4)],
@@ -63,6 +64,8 @@ func _main_run() -> void:
 				pad = -1
 			"wheel":
 				ok = await _mills(stop[2], stop[0])
+			"boss":
+				ok = await BossBot.sky(self, _level.boss)
 		print("  %.1f s: %s %s" % [Game.time, stop[1], stop[0]])
 		index += 1
 		for cage: int in CAGE_STOPS:

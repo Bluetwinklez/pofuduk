@@ -5,6 +5,7 @@ extends AnimatableBody3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const SkyParts := preload("res://scripts/levels/parts_sky.gd")
+const Calm := preload("res://scripts/motion.gd")
 const LOW_THROW := 4.2
 const HIGH_THROW := 7.5
 const DEPTH := 1.0
@@ -158,6 +159,9 @@ func _throw(rider: CharacterBody3D, high: bool) -> void:
 
 ## Looks only: jumps to this shape and swings back.
 func _squash(shape: Vector3) -> void:
+	if Calm.reduced():
+		_look.scale = Vector3.ONE
+		return
 	_look.scale = shape
 	var tween := create_tween()
 	tween.tween_property(_look, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)

@@ -2,16 +2,17 @@ extends MeshInstance3D
 ## The ghost: a see-through copy of the animal that runs the player's own best run of a level.
 ## Child of the Game autoload, which makes it. It records every run (place, facing and a simple pose
 ## RATE times per second of the level clock) and keeps the recording when Game says that the run is
-## a new best time, so whatever counts for the best time counts here. In the next run of that level
+## a new best time for the route. In the next run of that level
 ## it follows the level clock, and so stops in the pause and slows down with the game speed.
 ## It is only a picture: no body, no shadow, no sound. One draw call, at most MAX_TRIANGLES.
 ##
 ## A recording has a file of its own per level next to the save, see path_of(). A file that is
-## missing, damaged, too big or of another version, or that does not belong to the best time in the
-## save, is the same as no ghost. The save itself is never touched.
+## missing, damaged, too big or of another version is the same as no ghost. Routes with a new
+## boss keep their own ghost times alongside the older level records. The save is never touched.
 
 const SHADER := preload("res://shaders/ghost.gdshader")
 const PlayerModel := preload("res://scripts/player_model.gd")
+const BOSS_ROUTES: Array[String] = ["snow", "sky"]
 
 const RATE := 10
 const STEP := 1.0 / RATE
@@ -188,12 +189,17 @@ static func _pose_of(player: Node3D) -> int:
 
 
 func _on_level_completed(stats: Dictionary) -> void:
-	if stats.get("brave", false) or not stats.new_best:
+	var level: String = Game.level_id()
+	if stats.get("brave", false):
+		return
+	if level in BOSS_ROUTES:
+		if not _recording or (_best_level == level and not _best.is_empty() and _best.time <= float(stats.time)):
+			return
+	elif not stats.new_best:
 		return
 	if _recording and is_instance_valid(Game.player):
 		var place: Transform3D = Game.player.global_transform
 		_add_sample(place.origin, place.basis.get_euler().y, _pose_of(Game.player))
-	var level: String = Game.level_id()
 	_best = {}
 	_best_level = level
 	if _recording and _count(_data) >= 2:
@@ -203,14 +209,18 @@ func _on_level_completed(stats: Dictionary) -> void:
 	if not keep_files:
 		return
 	# The old one, if there is one, is not the best run any more.
-	if _best.is_empty() or not write_file(path_of(level), _best):
+	if level in BOSS_ROUTES:
+		if not _best.is_empty() and not write_file(path_of(level), _best):
+			forget()
+	elif _best.is_empty() or not write_file(path_of(level), _best):
 		_remove(path_of(level))
 
 
 # --- Files ---
 
 static func path_of(level: String) -> String:
-	return "%s_ghost_%s.bin" % [Game.SAVE_PATH.get_basename(), level]
+	var route := level + "_arena" if level in BOSS_ROUTES else level
+	return "%s_ghost_%s.bin" % [Game.SAVE_PATH.get_basename(), route]
 
 
 ## Removes the recordings of all levels. For Game.erase_save_files().
@@ -236,8 +246,13 @@ static func _remove(path: String) -> void:
 		DirAccess.remove_absolute(path)
 
 
-## Whether there is a recording of the best time that the save knows.
+## Whether there is a recording of the best time on the present route.
 func _find_best(level: String) -> bool:
+	if level in BOSS_ROUTES:
+		if _best_level != level or _best.is_empty():
+			_best = read_file(path_of(level))
+			_best_level = level
+		return not _best.is_empty()
 	var time: float = Game.level_record(level).best_time
 	if time <= 0.0:
 		return false

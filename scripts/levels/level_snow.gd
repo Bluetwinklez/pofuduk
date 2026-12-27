@@ -18,6 +18,7 @@ const GateScript := preload("res://scripts/things/gate.gd")
 const ChallengesScript := preload("res://scripts/things/challenges.gd")
 const ChallengeList := preload("res://scripts/things/challenge_list.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
+const Arena := preload("res://scripts/levels/arena_snow.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
 const CrumblePlateScript := preload("res://scripts/things/crumble_plate.gd")
@@ -32,8 +33,8 @@ const FALL_LOOK_AROUND := 28.0
 const FRIENDS_NEEDED := 3
 ## Enemies and crates farther away than this are not drawn.
 const SMALL_THINGS_RANGE := 50.0
-## Gold, silver, bronze in seconds, from the time of the test bot (tests/l_snow_run.gd): 53 s.
-const MEDAL_TIMES: Array[float] = [75.0, 140.0, 240.0]
+## Gold, silver, bronze in seconds, including the trip across the bridge and the fight.
+const MEDAL_TIMES: Array[float] = [110.0, 180.0, 290.0]
 
 const SPAWN := Vector3(0, 0, 8)
 
@@ -230,7 +231,13 @@ static func main_path() -> Array[Array]:
 	]
 	for i in CLIMB.size():
 		path.append([climb_step(i), "walk"])
-	path.append([Vector3(23, 37, -146.5), "wind", 4])
+	path.append([Arena.LANDING, "wind", 4])
+	path.append([Arena.PORCH, "walk"])
+	path.append([Arena.ENTRY, "walk"])
+	path.append([Arena.CENTER + Vector3.LEFT * 8.0, "boss"])
+	path.append([Arena.ENTRY, "walk"])
+	path.append([Arena.PORCH, "walk"])
+	path.append([Arena.LANDING, "walk"])
 	path.append([GOAL, "walk"])
 	return path
 
@@ -244,6 +251,7 @@ static func climb_step(index: int) -> Vector3:
 # --- Building -----------------------------------------------------------------------------------
 
 var landmark_position := SUMMIT_LIGHT
+var boss: Node3D
 var _coins := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _grounds: Array[Vector3] = []
@@ -305,6 +313,7 @@ func _collect_grounds() -> void:
 	for entry in ICE_SLABS:
 		_grounds.append(entry[0])
 	_grounds.append_array(PLATES)
+	_grounds.append(Arena.CENTER)
 
 
 ## The checkpoint can lie lower than the place of the fall: allow its height at once.
@@ -570,6 +579,7 @@ func _build_things() -> void:
 		_put(hint, "Hint%d" % i, HINTS[i][0])
 	_put(GateScript.new(), "Gate", GATE)
 	_put(GoalScript.new(), "Goal", GOAL)
+	boss = Arena.build(self, get_node(^"Goal") as Area3D, CHECKPOINTS.size())
 	for i in TREASURES.size():
 		var treasure := TreasureScript.new()
 		treasure.index = i

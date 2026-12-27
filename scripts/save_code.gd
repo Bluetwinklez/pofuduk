@@ -6,6 +6,7 @@ extends RefCounted
 const Challenges := preload("res://scripts/things/challenge_list.gd")
 const Goals := preload("res://scripts/goals.gd")
 const Album := preload("res://scripts/album.gd")
+const BossPrize := preload("res://scripts/things/boss_prize.gd")
 const VERSION := "PF1"
 const MAX_CODE := 24000
 const MAX_RAW := 48000
@@ -13,7 +14,7 @@ const MAX_BANK := 10000000
 const MAX_TIME := 604800.0
 const KEYS: Array[String] = ["best_time", "best_friends", "bank", "character", "level", "levels",
 	"hat", "hats", "face", "neck", "back", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
-	"album"]
+	"album", "bosses"]
 
 
 ## Missing fields of older saves keep their defaults; the first single-level record migrates too.
@@ -127,6 +128,11 @@ static func validate(data: Variant) -> Dictionary:
 	var ids: Array = Game.LEVELS.map(func(one: Dictionary) -> String: return one.id)
 	for key: String in ["levels", "brave", "level_coins", "challenges"]:
 		if not _keys(out[key], ids):
+			return {}
+	if not _keys(out.bosses, BossPrize.LEVELS):
+		return {}
+	for id: String in out.bosses:
+		if not out.bosses[id] is bool or not out.bosses[id]:
 			return {}
 	var treasures := 0
 	for id: String in out.levels:

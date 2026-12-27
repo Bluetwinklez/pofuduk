@@ -5,6 +5,7 @@ const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
+const Calm := preload("res://scripts/motion.gd")
 const GROUP := &"checkpoints"
 const FLAG_SIDE := Vector3(2.2, 0, 0)
 ## Until it is taken the new cloth hangs beside the pole, tail down; then it swings out on top.
@@ -91,7 +92,7 @@ func _tint_foot(pole: MeshInstance3D) -> void:
 
 ## The cloth waves a little around its middle.
 func _process(_delta: float) -> void:
-	_flag.rotation.y = sin(Time.get_ticks_msec() / 260.0 + order) * 0.12
+	_flag.rotation.y = 0.0 if Calm.reduced() else sin(Time.get_ticks_msec() / 260.0 + order) * 0.12
 
 
 func _on_body_entered(_body: Node3D) -> void:
@@ -110,6 +111,13 @@ func _on_body_entered(_body: Node3D) -> void:
 
 func _raise_flag() -> void:
 	_flag.material_override = null if _new_cloth else Parts.material(&"gold")
+	if Calm.reduced():
+		_flag.position.y = 2.25
+		if _new_cloth:
+			_flag.position.x = FLAG_SIDE.x + 0.6
+			_flag.rotation.z = 0.0
+			_flag.scale = Vector3.ONE
+		return
 	Fx.checkpoint(self, global_position + global_basis * (FLAG_SIDE + Vector3.UP * 2.2))
 	var tween := create_tween()
 	tween.tween_property(_flag, "position:y", 2.25, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

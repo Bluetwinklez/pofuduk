@@ -13,6 +13,8 @@ const ROUTE_FIELDS := {
 	"sail_wheel": ["period"],
 	"ball_lane": ["from", "to", "speed", "period", "phase", "bursts"],
 	"boss": ["center", "arena_radius"],
+	"boss_snow": ["center", "arena_radius"],
+	"boss_sky": ["center", "arena_radius"],
 	"lantern_field": ["lit", "platforms", "lanterns"],
 	"cave_resonator": ["duration", "steps"],
 	"cave_cap": ["landing"],

@@ -283,6 +283,7 @@ var save := {
 	# album: the stickers, see scripts/album.gd.
 	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
 	"brave": {}, "progress_backup": {}, "album": {},
+	"bosses": {},
 }
 
 ## The save of a new player.
