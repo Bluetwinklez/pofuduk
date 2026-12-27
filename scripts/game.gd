@@ -25,6 +25,8 @@ signal shake(amount: float)
 signal character_changed(id: String)
 ## A worn slot changed. The argument remains the current head id for old listeners.
 signal hat_changed(id: String)
+signal trail_changed
+signal village_treats_changed
 ## Coins in the wallet (kept between runs, spent on hats).
 signal bank_changed(bank: int)
 ## A setting changed (see SETTING_DEFAULTS).
@@ -311,6 +313,7 @@ var save := {
 	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
 	"brave": {}, "progress_backup": {}, "album": {},
 	"bosses": {}, "coats": {},
+	"outfit_presets": [{}, {}, {}], "daily_wish": {}, "trail": "", "village_treats": {},
 }
 
 ## The save of a new player.
@@ -1172,6 +1175,27 @@ func clear_wear(slots: Array[String] = WEAR_SLOTS) -> void:
 	if changed:
 		_save()
 		hat_changed.emit(hat_id())
+
+
+## Apply the complete look before saving or asking the player and previews to rebuild.
+func apply_outfit(animal: String, outfit: Dictionary) -> bool:
+	if animal.is_empty() or character_name(animal).is_empty() or not character_free(animal):
+		return false
+	for slot: String in WEAR_SLOTS:
+		var id: Variant = outfit.get(slot, "")
+		if not id is String or not owns_wear(slot, id):
+			return false
+	var animal_changed: bool = animal != character_id() or not _preview.is_empty()
+	_preview = ""
+	save.character = animal
+	for slot: String in WEAR_SLOTS:
+		save[WEAR_KEYS[slot]] = outfit.get(slot, "")
+	_save()
+	if animal_changed:
+		character_changed.emit(animal)
+	else:
+		hat_changed.emit(hat_id())
+	return true
 
 
 ## Resolves old acc only when the destination did not already have a slot key.

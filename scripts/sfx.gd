@@ -47,6 +47,7 @@ var ui_volume := 1.0
 ## name -> AudioStreamWAV
 var streams: Dictionary = {}
 var _fountain_water: AudioStreamWAV
+var _village_box: AudioStreamWAV
 var music_stream: AudioStreamWAV
 var music_player: AudioStreamPlayer
 ## True once the game has reached PLAYING (browsers need a user tap before audio).
@@ -171,6 +172,22 @@ func fountain_water() -> AudioStreamWAV:
 		_fountain_water.loop_begin = 0
 		_fountain_water.loop_end = length
 	return _fountain_water
+
+
+## A quiet metal-comb phrase for the village's positional music box.
+func village_music_box() -> AudioStreamWAV:
+	if _village_box == null:
+		var phrase := PackedFloat32Array()
+		phrase.resize(roundi(3.6 * RATE))
+		var notes: Array[int] = [69, 76, 74, 66, 73, 78, 76, 69]
+		var starts: Array[float] = [0.0, 0.32, 0.65, 1.02, 1.37, 1.87, 2.32, 2.83]
+		for i: int in notes.size():
+			var freq: float = 440.0 * pow(2.0, (notes[i] - 69) / 12.0)
+			_bell(phrase, starts[i], 0.62, freq, 0.26, 0.33, 4.1)
+		_village_box = _to_wav(phrase, RATE)
+		_village_box.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_village_box.loop_end = phrase.size()
+	return _village_box
 
 
 func set_volumes(music: float, sound: float, ui := 1.0) -> void:

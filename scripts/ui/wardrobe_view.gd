@@ -2,11 +2,14 @@ extends Control
 ## The preview has its own world. The scrolling inventory contains only controls.
 
 const Anim := preload("res://scripts/ui/ui_anim.gd")
+const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const ModelFace := preload("res://scripts/model_face.gd")
 const Motion := preload("res://scripts/motion.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const ExtraView := preload("res://scripts/ui/wardrobe_extras.gd")
+const WearTrail := preload("res://scripts/things/wear_trail.gd")
 
 const ATLAS_PATH := "res://textures/wear_icons.png"
 const ATLAS_COLUMNS := 9
@@ -28,6 +31,8 @@ var scroll: ScrollContainer
 var grid: GridContainer
 var back_button: Button
 var clear_button: Button
+var extras_button: Button
+var extras: ExtraView
 
 var _entries: Array[Dictionary] = []
 ## Slot -> its cells, made once and only shown or hidden afterwards.
@@ -42,6 +47,8 @@ var _world: SubViewport
 var _camera: Camera3D
 var _turntable: Node3D
 var _animal: ModelFace
+var _trail: WearTrail
+var _trail_phase := 0.0
 var _frame: Panel
 var _pointer: int = -2  # -2 idle, -1 mouse, or a touch index
 var _down: Vector2
@@ -91,6 +98,11 @@ func build(hud: CanvasLayer) -> void:
 	hud._set_icon(back_button, &"back", 32)
 	clear_button = hud._button(self, "Hepsini çıkar", Vector2(315, 72), Game.clear_wear)
 	clear_button.resized.connect(func() -> void: clear_button.position.x = size.x - 60.0 - clear_button.size.x)
+	extras_button = hud._button(self, "Ekstralar", Vector2(166, 72), _toggle_extras)
+	extras_button.add_theme_font_size_override("font_size", 28)
+	extras = ExtraView.new()
+	add_child(extras)
+	extras.build(hud, extras_button, back_button)
 	visibility_changed.connect(_visibility_changed)
 
 
@@ -125,6 +137,8 @@ func _build_preview() -> void:
 	_turntable = Node3D.new()
 	_turntable.rotation.y = 0.25
 	_world.add_child(_turntable)
+	_trail = WearTrail.new()
+	_world.add_child(_trail)
 
 
 func lay_out(room: Vector2) -> void:
@@ -143,10 +157,13 @@ func lay_out(room: Vector2) -> void:
 	var rows: int = maxi(1, floori((room.y - 220.0 - 2 * EDGE + GAP) / (CELL + GAP)))
 	scroll.position = Vector2(right, 108)
 	scroll.size = Vector2(grid_width, rows * (CELL + GAP) - GAP + 2 * EDGE)
+	extras.position = Vector2(right, 24)
+	extras.size = Vector2(grid_width, room.y - 132.0)
 	_frame.position = Vector2(SIDE, 108)
 	_frame.size = Vector2(preview_width, room.y - 218.0)
 	_camera.size = maxf(2.05, 1.6 * _frame.size.y / preview_width)
 	back_button.position = Vector2(SIDE, room.y - 96.0)
+	extras_button.position = back_button.position + Vector2(back_button.size.x + 12.0, 0)
 	# Held by its right edge: a longer translation grows to the left, never into the notch.
 	clear_button.position = Vector2(room.x - SIDE - clear_button.size.x, room.y - 96.0)
 	_link_focus()
@@ -162,9 +179,29 @@ func _keep_focus_visible() -> void:
 
 
 func open() -> void:
+	_show_extras(false)
 	turn_to("head")
 	refresh_preview()
 	Anim.slide_in(_frame, Vector2(-28, 0))
+
+
+func _toggle_extras() -> void:
+	_show_extras(not extras.visible)
+	extras_button.grab_focus()
+
+
+func _show_extras(shown: bool) -> void:
+	_pointer = -2
+	_down_cell = null
+	_bar.box.visible = not shown
+	scroll.visible = not shown
+	clear_button.visible = not shown
+	extras_button.text = "Kıyafetler" if shown else "Ekstralar"
+	if shown:
+		extras.open()
+	else:
+		extras.hide()
+		_link_focus()
 
 
 func turn_to(next_slot: String) -> void:
@@ -205,6 +242,7 @@ func _fill(page_slot: String, count: int) -> void:
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.focus_mode = Control.FOCUS_ALL
 		cell.pressed.connect(_choose.bind(id))
+		cell.draw.connect(_draw_mark.bind(cell))
 		grid.add_child(cell)
 		page.append(cell)
 		var label := Label.new()
@@ -220,6 +258,11 @@ func _fill(page_slot: String, count: int) -> void:
 		label.position = Vector2(3, 5)
 		label.size = Vector2(CELL - 6, CELL - 20)
 		_add_icon(cell, label, entry)
+
+
+func _draw_mark(cell: Button) -> void:
+	if cell.get_meta(&"selected", false):
+		Atlas.icon(cell, &"check", Vector2(CELL - 19, 18), 23)
 
 
 ## A few cells a frame until every page is there, so that opening does not hitch.
@@ -299,23 +342,26 @@ func cell_for(id: String) -> Button:
 
 
 func refresh() -> void:
+	extras.refresh()
+	var worn: String = Game.wear_id(slot)
 	for i: int in cells.size():
 		var cell: Button = cells[i]
 		var entry: Dictionary = _entries[i]
 		var id: String = entry.id
-		var selected: bool = Game.wear_id(slot) == id
+		var selected: bool = worn == id
 		var label: Label = cell.get_node("Caption")
 		var title: String = Game.tr(entry.name)
 		var status: String = ""
 		if not Game.owns_wear(slot, id):
 			status = Game.tr("Kilitli") if entry.get("earned", false) else Game.tr("%d altın") % int(entry.price)
 		cell.tooltip_text = title if status.is_empty() else title + "\n" + status
-		cell.accessibility_name = cell.tooltip_text
+		cell.accessibility_name = Game.tr("%s • Üzerinde") % cell.tooltip_text if selected else cell.tooltip_text
 		label.text = cell.tooltip_text if _atlas != null and not id.is_empty() else title
 		_place_caption(cell, not status.is_empty())
 		if cell.has_meta(&"selected") and cell.get_meta(&"selected") == selected:
 			continue
 		cell.set_meta(&"selected", selected)
+		cell.queue_redraw()
 		var look: Array = _look(selected)
 		for style: String in ["normal", "hover", "pressed"]:
 			cell.add_theme_stylebox_override(style, look[0])
@@ -364,6 +410,7 @@ func _visibility_changed() -> void:
 		return
 	_pointer = -2
 	_down_cell = null
+	_trail.clear()
 	if is_instance_valid(_animal):
 		_animal.free()
 		_animal = null
@@ -374,15 +421,18 @@ func _process(delta: float) -> void:
 		_warm()
 	if is_visible_in_tree() and not Motion.reduced():
 		_turntable.rotate_y(delta * 0.65)
+		_trail_phase = fposmod(_trail_phase + delta * 2.8, TAU)
+		var point := Vector3(sin(_trail_phase) * 0.60, 0.18 + absf(cos(_trail_phase)) * 0.52, -0.55)
+		_trail.sample(delta, point, true)
 
 
 func _link_focus() -> void:
-	if cells.is_empty():
+	if cells.is_empty() or extras.visible:
 		return
 	var order: Array[Button] = []
 	order.append_array(tabs)
 	order.append_array(cells)
-	order.append_array([clear_button, back_button])
+	order.append_array([clear_button, extras_button, back_button])
 	for i: int in order.size():
 		var button: Button = order[i]
 		button.focus_next = button.get_path_to(order[posmod(i + 1, order.size())])
@@ -405,9 +455,13 @@ func _link_focus() -> void:
 		cell.focus_neighbor_top = cell.get_path_to(up)
 		cell.focus_neighbor_bottom = cell.get_path_to(down)
 	clear_button.focus_neighbor_top = clear_button.get_path_to(cells[-1])
-	clear_button.focus_neighbor_left = clear_button.get_path_to(back_button)
+	clear_button.focus_neighbor_left = clear_button.get_path_to(extras_button)
+	extras_button.focus_neighbor_left = extras_button.get_path_to(back_button)
+	extras_button.focus_neighbor_right = extras_button.get_path_to(clear_button)
+	extras_button.focus_neighbor_top = extras_button.get_path_to(cells[0])
+	extras_button.focus_neighbor_bottom = extras_button.get_path_to(extras_button)
 	back_button.focus_neighbor_top = back_button.get_path_to(cells[0])
-	back_button.focus_neighbor_right = back_button.get_path_to(clear_button)
+	back_button.focus_neighbor_right = back_button.get_path_to(extras_button)
 
 
 ## Catch the original pointer events before the buttons or synthesized mouse/touch see them.
@@ -437,9 +491,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _cell_rect() -> Rect2:
-	var rect: Rect2 = scroll.get_global_rect()
+	var rect: Rect2 = _active_scroll().get_global_rect()
 	rect.size.x -= GUTTER * get_global_transform_with_canvas().get_scale().x
 	return rect
+
+
+func _active_scroll() -> ScrollContainer:
+	return extras if extras.visible else scroll
 
 
 func _pointer_button(index: int, point: Vector2, pressed: bool) -> void:
@@ -448,7 +506,7 @@ func _pointer_button(index: int, point: Vector2, pressed: bool) -> void:
 			return
 		_pointer = index
 		_down = point
-		_start_scroll = scroll.scroll_vertical
+		_start_scroll = _active_scroll().scroll_vertical
 		_dragged = false
 		_down_cell = _at(point)
 	elif index == _pointer:
@@ -456,7 +514,7 @@ func _pointer_button(index: int, point: Vector2, pressed: bool) -> void:
 		var cell: Button = _down_cell
 		_pointer = -2
 		_down_cell = null
-		if not _dragged and is_instance_valid(cell) and _at(point) == cell:
+		if not _dragged and is_instance_valid(cell) and not cell.disabled and _at(point) == cell:
 			cell.grab_focus()
 			cell.pressed.emit()
 	else:
@@ -468,13 +526,14 @@ func _pointer_move(point: Vector2) -> void:
 	var shift: Vector2 = (point - _down) / get_global_transform_with_canvas().get_scale()
 	_dragged = _dragged or shift.length() >= DRAG_DISTANCE
 	if _dragged:
-		scroll.scroll_vertical = _start_scroll - roundi(shift.y)
+		_active_scroll().scroll_vertical = _start_scroll - roundi(shift.y)
 	get_viewport().set_input_as_handled()
 
 
 func _at(point: Vector2) -> Button:
 	if _cell_rect().has_point(point):
-		for cell: Button in cells:
+		var shown: Array[Button] = extras.buttons if extras.visible else cells
+		for cell: Button in shown:
 			if cell.get_global_rect().has_point(point):
 				return cell
 	return null
