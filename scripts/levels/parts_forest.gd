@@ -39,7 +39,7 @@ const CAP_SOLID := 0.93
 const STEM_LENGTH := 16.0
 
 static var _glow: StandardMaterial3D
-## "model|tint" -> {node name: [matt ArrayMesh or null, glow ArrayMesh or null]}
+## "model|tint" -> {node name: [legacy matt, glow, baked matt]}, with null for absent meshes.
 static var _nodes := {}
 static var _whole := {}
 
@@ -109,7 +109,7 @@ static func painted(source: Mesh, color: Color) -> ArrayMesh:
 	return mesh
 
 
-## Meshes of a model by node name: [matt, glow] each. `cap_color` replaces the material "cap".
+## Meshes by node name. `cap_color` replaces the legacy material "cap".
 static func model_nodes(model_name: String, cap_color := Color.TRANSPARENT) -> Dictionary:
 	var id := "%s|%s" % [model_name, cap_color.to_html()]
 	if not _nodes.has(id):
@@ -118,12 +118,24 @@ static func model_nodes(model_name: String, cap_color := Color.TRANSPARENT) -> D
 
 
 static func _load_nodes(path: String, cap_color: Color) -> Dictionary:
-	var out := {}
 	if not ResourceLoader.exists(path):
 		push_warning("missing model " + path)
+		return {}
+	var scene := load(path) as PackedScene
+	return {} if scene == null else _nodes_from_scene(scene, cap_color, path.get_file().get_basename())
+
+
+static func _nodes_from_scene(scene: PackedScene, cap_color: Color, model_name: String) -> Dictionary:
+	var out: Dictionary = {}
+	var root := scene.instantiate()
+	if root == null:
 		return out
-	var root := (load(path) as PackedScene).instantiate()
-	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+	var nodes := root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		nodes.push_front(root)
+	for node: MeshInstance3D in nodes:
+		if node.mesh == null:
+			continue
 		var xform := node.transform
 		var above := node.get_parent()
 		while above is Node3D:
@@ -131,17 +143,29 @@ static func _load_nodes(path: String, cap_color: Color) -> Dictionary:
 			above = above.get_parent()
 		var matt: Array[Array] = []
 		var glow: Array[Array] = []
+		var baked: Array[Array] = []
 		for surface in node.mesh.get_surface_count():
 			var mat := node.mesh.surface_get_material(surface) as BaseMaterial3D
-			var color := mat.albedo_color if mat else Color.WHITE
 			var mat_name := mat.resource_name if mat else ""
+			var arrays := node.mesh.surface_get_arrays(surface)
+			var one := ArrayMesh.new()
+			var coloured := Parts._has_vertex_colors(arrays, model_name, mat)
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, Parts._srgb_arrays(arrays, mat) if coloured else arrays)
+			if coloured:
+				(glow if mat_name.begins_with("glow") else baked).append([one, &"", xform])
+				continue
+			if node == root:
+				continue
+			var color := mat.albedo_color if mat else Color.WHITE
 			if mat_name == "cap" and cap_color.a > 0.0:
 				color = cap_color
 			color.a = Parts.MODEL_ALPHA
-			var one := ArrayMesh.new()
-			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, node.mesh.surface_get_arrays(surface))
 			(glow if mat_name.begins_with("glow") else matt).append([painted(one, color), &"", xform])
-		out[String(node.name)] = [null if matt.is_empty() else Parts.merge(matt), null if glow.is_empty() else Parts.merge(glow)]
+		var pair: Array = [null if matt.is_empty() else Parts.merge(matt), null if glow.is_empty() else Parts.merge(glow)]
+		if not baked.is_empty():
+			pair.append(Parts.merge(baked))
+		if node != root or not (baked.is_empty() and glow.is_empty()):
+			out[String(node.name)] = pair
 	root.free()
 	return out
 
@@ -158,15 +182,27 @@ static func _softened(model_name: String, mesh: ArrayMesh) -> ArrayMesh:
 static func model_pair(model_name: String, cap_color := Color.TRANSPARENT) -> Array:
 	var id := "%s|%s" % [model_name, cap_color.to_html()]
 	if not _whole.has(id):
-		var matt: Array[Array] = []
-		var glow: Array[Array] = []
-		for pair: Array in model_nodes(model_name, cap_color).values():
-			if pair[0]:
-				matt.append([pair[0], &"", Transform3D.IDENTITY])
-			if pair[1]:
-				glow.append([pair[1], &"", Transform3D.IDENTITY])
-		_whole[id] = [null if matt.is_empty() else _softened(model_name, Parts.merge(matt)), null if glow.is_empty() else Parts.merge(glow)]
+		_whole[id] = _combine_nodes(model_name, model_nodes(model_name, cap_color))
 	return _whole[id]
+
+
+static func _combine_nodes(model_name: String, nodes: Dictionary) -> Array:
+	var matt: Array[Array] = []
+	var glow: Array[Array] = []
+	var baked: Array[Array] = []
+	for pair: Array in nodes.values():
+		if pair[0] != null:
+			matt.append([pair[0], &"", Transform3D.IDENTITY])
+		if pair[1] != null:
+			glow.append([pair[1], &"", Transform3D.IDENTITY])
+		if pair.size() > 2:
+			baked.append([pair[2], &"", Transform3D.IDENTITY])
+	var base: ArrayMesh = null if matt.is_empty() else _softened(model_name, Parts.merge(matt))
+	if not baked.is_empty():
+		if base != null:
+			baked.push_front([base, &"", Transform3D.IDENTITY])
+		base = baked[0][0] if baked.size() == 1 else Parts.merge(baked)
+	return [base, null if glow.is_empty() else Parts.merge(glow)]
 
 
 ## A whole model as one mesh with one or two surfaces, for things that move on their own.

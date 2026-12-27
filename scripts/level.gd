@@ -20,6 +20,7 @@ const SpringScript := preload("res://scripts/things/spring.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
 const ChallengesScript := preload("res://scripts/things/challenges.gd")
+const ChallengeList := preload("res://scripts/things/challenge_list.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HazardScript := preload("res://scripts/things/hazard.gd")
@@ -224,6 +225,7 @@ var _coins := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _sails: MeshInstance3D
 var _cover := 0.93
+var landmark_position := GOAL + Vector3.UP * 5.0
 
 
 func _ready() -> void:
@@ -233,8 +235,10 @@ func _ready() -> void:
 	Game.medal_times = MEDAL_TIMES.duplicate()
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	_build_sky()
+	var legs := _route()
+	var openings := _kerb_openings(legs)
 	for section: String in SECTIONS:
-		_section(section)
+		_section(section, legs, openings)
 	Parts.share_shadows(self, SHADOW_GROUPS)
 	_build_water()
 	_build_sails()
@@ -262,11 +266,11 @@ func _process(delta: float) -> void:
 
 
 ## Each section is one merged mesh, so what is behind the camera is not drawn.
-func _section(section_name: String) -> void:
+func _section(section_name: String, legs: Array[PackedVector3Array], openings: Array[PackedVector3Array]) -> void:
 	var parts := Parts.new(self, "Island" + section_name)
-	parts.route = _route()
+	parts.route = legs
 	for key: String in SECTIONS[section_name]:
-		parts.land(ISLANDS[key])
+		parts.land(ISLANDS[key], key, openings)
 		if key in ["massif", "crown"]:
 			continue
 		_dress(parts, key)
@@ -344,12 +348,47 @@ const SIGNS: Array[Array] = [
 ]
 
 
-## Bushes, mushrooms, logs, fences and signs. No collision, so they stay near the rims and
-## away from the path and from everything that can be used.
-func _decorate(parts: Parts, key: String) -> void:
+func _signs(parts: Parts, key: String) -> void:
 	for entry in SIGNS:
 		if _room(entry[0], key) > 0.0:
 			parts.prop("sign", Parts.at(entry[0], Vector3.ONE, Vector3(0, deg_to_rad(entry[1]), 0)))
+
+
+func _kerb_openings(legs: Array[PackedVector3Array]) -> Array[PackedVector3Array]:
+	var openings := legs.duplicate()
+	for crossing: Array in [BRIDGES[0], BRIDGES[1], BRIDGES[2], ROCK_ARCH]:
+		var a: Vector3 = crossing[0]
+		var b: Vector3 = crossing[1]
+		var along := (b - a).slide(Vector3.UP).normalized()
+		var across := along.cross(Vector3.UP) * float(crossing[2]) * 0.5
+		for side: float in [-1.0, 1.0]:
+			openings.append(PackedVector3Array([a - along * 1.5 + across * side, b + along * 1.5 + across * side]))
+	# The dive island, the waterfall cave, the loft shortcut and the tower leap.
+	openings.append(PackedVector3Array([Vector3(-8.6, 2.4, -86), Vector3(-24.25, 2.4, -84.4)]))
+	openings.append(PackedVector3Array([FALL.top, TREASURES[0]]))
+	openings.append(PackedVector3Array([Vector3(7, 6, -54.5), ISLAND_TOP.pillar_a, ISLAND_TOP.pillar_b, Vector3(6, 2.4, -81)]))
+	openings.append(PackedVector3Array([Vector3(19, 13.4, -182), spiral_step(2), spiral_step(3)]))
+	openings.append(PackedVector3Array([Vector3(34, 13.4, -172), spiral_step(0), spiral_step(1)]))
+	for spot in _busy_spots():
+		openings.append(PackedVector3Array([spot]))
+	for spot in _challenge_spots():
+		openings.append(PackedVector3Array([spot]))
+	return openings
+
+
+func _challenge_spots() -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	for entry: Dictionary in ChallengeList.of("meadow"):
+		spots.append(entry.post)
+		for spot: Vector3 in entry.get("marks", entry.get("drops", [])):
+			spots.append(spot)
+	return spots
+
+
+## Bushes, mushrooms, logs, fences and signs. No collision, so they stay near the rims and
+## away from the path and from everything that can be used.
+func _decorate(parts: Parts, key: String) -> void:
+	_signs(parts, key)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	var kinds: Array[String] = ["fence", "bush", "mushroom", "fence", "log", "fence", "bush"]
@@ -380,7 +419,14 @@ func _decorate(parts: Parts, key: String) -> void:
 		# Fences follow the edge; the rest is turned freely.
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
-		parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
+		if kind == "fence":
+			var pose := Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0))
+			if key in ["start", "foot"]:
+				parts.front_fence(pose)
+			else:
+				parts.prop("fence", pose)
+		else:
+			parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
 		busy.append(pos)
 		placed += 1
 
@@ -515,6 +561,12 @@ func _build_things() -> void:
 		var checkpoint := CheckpointScript.new()
 		checkpoint.order = i
 		_put(checkpoint, "Checkpoint%d" % (i + 1), CHECKPOINTS[i][0], CHECKPOINTS[i][1])
+		if not Parts.MEADOW_NEW["flag_pole"]:
+			for child in checkpoint.get_children():
+				var pole := child as MeshInstance3D
+				if pole != null and pole.position == CheckpointScript.FLAG_SIDE:
+					pole.mesh = Parts.old_meadow_prop("flag_pole")
+					break
 	for i in MOVERS.size():
 		var mover := MovingPlatformScript.new()
 		mover.name = "Mover%d" % i
@@ -691,7 +743,12 @@ func _scatter_plants() -> void:
 					if _room(spot, key) > 0.4:
 						flowers.append(Parts.at(spot, Vector3.ONE * _rng.randf_range(0.8, 1.3), Vector3(0, _rng.randf() * TAU, 0)))
 	var tuft := Parts.model("grass_tuft")
-	_multimesh("Grass", tuft if tuft else _grass_mesh(), grass)
+	# Quiet ground: two tufts of three. Thinned here, so that the random sequence stays.
+	var thinned: Array[Transform3D] = []
+	for i in grass.size():
+		if i % 3 != 0:
+			thinned.append(grass[i])
+	_multimesh("Grass", tuft if tuft else _grass_mesh(), thinned)
 	var colors: Array[Color] = [Color(1, 0.95, 0.6), Color(1, 0.6, 0.7), Color(0.95, 0.95, 1), Color(0.75, 0.6, 1)]
 	var daisy := _daisy_mesh()
 	_multimesh("Flowers", daisy if daisy else _flower_mesh(), flowers, colors)
@@ -856,10 +913,36 @@ func _build_backdrop() -> void:
 	var peak := Parts.cylinder(0.12, 1.0, 1.0, 7)
 	peak.material = _unshaded(Color(0.66, 0.81, 0.93))
 	_multimesh("Backdrop", peak, places)
+	if Parts.MEADOW_NEW["far"] and _build_far_meadow():
+		return
 	var far: Array[Transform3D] = []
 	for entry in FAR_ISLANDS:
 		far.append(Parts.at(entry[0], Vector3.ONE * entry[1], Vector3(0, entry[0].x, 0)))
 	_multimesh("FarIslands", Parts.far_island(Color(0.72, 0.87, 0.96)), far)
+
+
+func _build_far_meadow() -> bool:
+	var models: Array[ArrayMesh] = [Parts.model("meadow_far_a"), Parts.model("meadow_far_b"), Parts.model("meadow_far_c")]
+	if models.has(null):
+		return false
+	var pieces: Array[Array] = []
+	for i in FAR_ISLANDS.size():
+		var entry: Array = FAR_ISLANDS[i]
+		var center: Vector3 = entry[0]
+		var size: float = entry[1]
+		pieces.append([models[i % models.size()], &"", Parts.at(center, Vector3(1.0, 0.65, 0.84) * size, Vector3(0, center.x, 0))])
+	var oak := Parts.model("meadow_oak_crown_far")
+	if oak != null:
+		# Beyond and to the left of the course, lower than the playable oak crown.
+		var spot := Vector3(-60.0, 23.9, -170.0)
+		pieces.append([Parts.cylinder(1.32, 1.85, 4.8, 7), &"wood_dark", Parts.at(spot + Vector3.UP * 2.4)])
+		pieces.append([oak, &"", Parts.at(spot + Vector3.UP * 4.35, Vector3.ONE * 0.92)])
+	var node := MeshInstance3D.new()
+	node.name = "FarIslands"
+	node.mesh = Parts.merge(pieces)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return true
 
 
 ## Distant islands: position, size.

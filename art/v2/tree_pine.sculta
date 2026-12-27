@@ -1,0 +1,8 @@
+
+def _eave(r,x,y) = [(x+r*(1+0.13*cos(i*pi))*cos(i*pi/4),y+r*(1+0.13*cos(i*pi))*sin(i*pi/4)) for i in range(8)]
+trunk = cone(0.49,0.28,1.7,segs=6,z0=0) | mat("bark",color=(0.63,0.35,0.21))
+lower = loft([(1.02,_eave(1.4,0,0)),(1.29,_eave(1.47,-0.04,0)),(2.53,_eave(0.52,0.04,0.04))]) | rot(0,-2,0) | mat("fir",color=(0.17,0.48,0.28)) | group("needles_sway")
+middle = loft([(1.96,_eave(1.18,0.02,0.02)),(2.23,_eave(1.26,0,0.02)),(3.62,_eave(0.45,-0.08,0.04))]) | rot(1,3,15) | mat("fir",color=(0.23,0.57,0.31)) | group("needles_sway")
+peak = revolve([(0,2.92),(0.93,2.98),(1.00,3.25),(0.50,3.96),(0,4.72)],segs=8) | rot(-2,-2,23) | move(-0.10,0.03,0) | mat("fir",color=(0.32,0.65,0.39)) | group("needles_sway")
+far_trunk = cone(0.45,0,1.9,segs=3,z0=0) | mat("bark",color=(0.63,0.35,0.21))
+far_needles = revolve([(0,0.96),(1.50,1.05),(0.98,2.27),(0.64,3.30),(0,4.72)],segs=3) | mat("fir",color=(0.27,0.58,0.34))
