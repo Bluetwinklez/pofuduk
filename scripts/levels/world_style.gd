@@ -26,11 +26,12 @@ const ROWS := {
 		"crest": Vector3(0.85, 0.48, 0.06), "far_motif": &"star",
 	},
 	"forest": {
-		"seed": 1503, "ground": Color("2fa58a"), "ground_shade": Color("1e7f78"), "lip": Color("7fc89f"),
-		"rock": Color("6b4a7a"), "rock_base": Color("3d345a"), "path": Color("b8734f"), "wood": Color("99694f"),
-		"accent": Color("7cf5d0"), "crest_tint": Color("b770a8"), "horizon": Color("79769f"),
-		"depth": Vector2(1.65, 5.2), "wedges": 8, "kerb_model": 0, "stone_density": 0.9,
-		"crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
+		"seed": 1503, "ground": Color("639e67"), "ground_shade": Color("43836a"), "lip": Color("64a881"),
+		"rock": Color("885980"), "rock_base": Color("654562"), "path": Color("d5b49b"), "wood": Color("9a644c"),
+		"soil": Color("ac765a"), "accent": Color("7cf5d0"),
+		"lip_width": 0.21, "lip_tongues": Vector2(0.18, 0.44), "depth": Vector2(1.65, 5.2),
+		"wedges": 8, "kerb_model": 0, "stone_density": 0.9, "crest_tint": Color("b770a8"),
+		"horizon": Color("79769f"), "crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
 	},
 	"desert": {
 		"seed": 1504, "ground": Color("f2c078"), "ground_shade": Color("dfab70"), "lip": Color("f8d399"),
