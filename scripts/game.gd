@@ -53,6 +53,10 @@ const TouchPlaces := preload("res://scripts/ui/touch_places.gd")
 
 enum State { TITLE, PLAYING, PAUSED, WON }
 
+## Development stage: every animal, hat, accessory, dance, level and brave run is open and free.
+## None of this is written into the save: set it to false and the old rules are back.
+var everything_open := true
+
 ## Selectable animals. All play the same; only the look differs.
 const CHARACTERS: Array[Dictionary] = [
 	{"id": "chick", "name": "Civciv"},
@@ -271,6 +275,8 @@ func _ready() -> void:
 	album = load("res://scripts/album.gd").new()
 	album.name = "Album"
 	add_child(album)
+	# After the album: it knows what full pages have given.
+	_drop_unowned_wear()
 
 
 func _process(delta: float) -> void:
@@ -601,7 +607,7 @@ func collect_treasure(index: int) -> bool:
 	treasure_collected.emit(index, level_treasures())
 	for id: String in CHARACTER_TREASURES:
 		var needed: int = CHARACTER_TREASURES[id]
-		if before < needed and total_treasures() >= needed:
+		if not everything_open and before < needed and total_treasures() >= needed:
 			character_unlocked.emit(id)
 	return true
 
@@ -631,7 +637,7 @@ func max_treasures() -> int:
 
 func level_unlocked(id: String) -> bool:
 	var needs: String = level_entry(id).needs
-	return needs == "" or level_record(needs).done
+	return everything_open or needs == "" or level_record(needs).done
 
 
 ## Id of the level after the current one, "" when this is the last.
@@ -647,7 +653,7 @@ func next_level_id() -> String:
 func set_level(id: String, start := false, as_brave := false, title_card := false) -> bool:
 	if not _level_exists(id) or not level_unlocked(id):
 		return false
-	if as_brave and (not start or not level_record(id).done):
+	if as_brave and (not start or not (everything_open or level_record(id).done)):
 		return false
 	brave = as_brave
 	save.level = id
@@ -896,6 +902,8 @@ func hat_entry(id: String) -> Dictionary:
 
 
 func owns_hat(id: String) -> bool:
+	if everything_open:
+		return id == "" or not hat_entry(id).is_empty()
 	return id == "" or save.hats.has(id) or (album != null and album.has_reward("hat", id))
 
 
@@ -932,6 +940,8 @@ func acc_entry(id: String) -> Dictionary:
 
 
 func owns_acc(id: String) -> bool:
+	if everything_open:
+		return id == "" or not acc_entry(id).is_empty()
 	return id == "" or save.accs.has(id) or (album != null and album.has_reward("acc", id))
 
 
@@ -1069,11 +1079,17 @@ func shown_character_id() -> String:
 
 ## Treasures still missing for an animal, 0 when it can be played.
 func character_missing(id: String) -> int:
-	return maxi(int(CHARACTER_TREASURES.get(id, 0)) - total_treasures(), 0)
+	return 0 if everything_open else maxi(int(CHARACTER_TREASURES.get(id, 0)) - total_treasures(), 0)
 
 
 func character_free(id: String) -> bool:
 	return character_missing(id) == 0
+
+
+## The treasures in hand are enough for this animal, whatever everything_open says: what is saved
+## as progress (goals, stickers) goes by this.
+func character_earned(id: String) -> bool:
+	return total_treasures() >= int(CHARACTER_TREASURES.get(id, 0))
 
 
 ## Picks an animal. A locked one is only shown: the choice in the save stays as it was.
@@ -1118,6 +1134,14 @@ func character_name(id := "") -> String:
 func _drop_locked_character() -> void:
 	if character_name() == "" or not character_free(save.character):
 		save.character = CHARACTERS[0].id
+
+
+## Something that was only worn while everything was open comes off.
+func _drop_unowned_wear() -> void:
+	if not owns_hat(save.hat):
+		save.hat = ""
+	if not owns_acc(save.acc):
+		save.acc = ""
 
 
 func _set_state(new_state: int) -> void:

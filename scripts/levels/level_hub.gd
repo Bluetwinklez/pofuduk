@@ -19,6 +19,8 @@ const CoinsScript := preload("res://scripts/things/village_coins.gd")
 const Decor := preload("res://scripts/things/hub_decor.gd")
 const GoalsScript := preload("res://scripts/things/hub_goals.gd")
 const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
+const Fx := preload("res://scripts/fx.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -26,6 +28,12 @@ const RADIUS := 19.5
 const SPAWN := Vector3(0, 0, 9.0)
 const FALL_HEIGHT := -8.0
 const PLAZA := 6.4
+const FOUNTAIN_SOUND_REACH: float = 9.0
+const FOUNTAIN_SOUND_DB: float = -21.0
+const FOUNTAIN_SPLASH_INTERVAL: float = 0.37
+const FOUNTAIN_SPLASH_REACH: float = 12.0
+const DISTANCE_DETAIL: float = 17.0
+const DETAIL_HYSTERESIS: float = 1.0
 const GATE_REACH := 13.0
 ## Angle between two gates, and the widest arc all of them may take. Up to six gates fit.
 const GATE_STEP := 30.0
@@ -129,6 +137,12 @@ var _sails: Node3D
 var _marker: Node3D
 var _marker_height := 0.0
 var _time := 0.0
+var _water_material: ShaderMaterial
+var _water_phase: float = 0.0
+var _water_audio: AudioStreamPlayer3D
+var _splash_left: float = 0.0
+var _splash_stream: int = 0
+var _distance_looks: Array[HubParts.DistanceLook] = []
 ## All texts in the village; the names of the stall and the tent hang free in the air.
 var signs: Array[Label3D] = []
 var hanging_signs: Array[Label3D] = []
@@ -173,11 +187,9 @@ func _ready() -> void:
 	_build_sky()
 	_build_camera_hint()
 	_build_ground()
+	_build_gates()
 	_build_middle()
 	_build_houses()
-	_build_gates()
-	_build_stall()
-	_build_tent()
 	_build_plants()
 	_build_far()
 	_build_shadows()
@@ -218,6 +230,8 @@ func _celebrate() -> void:
 
 
 func _on_state_changed(state: int) -> void:
+	if state != Game.State.PLAYING and is_instance_valid(_water_audio) and _water_audio.playing:
+		_water_audio.stop()
 	if state == Game.State.PLAYING and _menu_open:
 		# The camera of the menu stands before the building's front. Turned to the building, the
 		# player has it behind the back at once; otherwise it would swing through the tent.
@@ -239,6 +253,55 @@ func _process(delta: float) -> void:
 		flame.rotation.y = 0.3 * sin(_time * 1.7)
 	_update_signs()
 	_update_card()
+	_update_fountain(delta)
+	_update_distance_looks()
+
+
+func _update_fountain(delta: float) -> void:
+	if _water_material == null or not is_instance_valid(_water_audio):
+		return
+	var reduced: bool = Motion.reduced()
+	var motion_scale: float = Decor.REDUCED_WATER_SPEED if reduced else 1.0
+	_water_phase = fposmod(_water_phase + Decor.WATER_SPEED * motion_scale * delta / Decor.WATER_WAVELENGTH, 1.0)
+	_water_material.set_shader_parameter(&"flow_phase", _water_phase)
+	var distance: float = INF
+	if Game.is_playing() and is_instance_valid(Game.player):
+		var player: Node3D = Game.player
+		if player.is_inside_tree() and not player.is_queued_for_deletion():
+			distance = player.global_position.distance_to(_water_audio.global_position)
+	if not Sfx.muted and Sfx.sound_volume > 0.0 and distance < FOUNTAIN_SOUND_REACH:
+		var gain: float = (1.0 - smoothstep(0.0, FOUNTAIN_SOUND_REACH, distance)) * Sfx.sound_volume
+		_water_audio.volume_db = FOUNTAIN_SOUND_DB + linear_to_db(maxf(gain, 0.0001))
+		if not _water_audio.playing:
+			if _water_audio.stream == null:
+				_water_audio.stream = Sfx.fountain_water()
+			_water_audio.play()
+	elif _water_audio.playing:
+		_water_audio.stop()
+
+	if int(Game.setting("quality")) != 2 or reduced or distance >= FOUNTAIN_SPLASH_REACH:
+		_splash_left = 0.0
+		return
+	_splash_left -= delta
+	if _splash_left <= 0.0:
+		_splash_left = FOUNTAIN_SPLASH_INTERVAL
+		var hit: Vector3 = Decor.stream_direction(_splash_stream) * Decor.STREAM_LANDING + Vector3.UP * Decor.BASIN_Y
+		_splash_stream = (_splash_stream + 3) % Decor.STREAMS
+		Fx.step(self, to_global(hit))
+
+
+func _update_distance_looks() -> void:
+	var eye: Camera3D = get_viewport().get_camera_3d()
+	if eye == null:
+		return
+	var here: Vector3 = to_local(eye.global_position)
+	for look: HubParts.DistanceLook in _distance_looks:
+		if not is_instance_valid(look.node):
+			continue
+		var threshold: float = DISTANCE_DETAIL + (DETAIL_HYSTERESIS if look.node.mesh == look.near else 0.0)
+		var mesh: Mesh = look.far if here.distance_squared_to(look.center) > threshold * threshold else look.near
+		if look.node.mesh != mesh:
+			look.node.mesh = mesh
 
 
 ## Shows a text only where it can be read: from its front, not too close and not too far.
@@ -433,7 +496,7 @@ func _hedges(parts: HubParts) -> void:
 
 func _build_middle() -> void:
 	var parts := HubParts.new(self, "Middle")
-	var fountain := Parts.model("hub_fountain")
+	var fountain: ArrayMesh = Decor.fountain_stone()
 	if fountain:
 		parts._look(fountain, &"", Transform3D.IDENTITY)
 	parts.solid_prism(Vector3.UP * 0.6, 2.2, 2.2, 0.6)
@@ -446,7 +509,25 @@ func _build_middle() -> void:
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
 	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
+	_batch_gates(parts)
+	_build_stall(parts)
+	_build_tent(parts)
+	for i: int in POLES.size():
+		parts.pole(around(POLES[i].x, POLES[i].y), POLE_HEIGHT, HubParts.FLAGS[i % 3])
+		if i > 0:
+			parts.bunting(_pole_top(i - 1), _pole_top(i))
+	if Game.all_levels_done():
+		for pair: Vector2i in FEAST_LINES:
+			parts.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
 	_finish(parts)
+	var water: MeshInstance3D = Decor.fountain_water()
+	add_child(water)
+	_water_material = water.material_override as ShaderMaterial
+	_water_audio = AudioStreamPlayer3D.new()
+	_water_audio.name = "FountainAudio"
+	_water_audio.position.y = Decor.BASIN_Y
+	_water_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	add_child(_water_audio)
 	_sails = Node3D.new()
 	_sails.name = "Sails"
 	_sails.position = mill + Vector3(0, 5.4, 1.62)
@@ -521,19 +602,14 @@ func _build_board(parts: HubParts) -> void:
 
 func _build_houses() -> void:
 	var parts := HubParts.new(self, "Houses")
+	var far_pieces: Array[Array] = []
+	var center := Vector3.ZERO
 	for i in HOUSES.size():
 		var foot := around(HOUSES[i].x, HOUSES[i].y)
-		parts.house(foot, HubParts.yaw_to(foot, Vector3.ZERO), HubParts.ROOFS[i % HubParts.ROOFS.size()])
+		center += foot
+		parts.house(foot, HubParts.yaw_to(foot, Vector3.ZERO), HubParts.ROOFS[i % HubParts.ROOFS.size()], far_pieces)
 	_finish(parts)
-	var line := HubParts.new(self, "Bunting")
-	for i in POLES.size():
-		line.pole(around(POLES[i].x, POLES[i].y), POLE_HEIGHT, HubParts.FLAGS[i % 3])
-		if i > 0:
-			line.bunting(_pole_top(i - 1), _pole_top(i))
-	if Game.all_levels_done():
-		for pair in FEAST_LINES:
-			line.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
-	_finish(line)
+	_distance_looks.append(parts.distance_look(center / HOUSES.size(), far_pieces))
 
 
 static func _pole_top(index: int) -> Vector3:
@@ -557,6 +633,43 @@ func _build_gates() -> void:
 			_build_marker(gate)
 
 
+## Keep gate triggers and labels on their own nodes. Bake the arch and sign geometry into
+## the middle section, and batch the unshaded pictures by tint.
+func _batch_gates(parts: HubParts) -> void:
+	var open_pictures: Array[Array] = []
+	var locked_pictures: Array[Array] = []
+	var first_open: MeshInstance3D
+	var first_locked: MeshInstance3D
+	for i: int in portals.size():
+		var gate: Node3D = portals[i]
+		var arch: MeshInstance3D = gate.get_node("Arch/Looks") as MeshInstance3D
+		parts._look(arch.mesh, &"", gate.transform)
+		arch.mesh = null
+		var picture: MeshInstance3D = gate.get_node("Picture") as MeshInstance3D
+		if Game.level_unlocked(String(Game.LEVELS[i].id)):
+			if first_open == null:
+				first_open = picture
+			open_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
+		else:
+			if first_locked == null:
+				first_locked = picture
+			locked_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
+		picture.mesh = null
+	_merge_gate_pictures(first_open, open_pictures, Color.WHITE)
+	_merge_gate_pictures(first_locked, locked_pictures, Color(0.45, 0.48, 0.60))
+
+
+func _merge_gate_pictures(holder: MeshInstance3D, pieces: Array[Array], tint: Color) -> void:
+	if holder == null:
+		return
+	var into_local: Transform3D = holder.global_transform.affine_inverse() * global_transform
+	for piece: Array in pieces:
+		piece[2] = into_local * (piece[2] as Transform3D)
+	var mesh: ArrayMesh = Parts.merge(pieces)
+	mesh.surface_set_material(0, HubParts.unshaded(tint, true))
+	holder.mesh = mesh
+
+
 ## A bouncing arrow over the gate of the level chosen on the title screen (or played last).
 func _build_marker(gate: Node3D) -> void:
 	_marker = Node3D.new()
@@ -578,7 +691,7 @@ func _build_marker(gate: Node3D) -> void:
 
 # --- Stall and tent -----------------------------------------------------------------------------
 
-func _build_stall() -> void:
+func _build_stall(batch: HubParts) -> void:
 	var foot := around(STALL.x, STALL.y)
 	var turn := Vector3(0, HubParts.yaw_to(foot, Vector3.ZERO), 0)
 	var place := Parts.at(foot, Vector3.ONE, turn)
@@ -604,11 +717,12 @@ func _build_stall() -> void:
 		shown += 1
 	parts.crate_step(place * Vector3(3.0, 0, 0.3), turn.y + 0.2)
 	stall_spot = _menu_spot(parts, "StallSpot", place, Vector3(0, 0, STALL_RING), Color(1.0, 0.66, 0.66), "shop")
-	_finish(parts)
+	parts.give_shadows(_shadows)
+	parts.give_looks(batch._pieces)
 	_sign("Şapkalar", place * Vector3(0, 2.92, 1.5), HubParts.yaw_to(foot, SIGN_AIM))
 
 
-func _build_tent() -> void:
+func _build_tent(batch: HubParts) -> void:
 	var foot := around(TENT.x, TENT.y)
 	var turn := Vector3(0, HubParts.yaw_to(foot, Vector3.ZERO), 0)
 	var place := Parts.at(foot, Vector3.ONE, turn)
@@ -623,7 +737,8 @@ func _build_tent() -> void:
 	parts.solid_turned(place * Vector3(2.7, 1.1, 1.2), Vector3(1.7, 2.2, 0.4), turn + Vector3(0, -0.35, 0))
 	parts._cast(Parts.box(Vector3(1.4, 1.9, 0.1)), place * Parts.at(Vector3(2.7, 1.1, 1.2), Vector3.ONE, Vector3(0, -0.35, 0)))
 	tent_spot = _menu_spot(parts, "TentSpot", place, Vector3(0, 0, TENT_RING), Color(0.80, 0.70, 1.0), "animals")
-	_finish(parts)
+	parts.give_shadows(_shadows)
+	parts.give_looks(batch._pieces)
 	_sign("Hayvanını seç", place * Vector3(0, 2.75, 2.35), HubParts.yaw_to(foot, SIGN_AIM))
 
 
@@ -664,18 +779,27 @@ func _build_plants() -> void:
 	# Four quarters, so that trees behind the camera are not drawn.
 	for quarter in 4:
 		var parts := HubParts.new(self, "Trees%d" % quarter)
+		var distant: Array[Array] = []
+		var center := Vector3.ZERO
+		var count: int = 0
 		for i in TREES.size():
 			var tree := TREES[i]
 			if int(fposmod(tree.x, 360.0) / 90.0) != quarter:
 				continue
 			var foot := around(tree.x, tree.y)
-			parts.prop("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)))
+			parts.village_tree("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)), distant)
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
+			center += foot
+			count += 1
 		for i in FLOWERS.size():
 			var spot := Vector3(FLOWERS[i].x, 0, FLOWERS[i].y)
 			if int(fposmod(rad_to_deg(atan2(spot.x, -spot.z)), 360.0) / 90.0) == quarter:
-				parts.flowers(spot, i, 1.0 + 0.12 * (i % 3))
+				parts.flowers(spot, i, 1.0 + 0.12 * (i % 3), distant)
+				center += spot
+				count += 1
 		_finish(parts)
+		if count > 0:
+			_distance_looks.append(parts.distance_look(center / count, distant))
 	var tufts: Array[Transform3D] = []
 	for i in 260:
 		var pos := around(_rng.randf() * 360.0, sqrt(_rng.randf_range(0.14, 0.93)) * RADIUS)
@@ -683,7 +807,7 @@ func _build_plants() -> void:
 			continue
 		var turn := Vector3(0, _rng.randf() * TAU, 0)
 		tufts.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(0.8, 1.3), turn))
-	_multimesh("Tufts", Parts.model("grass_tuft"), tufts)
+	_multimesh("Tufts", HubParts.without(Parts.model("grass_tuft"), Vector3.DOWN, 0.9), tufts)
 
 
 func _free_lawn(pos: Vector3) -> bool:
@@ -733,20 +857,17 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 
 ## Clouds, a windmill island on the horizon, and behind every gate a small island far away in the colours of its level.
 func _build_far() -> void:
-	var puffs: Array[Transform3D] = []
+	var pieces: Array[Array] = []
+	var puff: SphereMesh = Parts.ball(1.0, 7)
+	puff.rings = 1
+	var cloud: ArrayMesh = HubParts.painted(puff, Color(1.0, 0.98, 0.96))
 	# The clouds below the village are the sky's own (shaders/sky.gdshader).
 	for i in 13:
 		var pos := around(i * 27.7 + 249.3, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
 		var size := _rng.randf_range(6, 10)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
-			puffs.append(Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 7)
-	# Far away: two bands are round enough.
-	ball.rings = 2
-	ball.material = HubParts.unshaded(Color(1.0, 0.98, 0.96))
-	_multimesh("Clouds", ball, puffs)
-	var pieces: Array[Array] = []
+			pieces.append([cloud, &"", Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7))])
 	var count := Game.LEVELS.size()
 	for i in count:
 		var theme: Dictionary = portals[i]._theme()
@@ -759,7 +880,7 @@ func _build_far() -> void:
 			var hill := center + Vector3(4.2 * (k - 1), 1.0, -1.5 * (k % 2))
 			var tall := 5.0 + 2.5 * (k % 2)
 			var dome := Parts.ball(1.0, 8)
-			dome.rings = 2
+			dome.rings = 1
 			pieces.append([HubParts.painted(dome, (theme.far as Color).lerp(haze, 0.2)), &"", Parts.at(hill, Vector3(3.4, tall, 3.0))])
 	var mill := Parts.model("hub_far")
 	if mill:

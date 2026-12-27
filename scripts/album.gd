@@ -159,6 +159,9 @@ static func need(sticker: Dictionary) -> int:
 
 static func task_text(sticker: Dictionary) -> String:
 	var text := Game.tr(sticker.task)
+	# Nothing to open while everything is open: the sticker asks for the treasures that count.
+	if Game.everything_open and sticker.id == "animals":
+		return Game.tr("%d gizli hazine bul") % Game.PENGUIN_TREASURES
 	return text % need(sticker) if "%d" in text else text
 
 
@@ -204,7 +207,7 @@ func _put_in(have: Array[String], fresh: Array[String], quiet: bool) -> void:
 	_late.append(tr("Yeni çıkartma: %s ★") % tr(entry(fresh[0]).name) if fresh.size() == 1
 			else tr("%d yeni çıkartma! ★") % fresh.size())
 	for i in PAGES.size():
-		if _full(i, now) and not _full(i, have):
+		if _full(i, now) and not _full(i, have) and not Game.everything_open:
 			_late.append(tr("Sayfa doldu! Ödülün: %s ★") % tr(reward_name(i)))
 	_tell.call_deferred()
 
@@ -276,7 +279,7 @@ func _treasures() -> int:
 
 
 func _animals() -> int:
-	return Game.CHARACTERS.filter(func(one: Dictionary) -> bool: return Game.character_free(one.id)).size()
+	return Game.CHARACTERS.filter(func(one: Dictionary) -> bool: return Game.character_earned(one.id)).size()
 
 
 func _party() -> int:

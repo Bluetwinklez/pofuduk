@@ -5,16 +5,20 @@ extends Node3D
 const HubScript := preload("res://scripts/levels/level_hub.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Villagers := preload("res://scripts/things/villagers.gd")
+const Decor := preload("res://scripts/things/hub_decor.gd")
+const WATER_TRIANGLE_LIMIT: int = 220
 
 var _fails := 0
 
 
 func _ready() -> void:
+	var saved: Dictionary = Game.save.duplicate(true)
+	var locale: String = Game.device_locale
+	var muted: bool = Sfx.muted
 	# The texts compared below are the Turkish ones.
 	Game.device_locale = "tr"
 	Game.save.language = ""
 	Game.apply_language()
-	var saved := Game.save.duplicate(true)
 	Game.in_hub = true
 	Game.save.hub_coins = 0
 	Game.save.character = "chick"
@@ -26,10 +30,14 @@ func _ready() -> void:
 	await _full_village()
 	await _fresh_village()
 	await _one_time_coins()
+	await _fountain()
 	_more_levels()
 	_no_level()
 	Game.in_hub = false
 	Game.save = saved
+	Game.device_locale = locale
+	Sfx.set_muted(muted)
+	Game.apply_settings()
 	Game._save()
 	print("RESULT hub level: ", "ok" if _fails == 0 else "%d FAILED" % _fails)
 	get_tree().quit(mini(_fails, 1))
@@ -91,6 +99,100 @@ func _fresh_village() -> void:
 	_check(hub.get_node("Board/Stars").text == "0/%d" % Game.max_stars(), "empty board")
 	hub.free()
 	await get_tree().process_frame
+
+
+func _fountain() -> void:
+	var hub: HubScript = (await _build()) as HubScript
+	hub.set_process(false)
+	var water: MeshInstance3D = hub.get_node_or_null("FountainWater") as MeshInstance3D
+	var audio: AudioStreamPlayer3D = hub.get_node_or_null("FountainAudio") as AudioStreamPlayer3D
+	_check(water != null and water.mesh != null and audio != null, "village owns a water mesh and positional audio")
+	if water == null or water.mesh == null or audio == null:
+		hub.free()
+		return
+	_check(water.mesh.get_surface_count() == 1 and water.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"water uses one surface without a shadow pass")
+	var material: ShaderMaterial = water.material_override as ShaderMaterial
+	_check(material != null and material.shader == Decor.WATER_SHADER, "fountain shader on the water mesh")
+	if water.mesh.get_surface_count() != 1 or material == null:
+		hub.free()
+		return
+	_water_geometry(water.mesh)
+
+	var player := Node3D.new()
+	add_child(player)
+	Game.player = player
+	Game.start_level()
+	var reduced: bool = bool(Game.setting("reduce_motion"))
+	var quality: int = int(Game.setting("quality"))
+	Game.save.reduce_motion = false
+	Game.save.quality = 1
+	var sound: float = Sfx.sound_volume
+	Sfx.set_muted(false)
+	Sfx.set_volumes(Sfx.music_volume, 1.0, Sfx.ui_volume)
+	var start: float = float(material.get_shader_parameter(&"flow_phase"))
+	hub._update_fountain(0.1)
+	var normal: float = fposmod(float(material.get_shader_parameter(&"flow_phase")) - start, 1.0)
+	_check(is_equal_approx(normal, 0.1 * Decor.WATER_SPEED / Decor.WATER_WAVELENGTH), "water scroll advances in metres per second")
+	_check(audio.playing and audio.stream is AudioStreamWAV, "water loop begins near the player")
+	var loop: AudioStreamWAV = audio.stream as AudioStreamWAV
+	_check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop.loop_end * 2 == loop.data.size(), "water loops over the whole sample")
+	_check(hub._splash_stream == 0, "medium quality leaves splash particles off")
+
+	Game.save.reduce_motion = true
+	Game.save.quality = 2
+	player.position.x = HubScript.FOUNTAIN_SOUND_REACH + 0.1
+	start = float(material.get_shader_parameter(&"flow_phase"))
+	hub._update_fountain(0.1)
+	var calm: float = fposmod(float(material.get_shader_parameter(&"flow_phase")) - start, 1.0)
+	_check(is_equal_approx(calm, normal * 0.4), "reducing motion slows the same phase to forty percent")
+	_check(not audio.playing, "water is silent beyond nine metres")
+	player.position = Vector3.ZERO
+	hub._update_fountain(0.1)
+	_check(hub._splash_stream == 0, "reduce motion suppresses the splash")
+	Game.save.reduce_motion = false
+	Sfx.set_muted(true)
+	hub._update_fountain(0.1)
+	_check(not audio.playing and hub._splash_stream != 0, "high quality emits a splash while mute silences the loop")
+	Game.player = null
+	player.free()
+	hub._update_fountain(0.1)
+	_check(not audio.playing, "fountain handles a departing player")
+	Game.save.reduce_motion = reduced
+	Game.save.quality = quality
+	Sfx.set_muted(bool(Game.save.muted))
+	Sfx.set_volumes(Sfx.music_volume, sound, Sfx.ui_volume)
+	hub.free()
+	await get_tree().process_frame
+
+
+func _water_geometry(mesh: Mesh) -> void:
+	var arrays: Array = mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var triangles: int = mesh.get_faces().size() / 3
+	_check(triangles > 0 and triangles <= WATER_TRIANGLE_LIMIT, "water triangles: %d (limit %d)" % [triangles, WATER_TRIANGLE_LIMIT])
+	_check(vertices.size() == colors.size() and vertices.size() == uvs.size(), "water vertices have part colours and UVs")
+	if vertices.size() != colors.size() or vertices.size() != uvs.size():
+		return
+	var basin_edge: float = 0.0
+	var dome_top: float = 0.0
+	var lips: int = 0
+	var landings: int = 0
+	for i: int in vertices.size():
+		var point: Vector3 = vertices[i]
+		if colors[i].r < 0.25 and is_equal_approx(point.y, 0.48):
+			basin_edge = maxf(basin_edge, Vector2(point.x, point.z).length())
+		elif colors[i].r < 0.75:
+			dome_top = maxf(dome_top, point.y)
+		elif is_equal_approx(uvs[i].x, 0.5):
+			if is_zero_approx(uvs[i].y) and is_equal_approx(point.y, 1.7):
+				lips += 1
+			if uvs[i].y > 1.22 and is_equal_approx(point.y, 0.48):
+				landings += 1
+	_check(is_equal_approx(basin_edge, 1.9) and dome_top > 1.76, "basin fits inside the rim and a dome rises above the bowl")
+	_check(lips == 8 and landings == 8, "eight ribbons flow down from the bowl into the basin")
 
 
 ## Touching a coin pays once; the next visit does not place it again.

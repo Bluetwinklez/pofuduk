@@ -82,7 +82,7 @@ func _collect(node: Node) -> void:
 
 
 func unlocked() -> bool:
-	return bool(Game.level_record().done) or Game.time >= LONG_TIME
+	return Game.everything_open or bool(Game.level_record().done) or Game.time >= LONG_TIME
 
 
 func toggle() -> void:
