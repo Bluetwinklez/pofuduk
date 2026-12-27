@@ -146,6 +146,26 @@ func paint(mesh: Mesh, color: Color, xform: Transform3D) -> void:
 	_look(painted(mesh, color), &"", xform)
 
 
+## The painted reverse fits inside the existing trim of the gate's name board.
+func portal_board(plate: Mesh, pose: Transform3D) -> void:
+	_look(plate, &"", pose)
+	var outer := PackedVector3Array([
+		Vector3(-2.74, -0.92, -0.106), Vector3(2.74, -0.92, -0.106),
+		Vector3(2.74, 0.92, -0.106), Vector3(-2.74, 0.92, -0.106),
+	])
+	var inner := PackedVector3Array([
+		Vector3(-2.61, -0.80, -0.122), Vector3(2.61, -0.80, -0.122),
+		Vector3(2.61, 0.80, -0.122), Vector3(-2.61, 0.80, -0.122),
+	])
+	var faces := Faces.new()
+	for i in outer.size():
+		var next := (i + 1) % outer.size()
+		var rim := Color("bd9569") if i == 2 else Color("997551")
+		faces.add(PackedVector3Array([outer[i], outer[next], inner[next], inner[i]]), Vector3.FORWARD, Color(rim, MODEL_ALPHA))
+	faces.add(inner, Vector3.FORWARD, Color("425477", MODEL_ALPHA))
+	_look(_colored_mesh(faces.verts, faces.normals, faces.colors, faces.indices), &"", pose)
+
+
 ## Flat polygon that looks up; the points go around counterclockwise seen from above.
 static func _top(points: PackedVector3Array, color: Color) -> ArrayMesh:
 	var normals := PackedVector3Array()

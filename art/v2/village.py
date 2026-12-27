@@ -125,15 +125,36 @@ def gate_wall(m, theme):
         m.quad([rim[i], rim[j], front[j], front[i]], foot if base else stone)
         m.quad([cave[i], cave[j], inside[j], inside[i]], reveal)
         m.quad([front[i], front[j], back[j], back[i]], foot if base else stone)
-        m.surface([(0, 1.58, -.66), back[i], back[j]], [(0, 1, 2)], stone)
-    # The rear face and the lower sill hide the edges of the recessed picture.
-    m.surface([(0, 1.58, -.66), back[-1], back[0]], [(0, 1, 2)], stone)
+        m.surface([(0, 1.58, -.66), back[i], back[j]], [(0, 1, 2)], reveal)
+    m.surface([(0, 1.58, -.66), back[-1], back[0]], [(0, 1, 2)], reveal)
     m.quad([back[0], back[-1], (1.56, 0, -.41), (-1.56, 0, -.41)], foot)
     m.block(0, -.59, 0, .27, 4.12, .21, foot, .98)
-    m.block(0, -.65, 2.28, 2.40, 3.65, .13, reveal, .99)
+    gate_rear(m, opening, back, stone, trim, foot)
     if theme in ("desert", "lantern"):
         for x in (-1.80, 1.80):
             m.block(x, -.02, 1.49, 1.74, .56, 1.24, "3aafa2" if theme == "desert" else "da6552", .96)
+
+
+def gate_rear(m, opening, back, stone, trim, foot):
+    # A shallow stone frame in the same profile and colours as the front.
+    border = [(x, y, -.735) for x, y in opening]
+    for i in range(len(back) - 1):
+        j = i + 1
+        tone = foot if i in (0, len(back) - 2) else (stone if i % 2 else trim)
+        m.quad([back[i], back[j], border[j], border[i]], tone)
+
+    # Horizontal courses follow the opening. The original backing shows in the fine joints.
+    left = [(x, y) for x, y in opening if x < 0] + [(0, max(y for _, y in opening))]
+    ranges = ((.23, .82), (.855, 1.42), (1.455, 2.04), (2.075, 2.52), (2.555, left[-1][1]))
+    for i, (low, high) in enumerate(ranges):
+        levels = [low] + [y for _, y in left if low < y < high] + [high]
+        widths = -np.interp(levels, [y for _, y in left], [x for x, _ in left])
+        # Extend just under the raised frame and stop at the peak.
+        half = [(w + .025, y, -.70) for w, y in zip(widths, levels)]
+        rgb = [int(stone[j:j + 2], 16) for j in (0, 2, 4)]
+        tone = "".join(f"{round(v * (0.87 + 0.035 * (i % 3))):02x}" for v in rgb)
+        for (a, y0, z), (b, y1, _) in zip(half, half[1:]):
+            m.quad([(-a, y0, z), (-b, y1, z), (b, y1, z), (a, y0, z)], tone)
 
 
 def foliage(m):
