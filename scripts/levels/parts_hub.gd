@@ -155,7 +155,7 @@ static func _top(points: PackedVector3Array, color: Color) -> ArrayMesh:
 
 
 ## Flat upright shape seen from both sides; the points go around clockwise seen from +Z.
-static func _two_sided(points: PackedVector2Array, color: Color, thick: float) -> ArrayMesh:
+static func _two_sided(points: PackedVector2Array, color: Color, thick: float, tip_alpha := 1.0) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -165,7 +165,7 @@ static func _two_sided(points: PackedVector2Array, color: Color, thick: float) -
 		for point in points:
 			verts.append(Vector3(point.x, point.y, thick * 0.5 * side))
 			normals.append(Vector3(0, 0, side))
-			colors.append(color)
+			colors.append(Color(color, tip_alpha) if point.y < 0.0 and tip_alpha < 1.0 else color)
 		for i in range(1, points.size() - 1):
 			indices.append_array(PackedInt32Array([first, first + i, first + i + 1] if side > 0.0 else [first, first + i + 1, first + i]))
 	return _colored_mesh(verts, normals, colors, indices)
@@ -598,7 +598,9 @@ func bunting(from: Vector3, to: Vector3, sag := 0.9, gap := 0.8) -> void:
 		_look(_two_sided(PackedVector2Array([Vector2(-half, 0.02), Vector2(half, 0.02), Vector2(half, -0.02), Vector2(-half, -0.02)]),
 			Color(0.98, 0.95, 0.88), 0.04), &"",
 			Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.BACK, asin(leg.y / leg.length())), (spot + last) * 0.5))
-		_look(_two_sided(PackedVector2Array([Vector2(-0.234, 0.26), Vector2(0.234, 0.26), Vector2(0, -0.26)]), FLAGS[i % FLAGS.size()], 0.03), &"",
+		# Just above 0.97 so the pin stays still after the mesh packs alpha into a byte.
+		var flag := Color(FLAGS[i % FLAGS.size()], 0.973)
+		_look(_two_sided(PackedVector2Array([Vector2(-0.234, 0.26), Vector2(0.234, 0.26), Vector2(0, -0.26)]), flag, 0.03, 0.62), &"",
 			at((spot + last) * 0.5 + Vector3.DOWN * 0.28, Vector3.ONE, Vector3(0, turn, 0)))
 		last = spot
 
