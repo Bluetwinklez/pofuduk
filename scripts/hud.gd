@@ -1917,6 +1917,7 @@ func _update_toast(delta: float) -> void:
 
 
 ## Focus for keyboard and gamepad; skipped if the HUD left the tree in the meantime (a restart).
-func _focus_later(button: Control) -> void:
+## Untyped on purpose: the button may be freed while the deferred call waits in the queue.
+func _focus_later(button: Variant) -> void:
 	if is_instance_valid(button) and button.is_inside_tree() and button.is_visible_in_tree():
 		button.grab_focus()
