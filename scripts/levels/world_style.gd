@@ -9,11 +9,11 @@ const V2 := {
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
 const ROWS := {
 	"meadow": {
-		"seed": 1501, "ground": Color("83c350"), "ground_shade": Color("68a646"), "lip": Color("9bc855"),
-		"rock": Color("a3989b"), "rock_base": Color("615971"), "path": Color("dfaf74"), "wood": Color("ae7849"),
+		"seed": 1501, "ground": Color("69a53a"), "ground_shade": Color("589434"), "lip": Color("70aa3a"),
+		"rock": Color("93868f"), "rock_base": Color("7d6f92"), "path": Color("c99763"), "wood": Color("ae7849"),
 		"accent": Color("ffd23f"), "crest_tint": Color("4fa43c"), "horizon": Color("8395b5"),
-		"depth": Vector2(1.35, 3.25), "wedges": 5, "kerb_model": 0, "stone_density": 1.0,
-		"kerb_color": Color("d0c3b8"),
+		"depth": Vector2(1.35, 3.6), "wedges": 3, "kerb_model": 0, "stone_density": 1.0,
+		"kerb_color": Color("a89a98"), "path_stone": Color("a8978c"),
 		"crest": Vector3(0.55, 1.3, 0.75), "far_motif": &"canopy",
 	},
 	"snow": {

@@ -274,10 +274,7 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 		if key in ["massif", "crown"]:
 			continue
 		_dress(parts, key)
-		if Parts.MEADOW_NEW["decoration"]:
-			_groves(parts, key)
-		else:
-			_decorate(parts, key)
+		_decorate(parts, key)
 	match section_name:
 		"Start":
 			parts.cottage(COTTAGE[0], deg_to_rad(COTTAGE[1]))
@@ -286,8 +283,6 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 		"Mill":
 			parts.windmill(WINDMILL[0], deg_to_rad(WINDMILL[1]), WINDMILL[2])
 			parts.bridge(BRIDGES[1][0], BRIDGES[1][1], BRIDGES[1][2], BRIDGES[1][3])
-			if Parts.MEADOW_NEW["decoration"]:
-				parts.fence_visual(Vector3(5.9, 4.90, -51.0), -0.69)
 		"High":
 			parts.rock_arch(ROCK_ARCH[0], ROCK_ARCH[1], ROCK_ARCH[2], ROCK_ARCH[3])
 		"Gate":
@@ -295,8 +290,6 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 		"Tree":
 			_build_climb(parts)
 			_build_tower(parts)
-			if Parts.MEADOW_NEW["decoration"]:
-				parts.fence_visual(Vector3(11.3, 13.65, -179.52), 0.0)
 	parts.finish()
 
 
@@ -361,22 +354,6 @@ func _signs(parts: Parts, key: String) -> void:
 			parts.prop("sign", Parts.at(entry[0], Vector3.ONE, Vector3(0, deg_to_rad(entry[1]), 0)))
 
 
-## Each patch belongs to a structure, a tree group or an outside bank.
-const GROVES := {
-	"start": [Vector3(-12.4, 0, 6.2), Vector3(-6.7, 0, 10.8), Vector3(12.4, 0, -4.3), Vector3(7.5, 0, -7.7)],
-	"terrace": [Vector3(-6.3, 1.2, -15.8), Vector3(9.8, 1.2, -18.9)],
-	"hollow": [Vector3(-7.3, -3.4, -30.6)],
-	"mill": [Vector3(-13.5, 2.4, -48.1), Vector3(14.6, 2.4, -50.0), Vector3(-13.2, 2.4, -55.6)],
-	"foot": [Vector3(13.8, 2.4, -86.8), Vector3(-6.4, 2.4, -90.4)],
-	"side": [Vector3(-22.8, 2.4, -80.0)],
-	"high": [Vector3(-14.7, 8.4, -108.5), Vector3(17.9, 8.4, -106.0), Vector3(-4.4, 8.4, -120.0)],
-	"thorn": [Vector3(30.0, 10, -121.4), Vector3(48.6, 10, -122.9)],
-	"gate": [Vector3(28.4, 12.6, -153.0), Vector3(47.0, 12.6, -155.1)],
-	"tree": [Vector3(49.3, 13.4, -186.9), Vector3(39.8, 13.4, -189.0), Vector3(47.6, 13.4, -171.8)],
-	"tower": [Vector3(11.0, 13.4, -178.0)],
-}
-
-
 func _kerb_openings(legs: Array[PackedVector3Array]) -> Array[PackedVector3Array]:
 	var openings := legs.duplicate()
 	for crossing: Array in [BRIDGES[0], BRIDGES[1], BRIDGES[2], ROCK_ARCH]:
@@ -408,33 +385,8 @@ func _challenge_spots() -> Array[Vector3]:
 	return spots
 
 
-func _groves(parts: Parts, key: String) -> void:
-	_signs(parts, key)
-	var busy := _busy_spots()
-	busy.append_array(_challenge_spots())
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(key) + 1501
-	var centers: Array = GROVES.get(key, [])
-	for center: Vector3 in centers:
-		var turn := rng.randf() * TAU
-		for i in 10:
-			var angle := turn + i * 2.4
-			var offset := Vector3(sin(angle), 0, cos(angle)) * (0.45 + sqrt(float(i)) * 0.51)
-			var spot := center + offset
-			if _room(spot, key) < 0.45 or _covered(spot, key) or not _is_free(spot, busy, parts.route, 0.85):
-				continue
-			var kind := "grass_tuft"
-			var size := rng.randf_range(0.85, 1.35)
-			if i in [0, 2, 4]:
-				kind = "flower"
-			elif i in [1, 6]:
-				kind = "pebble"
-				size = 0.22 if i == 1 else 0.16
-				spot.y -= 0.05
-			parts.meadow_plant(kind, Parts.at(spot, Vector3.ONE * size, Vector3(0, angle, 0)), i == 2)
-
-
-## Previous scenery scatter, for comparison.
+## Bushes, mushrooms, logs, fences and signs. No collision, so they stay near the rims and
+## away from the path and from everything that can be used.
 func _decorate(parts: Parts, key: String) -> void:
 	_signs(parts, key)
 	var rng := RandomNumberGenerator.new()
@@ -468,7 +420,7 @@ func _decorate(parts: Parts, key: String) -> void:
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
 		if kind == "fence":
-			parts.fence_visual(pos, yaw)
+			parts.prop("fence", Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0)))
 		else:
 			parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
 		busy.append(pos)
@@ -780,11 +732,13 @@ func _scatter_plants() -> void:
 					var spot := heart + Vector3(sin(k * 2.6 + i), 0, cos(k * 2.6 + i)) * _rng.randf_range(0.45, 0.8)
 					if _room(spot, key) > 0.4:
 						flowers.append(Parts.at(spot, Vector3.ONE * _rng.randf_range(0.8, 1.3), Vector3(0, _rng.randf() * TAU, 0)))
-	# Keep the cloud field's original random sequence in either comparison mode.
-	if Parts.MEADOW_NEW["decoration"]:
-		return
 	var tuft := Parts.model("grass_tuft")
-	_multimesh("Grass", tuft if tuft else _grass_mesh(), grass)
+	# Quiet ground: two tufts of three. Thinned here, so that the random sequence stays.
+	var thinned: Array[Transform3D] = []
+	for i in grass.size():
+		if i % 3 != 0:
+			thinned.append(grass[i])
+	_multimesh("Grass", tuft if tuft else _grass_mesh(), thinned)
 	var colors: Array[Color] = [Color(1, 0.95, 0.6), Color(1, 0.6, 0.7), Color(0.95, 0.95, 1), Color(0.75, 0.6, 1)]
 	var daisy := _daisy_mesh()
 	_multimesh("Flowers", daisy if daisy else _flower_mesh(), flowers, colors)

@@ -4,19 +4,24 @@ extends RefCounted
 
 const Parts := preload("res://scripts/level_parts.gd")
 
-const CLIFF_TRIS_PER_METRE := 14.0
+const CLIFF_TRIS_PER_METRE := 8.6
 const KERB_SPACING := 1.6
 const PATH_SPACING := 2.5
 const LIP_WIDTH := 0.25
 const LIP_DROP := 0.06
-const LIP_FACE := 0.18
+const LIP_FACE := 0.16
+const CORE_STEP := 4.4
+const BOULDER_STEP := 3.3
+const ROCK_SIDES := 5
+const ROCK_TRIANGLES := 28
+const LIP_STEP := 2.0
 const WEDGE_SIDES := 6
 const WEDGE_TRIANGLES := 4 * WEDGE_SIDES + 2 * (WEDGE_SIDES - 2)
 const KERB_STEP := 2.6
 const MIN_DETAIL := 0.12
 const MIN_WEDGES := 5
 const MAX_WEDGES := 8
-const CLIFF_TRIS_PER_SAMPLE := 10
+const CLIFF_TRIS_PER_SAMPLE := 8
 const KERB_ROUTE_CLEARANCE := 1.6
 const PLANK_STEP := 0.85
 const POST_STEP := 3.2
@@ -46,13 +51,14 @@ class Facets:
 		return Parts._colored_mesh(points, normals, colors, PackedInt32Array(range(points.size())))
 
 
-## Closed rock solids under the island: an upper tier of broad slabs behind the lip and separate
-## blunt wedges of unequal length below it. Ground and walking height stay at y.
+## Closed rock solids under the island: a tapering core of big facets, a ring of rounded boulders
+## under the grass lip and a few blunt chunks of unequal length below. Ground stays at y.
 static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMesh:
 	var edge := _rim(rim)
 	var length := _perimeter(edge)
-	var cap := floori(length * CLIFF_TRIS_PER_METRE)
-	if edge.size() < 3 or edge.size() > floori(float(cap) / CLIFF_TRIS_PER_SAMPLE) or not _simple(edge):
+	# A very small island may take what its plain core needs.
+	var cap := maxi(floori(length * CLIFF_TRIS_PER_METRE), edge.size() * CLIFF_TRIS_PER_SAMPLE)
+	if edge.size() < 3 or not _simple(edge):
 		return ArrayMesh.new()
 	var rng := _random(style, 0)
 	var foot: Color = Color(style.rock_base, Parts.MODEL_ALPHA)
@@ -60,86 +66,155 @@ static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> Array
 	var depth: Vector2 = style.depth
 	var overhang: float = style.get("cliff_overhang", 1.0)
 	var limit: float = style.get("cliff_limit", INF)
-	var lip_width: float = style.get("lip_width", LIP_WIDTH)
-	# Slabs: one per few metres of rim; wedges take what is left of the triangle cap.
-	var wedges := clampi(mini(int(style.wedges), floori(cap * 0.45 / WEDGE_TRIANGLES) - 3), 0, MAX_WEDGES)
-	var room := floori(float(cap - (wedges + 3) * WEDGE_TRIANGLES) / CLIFF_TRIS_PER_SAMPLE)
-	if room < edge.size():
-		wedges = 0
-		room = floori(float(cap) / CLIFF_TRIS_PER_SAMPLE)
-	var spacing: float = style.get("slab_spacing", 4.2)
-	var slabs := clampi(roundi(length / spacing), MIN_WEDGES, maxi(MIN_WEDGES, floori(room / 4.0)))
-	var sampled := _slab_samples(edge, slabs, room, rng.randf())
-	var ring: PackedVector2Array = sampled[0]
-	var owner: PackedInt32Array = sampled[1]
-	var notch: PackedByteArray = sampled[2]
-	var bulge := PackedFloat32Array()
-	var drop := PackedFloat32Array()
-	var shade := PackedFloat32Array()
-	for i in slabs:
-		bulge.append(rng.randf_range(0.28, 0.62))
-		drop.append(rng.randf_range(0.74, 1.36))
-		shade.append((0.1 if i % 2 == 0 else -0.08) + rng.randf_range(-0.03, 0.03))
-	var brow := PackedFloat32Array()
-	var seam := PackedFloat32Array()
-	var under := PackedFloat32Array()
-	for i in ring.size():
-		var k := owner[i]
-		var out_by := -0.24 if notch[i] == 1 else bulge[k]
-		brow.append((lip_width + out_by) * overhang)
-		seam.append((out_by - 0.18) * overhang)
-		under.append(-minf(1.1, length / 30.0))
-	var top := _at_height(_offset_ring(ring, _filled(ring.size(), lip_width)), y - LIP_DROP - LIP_FACE)
-	var shoulder_drop := minf(0.55, depth.x * 0.4)
-	if style.has("cliff_limit"):
-		shoulder_drop = maxf(0.27, shoulder_drop)
-	var upper := _at_height(_offset_ring(ring, brow), y - shoulder_drop)
-	var lower := _at_height(_offset_ring(ring, seam), y - depth.x)
-	var bottom := _at_height(_offset_ring(ring, under), y - depth.x - 0.4)
-	for i in ring.size():
-		# A slab keeps one foot height, so neighbouring slabs step against each other.
-		var k := owner[i] if notch[i] == 0 else owner[posmod(i - 1, ring.size())]
-		var sink := depth.x * (drop[k] - 1.0)
-		lower[i].y -= sink
-		bottom[i].y -= sink
+	# The core keeps the corners of the rim; long sides get a few more points for broken facets.
+	var stacked := overhang < 0.5
+	var ring := _resample(edge, CORE_STEP * (0.7 if stacked else 1.0))
+	if ring.size() * CLIFF_TRIS_PER_SAMPLE > cap:
+		ring = edge
 	var area := _area(edge) * 0.5
 	var inset := minf(4.2, area / length * 1.3)
+	var low := minf(limit, depth.x + 0.4 + minf(depth.y * 0.6, inset * 0.9))
+	var shift := PackedFloat32Array()
+	var sink := PackedFloat32Array()
+	for i in ring.size():
+		shift.append((0.22 if i % 2 == 0 else -0.12) + rng.randf_range(-0.1, 0.1))
+		sink.append(rng.randf_range(-0.22, 0.22))
+	var top := _at_height(_offset_ring(ring, _filled(ring.size(), -0.04)), y - LIP_DROP - LIP_FACE)
 	# A narrow neck can make a wide inset impossible to close; then take a smaller one.
+	var rows: Array[PackedVector3Array] = []
 	var belly := PackedVector3Array()
 	var out := Facets.new()
 	for share: float in [1.0, 0.6, 0.3, 0.0]:
-		var narrow := _offset_ring(ring, _filled(ring.size(), -inset * share))
-		belly = _at_height(narrow, y - minf(limit, depth.x + 0.4 + minf(depth.y * 0.2, inset * 0.35)))
+		rows = [top]
+		for row: Vector3 in [Vector3(0.08, depth.x * 0.75, 1.0), Vector3(0.5, lerpf(depth.x * 0.75, low, 0.55), 1.8)]:
+			var offsets := PackedFloat32Array()
+			for i in ring.size():
+				# Faces that carry a walking edge above lower land stay on the outline.
+				# There they are broken inwards only, so that the face is never a smooth drum.
+				offsets.append(-absf(shift[i]) * row.z * 1.6 if stacked else (shift[i] * row.z - inset * share * row.x) * overhang)
+			var level := _at_height(_offset_ring(ring, offsets), y - row.y)
+			for i in ring.size():
+				level[i].y = y - minf(limit, maxf(0.35, row.y + sink[i] * row.z))
+			rows.append(level)
+		belly = _at_height(_offset_ring(ring, _filled(ring.size(), -inset * share)), y - low)
+		rows.append(belly)
 		out = Facets.new()
 		if _cap(out, belly, foot, false):
 			break
 	var closed := out.points.size() == 3 * (ring.size() - 2)
 	if not _cap(out, top, rock, true) or not closed:
 		return ArrayMesh.new()
+	var tones: Array[Color] = [rock.darkened(0.22), rock.darkened(0.02), rock.lerp(foot, 0.6), foot]
 	for i in ring.size():
 		var next := (i + 1) % ring.size()
-		var light := shade[owner[i]]
-		var face := rock.lightened(light) if light > 0.0 else rock.darkened(-light)
-		_quad(out, top, upper, i, next, face.darkened(0.12), face.lightened(0.14))
-		_quad(out, upper, lower, i, next, face.lightened(0.06), face.lerp(foot, 0.3))
-		_quad(out, lower, bottom, i, next, face.lerp(foot, 0.45), face.lerp(foot, 0.7))
-		_quad(out, bottom, belly, i, next, face.lerp(foot, 0.25), foot)
+		var light := (0.09 if i % 2 == 0 else -0.07) * (1.8 if stacked else 1.0) + rng.randf_range(-0.03, 0.03)
+		for k in 3:
+			var high := tones[k].lightened(light) if light > 0.0 else tones[k].darkened(-light)
+			var deep := tones[k + 1].lightened(light) if light > 0.0 else tones[k + 1].darkened(-light)
+			_quad(out, rows[k], rows[k + 1], i, next, high, deep)
+	# Chunks and boulders take what is left of the triangle cap.
+	var spare := cap - floori(out.points.size() / 3.0)
+	var wedges := clampi(floori(spare * 0.3 / WEDGE_TRIANGLES) - 2, 0, int(style.wedges))
+	if wedges > 0:
+		spare -= (wedges + 3) * WEDGE_TRIANGLES
+	var count := mini(floori(length / BOULDER_STEP), floori(float(spare) / ROCK_TRIANGLES))
+	if count > 2:
+		if stacked:
+			# A wall gets a second, lower row: big stones laid on each other.
+			_boulders(out, edge, ceili(count * 0.55), y, style, rng, limit)
+			_boulders(out, edge, floori(count * 0.45), y - minf(1.5, low * 0.45), style, rng, limit - minf(1.5, low * 0.45))
+		else:
+			_boulders(out, edge, count, y, style, rng, limit)
 	if wedges > 0:
 		_wedges(out, edge, wedges, y, style, rng, limit)
 	return out.mesh()
 
 
-## A thick bright rim from the original walking edge down to the top of the cliff.
+## Big rounded rocks side by side under the lip: what makes the island look carried by stone.
+static func _boulders(out: Facets, edge: PackedVector2Array, count: int, y: float, style: Dictionary, rng: RandomNumberGenerator, limit: float) -> void:
+	var length := _perimeter(edge)
+	var step := length / count
+	var overhang: float = style.get("cliff_overhang", 1.0)
+	var rock: Color = style.rock
+	var crown := rock.lerp(Color("f0ddcb"), 0.22)
+	var shade := rock.lerp(style.rock_base, 0.55)
+	var start := rng.randf() * step
+	for i in count:
+		var at := start + step * i + rng.randf_range(-0.12, 0.12) * step
+		var along := (_along_rim(edge, at + 0.4) - _along_rim(edge, at - 0.4)).normalized()
+		var outward := Vector2(along.y, -along.x)
+		var half := clampf(step * rng.randf_range(0.54, 0.66), 0.4, 1.9)
+		var wide := minf(half * rng.randf_range(0.65, 0.85), 1.15)
+		var stick := lerpf(0.12, rng.randf_range(0.34, 0.56), overhang)
+		var center := _along_rim(edge, at) + outward * (stick - wide)
+		var top_y := y - LIP_DROP - (rng.randf_range(0.02, 0.12) if i % 2 == 0 else rng.randf_range(0.2, 0.45))
+		var height := half * rng.randf_range(1.0, 1.55) * (1.15 if i % 2 == 0 else 0.85)
+		var low_y := maxf(top_y - height, y - limit - 0.05)
+		if low_y > top_y - 0.2:
+			continue
+		var tint := rng.randf_range(-0.06, 0.08)
+		var high := crown.lightened(tint) if tint > 0.0 else crown.darkened(-tint)
+		var deep := shade.lightened(tint) if tint > 0.0 else shade.darkened(-tint)
+		_rock(out, center, along * half, outward * wide, top_y, low_y,
+			Color(high, Parts.MODEL_ALPHA), Color(deep, Parts.MODEL_ALPHA), rng)
+
+
+## A closed rounded rock of 28 triangles: narrow foot, full waist, domed top.
+static func _rock(out: Facets, center: Vector2, along: Vector2, across: Vector2, top_y: float, low_y: float, high: Color, deep: Color, rng: RandomNumberGenerator) -> void:
+	# The footprint turns the same way for every rock, so that the faces point outwards.
+	if along.cross(across) < 0.0:
+		across = -across
+	var turn := rng.randf_range(0.0, TAU)
+	var uneven := PackedFloat32Array()
+	for i in ROCK_SIDES:
+		uneven.append(rng.randf_range(0.82, 1.08))
+	var rings: Array[PackedVector3Array] = []
+	for row: Vector2 in [Vector2(0.66, 0.82), Vector2(1.0, 0.44), Vector2(0.58, 0.0)]:
+		var ring := PackedVector3Array()
+		for i in ROCK_SIDES:
+			var angle := turn + TAU * i / ROCK_SIDES
+			var spot := center + (along * cos(angle) + across * sin(angle)) * row.x * uneven[i]
+			ring.append(Vector3(spot.x, lerpf(top_y, low_y, clampf(row.y * (1.0 + (uneven[(i + 2) % ROCK_SIDES] - 0.95) * 0.8), 0.0, 1.0)), spot.y))
+		rings.append(ring)
+	var mid := deep.lerp(high, 0.55)
+	_band(out, rings[2], rings[1], high, mid)
+	_band(out, rings[1], rings[0], mid, deep)
+	var peak := Vector3(center.x, top_y + minf(0.12, (top_y - low_y) * 0.1), center.y)
+	peak.y = minf(peak.y, top_y + 0.05)
+	for i in ROCK_SIDES:
+		var next := (i + 1) % ROCK_SIDES
+		out.triangle(peak, rings[2][i], rings[2][next], high.lightened(0.05), high, high)
+	for i in range(1, ROCK_SIDES - 1):
+		out.triangle(rings[0][0], rings[0][i + 1], rings[0][i], deep, deep, deep)
+
+
+## The rim's own corners, with more points on its long sides.
+static func _resample(edge: PackedVector2Array, step: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in edge.size():
+		var b := edge[(i + 1) % edge.size()]
+		var count := maxi(roundi(edge[i].distance_to(b) / step), 1)
+		for k in count:
+			out.append(edge[i].lerp(b, k / float(count)))
+	return out
+
+
+## A rim of grass from the walking edge down over the cliff, with tongues of unequal length.
 static func lip(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMesh:
 	var edge := _rim(rim)
 	if edge.size() < 3:
 		return ArrayMesh.new()
+	edge = _resample(edge, LIP_STEP)
 	var width: float = style.get("lip_width", LIP_WIDTH)
 	var outer := _offset_ring(edge, _filled(edge.size(), width))
 	var out := Facets.new()
 	var color: Color = Color(style.lip, Parts.MODEL_ALPHA)
-	_band(out, _at_height(edge, y), _at_height(outer, y - LIP_DROP), color.lightened(0.1), color)
-	_band(out, _at_height(outer, y - LIP_DROP), _at_height(outer, y - LIP_DROP - LIP_FACE), color.darkened(0.08), color.darkened(0.22))
+	var brow := _at_height(outer, y - LIP_DROP)
+	var hem := _at_height(_offset_ring(edge, _filled(edge.size(), width * 0.7)), y - LIP_DROP - LIP_FACE)
+	for i in hem.size():
+		hem[i].y -= 0.0 if i % 2 == 0 else 0.16 + 0.12 * absf(sin(i * 2.3))
+	_band(out, _at_height(edge, y), brow, color, color.lightened(0.08))
+	_band(out, brow, hem, color.darkened(0.04), color.darkened(0.2))
 	return out.mesh()
 
 
@@ -195,7 +270,7 @@ static func _kerb_groups(edge: PackedVector2Array, y: float, style: Dictionary, 
 		var sizes := PackedFloat32Array()
 		var span := 0.0
 		for j in rng.randi_range(2, 4):
-			var half := (0.83 if (i + j) % 2 == 0 else 0.43) * rng.randf_range(0.94, 1.08)
+			var half := (0.56 if (i + j) % 2 == 0 else 0.34) * rng.randf_range(0.9, 1.12)
 			sizes.append(half)
 			span += 2.0 * half - 0.12
 		var begin := length / count * (i + rng.randf_range(0.42, 0.58)) - span * 0.5
@@ -214,8 +289,8 @@ static func _kerb_groups(edge: PackedVector2Array, y: float, style: Dictionary, 
 		var centers := PackedVector2Array()
 		var cursor := 0.0
 		for half in sizes:
-			var center := edge_start + along * (cursor + half) + outward * (bend + 0.46)
-			var hull := _bevel(center, along, half, 0.43, int(style.kerb_model))
+			var center := edge_start + along * (cursor + half) + outward * (bend + 0.34)
+			var hull := _bevel(center, along, half, 0.32, int(style.kerb_model))
 			if not _outside(hull, edge) or _near_route(hull, skip_route):
 				break
 			stones.append(hull)
@@ -224,9 +299,9 @@ static func _kerb_groups(edge: PackedVector2Array, y: float, style: Dictionary, 
 		if stones.size() != sizes.size():
 			continue
 		for j in stones.size():
-			var top := y - (0.035 if sizes[j] > 0.6 else 0.14)
-			var tint := color.lerp(Color("f8e7d3"), rng.randf_range(0.0, 0.35))
-			_pillow(out, stones[j], centers[j], y - 0.60, top, Color(tint, Parts.MODEL_ALPHA))
+			var top := y + (rng.randf_range(0.16, 0.26) if sizes[j] > 0.45 else rng.randf_range(0.04, 0.12))
+			var tint := color.lerp(Color("f8e7d3"), rng.randf_range(0.0, 0.3))
+			_pillow(out, stones[j], centers[j], y - 0.55, top, Color(tint, Parts.MODEL_ALPHA))
 	return out.mesh()
 
 
@@ -278,7 +353,8 @@ static func path_stones(route: PackedVector3Array, style: Dictionary) -> ArrayMe
 				point = center + along * point.x + Vector2(-along.y, along.x) * point.y
 				var height := lerpf(start.y, end.y, along.dot(point - _xz(start)) / run) + lift
 				top.append(Vector3(point.x, height, point.y))
-			_stone(out, top, MIN_DETAIL, 0.94, Color(path.lightened(rng.randf_range(0.22, 0.4)), Parts.MODEL_ALPHA))
+			var face: Color = style.get("path_stone", path.lightened(0.3))
+			_stone(out, top, MIN_DETAIL, 0.86, Color(face.lightened(rng.randf_range(0.0, 0.1)), Parts.MODEL_ALPHA))
 	return out.mesh()
 
 
@@ -316,11 +392,13 @@ static func deck(a: Vector3, b: Vector3, width: float, rise: float, style: Dicti
 				half *= last - first
 			else:
 				half = step * rng.randf_range(0.455, 0.485)
-			var hull := _bevel(_xz(spot), along, half, width * 0.5, rng.randi_range(0, 2) if fitted else 2)
+			# A dark gap between the planks, and boards of two woods.
+			var shade := rng.randf_range(0.0, 0.07) + (0.02 if i % 2 == 0 else -0.16)
+			var hull := _bevel(_xz(spot), along, half * (0.86 if fitted else 1.0), width * 0.5, rng.randi_range(0, 2) if fitted else 2)
 			var top := PackedVector3Array()
 			for point in hull:
 				top.append(Vector3(point.x, spot.y + along.dot(point - _xz(spot)) * (finish.y - start.y) / run, point.y))
-			_stone(out, top, 0.45 if fitted else MIN_DETAIL, 1.0 if fitted else 0.93, wood.lightened(rng.randf_range(0.04, 0.22)))
+			_stone(out, top, 0.45 if fitted else MIN_DETAIL, 1.0 if fitted else 0.93, wood.lightened(shade) if shade > 0.0 else wood.darkened(-shade))
 	var bays := ceili(span / POST_STEP)
 	var inset: float = style.get("deck_post_inset", minf(0.22, span * 0.20))
 	var post: ArrayMesh = style.get("deck_post")
@@ -345,7 +423,7 @@ static func deck(a: Vector3, b: Vector3, width: float, rise: float, style: Dicti
 				for j in range(1, 4):
 					var t := j / 3.0
 					var next := last.lerp(anchor, t) - Vector3.UP * sin(PI * t) * ROPE_SAG
-					_beam(out, previous, next, side, wood.lightened(0.43))
+					_beam(out, previous, next, side, Color(Color("e8cc8e"), Parts.MODEL_ALPHA))
 					previous = next
 			last = anchor
 	if pieces.is_empty():
@@ -490,56 +568,6 @@ static func _at_height(edge: PackedVector2Array, y: float) -> PackedVector3Array
 static func _quad(out: Facets, top: PackedVector3Array, bottom: PackedVector3Array, i: int, next: int, light: Color, dark: Color) -> void:
 	out.triangle(top[i], bottom[i], bottom[next], light, dark, dark)
 	out.triangle(top[i], bottom[next], top[next], light, dark, light)
-
-
-## Rim samples split into slabs of unequal length. Returns [points, slab of the span that starts
-## at each point, 1 where the point is the groove between two slabs].
-static func _slab_samples(edge: PackedVector2Array, slabs: int, room: int, offset: float) -> Array:
-	var length := _perimeter(edge)
-	var marks: Array[Vector2] = []  # x: distance along the rim, y: 1 for a groove
-	var here := 0.0
-	for i in edge.size():
-		marks.append(Vector2(here, 0.0))
-		here += edge[i].distance_to(edge[(i + 1) % edge.size()])
-	var cuts := PackedFloat32Array()
-	for k in slabs:
-		cuts.append(fposmod((k + offset + 0.22 * sin(k * 2.4 + offset * TAU)) * length / slabs, length))
-	cuts.sort()
-	for cut in cuts:
-		if marks.size() >= room:
-			break
-		var merged := false
-		for i in marks.size():
-			if absf(marks[i].x - cut) < 0.3:
-				marks[i].y = 1.0
-				merged = true
-				break
-		if not merged:
-			marks.append(Vector2(cut, 1.0))
-	marks.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
-	# Two points beside every groove keep the slab faces broad and the groove narrow.
-	var extra: Array[Vector2] = []
-	for mark in marks:
-		if mark.y == 1.0:
-			for side: float in [-0.34, 0.34]:
-				var at := fposmod(mark.x + side, length)
-				if marks.size() + extra.size() < room and marks.all(func(m: Vector2) -> bool: return absf(m.x - at) > 0.16) \
-						and extra.all(func(m: Vector2) -> bool: return absf(m.x - at) > 0.16):
-					extra.append(Vector2(at, 0.0))
-	marks.append_array(extra)
-	marks.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
-	var points := PackedVector2Array()
-	var owner := PackedInt32Array()
-	var notch := PackedByteArray()
-	for mark in marks:
-		points.append(_along_rim(edge, mark.x))
-		var slab := slabs - 1
-		for k in cuts.size():
-			if cuts[k] <= mark.x + 0.01:
-				slab = k
-		owner.append(slab)
-		notch.append(int(mark.y))
-	return [points, owner, notch]
 
 
 static func _along_rim(edge: PackedVector2Array, distance: float) -> Vector2:
@@ -788,7 +816,7 @@ static func _near_route(hull: PackedVector2Array, routes: Array[PackedVector3Arr
 
 
 static func _beam(out: Facets, from: Vector3, to: Vector3, side: Vector3, color: Color) -> void:
-	var radius := MIN_DETAIL * 0.5
+	var radius := MIN_DETAIL * 0.7
 	var offsets := PackedVector3Array([Vector3.UP * radius, side * radius, Vector3.DOWN * radius, -side * radius])
 	var top := PackedVector3Array()
 	var bottom := PackedVector3Array()

@@ -17,10 +17,11 @@ const Kit := preload("res://scripts/levels/land_kit.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 const PALETTE: Dictionary = Style.ROWS["meadow"]
 const KIT_LAND: bool = Style.V2["meadow"]
+## Which parts are drawn the new way. Each pair was compared in the game; false means the
+## previous drawing looked better. Trees, the great tree and the fences use the model files.
 const MEADOW_NEW := {
-	"trees": true, "gate": true, "pillars": true, "cottage": true, "well": true,
-	"mill": true, "oak": true, "bridges": true, "stones": true, "fences": true,
-	"decoration": true, "far": true,
+	"gate": true, "pillars": true, "cottage": true, "well": true,
+	"bridges": true, "stones": true, "far": true,
 }
 
 ## Colours of the cliffs and of the skirt that hangs over the edge; parts_snow.gd has others.
@@ -34,7 +35,7 @@ var skirt_dark := Color(0.24, 0.45, 0.23)
 static var _outlines := {}
 static var _water: ShaderMaterial
 static var _fall: ShaderMaterial
-static var _old_models: Dictionary = {}
+static var _puff: ArrayMesh
 static var _meadow_flowers: Array[ArrayMesh] = []
 
 
@@ -174,9 +175,8 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, depth: float, openings: Array[PackedVector3Array]) -> void:
 	var style := PALETTE.duplicate()
 	var limit := 8.2
-	var kerb_spacing := 9.0
-	style.slab_spacing = 6.5
-	style.path_lift = 0.014
+	var kerb_spacing := 22.0
+	style.path_lift = 0.04
 	# The loft rests on the mill. The high meadow sits on the massif beside the cave.
 	# Short landings and the crown keep their exposed edge at the original step height.
 	match key:
@@ -281,7 +281,8 @@ func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> 
 				var near := Geometry2D.get_closest_point_to_segment(points[i], leg[0], leg[1])
 				nearest = minf(nearest, near.distance_to(points[i]))
 			var sand := 1.0 - smoothstep(0.57, 1.5, nearest)
-			colors.append(Color(PALETTE.rock if bare else tint.lerp(PALETTE.path, sand), MODEL_ALPHA))
+			# Alpha 1: the grass takes a little of the painted ground detail; bare rock none.
+			colors.append(Color(PALETTE.rock, MODEL_ALPHA) if bare else Color(tint.lerp(PALETTE.path, sand), 1.0))
 		else:
 			colors.append(_grass_color(noise, place, top, reach))
 	var indices := PackedInt32Array()
@@ -497,8 +498,6 @@ func cottage(foot: Vector3, yaw: float) -> void:
 
 func windmill(foot: Vector3, yaw: float, size: float) -> void:
 	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
-	if MEADOW_NEW["mill"] and prop("meadow_mill", at(foot, Vector3(0.93, 1.0, 0.93) * size, Vector3(0, yaw, 0))):
-		return
 	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
 		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
 
@@ -585,19 +584,6 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 			facets.quad(corners[0], corners[1], corners[2], corners[3], out.slide(Vector3.UP), color)
 	_add_facets(facets)
 	_cast(cylinder(radius * 0.92, radius * 0.95, height, 10), at(base + Vector3.UP * height * 0.5))
-	# Lift the low lobes over the nest and the last jump. The old branches below
-	# still lead to the same steps and the canopy frames the goal from overhead.
-	if MEADOW_NEW["oak"]:
-		var crown := model("meadow_oak_crown")
-		if crown != null:
-			var crown_pose := at(base + Vector3.UP * (height + 5.3 - 10.21 * 0.90), Vector3(1.16, 0.90, 1.10))
-			_look(crown, &"", crown_pose)
-			# The fork passes below the rim, then rises outside the nest platform.
-			var elbow := base + Vector3(0.5, height - 2.8, 7.7)
-			_oak_bough(base + Vector3.UP * (height - 5.0), elbow, 1.3, 0.78)
-			_oak_bough(elbow, base + Vector3(1.7, height + 8.0, 7.5), 0.78, 0.53)
-			_cast(ball(4.5, 8), at(base + Vector3.UP * (height + 10.0), Vector3(1.55, 0.65, 1.2)))
-			return
 	# The crown: full and wide on the sunny side, tucked in close where the steps pass, so that
 	# neither the player nor the camera behind him ends up in the leaves.
 	for ring: Array in [[11, 7.4, 2.4, 1.75, 0.0, false], [12, 11.0, 5.2, 1.45, 14.0, false], [11, 4.9, 2.0, 1.1, 0.0, true]]:
@@ -609,7 +595,7 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 			var angle := deg_to_rad(degrees)
 			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
 			var pose := at(spot, Vector3.ONE * ring[3], Vector3(0, angle * 2.0, 0))
-			var leaves := _old_model("leaf_puff")
+			var leaves := _soft_puff()
 			if leaves != null:
 				_look(leaves, &"", pose)
 				_cast(ball(1.3, 8), pose)
@@ -617,50 +603,20 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 				_look(ball(2.0 * ring[3], 8), &"leaf", at(spot))
 
 
-func _oak_bough(start: Vector3, end: Vector3, bottom: float, top: float) -> void:
-	var upward := (end - start).normalized()
-	var across := upward.cross(Vector3.BACK).normalized()
-	var turn := Basis(across, upward, across.cross(upward))
-	_look(cylinder(top, bottom, start.distance_to(end), 7), &"wood", Transform3D(turn, (start + end) * 0.5))
-
-
-static func _old_model(kind: String) -> ArrayMesh:
-	if not _old_models.has(kind):
-		_old_models[kind] = _load_model("res://build/backup_world/%s.glb" % kind)
-	return _old_models[kind] as ArrayMesh
-
-
-func tree_visual(foot: Vector3, size: float) -> void:
-	if MEADOW_NEW["trees"]:
-		super(foot, size)
-		return
-	var variant := absi(roundi(foot.x * 2.0) * 5 + roundi(foot.z * 2.0) * 3)
-	var kinds: Array[String] = ["tree_round", "tree_pine", "tree_fruit"]
-	var previous := _old_model(kinds[variant % 3])
-	if previous == null:
-		_look(cylinder(0.24, 0.25, 2.2, 6), &"wood_dark", at(foot + Vector3.UP * 1.1 * size, Vector3.ONE * size))
-		previous = smooth(merge([[ball(1.3, 9), &"leaf", at(Vector3.UP * 2.8)],
-			[ball(0.9, 8), &"grass_dark", at(Vector3(0.6, 3.6, 0.3))]]))
-	_look(previous, &"", at(foot, Vector3.ONE * size, Vector3(0, variant * 0.7, 0)))
-	_cast(cylinder(0.23, 0.25, 2.2, 5), at(foot + Vector3.UP * 1.1 * size, Vector3.ONE * size))
-	_cast(ball(0.9, 8), at(foot + Vector3.UP * 2.8 * size, Vector3.ONE * size))
-
-
-func fence_visual(foot: Vector3, yaw: float) -> void:
-	var pose := at(foot, Vector3.ONE, Vector3(0, yaw, 0))
-	if MEADOW_NEW["fences"]:
-		var fence := model("fence")
-		if fence != null:
-			_look(fence, &"", pose)
-			return
-	var previous := _old_model("fence")
-	if previous != null:
-		_look(previous, &"", pose)
-		return
-	for side: float in [-0.87, 0.87]:
-		_look(box(Vector3(0.2, 1.0, 0.2)), &"wood_dark", pose * at(Vector3(side, 0.5, 0)))
-	for height: float in [0.35, 0.70]:
-		_look(box(Vector3(1.75, 0.14, 0.12)), &"wood", pose * at(Vector3(0, height, 0)))
+## The crown of the great tree: the light leaf model with rounded shading and a deeper green,
+## as smooth as the old one at a fifth of its triangles.
+static func _soft_puff() -> ArrayMesh:
+	if _puff == null:
+		var source := model("meadow_puff")
+		if source == null:
+			return null
+		var arrays := source.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			colors[i] = Color(colors[i].r * 0.72, colors[i].g * 0.88, colors[i].b * 1.05, colors[i].a)
+		var normals := soft_normals(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX], 75.0)
+		_puff = _colored_mesh(arrays[Mesh.ARRAY_VERTEX], normals, colors, arrays[Mesh.ARRAY_INDEX])
+	return _puff
 
 
 func meadow_plant(kind: String, pose: Transform3D, yellow := false) -> void:
