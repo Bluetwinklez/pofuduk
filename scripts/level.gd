@@ -20,6 +20,7 @@ const SpringScript := preload("res://scripts/things/spring.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
 const ChallengesScript := preload("res://scripts/things/challenges.gd")
+const ChallengeList := preload("res://scripts/things/challenge_list.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HazardScript := preload("res://scripts/things/hazard.gd")
@@ -224,6 +225,7 @@ var _coins := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _sails: MeshInstance3D
 var _cover := 0.93
+var landmark_position := GOAL + Vector3.UP * 5.0
 
 
 func _ready() -> void:
@@ -233,8 +235,10 @@ func _ready() -> void:
 	Game.medal_times = MEDAL_TIMES.duplicate()
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	_build_sky()
+	var legs := _route()
+	var openings := _kerb_openings(legs)
 	for section: String in SECTIONS:
-		_section(section)
+		_section(section, legs, openings)
 	Parts.share_shadows(self, SHADOW_GROUPS)
 	_build_water()
 	_build_sails()
@@ -262,15 +266,18 @@ func _process(delta: float) -> void:
 
 
 ## Each section is one merged mesh, so what is behind the camera is not drawn.
-func _section(section_name: String) -> void:
+func _section(section_name: String, legs: Array[PackedVector3Array], openings: Array[PackedVector3Array]) -> void:
 	var parts := Parts.new(self, "Island" + section_name)
-	parts.route = _route()
+	parts.route = legs
 	for key: String in SECTIONS[section_name]:
-		parts.land(ISLANDS[key])
+		parts.land(ISLANDS[key], key, openings)
 		if key in ["massif", "crown"]:
 			continue
 		_dress(parts, key)
-		_decorate(parts, key)
+		if Parts.MEADOW_NEW["decoration"]:
+			_groves(parts, key)
+		else:
+			_decorate(parts, key)
 	match section_name:
 		"Start":
 			parts.cottage(COTTAGE[0], deg_to_rad(COTTAGE[1]))
@@ -279,6 +286,8 @@ func _section(section_name: String) -> void:
 		"Mill":
 			parts.windmill(WINDMILL[0], deg_to_rad(WINDMILL[1]), WINDMILL[2])
 			parts.bridge(BRIDGES[1][0], BRIDGES[1][1], BRIDGES[1][2], BRIDGES[1][3])
+			if Parts.MEADOW_NEW["decoration"]:
+				parts.fence_visual(Vector3(5.9, 4.90, -51.0), -0.69)
 		"High":
 			parts.rock_arch(ROCK_ARCH[0], ROCK_ARCH[1], ROCK_ARCH[2], ROCK_ARCH[3])
 		"Gate":
@@ -286,6 +295,8 @@ func _section(section_name: String) -> void:
 		"Tree":
 			_build_climb(parts)
 			_build_tower(parts)
+			if Parts.MEADOW_NEW["decoration"]:
+				parts.fence_visual(Vector3(11.3, 13.65, -179.52), 0.0)
 	parts.finish()
 
 
@@ -344,12 +355,88 @@ const SIGNS: Array[Array] = [
 ]
 
 
-## Bushes, mushrooms, logs, fences and signs. No collision, so they stay near the rims and
-## away from the path and from everything that can be used.
-func _decorate(parts: Parts, key: String) -> void:
+func _signs(parts: Parts, key: String) -> void:
 	for entry in SIGNS:
 		if _room(entry[0], key) > 0.0:
 			parts.prop("sign", Parts.at(entry[0], Vector3.ONE, Vector3(0, deg_to_rad(entry[1]), 0)))
+
+
+## Each patch belongs to a structure, a tree group or an outside bank.
+const GROVES := {
+	"start": [Vector3(-12.4, 0, 6.2), Vector3(-6.7, 0, 10.8), Vector3(12.4, 0, -4.3), Vector3(7.5, 0, -7.7)],
+	"terrace": [Vector3(-6.3, 1.2, -15.8), Vector3(9.8, 1.2, -18.9)],
+	"hollow": [Vector3(-7.3, -3.4, -30.6)],
+	"mill": [Vector3(-13.5, 2.4, -48.1), Vector3(14.6, 2.4, -50.0), Vector3(-13.2, 2.4, -55.6)],
+	"foot": [Vector3(13.8, 2.4, -86.8), Vector3(-6.4, 2.4, -90.4)],
+	"side": [Vector3(-22.8, 2.4, -80.0)],
+	"high": [Vector3(-14.7, 8.4, -108.5), Vector3(17.9, 8.4, -106.0), Vector3(-4.4, 8.4, -120.0)],
+	"thorn": [Vector3(30.0, 10, -121.4), Vector3(48.6, 10, -122.9)],
+	"gate": [Vector3(28.4, 12.6, -153.0), Vector3(47.0, 12.6, -155.1)],
+	"tree": [Vector3(49.3, 13.4, -186.9), Vector3(39.8, 13.4, -189.0), Vector3(47.6, 13.4, -171.8)],
+	"tower": [Vector3(11.0, 13.4, -178.0)],
+}
+
+
+func _kerb_openings(legs: Array[PackedVector3Array]) -> Array[PackedVector3Array]:
+	var openings := legs.duplicate()
+	for crossing: Array in [BRIDGES[0], BRIDGES[1], BRIDGES[2], ROCK_ARCH]:
+		var a: Vector3 = crossing[0]
+		var b: Vector3 = crossing[1]
+		var along := (b - a).slide(Vector3.UP).normalized()
+		var across := along.cross(Vector3.UP) * float(crossing[2]) * 0.5
+		for side: float in [-1.0, 1.0]:
+			openings.append(PackedVector3Array([a - along * 1.5 + across * side, b + along * 1.5 + across * side]))
+	# The dive island, the waterfall cave, the loft shortcut and the tower leap.
+	openings.append(PackedVector3Array([Vector3(-8.6, 2.4, -86), Vector3(-24.25, 2.4, -84.4)]))
+	openings.append(PackedVector3Array([FALL.top, TREASURES[0]]))
+	openings.append(PackedVector3Array([Vector3(7, 6, -54.5), ISLAND_TOP.pillar_a, ISLAND_TOP.pillar_b, Vector3(6, 2.4, -81)]))
+	openings.append(PackedVector3Array([Vector3(19, 13.4, -182), spiral_step(2), spiral_step(3)]))
+	openings.append(PackedVector3Array([Vector3(34, 13.4, -172), spiral_step(0), spiral_step(1)]))
+	for spot in _busy_spots():
+		openings.append(PackedVector3Array([spot]))
+	for spot in _challenge_spots():
+		openings.append(PackedVector3Array([spot]))
+	return openings
+
+
+func _challenge_spots() -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	for entry: Dictionary in ChallengeList.of("meadow"):
+		spots.append(entry.post)
+		for spot: Vector3 in entry.get("marks", entry.get("drops", [])):
+			spots.append(spot)
+	return spots
+
+
+func _groves(parts: Parts, key: String) -> void:
+	_signs(parts, key)
+	var busy := _busy_spots()
+	busy.append_array(_challenge_spots())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key) + 1501
+	var centers: Array = GROVES.get(key, [])
+	for center: Vector3 in centers:
+		var turn := rng.randf() * TAU
+		for i in 10:
+			var angle := turn + i * 2.4
+			var offset := Vector3(sin(angle), 0, cos(angle)) * (0.45 + sqrt(float(i)) * 0.51)
+			var spot := center + offset
+			if _room(spot, key) < 0.45 or _covered(spot, key) or not _is_free(spot, busy, parts.route, 0.85):
+				continue
+			var kind := "grass_tuft"
+			var size := rng.randf_range(0.85, 1.35)
+			if i in [0, 2, 4]:
+				kind = "flower"
+			elif i in [1, 6]:
+				kind = "pebble"
+				size = 0.22 if i == 1 else 0.16
+				spot.y -= 0.05
+			parts.meadow_plant(kind, Parts.at(spot, Vector3.ONE * size, Vector3(0, angle, 0)), i == 2)
+
+
+## Previous scenery scatter, for comparison.
+func _decorate(parts: Parts, key: String) -> void:
+	_signs(parts, key)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	var kinds: Array[String] = ["fence", "bush", "mushroom", "fence", "log", "fence", "bush"]
@@ -380,7 +467,10 @@ func _decorate(parts: Parts, key: String) -> void:
 		# Fences follow the edge; the rest is turned freely.
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
-		parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
+		if kind == "fence":
+			parts.fence_visual(pos, yaw)
+		else:
+			parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
 		busy.append(pos)
 		placed += 1
 
@@ -690,6 +780,9 @@ func _scatter_plants() -> void:
 					var spot := heart + Vector3(sin(k * 2.6 + i), 0, cos(k * 2.6 + i)) * _rng.randf_range(0.45, 0.8)
 					if _room(spot, key) > 0.4:
 						flowers.append(Parts.at(spot, Vector3.ONE * _rng.randf_range(0.8, 1.3), Vector3(0, _rng.randf() * TAU, 0)))
+	# Keep the cloud field's original random sequence in either comparison mode.
+	if Parts.MEADOW_NEW["decoration"]:
+		return
 	var tuft := Parts.model("grass_tuft")
 	_multimesh("Grass", tuft if tuft else _grass_mesh(), grass)
 	var colors: Array[Color] = [Color(1, 0.95, 0.6), Color(1, 0.6, 0.7), Color(0.95, 0.95, 1), Color(0.75, 0.6, 1)]
@@ -856,10 +949,36 @@ func _build_backdrop() -> void:
 	var peak := Parts.cylinder(0.12, 1.0, 1.0, 7)
 	peak.material = _unshaded(Color(0.66, 0.81, 0.93))
 	_multimesh("Backdrop", peak, places)
+	if Parts.MEADOW_NEW["far"] and _build_far_meadow():
+		return
 	var far: Array[Transform3D] = []
 	for entry in FAR_ISLANDS:
 		far.append(Parts.at(entry[0], Vector3.ONE * entry[1], Vector3(0, entry[0].x, 0)))
 	_multimesh("FarIslands", Parts.far_island(Color(0.72, 0.87, 0.96)), far)
+
+
+func _build_far_meadow() -> bool:
+	var models: Array[ArrayMesh] = [Parts.model("meadow_far_a"), Parts.model("meadow_far_b"), Parts.model("meadow_far_c")]
+	if models.has(null):
+		return false
+	var pieces: Array[Array] = []
+	for i in FAR_ISLANDS.size():
+		var entry: Array = FAR_ISLANDS[i]
+		var center: Vector3 = entry[0]
+		var size: float = entry[1]
+		pieces.append([models[i % models.size()], &"", Parts.at(center, Vector3(1.0, 0.65, 0.84) * size, Vector3(0, center.x, 0))])
+	var oak := Parts.model("meadow_oak_crown_far")
+	if oak != null:
+		# Beyond and to the left of the course, lower than the playable oak crown.
+		var spot := Vector3(-60.0, 23.9, -170.0)
+		pieces.append([Parts.cylinder(1.32, 1.85, 4.8, 7), &"wood_dark", Parts.at(spot + Vector3.UP * 2.4)])
+		pieces.append([oak, &"", Parts.at(spot + Vector3.UP * 4.35, Vector3.ONE * 0.92)])
+	var node := MeshInstance3D.new()
+	node.name = "FarIslands"
+	node.mesh = Parts.merge(pieces)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return true
 
 
 ## Distant islands: position, size.

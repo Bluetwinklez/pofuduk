@@ -13,6 +13,15 @@ const EARTH := Color(0.68, 0.49, 0.33)
 const EARTH_DARK := Color(0.56, 0.39, 0.29)
 const ROCK := Color(0.60, 0.57, 0.62)
 const ROCK_DARK := Color(0.45, 0.42, 0.51)
+const Kit := preload("res://scripts/levels/land_kit.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
+const PALETTE: Dictionary = Style.ROWS["meadow"]
+const KIT_LAND: bool = Style.V2["meadow"]
+const MEADOW_NEW := {
+	"trees": true, "gate": true, "pillars": true, "cottage": true, "well": true,
+	"mill": true, "oak": true, "bridges": true, "stones": true, "fences": true,
+	"decoration": true, "far": true,
+}
 
 ## Colours of the cliffs and of the skirt that hangs over the edge; parts_snow.gd has others.
 var earth := EARTH
@@ -25,6 +34,8 @@ var skirt_dark := Color(0.24, 0.45, 0.23)
 static var _outlines := {}
 static var _water: ShaderMaterial
 static var _fall: ShaderMaterial
+static var _old_models: Dictionary = {}
+static var _meadow_flowers: Array[ArrayMesh] = []
 
 
 func _init(parent: Node3D, section_name: String) -> void:
@@ -136,7 +147,7 @@ func _add_facets(facets: Facets) -> void:
 
 # --- Land ---------------------------------------------------------------------------------------
 
-func land(data: Array) -> void:
+func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> void:
 	var y: float = data[0]
 	var lobes: Array = data[1]
 	var kind: String = data[2]
@@ -151,14 +162,81 @@ func land(data: Array) -> void:
 		_add_shape(shape, Vector3(one[0], y, one[1]))
 		_cast(cylinder(0.96, 0.92, depth - 0.2, 12), at(Vector3(one[0], y - 0.1 - depth * 0.5, one[1]), Vector3(one[2], 1, one[3])))
 	var rim := outline(lobes)
+	if KIT_LAND and not key.is_empty():
+		_kit_land(rim, y, key, lobes, depth, openings)
+		return
 	if kind != "base":
 		_look(_top(rim, y), &"", Transform3D.IDENTITY)
 		_skirt(rim, y)
 	_cliff(rim, y, lobes, kind, depth)
 
 
+func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, depth: float, openings: Array[PackedVector3Array]) -> void:
+	var style := PALETTE.duplicate()
+	var limit := 8.2
+	var kerb_spacing := 9.0
+	style.slab_spacing = 6.5
+	style.path_lift = 0.014
+	# The loft rests on the mill. The high meadow sits on the massif beside the cave.
+	# Short landings and the crown keep their exposed edge at the original step height.
+	match key:
+		"terrace", "loft", "high", "shelf_a", "crown":
+			limit = depth
+			style.cliff_overhang = 0.0
+			style.depth = Vector2(maxf(0.3, minf(1.35, depth * 0.47)), depth * 0.22)
+		"massif":
+			limit = depth
+			style.cliff_overhang = 0.0
+		"mill":
+			limit = 4.1
+		"thorn", "tree":
+			limit = 5.2
+		"pillar_a", "pillar_b", "shelf_b", "shelf_c", "stone":
+			limit = depth
+			style.depth = Vector2(0.95, 0.55)
+			style.cliff_overhang = 0.0
+			style.lip_width = 0.13
+	style.cliff_limit = limit
+	if key in ["hollow", "loft", "side", "tower", "pillar_a", "pillar_b", "shelf_a", "shelf_b", "shelf_c", "stone", "crown", "massif"]:
+		kerb_spacing *= 2.0
+	style.kerb_group_spacing = kerb_spacing
+	var cliff := Kit.cliff(rim, y, style)
+	_look(_top(rim, y, true, key == "massif"), &"", Transform3D.IDENTITY)
+	if cliff.get_surface_count() == 0:
+		# Keep the face visible if a tight intersection defeats loft triangulation.
+		_cliff(rim, y, lobes, "slab", limit, true)
+	else:
+		_look(cliff, &"", Transform3D.IDENTITY)
+	_look(Kit.lip(rim, y, style), &"", Transform3D.IDENTITY)
+	if key not in ["massif", "crown"]:
+		_look(Kit.kerbs(rim, y, style, openings), &"", Transform3D.IDENTITY)
+	if MEADOW_NEW["stones"] and key != "massif":
+		for leg in route:
+			if absf(leg[0].y - y) < 0.05 and absf(leg[1].y - y) < 0.05:
+				_path_stones(rim, leg, style)
+
+
+func _path_stones(rim: PackedVector2Array, leg: PackedVector3Array, style: Dictionary) -> void:
+	var span := leg[0].distance_to(leg[1])
+	if span < 3.0:
+		return
+	var steps := ceili(span / 0.65)
+	var start := Vector3.INF
+	var last := Vector3.ZERO
+	for i in steps + 1:
+		var point := leg[0].lerp(leg[1], i / float(steps))
+		var grounded := i > 0 and i < steps and inside(rim, Vector2(point.x, point.z)) > 1.25
+		if grounded:
+			if start == Vector3.INF:
+				start = point
+			last = point
+		elif start != Vector3.INF:
+			_look(Kit.path_stones(PackedVector3Array([start, last]), style), &"", Transform3D.IDENTITY)
+			start = Vector3.INF
+
+
 ## Grass: a loose net of triangles, finer along the drawn path so its edge stays soft.
-func _top(rim: PackedVector2Array, y: float) -> ArrayMesh:
+func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = 7
 	noise.frequency = 0.16
@@ -195,7 +273,17 @@ func _top(rim: PackedVector2Array, y: float) -> ArrayMesh:
 		var reach := 1.0 if i < border else lerpf(1.0, 0.6, clampf(inside(rim, points[i]) / 2.6, 0.0, 1.0))
 		verts.append(place)
 		normals.append(Vector3.UP)
-		colors.append(_grass_color(noise, place, top, reach))
+		if meadow:
+			var patch := smoothstep(-0.45, 0.46, noise.get_noise_2d(place.x * 0.45, place.z * 0.45))
+			var tint: Color = PALETTE.ground_shade.lerp(PALETTE.ground, patch * (1.0 - reach * 0.38))
+			var nearest := INF
+			for leg in legs:
+				var near := Geometry2D.get_closest_point_to_segment(points[i], leg[0], leg[1])
+				nearest = minf(nearest, near.distance_to(points[i]))
+			var sand := 1.0 - smoothstep(0.57, 1.5, nearest)
+			colors.append(Color(PALETTE.rock if bare else tint.lerp(PALETTE.path, sand), MODEL_ALPHA))
+		else:
+			colors.append(_grass_color(noise, place, top, reach))
 	var indices := PackedInt32Array()
 	var net := Geometry2D.triangulate_delaunay(points)
 	for i in range(0, net.size(), 3):
@@ -236,7 +324,7 @@ func _skirt(rim: PackedVector2Array, y: float) -> void:
 
 
 ## Faceted earth and rock under the grass.
-func _cliff(rim: PackedVector2Array, y: float, lobes: Array, kind: String, depth: float) -> void:
+func _cliff(rim: PackedVector2Array, y: float, lobes: Array, kind: String, depth: float, plain := false) -> void:
 	var points := _even(rim, 2.1)
 	var count := points.size()
 	var downs: Array[float] = [0.1, 1.1, 2.2, 3.7, 7.0]
@@ -286,7 +374,7 @@ func _cliff(rim: PackedVector2Array, y: float, lobes: Array, kind: String, depth
 			if kind == "root" or kind == "slab":
 				color = [earth, earth_dark, rock, rock_dark][k - 1]
 			color = color * (0.94 + 0.09 * sin(i * 4.1 + k * 2.2))
-			color.a = 1.0
+			color.a = MODEL_ALPHA if plain else 1.0
 			var out := Vector3(out2.x, -0.35 if k > 2 else 0.0, out2.y)
 			facets.quad(rings[k - 1][i], rings[k - 1][next], rings[k][next], rings[k][i], out, color)
 	if kind == "slab":
@@ -324,6 +412,18 @@ func _solid_way(a: Vector3, b: Vector3, width: float, rise: float) -> void:
 ## Wooden bridge with posts and ropes. `broken` leaves the last planks crooked.
 func bridge(a: Vector3, b: Vector3, width: float, rise: float) -> void:
 	_solid_way(a, b, width, rise)
+	_cast(box(Vector3(width, 0.15, a.distance_to(b))), Transform3D(Basis.looking_at(b - a), (a + b) * 0.5 + Vector3.DOWN * 0.2))
+	if MEADOW_NEW["bridges"]:
+		var support := PackedVector3Array()
+		var segments := maxi(ceili(a.distance_to(b) / 1.6), 2)
+		for i in segments + 1:
+			support.append(_curve(a, b, rise, i / float(segments)))
+		var style := PALETTE.duplicate()
+		style.deck_support = support
+		style.deck_post = model("bridge_post")
+		style.deck_post_inset = 0.95
+		_look(Kit.deck(a, b, width, rise, style), &"", Transform3D.IDENTITY)
+		return
 	var ahead := (b - a).slide(Vector3.UP).normalized()
 	var side := ahead.cross(Vector3.UP)
 	var count := roundi(a.distance_to(b) / 0.62)
@@ -334,7 +434,6 @@ func bridge(a: Vector3, b: Vector3, width: float, rise: float) -> void:
 		var turn := Basis(side, side.cross(along).normalized(), -along)
 		var extra := 0.12 * sin(i * 2.6)
 		_look(box(Vector3(width + 0.2 + extra, 0.14, 0.5)), &"wood" if i % 3 != 1 else &"wood_dark", Transform3D(turn, (from + to) * 0.5 + Vector3.DOWN * 0.07))
-	_cast(box(Vector3(width, 0.15, a.distance_to(b))), Transform3D(Basis.looking_at(b - a), (a + b) * 0.5 + Vector3.DOWN * 0.2))
 	var posts := maxi(roundi(a.distance_to(b) / 2.6), 1)
 	for edge: float in [-1.0, 1.0]:
 		for i in posts + 1:
@@ -373,7 +472,7 @@ func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) 
 			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, ROCK * shade)
 		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, ROCK_DARK * shade)
 	for i in facets.colors.size():
-		facets.colors[i].a = 1.0
+		facets.colors[i].a = MODEL_ALPHA if KIT_LAND else 1.0
 	_add_facets(facets)
 	_cast(box(Vector3(width * 0.9, 0.4, a.distance_to(b))), Transform3D(Basis.looking_at(b - a), (a + b) * 0.5 + Vector3.UP * rise * 0.4 + Vector3.DOWN * 0.4))
 
@@ -391,26 +490,28 @@ func cottage(foot: Vector3, yaw: float) -> void:
 	roof.points = PackedVector3Array([Vector3(-2.4, 2.4, 2.2), Vector3(2.4, 2.4, 2.2), Vector3(0, 4.45, 2.2), Vector3(-2.4, 2.4, -2.2), Vector3(2.4, 2.4, -2.2), Vector3(0, 4.45, -2.2)])
 	_add_shape(roof, foot)
 	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
-	if not prop("meadow_cottage", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+	if not MEADOW_NEW["cottage"] or not prop("meadow_cottage", at(foot, Vector3(0.91, 1.0, 0.91), Vector3(0, yaw, 0))):
 		_look(box(Vector3(4.2, 2.7, 3.7)), &"white", at(foot + Vector3.UP * 1.35, Vector3.ONE, Vector3(0, yaw, 0)))
 		_look(cylinder(0.1, 3.2, 1.8, 4), &"red", at(foot + Vector3.UP * 3.5, Vector3.ONE, Vector3(0, yaw + PI / 4, 0)))
 
 
 func windmill(foot: Vector3, yaw: float, size: float) -> void:
 	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
+	if MEADOW_NEW["mill"] and prop("meadow_mill", at(foot, Vector3(0.93, 1.0, 0.93) * size, Vector3(0, yaw, 0))):
+		return
 	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
 		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
 
 
 func well(foot: Vector3, yaw: float) -> void:
 	solid_prism(foot + Vector3.UP * 0.9, 1.0, 1.0, 0.9)
-	if not prop("meadow_well", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+	if not MEADOW_NEW["well"] or not prop("meadow_well", at(foot, Vector3(0.89, 1.0, 0.95), Vector3(0, yaw, 0))):
 		_look(cylinder(0.95, 1.0, 0.9, 10), &"stone", at(foot + Vector3.UP * 0.45))
 
 
 func pillar(foot: Vector3, size: float) -> void:
 	solid_prism(foot + Vector3.UP * 2.3 * size, 0.5 * size, 0.5 * size, 2.3 * size)
-	if not prop("meadow_pillar", at(foot, Vector3.ONE * size, Vector3(0, foot.x * 2.1, 0))):
+	if not MEADOW_NEW["pillars"] or not prop("meadow_pillar", at(foot, Vector3(0.76, 0.958, 0.76) * size, Vector3(0, foot.x * 2.1, 0))):
 		_look(cylinder(0.45 * size, 0.55 * size, 2.3 * size, 8), &"stone", at(foot + Vector3.UP * 1.15 * size))
 
 
@@ -418,7 +519,7 @@ func pillar(foot: Vector3, size: float) -> void:
 func gateway(foot: Vector3, yaw: float) -> void:
 	for s: float in [-1.0, 1.0]:
 		solid_turned(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3(1.2, 2.6, 1.3), yaw)
-	if not prop("meadow_arch", at(foot, Vector3.ONE, Vector3(0, yaw, 0))):
+	if not MEADOW_NEW["gate"] or not prop("meadow_arch", at(foot, Vector3(1.0, 1.0, 0.91), Vector3(0, yaw, 0))):
 		for s: float in [-1.0, 1.0]:
 			_look(box(Vector3(1.2, 2.6, 1.3)), &"stone", at(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3.ONE, Vector3(0, yaw, 0)))
 
@@ -468,28 +569,35 @@ static func _front_box(size: Vector3) -> ArrayMesh:
 ## `open_from`..`open_to` (degrees): the side where the crown leaves room for the last steps.
 func landmark_tree(base: Vector3, radius: float, height: float, open_from: float, open_to: float) -> void:
 	solid_prism(base + Vector3.UP * height, radius, radius, height)
-	const SIDES_T := 11
 	var downs: Array[float] = [-0.1, 0.9, 2.6, height * 0.5, height - 2.5, height]
-	var wide: Array[float] = [1.55, 1.22, 1.03, 0.97, 1.03, 1.5]
+	var wide: Array[float] = [1.0, 0.98, 0.96, 0.97, 0.98, 1.0]
 	var facets := Facets.new()
 	for k in range(1, downs.size()):
-		for i in SIDES_T:
+		for i in SIDES:
 			var corners: Array[Vector3] = []
 			for step: Array in [[k - 1, i], [k - 1, i + 1], [k, i + 1], [k, i]]:
-				var turn: float = TAU * step[1] / SIDES_T + 0.12 * step[0]
-				var bulge: float = 1.0 + 0.07 * sin((step[1] % SIDES_T) * 2.9)
-				corners.append(base + Vector3(sin(turn), 0, cos(turn)) * radius * wide[step[0]] * bulge + Vector3.UP * downs[step[0]])
+				var turn: float = TAU * step[1] / SIDES
+				var flare := 0.055 * (1.0 + sin(float(step[1]) * TAU * 5.0 / SIDES)) * (1.0 - clampf(float(step[0]) / 2.0, 0.0, 1.0))
+				corners.append(base + Vector3(sin(turn), 0, cos(turn)) * radius * (wide[step[0]] - flare) + Vector3.UP * downs[step[0]])
 			var out := (corners[0] + corners[2]) * 0.5 - base
 			var color: Color = COLORS.wood_dark.lerp(COLORS.wood, 0.25 + 0.22 * sin(i * 2.3 + k * 0.6))
 			color.a = MODEL_ALPHA  # the world shader draws no stone wall on it
 			facets.quad(corners[0], corners[1], corners[2], corners[3], out.slide(Vector3.UP), color)
 	_add_facets(facets)
 	_cast(cylinder(radius * 0.92, radius * 0.95, height, 10), at(base + Vector3.UP * height * 0.5))
-	for i in 6:
-		var angle := TAU * i / 6.0 + 0.4
-		var out := Vector3(sin(angle), 0, cos(angle))
-		var lean := Basis(out.cross(Vector3.UP), 1.15) * Basis.IDENTITY
-		_look(cylinder(0.12, 0.75, 3.6, 6), &"wood_dark", Transform3D(lean, base + out * (radius + 1.0) + Vector3.UP * 0.35))
+	# Lift the low lobes over the nest and the last jump. The old branches below
+	# still lead to the same steps and the canopy frames the goal from overhead.
+	if MEADOW_NEW["oak"]:
+		var crown := model("meadow_oak_crown")
+		if crown != null:
+			var crown_pose := at(base + Vector3.UP * (height + 5.3 - 10.21 * 0.90), Vector3(1.16, 0.90, 1.10))
+			_look(crown, &"", crown_pose)
+			# The fork passes below the rim, then rises outside the nest platform.
+			var elbow := base + Vector3(0.5, height - 2.8, 7.7)
+			_oak_bough(base + Vector3.UP * (height - 5.0), elbow, 1.3, 0.78)
+			_oak_bough(elbow, base + Vector3(1.7, height + 8.0, 7.5), 0.78, 0.53)
+			_cast(ball(4.5, 8), at(base + Vector3.UP * (height + 10.0), Vector3(1.55, 0.65, 1.2)))
+			return
 	# The crown: full and wide on the sunny side, tucked in close where the steps pass, so that
 	# neither the player nor the camera behind him ends up in the leaves.
 	for ring: Array in [[11, 7.4, 2.4, 1.75, 0.0, false], [12, 11.0, 5.2, 1.45, 14.0, false], [11, 4.9, 2.0, 1.1, 0.0, true]]:
@@ -500,8 +608,80 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 				continue
 			var angle := deg_to_rad(degrees)
 			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
-			if not prop("leaf_puff", at(spot, Vector3.ONE * ring[3], Vector3(0, angle * 2.0, 0))):
+			var pose := at(spot, Vector3.ONE * ring[3], Vector3(0, angle * 2.0, 0))
+			var leaves := _old_model("leaf_puff")
+			if leaves != null:
+				_look(leaves, &"", pose)
+				_cast(ball(1.3, 8), pose)
+			else:
 				_look(ball(2.0 * ring[3], 8), &"leaf", at(spot))
+
+
+func _oak_bough(start: Vector3, end: Vector3, bottom: float, top: float) -> void:
+	var upward := (end - start).normalized()
+	var across := upward.cross(Vector3.BACK).normalized()
+	var turn := Basis(across, upward, across.cross(upward))
+	_look(cylinder(top, bottom, start.distance_to(end), 7), &"wood", Transform3D(turn, (start + end) * 0.5))
+
+
+static func _old_model(kind: String) -> ArrayMesh:
+	if not _old_models.has(kind):
+		_old_models[kind] = _load_model("res://build/backup_world/%s.glb" % kind)
+	return _old_models[kind] as ArrayMesh
+
+
+func tree_visual(foot: Vector3, size: float) -> void:
+	if MEADOW_NEW["trees"]:
+		super(foot, size)
+		return
+	var variant := absi(roundi(foot.x * 2.0) * 5 + roundi(foot.z * 2.0) * 3)
+	var kinds: Array[String] = ["tree_round", "tree_pine", "tree_fruit"]
+	var previous := _old_model(kinds[variant % 3])
+	if previous == null:
+		_look(cylinder(0.24, 0.25, 2.2, 6), &"wood_dark", at(foot + Vector3.UP * 1.1 * size, Vector3.ONE * size))
+		previous = smooth(merge([[ball(1.3, 9), &"leaf", at(Vector3.UP * 2.8)],
+			[ball(0.9, 8), &"grass_dark", at(Vector3(0.6, 3.6, 0.3))]]))
+	_look(previous, &"", at(foot, Vector3.ONE * size, Vector3(0, variant * 0.7, 0)))
+	_cast(cylinder(0.23, 0.25, 2.2, 5), at(foot + Vector3.UP * 1.1 * size, Vector3.ONE * size))
+	_cast(ball(0.9, 8), at(foot + Vector3.UP * 2.8 * size, Vector3.ONE * size))
+
+
+func fence_visual(foot: Vector3, yaw: float) -> void:
+	var pose := at(foot, Vector3.ONE, Vector3(0, yaw, 0))
+	if MEADOW_NEW["fences"]:
+		var fence := model("fence")
+		if fence != null:
+			_look(fence, &"", pose)
+			return
+	var previous := _old_model("fence")
+	if previous != null:
+		_look(previous, &"", pose)
+		return
+	for side: float in [-0.87, 0.87]:
+		_look(box(Vector3(0.2, 1.0, 0.2)), &"wood_dark", pose * at(Vector3(side, 0.5, 0)))
+	for height: float in [0.35, 0.70]:
+		_look(box(Vector3(1.75, 0.14, 0.12)), &"wood", pose * at(Vector3(0, height, 0)))
+
+
+func meadow_plant(kind: String, pose: Transform3D, yellow := false) -> void:
+	if kind != "flower":
+		var mesh := model(kind)
+		if mesh != null:
+			_look(mesh, &"", pose)
+		return
+	if _meadow_flowers.is_empty():
+		var flower := model("flower")
+		if flower == null:
+			return
+		var arrays := flower.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for tone: Color in [Color("fff6de"), Color("ffe16c")]:
+			var tinted := colors.duplicate()
+			for i in tinted.size():
+				if minf(tinted[i].r, tinted[i].b) > 0.9:
+					tinted[i] = Color(tone, MODEL_ALPHA)
+			_meadow_flowers.append(_colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], tinted, arrays[Mesh.ARRAY_INDEX]))
+	_look(_meadow_flowers[int(yellow)], &"", pose)
 
 
 ## Step of the climb: a wooden disc on a branch that grows out of the trunk.

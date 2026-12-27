@@ -2,17 +2,18 @@ extends RefCounted
 ## Visual switches and palettes. The village uses the existing hub id.
 
 const V2 := {
-	"meadow": false, "snow": false, "forest": false, "desert": false,
+	"meadow": true, "snow": false, "forest": false, "desert": false,
 	"sky": false, "lantern": false, "hub": false,
 }
 
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
 const ROWS := {
 	"meadow": {
-		"seed": 1501, "ground": Color("6cc24a"), "ground_shade": Color("4fa43c"), "lip": Color("b4d93e"),
-		"rock": Color("8e8a99"), "rock_base": Color("5e5a72"), "path": Color("e2b77a"), "wood": Color("9a6b43"),
+		"seed": 1501, "ground": Color("83c350"), "ground_shade": Color("68a646"), "lip": Color("9bc855"),
+		"rock": Color("a3989b"), "rock_base": Color("615971"), "path": Color("dfaf74"), "wood": Color("ae7849"),
 		"accent": Color("ffd23f"), "crest_tint": Color("4fa43c"), "horizon": Color("8395b5"),
-		"depth": Vector2(1.45, 4.2), "wedges": 7, "kerb_model": 0, "stone_density": 1.0,
+		"depth": Vector2(1.35, 3.25), "wedges": 5, "kerb_model": 0, "stone_density": 1.0,
+		"kerb_color": Color("d0c3b8"),
 		"crest": Vector3(0.55, 1.3, 0.75), "far_motif": &"canopy",
 	},
 	"snow": {
