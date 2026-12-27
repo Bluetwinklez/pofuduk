@@ -29,6 +29,8 @@ func _check(ok: bool, text: String) -> void:
 
 
 func _ready() -> void:
+	# The rules of buying and unlocking are checked, not the open development build.
+	Game.everything_open = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
 	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "cat", "language": "tr", "levels": {}}, true)

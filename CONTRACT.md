@@ -323,3 +323,7 @@ Hub village + 6 levels (lantern added), 18 stars, 18 treasures. The hub has six 
 
 The hub is within 1 % of its limits (79,590 of 80,000 triangles, 79 of 80 draws): free some before
 adding anything there. `scripts/things/hub_spot.gd` rings are the first place to save.
+
+## Development switch
+
+`Game.everything_open` (on): every animal, hat, accessory, dance, level, brave run and the compass is open and free. Ownership and progress in the save are not touched; progress rules (goals, stickers) use `Game.character_earned`. Tests of buying and unlocking set it to false first.

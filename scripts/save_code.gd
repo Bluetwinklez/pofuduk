@@ -28,8 +28,19 @@ static func progress(from: Dictionary) -> Dictionary:
 	return out
 
 
+## The progress of the running game, to be sent or kept. A brave run of an unfinished level (played
+## while everything was open) does not travel under the old rules. Imports are never tidied.
+static func _exported(from: Dictionary) -> Dictionary:
+	var out := progress(from)
+	if not Game.everything_open and out.brave is Dictionary and out.levels is Dictionary:
+		for id: Variant in out.brave.keys():
+			if not out.levels.get(id, {}).get("done", false):
+				out.brave.erase(id)
+	return out
+
+
 static func encode(from: Dictionary) -> String:
-	var checked := validate(progress(from))
+	var checked := validate(_exported(from))
 	return pack(checked) if not checked.is_empty() else ""
 
 
@@ -98,9 +109,9 @@ static func validate(data: Variant) -> Dictionary:
 		return {}
 	# What a full album page gives is worn without ever being in the lists of bought things.
 	var won: Array = out.album.get("won", [])
-	if out.hat != "" and not out.hat in out.hats and not Album.earns(won, "hat", out.hat):
+	if out.hat != "" and not _wears("hat", out.hat, out.hats, won):
 		return {}
-	if out.acc != "" and not out.acc in out.accs and not Album.earns(won, "acc", out.acc):
+	if out.acc != "" and not _wears("acc", out.acc, out.accs, won):
 		return {}
 	var ids: Array = Game.LEVELS.map(func(one: Dictionary) -> String: return one.id)
 	for key: String in ["levels", "brave", "level_coins", "challenges"]:
@@ -127,13 +138,14 @@ static func validate(data: Variant) -> Dictionary:
 		if entry.needs != "" and not out.levels.get(entry.needs, {}).get("done", false):
 			if out.level == entry.id or out.levels.has(entry.id):
 				return {}
-	if treasures < int(Game.CHARACTER_TREASURES.get(out.character, 0)):
+	if not Game.everything_open and treasures < int(Game.CHARACTER_TREASURES.get(out.character, 0)):
 		return {}
 	for id: String in out.brave:
 		var one: Variant = out.brave[id]
 		if not _keys(one, ["done", "best_time"]) or not one.get("done") is bool:
 			return {}
-		if not one.done or not _number(one.get("best_time"), 0.001, MAX_TIME) or not out.levels.get(id, {}).get("done", false):
+		if not one.done or not _number(one.get("best_time"), 0.001, MAX_TIME) \
+				or not (Game.everything_open or out.levels.get(id, {}).get("done", false)):
 			return {}
 		one.best_time = float(one.best_time)
 	for id: String in out.level_coins:
@@ -160,6 +172,13 @@ static func validate(data: Variant) -> Dictionary:
 			one.progress = int(one.progress)
 			one.start = int(one.start)
 	return out
+
+
+## What may be worn: bought or from a full album page; while everything is open, any that exists.
+static func _wears(kind: String, id: String, bought: Array, won: Array) -> bool:
+	if Game.everything_open:
+		return not (Game.hat_entry(id) if kind == "hat" else Game.acc_entry(id)).is_empty()
+	return id in bought or Album.earns(won, kind, id)
 
 
 static func _keys(value: Variant, known: Array) -> bool:
@@ -260,7 +279,7 @@ static func replace(data: Dictionary) -> bool:
 	var checked := validate(data)
 	if checked.is_empty():
 		return false
-	return _store(checked, progress(Game.save))
+	return _store(checked, _exported(Game.save))
 
 
 static func can_restore() -> bool:

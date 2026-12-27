@@ -56,6 +56,8 @@ func overlaps(controls: Array) -> Array:
 
 
 func _ready() -> void:
+	# The rules of buying and unlocking are checked, not the open development build.
+	Game.everything_open = false
 	# The texts compared below are the Turkish ones.
 	Game.device_locale = "tr"
 	Game.save.language = ""

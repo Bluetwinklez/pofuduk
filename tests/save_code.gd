@@ -12,6 +12,8 @@ var _sample := {}
 
 
 func _ready() -> void:
+	# The rules of buying and unlocking are checked, not the open development build.
+	Game.everything_open = false
 	_run.call_deferred()
 
 
