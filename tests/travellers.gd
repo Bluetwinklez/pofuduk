@@ -34,6 +34,7 @@ func _ready() -> void:
 			and atlas.get_region(bounds).get_used_rect().has_area(), id + " has a visible atlas tile")
 	for animal: Dictionary in Game.CHARACTERS:
 		_check_ears(animal.id)
+		_check_spots(animal.id)
 	_check_motion()
 	print("RESULT travellers: %s" % ("ok" if _errors == 0 else "%d errors" % _errors))
 	get_tree().quit(0 if _errors == 0 else 1)
@@ -57,6 +58,12 @@ func _check_ears(animal: String) -> void:
 				"%s %s keeps the bare %s" % [animal, id, path])
 		dressed.free()
 	bare.free()
+
+
+func _check_spots(animal: String) -> void:
+	var missing: Array = (Fit.TRAVELLER_HEAD_PIECES + Fit.TRAVELLER_NECK_PIECES + Fit.TRAVELLER_BACK_PIECES).filter(
+		func(id: String) -> bool: return Fit.spot(animal, id).is_empty())
+	_check(missing.is_empty(), "%s has a fit for every traveller piece %s" % [animal, missing])
 
 
 func _check_motion() -> void:
