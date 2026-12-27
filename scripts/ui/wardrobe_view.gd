@@ -60,7 +60,7 @@ func build(hud: CanvasLayer) -> void:
 	hud._edge_to_edge.append(shade)  # the dimmer reaches past the notch
 	_frame = Panel.new()
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_theme_stylebox_override("panel", ToyBox.plate(Color("26386b"), 30, Color("5d79c4")))
+	_frame.add_theme_stylebox_override("panel", ToyBox.card(30, 10))
 	add_child(_frame)
 	_build_preview()
 

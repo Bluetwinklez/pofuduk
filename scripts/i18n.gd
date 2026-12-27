@@ -16,6 +16,17 @@ const LANGUAGES: Array[String] = ["tr", "en"]
 const LANGUAGE_NAMES := {"tr": "Türkçe", "en": "English"}
 
 const EN := {
+	# World map and result
+	"Harita": "Map",
+	"Dünya haritası": "World map",
+	"Önceki sayfa": "Previous page",
+	"Sonraki sayfa": "Next page",
+	"%s • Yıldız: %d/3": "%s • Stars: %d/3",
+	"Ödül sandığı": "Reward chest",
+	"Toplanan altın: %d": "Coins collected: %d",
+	"Yeni yıldız: %d": "New stars: %d",
+	"Bu turda yeni ödül yok": "No new rewards this run",
+
 	# Wardrobe
 	"Gardırop": "Outfits",
 	"Baş": "Head",

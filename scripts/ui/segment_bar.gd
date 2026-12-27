@@ -7,9 +7,9 @@ const Motion := preload("res://scripts/motion.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const SECONDS := 0.2
-const GROOVE := Color(0.07, 0.1, 0.24, 0.6)
+const GROOVE := Color("23314e")
 const CLEAR := Color(0, 0, 0, 0)
-const ACCENT := Color("ffc93c")
+const ACCENT := ToyBox.YELLOW
 
 var box: GridContainer
 var chosen := -1

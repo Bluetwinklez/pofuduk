@@ -21,7 +21,7 @@ const NAME_X := 54.0
 const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 6.0  ## every name fits it in one size
 const STEP_BUTTON := 94.0
 const SWITCH_NAME_WIDTH := 292.0
-const PLATE := Color(1, 1, 1, 0.07)
+const PLATE := Color("f3dfb7")
 const SLIDE := 90.0
 const FOOT := 16.0 + 262.0 + 12.0 + 196.0  ## width of the buttons beside the explanation
 const EDGE := 4.0  ## room for the focus ring inside the scrolled area
@@ -245,6 +245,7 @@ func _stepper(row: Control, key: String) -> Control:
 	var plus: Dictionary = _hud.comfort_plus if extra else _hud.plus_buttons
 	minus[key] = _hud._button(bar.box, "−", Vector2(STEP_BUTTON, 86), func() -> void: _hud._step_setting(key, -1))
 	bar.label = _hud._label(bar.box, "", 30, Color.WHITE, true)
+	bar.label.add_theme_color_override("font_color", Color.WHITE)
 	bar.label.custom_minimum_size = Vector2(CONTROL - 2.0 * STEP_BUTTON, 78)
 	bar.label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_hud.value_labels[key] = bar.label

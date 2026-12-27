@@ -14,7 +14,7 @@ const ON := Color("5dbb46")
 const OFF := Color("4a5678")
 const SECONDS := 0.17
 
-const PLATE := Color(1, 1, 1, 0.07)
+const PLATE := Color("f3dfb7")
 
 var icon_name := &""
 var _on := false
@@ -26,14 +26,17 @@ var _slide: Tween
 func _init() -> void:
 	alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_theme_font_size_override("font_size", 25)
-	for look: Array in [["normal", PLATE], ["hover", Color(PLATE, 0.12)], ["pressed", Color(PLATE, 0.2)], ["disabled", Color(PLATE, 0.03)]]:
+	for look: Array in [["normal", PLATE], ["hover", Color("fff6df")], ["pressed", Color("e9d09e")], ["disabled", PLATE]]:
 		var plate: StyleBox = ToyBox.plate(look[1], 24.0)
 		plate.content_margin_right = EDGE + TRACK.x + 12.0
 		add_theme_stylebox_override(look[0], plate)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		add_theme_color_override(state, ToyBox.PAPER_INK)
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
 	ring.set_corner_radius_all(24)
 	ring.set_border_width_all(4)
+	ring.border_color = ToyBox.PAPER_INK
 	add_theme_stylebox_override("focus", ring)
 
 
