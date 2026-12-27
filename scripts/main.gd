@@ -82,7 +82,9 @@ func _ready() -> void:
 	Game.title_village = null
 	var village := title or Game.in_hub
 	var headless := DisplayServer.get_name() == "headless"
-	_staged = title and (force_staged or not headless)
+	# In a browser every step waits for the title to be drawn once more: measured, the village was
+	# there five seconds later than when it is built in one go. There the title waits for it instead.
+	_staged = title and (force_staged or not (headless or OS.has_feature("web")))
 	set_process(false)
 	set_process_input(_staged)
 	Game.world_wanted.connect(finish_world)
@@ -105,6 +107,9 @@ func _ready() -> void:
 	if not village:
 		_add_extras(_level, _hud)
 	if not _staged:
+		if title:
+			for script: String in ["challenge_hud", "compass"]:
+				_keep("res://scripts/%s.gd" % script)
 		_add_dances()
 		_puff()
 
