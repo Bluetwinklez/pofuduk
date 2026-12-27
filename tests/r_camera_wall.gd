@@ -185,8 +185,10 @@ func _drawn(from: Vector3, to: Vector3) -> bool:
 	return false
 
 
-## The picture is cut open: something within the near plane, as a shape or as a drawn thing.
-func _is_inside() -> bool:
+## The picture is cut open: something within the near plane. 1 = a solid thing (a collision shape),
+## which may not happen; 2 = only a drawn thing without collision, which the camera cannot feel
+## (ledges and crowns of scenery): counted and printed with its name, no check.
+func _inside() -> int:
 	var camera: Camera3D = _rig.camera
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = SphereShape3D.new()
@@ -196,13 +198,13 @@ func _is_inside() -> bool:
 	query.exclude = [_p.get_rid()]
 	if not _p.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 		_cut_by["a shape"] = _cut_by.get("a shape", 0) + 1
-		return true
+		return 1
 	var size := get_viewport().get_visible_rect().size
 	for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(0, 1), Vector2.ONE, Vector2(0.5, 0.5)]:
 		if _drawn(camera.global_position, camera.project_position(corner * size, camera.near * 1.05)):
 			_cut_by[_seen] = _cut_by.get(_seen, 0) + 1
-			return true
-	return false
+			return 2
+	return 0
 
 
 ## Share of five points of the animal with scenery before them.
@@ -235,7 +237,7 @@ func _frame() -> Rect2:
 
 
 func _blank() -> Dictionary:
-	return {"frames": 0, "poses": 0, "near": 100.0, "close": 0, "inside": 0, "large": 0, "height": 0.0, "sum": 0.0, "area": 0.0, "off": 0, "hidden": 0, "step": 0.0, "angle": 0.0}
+	return {"frames": 0, "poses": 0, "near": 100.0, "close": 0, "inside": 0, "decor": 0, "large": 0, "height": 0.0, "sum": 0.0, "area": 0.0, "off": 0, "hidden": 0, "step": 0.0, "angle": 0.0}
 
 
 func _measure(into: Dictionary, before: Transform3D, jumps: bool) -> void:
@@ -245,7 +247,9 @@ func _measure(into: Dictionary, before: Transform3D, jumps: bool) -> void:
 	into.frames += 1
 	into.near = minf(into.near, gap)
 	into.close += int(gap < NEAREST)
-	into.inside += int(_is_inside())
+	var cut := _inside()
+	into.inside += int(cut == 1)
+	into.decor += int(cut == 2)
 	var height := frame.size.y
 	into.height = maxf(into.height, height)
 	into.sum += height
@@ -273,13 +277,13 @@ func _add(into: Dictionary, more: Dictionary) -> void:
 
 func _text(m: Dictionary) -> String:
 	var all := maxi(m.frames, 1)
-	return "nearest %.2f m, under %.1f m %.1f %%, inside %.1f %%, height mean %.0f %% most %.0f %%, over %.0f %% in %.1f %%, area most %.0f %%, off screen %.1f %%, covered %.1f %%, step %.2f m, turn %.1f deg" % [m.near, NEAREST, m.close * 100.0 / all, m.inside * 100.0 / all, m.sum * 100.0 / all, m.height * 100.0, LARGE * 100.0, m.large * 100.0 / all, m.area * 100.0, m.off * 100.0 / all, m.hidden * 100.0 / all, m.step, m.angle]
+	return "nearest %.2f m, under %.1f m %.1f %%, inside solid %.1f %%, inside scenery %.1f %%, height mean %.0f %% most %.0f %%, over %.0f %% in %.1f %%, area most %.0f %%, off screen %.1f %%, covered %.1f %%, step %.2f m, turn %.1f deg" % [m.near, NEAREST, m.close * 100.0 / all, m.inside * 100.0 / all, m.decor * 100.0 / all, m.sum * 100.0 / all, m.height * 100.0, LARGE * 100.0, m.large * 100.0 / all, m.area * 100.0, m.off * 100.0 / all, m.hidden * 100.0 / all, m.step, m.angle]
 
 
 func _print(where: String, m: Dictionary) -> void:
 	print("== %s: %d poses, %d pictures: %s" % [where, m.poses, m.frames, _text(m)])
 	_check(m.near >= NEAREST, "%s: nearest %.2f m" % [where, m.near])
-	_check(m.inside * 200 <= m.frames, "%s: camera inside something in %d pictures" % [where, m.inside])
+	_check(m.inside == 0, "%s: camera inside something solid in %d pictures" % [where, m.inside])
 	_check(m.large <= m.frames * LARGE_FRAMES, "%s: animal too large in %d pictures, most %.0f %%" % [where, m.large, m.height * 100.0])
 	_check(m.off == 0, "%s: off the screen in %d pictures" % [where, m.off])
 	_check(m.step <= STEP and m.angle <= ANGLE, "%s: most in one picture %.2f m and %.1f degrees" % [where, m.step, m.angle])

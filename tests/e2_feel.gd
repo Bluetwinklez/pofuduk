@@ -270,7 +270,7 @@ func _test_camera() -> void:
 	var wall := _box(Vector3(0, 3, 0.95), Vector3(10, 6, 1))
 	await _ticks(60)
 	var up: float = _rig.global_position.y
-	_check(_rig._arm < 1.2 and up > 1.75 and _rig.global_position.z < 0.45, "back to a wall: arm %.2f m, camera %.2f m up, in front of the wall" % [_rig._arm, up])
+	_check(_rig._arm > 2.0 and up > 3.0 and _rig.global_position.z < 0.45, "back to a wall: arm %.2f m, camera %.2f m up, in front of the wall" % [_rig._arm, up])
 	wall.queue_free()
 	await _ticks(180)
 	_check(_rig._close < 0.01, "normal view again")
