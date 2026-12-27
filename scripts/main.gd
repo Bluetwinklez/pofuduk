@@ -28,7 +28,17 @@ const LEVEL_SCRIPTS: Array[String] = [
 	"things/blob_shadows", "things/boss_ring", "things/boss_pod", "things/boss_marks", "things/boss",
 	"compass",
 ]
-const STEP_BUDGET_MS := 8
+## Compiled before a level can be entered from the title without the village (brave mode).
+const PLAY_SCRIPTS: Array[String] = ["fx", "haptics", "limb_motion", "landing_ring", "player", "camera_rig"]
+## Single steps of about a frame or more: each starts a frame of its own.
+const HEAVY_SCRIPTS: Array[String] = ["player", "levels/level_hub", "things/boss", "perf"]
+## Time the steps get in a frame. Small while the title is being touched, more while it is left
+## alone, most while somebody is waiting for the world.
+const TOUCHED_BUDGET_MS := 8
+const IDLE_BUDGET_MS := 24
+const WAIT_BUDGET_MS := 100
+## For this long after an input the title counts as being touched.
+const TOUCHED_MS := 1500
 ## Frames the title gets before the first step: the menu icons are drawn over the first two.
 const QUIET_FRAMES := 3
 
@@ -45,6 +55,14 @@ var _perf: Node
 var _steps: Array[Callable] = []
 var _needed := 0
 var _quiet := QUIET_FRAMES
+## Who waits for steps (a button of the title), how many are left for it and how many it were.
+var _waiting := Callable()
+var _left := 0
+var _total := 0
+var _progress := 0.0
+var _touched_ms := -TOUCHED_MS
+## The script a thread is compiling while somebody plays, "" = none.
+var _threaded := ""
 ## True while the title goes on screen before the world.
 var _staged := false
 
@@ -67,6 +85,8 @@ func _ready() -> void:
 
 	_hud = HudScript.new()
 	_hud.name = "Hud"
+	if _staged:
+		_hud.loader = self
 	if title:
 		_picture = TitleScene.new()
 		_picture.name = "TitleScene"
@@ -104,6 +124,10 @@ func _ready() -> void:
 func _build_world(village: bool) -> void:
 	_level = _build_level(village)
 	move_child(_level, 0)
+	_build_play(village)
+
+
+func _build_play(village: bool) -> void:
 	if not Game.skip_title and not Game.in_hub:
 		Game.title_village = _level
 
@@ -142,9 +166,29 @@ func _add_perf(title: bool) -> void:
 	add_child(_perf)
 
 
-## The village behind a title that is already on screen.
+## The village behind a title that is already on screen. It is made hidden and at rest; its own
+## steps come next, and only when all of them are done is it finished.
+func _begin_village() -> void:
+	_level = _new_level(true)
+	_level.set(&"staged", true)
+	_level.visible = false
+	_level.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(_level)
+	move_child(_level, 0)
+	var parts: Array[Callable] = []
+	parts.assign(_level.get(&"pending"))
+	parts.append(_finish_village)
+	_insert_needed(parts)
+
+
+func _finish_village() -> void:
+	_level.process_mode = Node.PROCESS_MODE_INHERIT
+	_dress_level(_level, true)
+
+
+## Player and camera, then everything that waited for them.
 func _stage_world() -> void:
-	_build_world(true)
+	_build_play(true)
 	_picture.setup(_level, _rig.get(&"camera"))
 	# Hides the village and takes the screen back from the new camera.
 	_picture.set_shown(_picture.visible)
@@ -155,6 +199,7 @@ func _stage_world() -> void:
 
 func _queue_world() -> void:
 	_queue_loads(VILLAGE_SCRIPTS)
+	_steps.append(_begin_village)
 	_steps.append(_stage_world)
 	_queue_loads(DANCE_SCRIPTS)
 	_steps.append(_add_dances)
@@ -166,7 +211,21 @@ func _queue_world() -> void:
 
 func _queue_loads(names: Array[String]) -> void:
 	for script in names:
-		_steps.append(_keep.bind("res://scripts/%s.gd" % script))
+		_steps.append(_load_step(script))
+
+
+func _load_step(script: String) -> Callable:
+	return _keep.bind("res://scripts/%s.gd" % script)
+
+
+## Puts steps first, as part of what is needed.
+func _insert_needed(steps: Array[Callable]) -> void:
+	for i in range(steps.size() - 1, -1, -1):
+		_steps.push_front(steps[i])
+	_needed += steps.size()
+	if _waiting.is_valid():
+		_left += steps.size()
+		_total += steps.size()
 
 
 ## Held by Game, so that a reload of this scene does not compile it again.
@@ -180,41 +239,162 @@ func _process(_delta: float) -> void:
 	if _quiet > 0:
 		_quiet -= 1
 		return
+	if _load_aside():
+		return
+	var budget := TOUCHED_BUDGET_MS if Time.get_ticks_msec() - _touched_ms < TOUCHED_MS else IDLE_BUDGET_MS
+	if _waiting.is_valid():
+		budget = WAIT_BUDGET_MS
 	var began := Time.get_ticks_msec()
-	while not _steps.is_empty() and Time.get_ticks_msec() - began < STEP_BUDGET_MS:
+	var first := true
+	while not _steps.is_empty() and (first or Time.get_ticks_msec() - began < budget):
+		if not first and _heavy(_steps[0]):
+			break
+		var heavy := _heavy(_steps[0])
 		_step()
+		if heavy:
+			break
+		first = false
+	if _waiting.is_valid() and _left <= 0:
+		var then := _waiting
+		_waiting = Callable()
+		# After this frame is drawn with the full bar.
+		then.call_deferred()
 	if _steps.is_empty():
 		set_process(false)
 
 
+## During play what is left is compiled by a thread, where there is one, so that no frame stands
+## still for it. The web build has none and goes on a script a frame. True while busy with this.
+func _load_aside() -> bool:
+	if _threaded == "":
+		if not (Game.is_playing() and _needed == 0 and OS.has_feature("threads") and not _waiting.is_valid()
+				and not _steps.is_empty() and _steps[0].get_method() == &"_keep"):
+			return false
+		var path: String = _steps[0].get_bound_arguments()[0]
+		if ResourceLoader.has_cached(path) or ResourceLoader.load_threaded_request(path) != OK:
+			return false
+		_threaded = path
+	if ResourceLoader.load_threaded_get_status(_threaded) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return true
+	# Loaded now: the step itself only has to keep it.
+	_take_threaded()
+	return false
+
+
+func _take_threaded() -> void:
+	if _threaded == "":
+		return
+	var script: Resource = ResourceLoader.load_threaded_get(_threaded)
+	if script != null and not Game.kept_scripts.has(script):
+		Game.kept_scripts.append(script)
+	_threaded = ""
+
+
+func _exit_tree() -> void:
+	_take_threaded()
+
+
+func _heavy(step: Callable) -> bool:
+	return step.get_method() == &"_keep" and (step.get_bound_arguments()[0] as String).trim_prefix(
+			"res://scripts/").trim_suffix(".gd") in HEAVY_SCRIPTS
+
+
 func _step() -> void:
-	_needed -= 1
+	# A step may need what the thread has in hand.
+	_take_threaded()
+	_needed = maxi(_needed - 1, 0)
+	_left -= 1
 	(_steps.pop_front() as Callable).call()
 
 
-## Does at once whatever the world still lacks: a touch, a key or Play came before it was ready.
+## Does at once whatever the world still lacks. Something starts play without waiting for it
+## (Game.world_wanted), or opens a page that needs the player.
 func finish_world() -> void:
+	_waiting = Callable()
 	while _needed > 0:
 		_step()
 
 
-## Before the HUD sees the press: its menus and buttons expect the whole world.
+## For a button that needs the world: false if it is there. Otherwise the remaining steps get the
+## larger budget and `then` is called when they are done.
+func wait_for_world(then: Callable) -> bool:
+	if _needed == 0:
+		return false
+	_wait(then, _needed)
+	return true
+
+
+## The same for a level entered without the village: only the scripts it is made of.
+func wait_for_levels(then: Callable) -> bool:
+	if _steps.is_empty():
+		return false
+	_waiting = Callable()
+	var loads: Array[Callable] = []
+	for script in PLAY_SCRIPTS + LEVEL_SCRIPTS + DANCE_SCRIPTS:
+		var step := _load_step(script)
+		var at := _steps.find(step)
+		if at >= 0:
+			_steps.remove_at(at)
+			if at < _needed:
+				_needed -= 1
+			loads.append(step)
+	if loads.is_empty():
+		return false
+	var before := _needed
+	_insert_needed(loads)
+	# While the world is not there, these count as part of it; afterwards they are only loads.
+	if before == 0:
+		_needed = 0
+	_wait(then, loads.size())
+	return true
+
+
+func cancel_wait() -> void:
+	_waiting = Callable()
+
+
+## Done share of what is waited for, 0 to 1. It never goes back.
+func wait_progress() -> float:
+	if _total > 0:
+		_progress = maxf(_progress, 1.0 - float(maxi(_left, 0)) / float(_total))
+	return _progress
+
+
+func _wait(then: Callable, steps: int) -> void:
+	_waiting = then
+	_left = steps
+	_total = steps
+	_progress = 0.0
+	# One frame shows the button's new text before the first large step.
+	_quiet = 1
+	set_process(true)
+
+
 func _input(event: InputEvent) -> void:
-	if _needed > 0 and event.is_pressed() and (event is InputEventScreenTouch or event is InputEventMouseButton
-			or event is InputEventKey or event is InputEventJoypadButton):
-		finish_world()
+	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse \
+			or event is InputEventKey or event is InputEventJoypadButton:
+		_touched_ms = Time.get_ticks_msec()
 
 
 func _build_level(village: bool) -> Node3D:
+	var level := _new_level(village)
+	add_child(level)
+	_dress_level(level, village)
+	return level
+
+
+func _new_level(village: bool) -> Node3D:
 	var level_script: Script = load(Game.HUB.script if village else Game.level_entry().script)
 	if level_script == null:
 		level_script = load(Game.LEVELS[0].script)
 	var level: Node3D = level_script.new()
 	level.name = "Level"
-	add_child(level)
+	return level
+
+
+func _dress_level(level: Node3D, village: bool) -> void:
 	Look.apply(level, "hub" if village else "")
 	I18n.fit_signs(level)
-	return level
 
 
 ## Explicit starts of the saved level can still use the current player, camera and HUD.

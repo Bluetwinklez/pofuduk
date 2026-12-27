@@ -25,6 +25,9 @@ const SettingsView := preload("res://scripts/ui/settings_view.gd")
 const BraveView := preload("res://scripts/ui/brave_view.gd")
 const SaveCodeView := preload("res://scripts/ui/save_code_view.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const WaitSign := preload("res://scripts/ui/wait_sign.gd")
+## On a button of the title while the world it needs is still being built.
+const WAIT_TEXT := "Hazırlanıyor…"
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -258,6 +261,14 @@ var _overlay := ""
 var _photos_from := ""  ## the menu under the page with the pictures
 var _sub_from: Button  ## the row of the settings that opened "confirm" or "place"
 var _last_state := -1
+## main.gd while the title is up before its world, otherwise null.
+var loader: Node
+## The button that waits for the world, what it looked like, and the sign on it.
+var _wait_button: Button
+var _wait_text := ""
+var _wait_font := 0
+var _wait_clip := false
+var _wait_sign: Control
 ## The picture behind the title (title_scene.gd), set by main.gd; gone once play has started.
 var diorama: Node3D
 ## Level named on the gate card, "" = no card.
@@ -904,7 +915,7 @@ func _build_title() -> void:
 	_shake_when_locked(play_button)
 	brave_view.add_title(main_row)
 	title_play_row = _row(title_controls, 12)
-	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), func() -> void: _open_overlay("shop"))
+	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), _open_shop)
 	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
 	for button: Button in [shop_button, settings_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1251,7 +1262,16 @@ func _shake_when_locked(button: Button) -> void:
 
 # --- menus -----------------------------------------------------------------
 
+func _open_shop() -> void:
+	if not _wait(shop_button, &"wait_for_world", _open_shop):
+		_open_overlay("shop")
+
+
 func _open_overlay(overlay: String) -> void:
+	_cancel_wait()
+	# Hats are tried on by the player itself, so there must be one.
+	if overlay == "shop":
+		Game.world_wanted.emit()
 	_overlay = overlay
 	Sfx.play(&"ui_open")
 	if overlay == "shop":
@@ -1469,6 +1489,9 @@ func _update_preview_light() -> void:
 func _step_level(step: int) -> void:
 	if _leaving:
 		return
+	# Play waits for the village whatever level is named; brave mode is that level's.
+	if _wait_button != play_button:
+		_cancel_wait()
 	_level_shown = posmod(_level_shown + step, Game.LEVELS.size())
 	var id: String = Game.LEVELS[_level_shown].id
 	if id != Game.level_id() and Game.level_unlocked(id):
@@ -1482,10 +1505,72 @@ func _change_level(id: String, start: bool) -> void:
 		_leaving = Game.set_level(id, start)
 
 
+## A button of the title that needs what is still being built (`loader`, main.gd): it says so, shows
+## the steps done and presses itself when they are. True while there is something to wait for.
+func _wait(button: Button, method: StringName, then: Callable) -> bool:
+	if loader == null:
+		return false
+	if button == _wait_button:
+		return true
+	_cancel_wait()
+	if not loader.call(method, func() -> void:
+			_end_wait()
+			then.call()):
+		return false
+	_wait_button = button
+	_wait_text = button.text
+	_wait_font = button.get_theme_font_size("font_size")
+	_wait_clip = button.clip_text
+	button.clip_text = true
+	button.text = WAIT_TEXT
+	button.add_theme_font_size_override("font_size", mini(_wait_font, 32 if button == play_button else 24))
+	var sign_over := WaitSign.new()
+	sign_over.loader = loader
+	button.add_child(sign_over)
+	sign_over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wait_sign = sign_over
+	return true
+
+
+func _end_wait() -> void:
+	if _wait_button == null:
+		return
+	_wait_button.text = _wait_text
+	_wait_button.clip_text = _wait_clip
+	_wait_button.add_theme_font_size_override("font_size", _wait_font)
+	_wait_sign.queue_free()
+	_wait_sign = null
+	_wait_button = null
+
+
+## The texts above were written anew. A button that can still be pressed goes on waiting.
+func _keep_waiting() -> void:
+	if _wait_button == null:
+		return
+	if _wait_button.disabled or not _wait_button.visible:
+		_cancel_wait()
+		return
+	_wait_text = _wait_button.text
+	_wait_button.text = WAIT_TEXT
+
+
+## Something else was chosen instead.
+func _cancel_wait() -> void:
+	if _wait_button == null:
+		return
+	loader.call(&"cancel_wait")
+	_end_wait()
+
+
 func _go_to_village() -> void:
+	# A play that went another way (a test, a save code) leaves no wait behind.
+	if Game.state != Game.State.TITLE:
+		_end_wait()
 	if not _leaving:
-		_leaving = true
 		Game.boot_pressed()
+		if _wait(play_button, &"wait_for_world", _go_to_village):
+			return
+		_leaving = true
 		if Game.enter_hub():
 			_leaving = false
 
@@ -1530,6 +1615,7 @@ func _refresh_play() -> void:
 	play_button.disabled = not open
 	play_button.text = "Oyna" if open else "Kilitli"
 	play_button.get_node(^"Glow").refresh()
+	_keep_waiting()
 
 
 ## Marks the treasures of a level (default: the current one) that have been found.

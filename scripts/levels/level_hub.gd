@@ -180,19 +180,28 @@ static func coin_places() -> PackedVector3Array:
 	return out
 
 
+## Set before the village enters the tree: it then builds nothing by itself, and whoever made it
+## calls the steps of `pending` in order, a few a frame (main.gd, behind the title).
+var staged := false
+var pending: Array[Callable] = []
+
+
 func _ready() -> void:
 	_rng.seed = 41225
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	Game.kill_y = FALL_HEIGHT
-	_build_sky()
-	_build_camera_hint()
-	_build_ground()
-	_build_gates()
-	_build_middle()
-	_build_houses()
-	_build_plants()
-	_build_far()
-	_build_shadows()
+	pending = [_build_sky, _build_camera_hint, _build_ground]
+	for i in Game.LEVELS.size():
+		pending.append(_build_gate.bind(i))
+	pending.append_array([_build_middle, _build_middle_gates, _build_middle_end, _build_houses,
+			_build_plants, _build_far, _build_shadows, _build_villagers, _build_rest])
+	if not staged:
+		for step in pending:
+			step.call()
+		pending.clear()
+
+
+func _build_villagers() -> void:
 	villagers = VillagersScript.new()
 	villagers.name = "Villagers"
 	villagers.places = FRIEND_SPOTS
@@ -204,6 +213,9 @@ func _ready() -> void:
 	villagers.bubble.board = goal_board
 	if villagers.sitting > 0:
 		_light_fire()
+
+
+func _build_rest() -> void:
 	coins = CoinsScript.new()
 	coins.name = "Coins"
 	add_child(coins)
@@ -494,8 +506,13 @@ func _hedges(parts: HubParts) -> void:
 				parts.hedge(foot, turn)
 
 
+## The middle section, in three steps.
+var _middle: HubParts
+
+
 func _build_middle() -> void:
-	var parts := HubParts.new(self, "Middle")
+	_middle = HubParts.new(self, "Middle")
+	var parts := _middle
 	var fountain: ArrayMesh = Decor.fountain_stone()
 	if fountain:
 		parts._look(fountain, &"", Transform3D.IDENTITY)
@@ -509,6 +526,10 @@ func _build_middle() -> void:
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
 	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
+
+
+func _build_middle_gates() -> void:
+	var parts := _middle
 	_batch_gates(parts)
 	_build_stall(parts)
 	_build_tent(parts)
@@ -519,6 +540,12 @@ func _build_middle() -> void:
 	if Game.all_levels_done():
 		for pair: Vector2i in FEAST_LINES:
 			parts.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
+
+
+func _build_middle_end() -> void:
+	var parts := _middle
+	_middle = null
+	var mill := around(MILL.x, MILL.y)
 	_finish(parts)
 	var water: MeshInstance3D = Decor.fountain_water()
 	add_child(water)
@@ -616,21 +643,20 @@ static func _pole_top(index: int) -> Vector3:
 	return around(POLES[index].x, POLES[index].y, POLE_HEIGHT - 0.1)
 
 
-func _build_gates() -> void:
+func _build_gate(i: int) -> void:
 	var count := Game.LEVELS.size()
-	for i in count:
-		var gate: Node3D = PortalScript.new()
-		gate.name = "Gate_%s" % Game.LEVELS[i].id
-		gate.entry = Game.LEVELS[i]
-		gate.index = i
-		gate.position = around(gate_angle(i, count), GATE_REACH)
-		gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
-		add_child(gate)
-		portals.append(gate)
-		for piece: Array in gate.shadows:
-			_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
-		if Game.LEVELS[i].id == Game.level_id():
-			_build_marker(gate)
+	var gate: Node3D = PortalScript.new()
+	gate.name = "Gate_%s" % Game.LEVELS[i].id
+	gate.entry = Game.LEVELS[i]
+	gate.index = i
+	gate.position = around(gate_angle(i, count), GATE_REACH)
+	gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
+	add_child(gate)
+	portals.append(gate)
+	for piece: Array in gate.shadows:
+		_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
+	if Game.LEVELS[i].id == Game.level_id():
+		_build_marker(gate)
 
 
 ## Keep gate triggers and labels on their own nodes. Bake the arch and sign geometry into

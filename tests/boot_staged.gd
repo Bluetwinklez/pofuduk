@@ -1,6 +1,6 @@
 extends Node
-## The title that goes on screen before its world: the village follows in steps, and Play, a touch
-## or a level choice that come earlier find everything they need.
+## The title that goes on screen before its world: the village follows in steps. A button that needs
+## it and is pressed earlier waits and then acts by itself; the others act at once.
 
 const Main := preload("res://scripts/main.gd")
 const MainScene := preload("res://main.tscn")
@@ -38,22 +38,42 @@ func _run() -> void:
 	_check(main._hud._preview_light != null, "the chosen animal is lit")
 	await _close(main)
 
-	# Play on the very first frame.
+	# Play on the very first frame: the button waits, a second press changes nothing, and the
+	# village is entered by itself.
 	main = _open()
 	await tree.process_frame
 	_check(main.get_node_or_null("Level") == null, "still no world on the first frame")
-	main._hud.play_button.pressed.emit()
+	var entered := [0]
+	var count := func(state: int) -> void:
+		if state == Game.State.PLAYING:
+			entered[0] += 1
+	Game.state_changed.connect(count)
+	var play: Button = main._hud.play_button
+	play.pressed.emit()
+	_check(play.text == "Hazırlanıyor…" and main._needed > 0 and Game.state == Game.State.TITLE,
+			"early Play: the button says that the game is getting ready")
+	play.pressed.emit()
+	var progress := [0.0, true]
+	await _until(func() -> bool:
+		var now: float = main.wait_progress()
+		progress[1] = progress[1] and now >= progress[0]
+		progress[0] = now
+		return Game.is_playing())
+	_check(progress[1] and progress[0] > 0.9, "the bar of done steps only grows")
 	_check_world(main)
 	_check(Game.in_hub and Game.is_playing() and main.get_node("Level").visible
-			and get_viewport().get_camera_3d() == main._rig.camera, "early Play starts in the village")
+			and get_viewport().get_camera_3d() == main._rig.camera, "early Play ends in the village")
+	_check(play.text == "Oyna" and main._hud._wait_button == null, "the button is as before")
 	var spawn := Game.checkpoint.origin
 	for i in 30:
 		await tree.physics_frame
-	_check(tree.current_scene == main and Game.player.global_position.distance_to(spawn) < 1.0,
-			"the same scene, and the animal stands on the ground")
+	_check(entered[0] == 1 and tree.current_scene == main
+			and Game.player.global_position.distance_to(spawn) < 1.0,
+			"entered once, in the same scene, and the animal stands on the ground")
+	Game.state_changed.disconnect(count)
 	await _close(main)
 
-	# A touch completes the world before any button can act on it.
+	# A touch does not stop the picture, and Settings opens before the world is there.
 	main = _open()
 	await tree.process_frame
 	var touch := InputEventScreenTouch.new()
@@ -61,10 +81,57 @@ func _run() -> void:
 	touch.pressed = true
 	Input.parse_input_event(touch)
 	Input.flush_buffered_events()
-	_check(main.get_node_or_null("Level") != null and main.get_node_or_null("Perf") != null,
-			"a touch finishes the world at once")
+	_check(main.get_node_or_null("Level") == null, "a touch builds nothing at once")
+	main._hud.play_button.pressed.emit()
+	main._hud.settings_button.pressed.emit()
+	_check(main._hud._overlay == "settings" and main._needed > 0 and main._hud._wait_button == null,
+			"Settings opens at once and ends the wait for Play")
+	await _until(func() -> bool: return main._steps.is_empty())
 	_check_world(main)
+	_check(main._hud._overlay == "settings" and Game.state == Game.State.TITLE
+			and not main.get_node("Level").visible, "the world is finished behind Settings")
 	await _close(main)
+
+	# The language changes while Play waits.
+	var language: String = Game.save.language
+	main = _open()
+	await tree.process_frame
+	Game.set_setting("language", "tr")
+	main._hud.play_button.pressed.emit()
+	Game.set_setting("language", "en")
+	play = main._hud.play_button
+	_check(play.text == "Hazırlanıyor…" and play.tr(play.text) == "Getting ready…",
+			"the waiting button follows the language")
+	await _until(func() -> bool: return Game.is_playing())
+	_check(Game.in_hub and Game.is_playing(), "and the village is entered")
+	await _close(main)
+	Game.set_setting("language", language)
+
+	# Hats need the animal itself.
+	main = _open()
+	await tree.process_frame
+	var hats: Button = main._hud.shop_button
+	hats.pressed.emit()
+	_check(hats.text == "Hazırlanıyor…" and main._hud._overlay == "", "early Hats wait too")
+	await _until(func() -> bool: return main._hud._overlay == "shop")
+	_check_world(main)
+	_check(main._hud._overlay == "shop" and hats.text == "Şapkalar" and main.get_node("Level").visible
+			and get_viewport().get_camera_3d() == main._rig.camera, "then the shop shows the animal")
+	await _close(main)
+
+	# Brave mode needs the scripts of a level, not the village.
+	main = _open()
+	await tree.process_frame
+	var brave: Button = main._hud.brave_view.title_button
+	if brave.visible and not brave.disabled:
+		brave.pressed.emit()
+		_check(brave.text == "Hazırlanıyor…" and main.get_node_or_null("Level") == null,
+				"early brave mode waits")
+		await _until(_replaced.bind(main.get_instance_id()))
+		_check(Game.brave and Game.is_playing() and not Game.in_hub, "then the brave level starts")
+		await _close(tree.current_scene)
+	else:
+		_check(false, "brave mode is offered on the title")
 
 	# Another level chosen and started before the world is there.
 	main = _open()
@@ -99,6 +166,18 @@ func _close(main: Node3D) -> void:
 	main.queue_free()
 	for i in 3:
 		await get_tree().process_frame
+
+
+func _until(done: Callable) -> void:
+	for i in WAIT_FRAMES:
+		if done.call():
+			return
+		await get_tree().process_frame
+
+
+func _replaced(old: int) -> bool:
+	var now := get_tree().current_scene
+	return Game.is_playing() and is_instance_valid(now) and now.get_instance_id() != old
 
 
 func _check_world(main: Node3D) -> void:
