@@ -46,6 +46,7 @@ const EN := {
 	"Son koddan önceki ilerlemene dön. Ayarların kalır.": "Bring back your progress from before the last code. Your settings stay.",
 	# Title, menus
 	"Oyna": "Play",
+	"Hazırlanıyor…": "Getting ready…",
 	"Kilitli": "Locked",
 	"Şapkalar": "Hats",
 	"Aksesuarlar": "Extras",
