@@ -349,7 +349,13 @@ func _animation() -> void:
 	_check(_hud.shop_screen.visible and is_equal_approx(button.scale.x, 1.0), "released button at %.2f" % button.scale.x)
 	_hud.close_overlay()
 	await _ticks(20)
-	_check(is_equal_approx(button.scale.x, 1.05) and button.has_focus(), "focused button at %.2f" % button.scale.x)
+	_check(is_equal_approx(button.scale.x, 1.0) and button.has_focus(), "after a touch the focus does not show, %.2f" % button.scale.x)
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_LEFT_SHOULDER
+	pad.pressed = true
+	get_viewport().push_input(pad, true)
+	await _ticks(20)
+	_check(is_equal_approx(button.scale.x, 1.05) and button.has_focus(), "with a pad the focused button stands out, %.2f" % button.scale.x)
 
 
 # --- Village ------------------------------------------------------------------------------------

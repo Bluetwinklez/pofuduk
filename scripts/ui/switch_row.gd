@@ -5,6 +5,7 @@ extends Button
 const Anim := preload("res://scripts/ui/ui_anim.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const Motion := preload("res://scripts/motion.gd")
+const FocusLook := preload("res://scripts/ui/focus_look.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const TRACK := Vector2(92, 48)
@@ -32,12 +33,7 @@ func _init() -> void:
 		add_theme_stylebox_override(look[0], plate)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		add_theme_color_override(state, ToyBox.PAPER_INK)
-	var ring := StyleBoxFlat.new()
-	ring.draw_center = false
-	ring.set_corner_radius_all(24)
-	ring.set_border_width_all(4)
-	ring.border_color = ToyBox.PAPER_INK
-	add_theme_stylebox_override("focus", ring)
+	add_theme_stylebox_override("focus", FocusLook.make(24))
 
 
 func set_on(on: bool) -> void:

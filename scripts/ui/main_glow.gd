@@ -42,8 +42,18 @@ func _ready() -> void:
 	_light.visible = false
 	_light.draw.connect(func() -> void:
 		var high := size.y
-		_light.draw_colored_polygon(PackedVector2Array([Vector2(LEAN, 0), Vector2(LEAN + WIDE, 0), Vector2(WIDE, high), Vector2(0, high)]),
-				Color(1, 1, 1, 0.3)))
+		# A gleam with no edge: it fades to both sides, and towards the top and the foot.
+		var points := PackedVector2Array()
+		var tones := PackedColorArray()
+		for row: Array in [[0.0, 0.0], [0.5, 0.3], [1.0, 0.0]]:
+			var x: float = LEAN * (1.0 - row[0])
+			for column: Array in [[-0.5, 0.0], [0.5, 1.0], [1.5, 0.0]]:
+				points.append(Vector2(x + WIDE * column[0], high * row[0]))
+				tones.append(Color(1, 1, 1, column[1] * row[1]))
+		var order := PackedInt32Array()
+		for i: int in [0, 1, 3, 4]:
+			order.append_array(PackedInt32Array([i, i + 1, i + 4, i, i + 4, i + 3]))
+		RenderingServer.canvas_item_add_triangle_array(_light.get_canvas_item(), order, points, tones))
 	add_child(_light)
 	visibility_changed.connect(refresh)
 	Game.settings_changed.connect(refresh)
@@ -73,7 +83,7 @@ func refresh() -> void:
 	_sweep = Anim.tween(self).set_loops()
 	_sweep.tween_interval(SWEEP_EVERY * 0.4)
 	_sweep.tween_callback(func() -> void: _light.visible = true)
-	_sweep.tween_method(func(way: float) -> void: _light.position.x = lerpf(-WIDE - LEAN, size.x, way), 0.0, 1.0, SWEEP_SECONDS)
+	_sweep.tween_method(func(way: float) -> void: _light.position.x = lerpf(-WIDE * 1.5 - LEAN, size.x + WIDE * 0.5, way), 0.0, 1.0, SWEEP_SECONDS)
 	_sweep.tween_callback(func() -> void: _light.visible = false)
 	_sweep.tween_interval(SWEEP_EVERY * 0.6)
 

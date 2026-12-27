@@ -18,6 +18,8 @@ const NAMES: Array[StringName] = [&"", &"heart", &"heart_off", &"coin", &"acorn"
 	&"data", &"check"]
 
 static var _texture: ImageTexture
+static var _image: Image
+static var _added: Dictionary = {}  # cell -> painted picture put into it
 static var _cells: Dictionary = {}  # icon -> Rect2 in the picture
 static var _pieces: Dictionary = {}  # icon -> AtlasTexture
 
@@ -29,6 +31,7 @@ static func texture() -> ImageTexture:
 		var image := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
 		_put_disc(image)
 		image.generate_mipmaps()
+		_image = image
 		_texture = ImageTexture.create_from_image(image)
 		if DisplayServer.get_name() != "headless":
 			_bake.call_deferred()
@@ -40,6 +43,10 @@ static func _cell(i: int) -> Rect2:
 	return Rect2(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL)
 
 
+static func has(icon: StringName) -> bool:
+	return _pieces.has(icon)
+
+
 ## An icon for Button.icon; `icon_max_width` in the theme gives it its size.
 static func piece(icon: StringName) -> AtlasTexture:
 	if not _pieces.has(icon):
@@ -48,6 +55,37 @@ static func piece(icon: StringName) -> AtlasTexture:
 		out.region = _cells[icon]
 		_pieces[icon] = out
 	return _pieces[icon]
+
+
+## Painted pictures that move into free cells, to be drawn along with the rest. All at once, so that
+## the picture of the menus is remade only one time.
+static func add(sources: Dictionary) -> void:
+	texture()
+	var added := false
+	for key: StringName in sources:
+		if _pieces.has(key):
+			continue
+		var cell := _cell(NAMES.size() + _added.size())
+		var picture: Image = sources[key].get_image()
+		if picture.is_compressed():
+			picture.decompress()
+		picture.convert(Image.FORMAT_RGBA8)
+		picture.resize(int(ICON), int(ICON), Image.INTERPOLATE_CUBIC)
+		_added[cell] = picture
+		_cells[key] = cell
+		piece(key)
+		added = true
+	if added:
+		_image.clear_mipmaps()
+		_put_added(_image)
+		_image.generate_mipmaps()
+		_texture.update(_image)
+
+
+static func _put_added(image: Image) -> void:
+	for cell: Rect2 in _added:
+		var margin := Vector2.ONE * (CELL - ICON) * 0.5
+		image.blit_rect(_added[cell], Rect2i(0, 0, int(ICON), int(ICON)), Vector2i(cell.position + margin))
 
 
 ## Draws an icon; `side` as in icons.gd.
@@ -119,5 +157,7 @@ static func _bake() -> void:
 	image.clear_mipmaps()
 	image.convert(Image.FORMAT_RGBA8)
 	_put_disc(image)
+	_put_added(image)
 	image.generate_mipmaps()
+	_image = image
 	_texture.update(image)

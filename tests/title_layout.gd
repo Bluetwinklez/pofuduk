@@ -54,7 +54,7 @@ func _ready() -> void:
 	Game._save()
 	Game.apply_language()
 	Game.apply_settings()
-	print("RESULT title_layout: %s" % ("ok" if fails == 0 else "%d FAIL" % fails))
+	print("RESULT title_layout: %s" % ("ok" if fails == 0 else "%d errors" % fails))
 	get_tree().quit(mini(fails, 1))
 
 
@@ -111,15 +111,28 @@ func _layout(what: String) -> void:
 	var view := get_viewport().get_visible_rect().size
 	var unit := view / _screen
 	var safe := Rect2(_safe.position * unit, _safe.size * unit).grow(0.5)
-	var controls := {"name": hud.title_top, "level left": hud.level_prev_button, "level card": hud.best_label.get_parent().get_parent().get_parent(),
+	var controls := {"name": hud.title_top, "level left": hud.level_prev_button, "level card": hud._level_card,
 		"level right": hud.level_next_button, "play": hud.play_button, "shop": hud.shop_button, "settings": hud.settings_button, "help": hud.help_button,
-		"animal left": hud.prev_button, "animal card": hud.character_need_row.get_parent().get_parent(), "animal right": hud.next_button,
-		"wallet": hud.wallet, "totals": hud.total_panel}
+		"animal left": hud.prev_button, "animal card": hud._animal_lines, "animal right": hud.next_button,
+		"wallet": hud.wallet, "totals": hud.total_panel, "album": hud.album_button, "map": hud.title_map_button}
+	if hud.title_room_button:
+		controls["rooms"] = hud.title_room_button
+	if hud.brave_view.title_button.visible:
+		controls["brave"] = hud.brave_view.title_button
+	check(hud._island.level_id == Game.LEVELS[hud._level_shown].id, what + ": portrait follows the selection")
+	check(hud._level_face.position.y > hud._island.position.y and hud._island.size.y > hud._level_face.position.y,
+			what + ": the island rises above the card")
+	check(hud._animal_lines.get_global_rect().encloses(hud.coat_button.get_global_rect()) or not hud.coat_button.visible,
+			what + ": coat stays inside the picker")
 	var boxes := {}
 	for key: String in controls:
 		boxes[key] = (controls[key] as Control).get_global_transform_with_canvas() * Rect2(Vector2.ZERO, controls[key].size)
 		check(controls[key].is_visible_in_tree(), "%s: %s is shown" % [what, key])
 		check(safe.encloses(boxes[key]), "%s: %s %s inside the safe area %s" % [what, key, boxes[key], safe])
+		if controls[key] is Button:
+			var button: Button = controls[key]
+			check(absf(button.rotation_degrees) <= 2.0, what + ": " + key + " tilt")
+			check(button.get_minimum_size().x <= button.size.x + 0.5, what + ": " + key + " fits")
 		if key != "play" and key != "level card" and key != "name":
 			check(boxes[key].get_area() < boxes.get("play", Rect2(0, 0, 9999, 9999)).get_area(), "%s: Oyna is bigger than %s" % [what, key])
 	var keys := boxes.keys()

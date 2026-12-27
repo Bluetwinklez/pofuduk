@@ -6,6 +6,7 @@ const ModelFace := preload("res://scripts/model_face.gd")
 const Motion := preload("res://scripts/motion.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
+const FocusLook := preload("res://scripts/ui/focus_look.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const ATLAS_PATH := "res://textures/wear_icons.png"
@@ -327,12 +328,7 @@ func _look(selected: bool) -> Array:
 	if not _looks.has(selected):
 		var color: Color = Color("ffc93c") if selected else Color("3f6fd6")
 		var rim: Color = Color("fff3b0") if selected else Color.TRANSPARENT
-		var focus := StyleBoxFlat.new()
-		focus.draw_center = false
-		focus.border_color = Color("202947") if selected else Color.WHITE
-		focus.set_border_width_all(4)
-		focus.set_corner_radius_all(26)
-		_looks[selected] = [ToyBox.key(color, 8.0, 0.0, 4.0, rim), focus]
+		_looks[selected] = [ToyBox.key(color, 8.0, 0.0, 4.0, rim), FocusLook.make(26)]
 	return _looks[selected]
 
 
