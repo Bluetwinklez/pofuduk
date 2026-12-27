@@ -178,9 +178,10 @@ func _check_touch(player: Node3D) -> void:
 		if not spiky:
 			player.bounce()
 			_defeat()
-	elif player.is_rolling():
+	elif player.is_rolling() or player.get(&"attack_hit") == 3:
+		# The third hit hops: a touch before it lands must not hurt the one who strikes.
 		_defeat()
-	elif from_above and not spiky and player.get(&"attack_hit") != 3:
+	elif from_above and not spiky:
 		player.bounce()
 		_defeat()
 	else:
