@@ -87,6 +87,8 @@ const WINDS: Array[Array] = [
 const CLIMB: Array[StringName] = [&"ice", &"plate", &"ice", &"plate", &"snow"]
 const CLIMB_RING := {"radius": 9.5, "first_angle": -28.0, "angle_step": -38.0, "rise": 1.5, "size": 1.9, "first_size": 2.35}
 const SUMMIT := Vector3(21, 37, -143)
+const SUMMIT_LIGHT := SUMMIT + Vector3(-1.4, 13.1, -6.2)
+const SUMMIT_VIEWS: Array[Vector3] = [SPAWN, Vector3(0, 1, -18), Vector3(21, 17, -97)]
 const SUMMIT_RADIUS := 6.3
 const MOUNTAIN_FOOT := 7.2
 const MOUNTAIN_NECK := 3.8
@@ -153,7 +155,7 @@ const HINTS: Array[Array] = [
 const PINES: Array[Array] = [
 	[Vector3(-14, 0, 5.6), 1.1], [Vector3(-7.6, 0, 7.2), 1.2], [Vector3(12, 0, -5.4), 1.2], [Vector3(7.5, 0, -1.5), 1.0], [Vector3(-7.2, 0, -3.5), 0.9], [Vector3(5.2, 0, -8.6), 1.1],
 	[Vector3(-6.5, 1, -19), 0.9], [Vector3(6.8, 1, -19.5), 1.1],
-	[Vector3(-19, 1.8, -37.8), 1.1], [Vector3(-29.0, 1.8, -49.6), 0.9], [Vector3(-22.6, 1.8, -56), 1.3],
+	[Vector3(-17.5, 1.8, -46.75), 1.1], [Vector3(-29.0, 1.8, -49.6), 0.9], [Vector3(-22.6, 1.8, -56), 1.3],
 	[Vector3(-43, 1.8, -37.6), 1.2], [Vector3(-56, 1.8, -36), 1.2],
 	[Vector3(-56, 4.2, -76), 1.2], [Vector3(-41, 4.2, -71.5), 0.9],
 	[Vector3(-53.4, 10.4, -88), 1.0], [Vector3(-43, 10.4, -96.8), 1.1],
@@ -241,12 +243,11 @@ static func climb_step(index: int) -> Vector3:
 
 # --- Building -----------------------------------------------------------------------------------
 
-var landmark_position := SUMMIT + Vector3.UP * 6.0  ## the level intro looks here
+var landmark_position := SUMMIT_LIGHT
 var _coins := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _grounds: Array[Vector3] = []
 var _snowfall: CPUParticles3D
-var _star: Node3D
 var _tick := 0
 var _legs: Array[PackedVector3Array] = []
 var _window_paint: StandardMaterial3D
@@ -260,6 +261,7 @@ func _ready() -> void:
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	_build_sky()
 	_build_sections()
+	_build_summit_views()
 	_build_things()
 	_limit_ranges()
 	_place_coins()
@@ -281,7 +283,6 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_star.rotate_y(delta * 0.8)
 	_flicker_windows(delta)
 	if is_instance_valid(Game.player):
 		_snowfall.global_position = Game.player.global_position + Vector3.UP * 8.0
@@ -504,34 +505,33 @@ func _build_climb(parts: SnowParts) -> void:
 				parts.step(climb_step(i), CLIMB_RING.size)
 
 
-## A golden star turns above the crown: the mark of the goal, bright from every place.
+## Open up the view of the crown from the start, the first shelf and the high ice bridge.
+func _build_summit_views() -> void:
+	for i in SUMMIT_VIEWS.size():
+		var view := Node3D.new()
+		view.position = SUMMIT_VIEWS[i]
+		view.set_meta(&"camera", {"radius": 9.0, "distance": 0.0, "pitch": deg_to_rad(5.0 if i == 2 else -3.0)})
+		view.add_to_group(&"camera_hint")
+		add_child(view)
+
+
+## The light over the summit is visible from several directions, including from below.
 func _build_star() -> void:
 	var star := MeshInstance3D.new()
 	star.name = "Star"
-	if SnowParts.SNOW_NEW["beacon"] and Parts.model("snow_beacon_wds") != null:
-		# Four unshaded gold glints spin around the beacon's star core for long-range clarity.
-		var glint := Parts.cylinder(0.0, 0.6, 3.6, 4)
-		var rays: Array[Array] = []
-		for i in 4:
-			var angle := i * PI * 0.5
-			var dir := Vector3(cos(angle), 0.0, sin(angle))
-			rays.append([glint, &"", Transform3D(Basis(Quaternion(Vector3.UP, dir)), dir * 3.2)])
-		star.mesh = Parts.merge(rays)
-		# Gold that the haze does not wash out: this is the goal, seen from far away.
-		var gold := _unshaded(Color(1.0, 0.82, 0.22))
-		gold.disable_fog = true
-		star.mesh.surface_set_material(0, gold)
-		star.position = SUMMIT + Vector3(-1.4, -1.8 + 12.95 * 1.15, -6.2)
-	else:
-		var shape := Parts.model("hub_star")
-		star.mesh = shape.duplicate() if shape else Parts.ball(0.5, 8)
-		star.mesh.surface_set_material(0, _unshaded(Color(1.0, 0.86, 0.35)))
-		star.position = SUMMIT + Vector3.UP * 10.5
-		var bounds := star.mesh.get_aabb()
-		star.scale = Vector3.ONE * 3.4 / maxf(bounds.size.y, 0.1)
+	var core := Parts.ball(1.65, 6)
+	var glint := Parts.cylinder(0.0, 0.82, 2.5, 4)
+	var rays: Array[Array] = [[core, &"", Transform3D.IDENTITY]]
+	for direction: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK, Vector3.UP, Vector3.DOWN]:
+		var turn := Basis(Vector3.RIGHT, PI) if direction == Vector3.DOWN else Basis(Quaternion(Vector3.UP, direction))
+		rays.append([glint, &"", Transform3D(turn, direction * 2.3)])
+	star.mesh = Parts.merge(rays)
+	var gold := _unshaded(Color(1.0, 0.75, 0.16))
+	gold.disable_fog = true
+	star.mesh.surface_set_material(0, gold)
+	star.position = SUMMIT_LIGHT
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(star)
-	_star = star
 
 
 func _build_things() -> void:

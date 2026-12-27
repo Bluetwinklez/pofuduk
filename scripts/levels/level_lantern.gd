@@ -161,7 +161,7 @@ const GATE := Vector3(0, 16.4, -95.6)
 const GATE_YAW := 0.0
 const GOAL := Vector3(0, 22.4, -160.4)
 ## The great lantern behind the goal: middle of its foot.
-const TOWER := Vector3(0, 22.4, -169.2)
+const TOWER := Vector3(0, 22.4, -166.75)
 const TOWER_SIZE := 0.94
 
 ## Lantern tower in the distance, out of reach: foot, size, yaw.

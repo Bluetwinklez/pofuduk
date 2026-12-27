@@ -22,6 +22,8 @@ const COLORS := {
 	&"thorn": Color(0.55, 0.20, 0.38),
 }
 const SIDES := 14
+const CAMERA_OBSTACLE_LAYER := 1 << 5
+const CAMERA_OBSTACLE_GROUP := &"camera_obstacles"
 ## The two versions of the shared scenery material; scripts/look.gd picks one and its colours.
 const WORLD_SHADER := preload("res://shaders/world_grass.gdshader")
 const PLAIN_SHADER := preload("res://shaders/world_plain.gdshader")
@@ -53,6 +55,25 @@ var _body: StaticBody3D
 var _pieces: Array[Array] = []
 ## Simple stand-ins that cast the section's shadows instead of the detailed mesh.
 var _shadows: Array[Array] = []
+
+
+## An invisible obstacle for the play camera. Share one body per scenery section.
+static func camera_box(parent: Node3D, center: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var body := parent.get_node_or_null(^"CameraObstacles") as StaticBody3D
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = "CameraObstacles"
+		body.collision_layer = CAMERA_OBSTACLE_LAYER
+		body.collision_mask = 0
+		body.add_to_group(CAMERA_OBSTACLE_GROUP)
+		parent.add_child(body)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.position = center
+	node.rotation.y = yaw
+	body.add_child(node)
 
 
 func _init(parent: Node3D, section_name: String) -> void:

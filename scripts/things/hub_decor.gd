@@ -53,7 +53,7 @@ const WALL_MIDDLE := 1.85
 
 
 ## Water and spray are baked into the source prop. Keep the warm stone, tile and gold
-## faces here, leaving the source model intact for the title picture.
+## faces here so the same basin can take moving water in the village and on the title.
 static func fountain_stone() -> ArrayMesh:
 	if _stone_fountain == null:
 		var source: ArrayMesh = Parts.model("hub_fountain")
@@ -92,6 +92,12 @@ static func fountain_water() -> MeshInstance3D:
 	material.set_shader_parameter(&"wavelength", WATER_WAVELENGTH)
 	water.material_override = material
 	return water
+
+
+static func advance_fountain(material: ShaderMaterial, phase: float, delta: float, motion_scale: float) -> float:
+	phase = fposmod(phase + WATER_SPEED * motion_scale * delta / WATER_WAVELENGTH, 1.0)
+	material.set_shader_parameter(&"flow_phase", phase)
+	return phase
 
 
 static func stream_direction(stream: int) -> Vector3:
