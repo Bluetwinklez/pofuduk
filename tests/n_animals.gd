@@ -1,17 +1,17 @@
 extends Node
-## The six animals: height, triangle count and lids that cover the whole eye.
+## The playable animals: height, triangle count and lids that cover the whole eye.
 ## Run headless: res://tests/n_animals.tscn
 
 const PlayerModel := preload("res://scripts/player_model.gd")
 ## Height in metres; the game's camera, hats and cages count on it.
-const HEIGHTS := {"chick": 1.272, "cat": 1.320, "rabbit": 1.348, "frog": 1.116, "fox": 1.318, "penguin": 1.256}
+const HEIGHTS := {"chick": 1.272, "cat": 1.320, "rabbit": 1.348, "frog": 1.116, "fox": 1.318, "penguin": 1.256, "raccoon": 1.273, "crocodile": 1.128}
 
 var _bad := 0
 
 
 func _ready() -> void:
-	for id: String in HEIGHTS:
-		_check(id)
+	for entry: Dictionary in Game.CHARACTERS:
+		_check(entry.id)
 	print("RESULT n_animals: ", "FAIL %d" % _bad if _bad else "ALL OK")
 	get_tree().quit(1 if _bad else 0)
 

@@ -140,10 +140,15 @@ func test_title() -> void:
 	await real_tap(centre(hud.next_button))
 	check(Game.character_id() == "cat" and hud.character_label.text == "Kedi",
 			"tap > picks Kedi (got %s)" % Game.character_id())
+	var had_coat: bool = Game.has_coat("cat")
+	await real_tap(centre(hud.coat_button))
+	check(Game.has_coat("cat") != had_coat and Game.character_id() == "cat", "tap changes the coat under Kedi")
+	await real_tap(centre(hud.coat_button))
+	check(Game.has_coat("cat") == had_coat, "tap brings the original choice back")
 	await real_tap(centre(hud.prev_button))
 	await real_tap(centre(hud.prev_button))
-	check(Game.shown_character_id() == "penguin" and hud.character_label.text == "Penguen", "tap < wraps to Penguen")
-	check(Game.character_id() == "chick" and hud.play_button.disabled, "Penguen is locked, Civciv stays chosen")
+	check(Game.shown_character_id() == "crocodile" and hud.character_label.text == "Timsah", "tap < wraps to Timsah")
+	check(Game.character_id() == "chick" and hud.play_button.disabled, "Timsah is locked, Civciv stays chosen")
 	await real_tap(centre(hud.next_button))
 	var font: Font = hud.character_label.get_theme_font("font")
 	var missing := ""

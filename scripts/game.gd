@@ -59,19 +59,24 @@ var everything_open := true
 
 ## Selectable animals. All play the same; only the look differs.
 const CHARACTERS: Array[Dictionary] = [
-	{"id": "chick", "name": "Civciv"},
-	{"id": "cat", "name": "Kedi"},
-	{"id": "rabbit", "name": "Tavşan"},
-	{"id": "frog", "name": "Kurbağa"},
-	{"id": "fox", "name": "Tilki"},
-	{"id": "penguin", "name": "Penguen"},
+	{"id": "chick", "name": "Civciv", "coat": "Şeftali"},
+	{"id": "cat", "name": "Kedi", "coat": "Gece Mavisi"},
+	{"id": "rabbit", "name": "Tavşan", "coat": "Pembe"},
+	{"id": "frog", "name": "Kurbağa", "coat": "Gök Mavisi"},
+	{"id": "fox", "name": "Tilki", "coat": "Kutup Beyazı"},
+	{"id": "penguin", "name": "Penguen", "coat": "Gri"},
+	{"id": "raccoon", "name": "Rakun"},
+	{"id": "crocodile", "name": "Timsah"},
 ]
 
 ## Treasures (over all levels) needed to play as an animal. An animal that is not listed is free.
 const FROG_TREASURES := 2
 const FOX_TREASURES := 4
 const PENGUIN_TREASURES := 6
-const CHARACTER_TREASURES := {"frog": FROG_TREASURES, "fox": FOX_TREASURES, "penguin": PENGUIN_TREASURES}
+const RACCOON_TREASURES := 8
+const CROCODILE_TREASURES := 10
+const CHARACTER_TREASURES := {"frog": FROG_TREASURES, "fox": FOX_TREASURES, "penguin": PENGUIN_TREASURES,
+	"raccoon": RACCOON_TREASURES, "crocodile": CROCODILE_TREASURES}
 
 ## Hidden treasures in every level, kept as bits in the level record. Found once, found for good.
 const TREASURES_PER_LEVEL := 3
@@ -283,7 +288,7 @@ var save := {
 	# album: the stickers, see scripts/album.gd.
 	"goals": {}, "level_coins": {}, "hub_party": false, "challenges": {}, "compass": false,
 	"brave": {}, "progress_backup": {}, "album": {},
-	"bosses": {},
+	"bosses": {}, "coats": {},
 }
 
 ## The save of a new player.
@@ -1295,6 +1300,34 @@ func character_name(id := "") -> String:
 	return ""
 
 
+## The alternate colour name, empty for an animal with only one colour.
+static func coat_name(id: String) -> String:
+	for entry: Dictionary in CHARACTERS:
+		if entry.id == id:
+			return entry.get("coat", "")
+	return ""
+
+
+func has_coat(id: String) -> bool:
+	return not coat_name(id).is_empty() and save.get("coats", {}).get(id, false) == true
+
+
+func coat_label(id: String) -> String:
+	return tr("Renk: %s") % tr(coat_name(id) if has_coat(id) else "Doğal")
+
+
+func toggle_coat(id: String) -> void:
+	if id != shown_character_id() or not character_free(id) or coat_name(id).is_empty():
+		return
+	save.coats = save.coats.duplicate()
+	if has_coat(id):
+		save.coats.erase(id)
+	else:
+		save.coats[id] = true
+	_save()
+	character_changed.emit(id)
+
+
 ## A save from before animals had to be unlocked, or an unknown name: back to the first animal.
 func _drop_locked_character() -> void:
 	if character_name() == "" or not character_free(save.character):
@@ -1382,6 +1415,13 @@ func _apply_save_data(data: Dictionary) -> void:
 	for slot: String in WEAR_SLOTS:
 		save[WEAR_KEYS[slot]] = outfit[slot]
 	save.erase("acc")
+	var coats := {}
+	var stored_coats: Variant = data.get("coats")
+	if stored_coats is Dictionary:
+		for id: Variant in stored_coats:
+			if id is String and not coat_name(id).is_empty() and stored_coats[id] is bool and stored_coats[id]:
+				coats[id] = true
+	save.coats = coats
 	for key: String in ["hats", "accs"]:
 		var ids: Array = save[key]
 		var head: bool = key == "hats"

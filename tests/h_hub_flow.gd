@@ -98,7 +98,7 @@ func _menus() -> void:
 	_check(Game.character_id() == "cat", "animal changed")
 	await _tap(hud.prev_button)
 	await _tap(hud.prev_button)
-	_check(Game.shown_character_id() == "penguin" and hud.animals_done_button.text == "Geri", "a locked animal can only be looked at")
+	_check(Game.shown_character_id() == "crocodile" and hud.animals_done_button.text == "Geri", "a locked animal can only be looked at")
 	await _tap(hud.animals_done_button)
 	_check(Game.is_playing() and Game.shown_character_id() == "chick", "back with the last free animal")
 	await _ticks(60)

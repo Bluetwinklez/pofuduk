@@ -14,7 +14,7 @@ const MAX_BANK := 10000000
 const MAX_TIME := 604800.0
 const KEYS: Array[String] = ["best_time", "best_friends", "bank", "character", "level", "levels",
 	"hat", "hats", "face", "neck", "back", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
-	"album", "bosses"]
+	"album", "bosses", "coats"]
 
 
 ## Missing fields of older saves keep their defaults; the first single-level record migrates too.
@@ -103,6 +103,11 @@ static func validate(data: Variant) -> Dictionary:
 		if data.has(key) and not data[key] is String:
 			return {}
 	var out: Dictionary = progress(data)
+	if not out.coats is Dictionary:
+		return {}
+	for id: Variant in out.coats:
+		if not id is String or Game.coat_name(id).is_empty() or not out.coats[id] is bool:
+			return {}
 	for key: String in ["best_time", "best_friends", "bank", "hub_coins"]:
 		var high: float = MAX_TIME if key == "best_time" else (1048575.0 if key == "hub_coins" else (100.0 if key == "best_friends" else MAX_BANK))
 		if not (_number(out[key], 0.0, high) if key == "best_time" else _whole(out[key], 0, int(high))):

@@ -1,5 +1,5 @@
 extends Node
-## Five wearables on all six animals from the front, the side and the back, one picture per thing:
+## Five wearables on all the animals from the front, the side and the back, one picture per thing:
 ## rows are the views, columns the animals. Needs a window:
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/hat_five.tscn -- C:/some/folder
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 		return
 	var animals: Array = Game.CHARACTERS.map(func(entry: Dictionary) -> String: return entry.id)
 	var views: Array[float] = [PI * 0.93, PI * 0.5, PI * 0.07]
-	_view.size = Vector2i(6 * CELL_PIXELS, int(3 * CELL_PIXELS * CELL.y / CELL.x))
+	_view.size = Vector2i(animals.size() * CELL_PIXELS, int(3 * CELL_PIXELS * CELL.y / CELL.x))
 	_camera.size = 3 * CELL.y
 	var middle := Vector3(0, 3 * CELL.y * 0.5 - 0.1, 0)
 	_camera.position = middle + Vector3(0, sin(0.2), cos(0.2)) * 20.0
@@ -31,9 +31,9 @@ func _ready() -> void:
 		var all := Node3D.new()
 		_view.add_child(all)
 		for row in 3:
-			for i in 6:
+			for i in animals.size():
 				var model: Node3D = PlayerModel.build(animals[i], thing[0], thing[1])
-				model.position = Vector3((i - 2.5) * CELL.x, (2 - row) * CELL.y, 0)
+				model.position = Vector3((i - (animals.size() - 1) * 0.5) * CELL.x, (2 - row) * CELL.y, 0)
 				model.rotation.y = views[row]
 				all.add_child(model)
 				model.set_process(false)

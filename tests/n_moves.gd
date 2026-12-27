@@ -1,5 +1,5 @@
 extends Node3D
-## Pictures of all six animals while they really move, dressed and bare: run, jump, roll, a hit and
+## Pictures of all the animals while they really move, dressed and bare: run, jump, roll, a hit and
 ## standing, from the side, from behind and from the front; faces from close by; friends near and
 ## far. Needs a window:
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --fixed-fps 60 --quit-after 20000 res://tests/n_moves.tscn -- C:/some/folder [moves|faces|friends]
@@ -48,16 +48,16 @@ func _faces() -> void:
 		add_child(all)
 		var looks: Array[StringName] = [&"", &"blink", &"happy", &"hurt", &"sleepy"]
 		for row in looks.size():
-			for i in 18:
-				var model := PlayerModel.build(_ids[i % 6], "", worn[0])
-				model.position = Vector3((i - 8.5) * 1.12 + (i / 6 - 1) * 0.3, (4 - row) * 1.3 + 100.0, 0)
-				model.rotation.y = PI + [0.0, 0.7, PI * 0.5][i / 6]
+			for i in _ids.size() * 3:
+				var model := PlayerModel.build(_ids[i % _ids.size()], "", worn[0])
+				model.position = Vector3((i - (_ids.size() * 3 - 1) * 0.5) * 1.12 + (i / _ids.size() - 1) * 0.3, (4 - row) * 1.3 + 100.0, 0)
+				model.rotation.y = PI + [0.0, 0.7, PI * 0.5][i / _ids.size()]
 				all.add_child(model)
 				model.set_process(false)
 				for part in ["Body", "Tail", "FootL", "FootR", "ArmL", "ArmR"]:
 					model.get_node(part).visible = false
 				model._show(looks[row])
-		_view.size = Vector2i(2600, 860)
+		_view.size = Vector2i(_ids.size() * 435, 860)
 		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_camera.size = 6.9
 		_camera.global_position = Vector3(0, 103.5, 20)
@@ -71,13 +71,13 @@ func _friends() -> void:
 	var all := Node3D.new()
 	add_child(all)
 	for row in 4:
-		for i in 6:
+		for i in _ids.size():
 			var look := MeshInstance3D.new()
 			look.mesh = PlayerModel.friend(_ids[i])[row % 2]
-			look.position = Vector3((i - 2.5) * 1.3, 100.0 + (3 - row) * 1.45, 0)
+			look.position = Vector3((i - (_ids.size() - 1) * 0.5) * 1.3, 100.0 + (3 - row) * 1.45, 0)
 			look.rotation.y = PI if row < 2 else PI * 0.75
 			all.add_child(look)
-	_view.size = Vector2i(1300, 960)
+	_view.size = Vector2i(_ids.size() * 220, 960)
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_camera.size = 5.9
 	_camera.global_position = Vector3(0, 102.8, 20)
@@ -90,15 +90,15 @@ func _friends() -> void:
 
 func _moves() -> void:
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	for i in 6:
+	for i in _ids.size():
 		var player: CharacterBody3D = PlayerScript.new()
-		player.position = Vector3(0, 0.05, (i - 2.5) * GAP)
+		player.position = Vector3(0, 0.05, (i - (_ids.size() - 1) * 0.5) * GAP)
 		add_child(player)
 		_players.append(player)
 	Game.kill_y = -50.0
 	Game.start_level()
 	for title: String in SETS:
-		for i in 6:
+		for i in _ids.size():
 			Game.save.merge({"character": _ids[i], "hat": SETS[title][0]}, true)
 			for slot: String in Game.BODY_WEAR_ORDER:
 				Game.save[slot] = SETS[title][1] if Game.wear_slot(SETS[title][1]) == slot else ""
@@ -149,10 +149,10 @@ func _moves() -> void:
 
 ## Beside each other for a view along the way, behind each other for a view from the side.
 func _line_up(across: bool) -> void:
-	for i in 6:
+	for i in _ids.size():
 		var player := _players[i]
 		player.velocity = Vector3.ZERO
-		player.global_position = Vector3((i - 2.5) * 1.9 + 20.0, 0.05, 0) if across else Vector3(20.0, 0.05, (i - 2.5) * 1.5)
+		player.global_position = Vector3((i - (_ids.size() - 1) * 0.5) * 1.9 + 20.0, 0.05, 0) if across else Vector3(20.0, 0.05, (i - (_ids.size() - 1) * 0.5) * 1.5)
 		player._heading = Vector3.LEFT
 		player.rotation.y = PI * 0.5
 
@@ -160,8 +160,8 @@ func _line_up(across: bool) -> void:
 func _tile(tiles: Array[Image], from: Vector3) -> void:
 	var middle := Vector3.ZERO
 	for player in _players:
-		middle += player.global_position / 6.0
-	_view.size = Vector2i(760, 300)
+		middle += player.global_position / _players.size()
+	_view.size = Vector2i(_players.size() * 127, 300)
 	_camera.fov = 27.0 if absf(from.z) > 5.0 else 30.0
 	_camera.global_position = middle + from
 	_camera.look_at(middle + Vector3(0, 0.65, 0))

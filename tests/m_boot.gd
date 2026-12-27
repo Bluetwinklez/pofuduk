@@ -2,7 +2,7 @@ extends Node
 ## Smoke test of the shared state: run with  godot --headless --path . res://tests/m_boot.tscn
 
 func _ready() -> void:
-	var ok := Game.CHARACTERS.size() == 6 and InputMap.has_action("roll")
+	var ok := Game.CHARACTERS.size() == 8 and InputMap.has_action("roll")
 	Game.reset_run()
 	Game.start_level()
 	Game.add_coins(3)

@@ -27,9 +27,9 @@ func _ready() -> void:
 	_view.size = Vector2i(844, 390)
 	for side: Array in [["front", PI], ["back", 0.0], ["three_quarter", PI * 0.78]]:
 		var row := _grid([_ids], "", "", side[1])
-		await _shoot("game_" + side[0], Vector3(0, 2.4, 5.2), Vector3(0, 0.6, 0), 45)
+		await _shoot("game_" + side[0], Vector3(0, 2.4, 6.3), Vector3(0, 0.6, 0), 45)
 		row.free()
-	_view.size = Vector2i(1500, 520)
+	_view.size = Vector2i(1900, 520)
 	for side: Array in [["front", PI], ["back", 0.0], ["three_quarter", PI * 0.78], ["side", PI * 0.5]]:
 		var row := _grid([_ids], "", "", side[1])
 		await _shoot("close_" + side[0], Vector3(0, 1.5, 9.0), Vector3(0, 0.66, 0), 17)
@@ -38,7 +38,7 @@ func _ready() -> void:
 	var moods: Array[StringName] = [&"sleepy", &"happy", &"hurt"]
 	for i in faces.get_child_count():
 		faces.get_child(i).set_mood(moods[i / _ids.size()])
-	_view.size = Vector2i(1500, 1200)
+	_view.size = Vector2i(1900, 1200)
 	await _shoot("faces", Vector3(0, 2.6, 16.0), Vector3(0, 2.2, 0), 22)
 	faces.free()
 	await _dressed("hats_a", HATS.slice(0, 6), [])
@@ -49,9 +49,9 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## Six animals by six things, from the front and from behind.
+## All animals by six things, from the front and from behind.
 func _dressed(title: String, hats: Array, wear: Array) -> void:
-	_view.size = Vector2i(1300, 1560)
+	_view.size = Vector2i(1700, 1560)
 	for turn: Array in [["front", PI * 0.92], ["back", PI * 0.08]]:
 		var all := Node3D.new()
 		_view.add_child(all)
@@ -82,10 +82,10 @@ func _others() -> void:
 		for k in 3:
 			var look := MeshInstance3D.new()
 			look.mesh = PlayerModel.friend(_ids[i])[k / 2]
-			look.position = Vector3((i - 2.5) * STEP, (2 - k) * 1.55, 0)
+			look.position = Vector3((i - (_ids.size() - 1) * 0.5) * STEP, (2 - k) * 1.55, 0)
 			look.rotation.y = [PI, 0.0, PI][k]
 			stand.add_child(look)
-	_view.size = Vector2i(1300, 850)
+	_view.size = Vector2i(1700, 850)
 	await _shoot("friends", Vector3(0, 2.6, 16.0), Vector3(0, 2.25, 0), 18)
 	stand.free()
 	stand = Node3D.new()

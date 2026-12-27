@@ -32,6 +32,7 @@ func _ready() -> void:
 	# The test save is shared: what an earlier test left in it (won dances) must not count here.
 	Game.save = Game._fresh.duplicate(true)
 	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "cap", "face": "glasses", "neck": "bowtie", "back": "cape", "hats": ["cap"], "accs": ["glasses", "bowtie", "cape"], "character": "fox", "language": "tr", "levels": {}, "muted": true, "level": "meadow"}, true)
+	Game.save.coats = {"fox": true}
 	Game.apply_settings()
 	_clear()
 	if DisplayServer.get_name() == "headless":
@@ -192,6 +193,7 @@ func _stands_still(place: String) -> void:
 	var before := _world()
 	var rig_camera := get_viewport().get_camera_3d()
 	await _tap(_hud.photo_button)
+	_check(Game.player._model.get_meta(&"alternate"), "photo mode keeps the player's coat")
 	_check(_view.visible and not _hud.pause_screen.visible and not _hud.top_bar.visible and not _hud.wallet.visible, "the photo mode, HUD and menu away")
 	_check(get_viewport().get_camera_3d() == _view.camera and get_tree().paused and Game.state == Game.State.PAUSED, "own camera, still paused")
 	_check(_main.find_children("*", "CanvasLayer", true, false).all(func(layer: CanvasLayer) -> bool: return layer == _hud or not layer.visible), "no other layer on screen")

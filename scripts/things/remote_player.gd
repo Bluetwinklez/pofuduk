@@ -7,6 +7,7 @@ const MAX_TRIANGLES := 700
 const TINTS: Array[Color] = [
 	Color(1.0, 0.83, 0.33), Color(0.69, 0.76, 1.0), Color(1.0, 0.73, 0.84),
 	Color(0.58, 0.88, 0.50), Color(1.0, 0.63, 0.36), Color(0.63, 0.84, 0.96),
+	Color(0.75, 0.65, 0.56), Color(0.66, 0.85, 0.38),
 ]
 
 var _material := ShaderMaterial.new()
@@ -33,7 +34,7 @@ func set_appearance(animal: int, outfit: Variant = null) -> bool:
 		return false
 	var base: ArrayMesh = Ghost.mesh_of(id, outfit if outfit is Dictionary else {})
 	mesh = base
-	var tint: Color = TINTS[animal]
+	var tint: Color = Ghost.COAT_TINTS[id] if animal >= Names.FIRST_COAT else TINTS[Names.animal_index(animal)]
 	_material.set_shader_parameter("inside", Color(tint, 0.90))
 	_material.set_shader_parameter("edge", Color(tint.darkened(0.38), 0.96))
 	if outfit == null or outfit is Dictionary:

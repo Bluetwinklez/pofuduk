@@ -22,8 +22,10 @@ const MAX_SAMPLES := 15 * 60 * RATE
 ## (ANIMAL_BYTES), first place (3 x f32), MD5 of everything after itself and before itself; then per
 ## sample x, y, z from the first place (s16, in UNITS per metre), facing (u8) and pose (u8).
 ## Version 2 adds four outfit bytes between the first place and the checksum.
+## Version 3 uses the final reserved animal byte for the alternate-colour flag.
 const MAGIC := 0x4F484750  # "PGHO"
 const VERSION := 2
+const COAT_VERSION := 3
 const PLAIN_VERSION := 1
 const WEAR_BYTES := 4
 const ANIMAL_BYTES := 16
@@ -43,7 +45,10 @@ const MAX_LEAP := 1.0
 
 const MAX_TRIANGLES := 240
 ## Size of the cells in which the points of an animal become one, see mesh_of().
-const CELLS := {"chick": 0.206, "cat": 0.2592, "rabbit": 0.2403, "frog": 0.1905, "fox": 0.24, "penguin": 0.206}
+const CELLS := {"chick": 0.206, "cat": 0.2592, "rabbit": 0.2403, "frog": 0.1905, "fox": 0.24, "penguin": 0.206,
+	"raccoon": 0.21, "crocodile": 0.22}
+const COAT_TINTS := {"chick": Color("ffad7d"), "cat": Color("777bb8"), "rabbit": Color("fc96b5"),
+	"frog": Color("66a8f5"), "fox": Color("dfedff"), "penguin": Color("aaaab9")}
 ## Ears are thin: smaller cells, or they would be gone.
 const EAR_CELL := 0.55
 const HEIGHT := 1.1
@@ -76,7 +81,10 @@ var _shown := false
 var _pitch := 0.0
 var _stride := 0.0
 var _recorded_wear: Dictionary = {}
+var _recorded_animal := ""
+var _recorded_coat := false
 var _mesh_wear: Dictionary = {}
+var _mesh_coat := false
 var _size := 1.0
 
 
@@ -107,6 +115,8 @@ func _begin() -> void:
 	# Only the real player has moves to record.
 	_recording = "move" in Game.player
 	_recorded_wear = Game.worn()
+	_recorded_animal = Game.character_id()
+	_recorded_coat = Game.has_coat(_recorded_animal)
 	_clock = 0.0
 	_data = PackedByteArray()
 	_jumped = false
@@ -203,8 +213,10 @@ func _on_level_completed(stats: Dictionary) -> void:
 	_best = {}
 	_best_level = level
 	if _recording and _count(_data) >= 2:
-		_best = {"animal": Game.character_id(), "time": float(stats.time), "origin": _origin, "data": _data,
+		_best = {"animal": _recorded_animal, "time": float(stats.time), "origin": _origin, "data": _data,
 			"wear": _recorded_wear}
+		if _recorded_coat:
+			_best["alternate"] = true
 	_recording = false
 	if not keep_files:
 		return
@@ -293,10 +305,12 @@ static func pack(run: Dictionary) -> PackedByteArray:
 	var data: PackedByteArray = run.data
 	var head := PackedByteArray()
 	var wear: Dictionary = run.get("wear", {})
-	head.resize(HEAD_BYTES if wear.is_empty() else HEAD_BYTES + WEAR_BYTES)
+	var alternate: bool = run.get("alternate", false) and COAT_TINTS.has(run.animal)
+	var with_wear := alternate or not wear.is_empty()
+	head.resize(HEAD_BYTES + WEAR_BYTES if with_wear else HEAD_BYTES)
 	head.encode_u32(0, MAGIC)
-	head[4] = PLAIN_VERSION if wear.is_empty() else VERSION
-	if not wear.is_empty():
+	head[4] = COAT_VERSION if alternate else (VERSION if with_wear else PLAIN_VERSION)
+	if with_wear:
 		for i: int in Game.WEAR_SLOTS.size():
 			var slot: String = Game.WEAR_SLOTS[i]
 			head[HEAD_BYTES + i] = Game.wear_number(slot, wear.get(slot, ""))
@@ -304,8 +318,10 @@ static func pack(run: Dictionary) -> PackedByteArray:
 	head.encode_u16(6, _count(data))
 	head.encode_double(8, run.time)
 	var animal: PackedByteArray = (run.animal as String).to_ascii_buffer()
-	for i in mini(animal.size(), ANIMAL_BYTES):
+	for i in mini(animal.size(), ANIMAL_BYTES - int(alternate)):
 		head[16 + i] = animal[i]
+	if alternate:
+		head[16 + ANIMAL_BYTES - 1] = 1
 	for axis in 3:
 		head.encode_float(32 + axis * 4, run.origin[axis])
 	return head + _checksum(head + data) + data
@@ -313,7 +329,7 @@ static func pack(run: Dictionary) -> PackedByteArray:
 
 static func unpack(bytes: PackedByteArray) -> Dictionary:
 	if bytes.size() < HEAD_BYTES + HASH_BYTES or bytes.size() > MAX_BYTES or bytes.decode_u32(0) != MAGIC \
-			or bytes[4] not in [PLAIN_VERSION, VERSION] or bytes[5] != RATE:
+			or bytes[4] not in [PLAIN_VERSION, VERSION, COAT_VERSION] or bytes[5] != RATE:
 		return {}
 	var head_size: int = HEAD_BYTES if bytes[4] == PLAIN_VERSION else HEAD_BYTES + WEAR_BYTES
 	var start: int = head_size + HASH_BYTES
@@ -328,9 +344,14 @@ static func unpack(bytes: PackedByteArray) -> Dictionary:
 	var time: float = bytes.decode_double(8)
 	if not origin.is_finite() or not is_finite(time):
 		return {}
-	var run: Dictionary = {"animal": bytes.slice(16, 16 + ANIMAL_BYTES).get_string_from_ascii(),
+	var alternate: bool = bytes[4] == COAT_VERSION
+	var run: Dictionary = {"animal": bytes.slice(16, 16 + ANIMAL_BYTES - int(alternate)).get_string_from_ascii(),
 		"time": time, "origin": origin, "data": data}
-	if bytes[4] == VERSION:
+	if alternate:
+		if bytes[16 + ANIMAL_BYTES - 1] != 1 or not COAT_TINTS.has(run.animal):
+			return {}
+		run["alternate"] = true
+	if bytes[4] != PLAIN_VERSION:
 		var wear: Dictionary = {}
 		for i: int in Game.WEAR_SLOTS.size():
 			var slot: String = Game.WEAR_SLOTS[i]
@@ -434,7 +455,16 @@ func _show(passed: float) -> void:
 		_pitch = lerp_angle(_pitch, pitch, follow)
 	_size = lerpf(_size, size, follow)
 	var wear: Dictionary = _best.get("wear", {})
-	if mesh == null or get_meta(&"animal", "") != _best.animal or _mesh_wear != wear:
+	var alternate: bool = _best.get("alternate", false)
+	var changed_animal: bool = mesh == null or get_meta(&"animal", "") != _best.animal
+	if changed_animal or _mesh_coat != alternate:
+		var tint := Color(0.86, 0.96, 1.0, 0.5)
+		if alternate:
+			var coat: Color = COAT_TINTS.get(_best.animal, tint)
+			tint = tint.lerp(Color(coat, tint.a), 0.64)
+		_material.set_shader_parameter("inside", tint)
+		_mesh_coat = alternate
+	if changed_animal or _mesh_wear != wear:
 		mesh = mesh_of(_best.animal, wear)
 		set_meta(&"animal", _best.animal)
 		_mesh_wear = wear

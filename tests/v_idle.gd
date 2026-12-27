@@ -1,7 +1,7 @@
 extends Node3D
 ## The animal gets bored and dozes off when nobody plays (scripts/things/idle_pose.gd): when it
 ## starts, what stops it, that an input is never slower because of it, and that it is calm with
-## reduced motion. With a window it only saves pictures of all six animals to build/shots/boss/:
+## reduced motion. With a window it only saves pictures of all the animals to build/shots/boss/:
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/v_idle.tscn
 
 const PlayerScript := preload("res://scripts/player.gd")
@@ -355,10 +355,12 @@ func _pictures() -> void:
 	var hats: Array = Game.HATS.map(func(entry: Dictionary) -> String: return entry.id)
 	# Three rows: from the front, from the side, from behind.
 	var players: Array[CharacterBody3D] = []
+	var animals: int = Game.CHARACTERS.size()
+	var middle: float = (animals - 1) * 0.5
 	for row in 3:
-		for i in 6:
-			players.append(_spawn(Vector3((i - 2.5) * 1.5, 0.05, -row * 40.0 + 0.0)))
-			players[-1].position = Vector3((i - 2.5) * 1.5, 0.05, -3.0 * row + 3.0)
+		for i in animals:
+			players.append(_spawn(Vector3((i - middle) * 1.5, 0.05, -row * 40.0 + 0.0)))
+			players[-1].position = Vector3((i - middle) * 1.5, 0.05, -3.0 * row + 3.0)
 	for name: String in sets:
 		var worn: Array = sets[name]
 		if worn[0] != "" and not worn[0] in hats:
@@ -366,10 +368,10 @@ func _pictures() -> void:
 			continue
 		for i in players.size():
 			var player := players[i]
-			var turn: float = [PI, PI * 0.5, 0.15][i / 6]
+			var turn: float = [PI, PI * 0.5, 0.15][i / animals]
 			player._heading = -Vector3(sin(turn), 0, cos(turn))
 			player.rotation.y = turn
-			_dress(player, Game.CHARACTERS[i % 6].id, worn[0], worn[1])
+			_dress(player, Game.CHARACTERS[i % animals].id, worn[0], worn[1])
 		await _ticks(30)
 		camera.global_position = Vector3(0, 9.5, 17.5)
 		camera.look_at(Vector3(0, 0.25, 0.1))

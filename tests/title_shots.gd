@@ -3,7 +3,6 @@ extends Node
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/title_shots.tscn -- <folder> [all|quick|bare|animals|menus|toast]
 
 const SIZES: Array[Vector2i] = [Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1334, 750), Vector2i(932, 430)]
-const ANIMALS: Array[String] = ["chick", "cat", "rabbit", "frog", "fox", "penguin"]
 
 var _folder := ""
 
@@ -28,9 +27,9 @@ func _ready() -> void:
 	var hud: CanvasLayer = main.get_node("Hud")
 	match what:
 		"animals":
-			for id in ANIMALS:
-				Game.set_character(id)
-				await _shot("844x390_" + id, 1.4)
+			for entry: Dictionary in Game.CHARACTERS:
+				Game.set_character(entry.id)
+				await _shot("844x390_" + entry.id, 1.4)
 		"bare":
 			hud.visible = false
 			await _shot("bare")

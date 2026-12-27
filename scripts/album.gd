@@ -31,7 +31,7 @@ const PAGES: Array[Dictionary] = [
 		{"id": "friends_1", "name": "Kafes açan", "task": "Bir bölümde bütün dostları kurtar", "count": "_all_friends"},
 		{"id": "friends_3", "name": "Dost canlısı", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 3},
 		{"id": "friends_6", "name": "Herkesin dostu", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 7},
-		{"id": "animals", "name": "Altı kafadar", "task": "Bütün hayvanları aç", "count": "_animals", "need": 6},
+		{"id": "animals", "name": "Sekiz kafadar", "task": "Bütün hayvanları aç", "count": "_animals", "need": 8},
 		{"id": "party", "name": "Bayram var", "task": "Bütün bölümleri bitir, sonra köye uğra", "count": "_party", "hidden": true},
 	]},
 	{"name": "Hazine avı", "reward": ["dance", "wiggle"], "stickers": [
@@ -156,7 +156,7 @@ static func task_text(sticker: Dictionary) -> String:
 	var text := Game.tr(sticker.task)
 	# Nothing to open while everything is open: the sticker asks for the treasures that count.
 	if Game.everything_open and sticker.id == "animals":
-		return Game.tr("%d gizli hazine bul") % Game.PENGUIN_TREASURES
+		return Game.tr("%d gizli hazine bul") % Game.CROCODILE_TREASURES
 	return text % need(sticker) if "%d" in text else text
 
 

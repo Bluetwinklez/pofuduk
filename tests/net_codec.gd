@@ -74,6 +74,11 @@ func _test_control() -> void:
 	roster.p = [row, row]
 	_check(_decode(roster).is_empty(), "duplicate seats rejected")
 	roster.p = [row]
+	row[2] = Codec.MAX_APPEARANCE
+	_check(not _decode(roster).is_empty(), "last alternate colour is accepted in the roster")
+	row[2] += 1
+	_check(_decode(roster).is_empty(), "an unknown appearance is rejected")
+	row[2] = 5
 	for wrong: Variant in ["19", true, -1, 20, 0.5, null]:
 		row[1] = wrong
 		_check(_decode(roster).is_empty(), "invalid adjective rejected")
@@ -93,10 +98,10 @@ func _test_control() -> void:
 
 func _test_names() -> void:
 	var seen: Dictionary[String, bool] = {}
-	for adj: int in 20:
-		for animal: int in 6:
+	for adj: int in Names.ADJECTIVES.size():
+		for animal: int in Names.ANIMALS.size():
 			seen[Names.display(adj, animal)] = true
-	_check(seen.size() == 120 and not seen.has("") and Names.display(20, 0).is_empty(), "fixed names")
+	_check(seen.size() == Names.ADJECTIVES.size() * Names.ANIMALS.size() and not seen.has("") and Names.display(20, 0).is_empty(), "fixed names")
 	for i: int in 20:
 		var pick := Names.roll()
 		_check(not Names.display(pick.x, pick.y).is_empty(), "reroll stays in range")

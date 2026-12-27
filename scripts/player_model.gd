@@ -1,8 +1,8 @@
 extends RefCounted
-## The six animals and their hats, loaded from models/ and cached.
+## The playable animals and their hats, loaded from models/ and cached.
 ##
 ## HOW TO REPLACE AN ANIMAL WITH YOUR OWN MODEL
-## 1. Export it as models/animal_<id>.glb (ids: chick, cat, rabbit, frog, fox, penguin), then
+## 1. Export it as models/animal_<id>.glb, then
 ##    let Godot import it. The current ones are written in art/animal_<id>.sculta and exported with
 ##    art/export_characters.sh, which also makes models/friend_<id>.glb (see friend()).
 ## 2. The file needs five separate meshes with exactly these names: Body, Head, Tail, FootL, FootR
@@ -39,6 +39,8 @@ const PIVOTS := {
 	"frog": {"Body": Vector3(0, 0.38, 0), "Head": Vector3(0, 0.52, 0), "Tail": Vector3(0, 0.25, 0.24), "Foot": Vector3(0.165, 0.11, 0), "Arm": Vector3(0.25, 0.51, 0)},
 	"fox": {"Body": Vector3(0, 0.35, 0), "Head": Vector3(0, 0.54, 0), "Tail": Vector3(0, 0.24, 0.15), "Foot": Vector3(0.12, 0.11, 0), "Ear": Vector3(0.265, 1.03, 0.04), "Arm": Vector3(0.18, 0.475, 0)},
 	"penguin": {"Body": Vector3(0, 0.36, 0), "Head": Vector3(0, 0.56, 0), "Tail": Vector3(0, 0.17, 0.19), "Foot": Vector3(0.145, 0.11, 0), "Arm": Vector3(0.24, 0.55, 0)},
+	"raccoon": {"Body": Vector3(0, 0.35, 0), "Head": Vector3(0, 0.53, 0), "Tail": Vector3(0, 0.21, 0.17), "Foot": Vector3(0.129, 0.11, 0), "Ear": Vector3(0.265, 1.066, 0.035), "Arm": Vector3(0.22, 0.49, 0)},
+	"crocodile": {"Body": Vector3(0, 0.36, 0), "Head": Vector3(0, 0.53, 0), "Tail": Vector3(0, 0.23, 0.172), "Foot": Vector3(0.142, 0.11, 0), "Arm": Vector3(0.224, 0.51, 0)},
 }
 
 ## The right eye in the finished animal: middle, size (width), turned outwards and up in degrees,
@@ -50,7 +52,11 @@ const FACES := {
 	"frog": {"at": Vector3(0.235, 0.975, -0.145), "size": 0.28, "yaw": 16.0, "pitch": 2.0, "far": 0.46, "lid": Color(0.48, 0.82, 0.16)},
 	"fox": {"at": Vector3(0.18, 0.815, -0.301), "size": 0.2, "yaw": 22.0, "pitch": 14.0, "far": 0.33, "lid": Color(1.0, 0.47, 0.13)},
 	"penguin": {"at": Vector3(0.19, 0.855, -0.313), "size": 0.205, "yaw": 22.0, "pitch": 14.0, "far": 0.33, "lid": Color(1.0, 0.985, 0.95)},
+	"raccoon": {"at": Vector3(0.178, 0.861, -0.321), "size": 0.157, "yaw": 20.0, "pitch": 10.0, "far": 0.33, "lid": Color(0.30, 0.24, 0.22)},
+	"crocodile": {"at": Vector3(0.205, 0.895, -0.278), "size": 0.165, "yaw": 21.0, "pitch": 13.0, "far": 0.33, "lid": Color(0.56, 0.79, 0.24)},
 }
+const COAT_LIDS := {"chick": Color(1.0, 0.68, 0.49), "cat": Color(0.22, 0.22, 0.39),
+	"rabbit": Color(0.99, 0.59, 0.72), "frog": Color(0.40, 0.66, 0.96), "fox": Color(0.95, 0.95, 0.99)}
 
 ## Where the lower edge of a hat sits: point in the finished animal, tilt in degrees
 ## (x: positive leans back, z: positive leans to the animal's left), size.
@@ -78,6 +84,12 @@ const HAT_SPOTS := {
 	"frog/headphones": {"at": Vector3(0, 0.98, 0.10), "tilt": Vector3(0, 0, 0), "size": 1.0},
 	"fox/headphones": {"at": Vector3(0, 1.06, -0.09), "tilt": Vector3(0, 0, 0), "size": 1.0},
 	"penguin/headphones": {"at": Vector3(0, 1.08, 0.0), "tilt": Vector3(0, 0, 0), "size": 0.97},
+	"raccoon": {"at": Vector3(0, 1.075, -0.02), "tilt": Vector3(4, 0, 0), "size": 0.86},
+	"crocodile": {"at": Vector3(0, 1.085, -0.03), "tilt": Vector3(4, 0, 0), "size": 0.94},
+	"raccoon/headphones": {"at": Vector3(0, 1.08, -0.03), "tilt": Vector3.ZERO, "size": 1.03},
+	"crocodile/headphones": {"at": Vector3(0, 1.10, -0.02), "tilt": Vector3.ZERO, "size": 0.97},
+	"raccoon/astronaut": {"at": Vector3(0, 0.43, -0.05), "tilt": Vector3.ZERO, "size": 1.06},
+	"crocodile/astronaut": {"at": Vector3(0, 0.41, -0.085), "tilt": Vector3.ZERO, "size": 1.08},
 }
 
 ## Where things on the body go: middle of the neck in the finished animal and size. Glasses use FACES.
@@ -88,6 +100,8 @@ const WEAR_SPOTS := {
 	"frog": {"at": Vector3(0, 0.52, 0.0), "size": Vector3(1.15, 1.0, 1.05)},
 	"fox": {"at": Vector3(0, 0.51, 0.0), "size": Vector3(0.92, 0.95, 0.95)},
 	"penguin": {"at": Vector3(0, 0.55, 0.0), "size": Vector3(1.12, 1.05, 1.1)},
+	"raccoon": {"at": Vector3(0, 0.51, 0.0), "size": Vector3(1.04, 0.98, 1.05)},
+	"crocodile": {"at": Vector3(0, 0.52, 0.0), "size": Vector3(1.12, 1.0, 1.1)},
 }
 
 ## How an animal makes room for what it wears. All of it is baked into copies of the meshes, because
@@ -99,9 +113,10 @@ const EAR_FITS := {
 	"cat": {"spread": 9.0, "out": 0.02},
 	"rabbit": {"spread": 15.0, "out": 0.035},
 	"fox": {"spread": 9.0, "out": 0.02},
+	"raccoon": {"spread": 18.0, "out": 0.035},
 }
 ## Closed helmet: the ears fold down small inside it instead of leaning apart. Value: their size.
-const HELMET_EARS := {"astronaut": {"cat": 0.6, "rabbit": 0.45, "fox": 0.6}}
+const HELMET_EARS := {"astronaut": {"cat": 0.6, "rabbit": 0.45, "fox": 0.6, "raccoon": 0.55}}
 ## Hats that leave the top of the head open: nothing makes way for them.
 const OPEN_HATS: Array[String] = ["headphones", "flowers", "stars"]
 const HIDES := {
@@ -151,7 +166,7 @@ static var _models := {}
 ## children Body, Head, Tail, FootL and FootR placed at their pivots, and EarL, EarR, ArmL, ArmR
 ## for the animals that have them. The root blinks by itself and has set_mood() (model_face.gd).
 ## Accepts a four-slot outfit or the original hat/accessory pair.
-static func build(id: String, wear: Variant = "", acc: String = "", silhouette: bool = true, join_wear: bool = true) -> Node3D:
+static func build(id: String, wear: Variant = "", acc: String = "", silhouette: bool = true, join_wear: bool = true, alternate: bool = false) -> Node3D:
 	var outfit: Dictionary = {}
 	if wear is Dictionary:
 		for slot: String in Game.WEAR_SLOTS:
@@ -170,9 +185,18 @@ static func build(id: String, wear: Variant = "", acc: String = "", silhouette: 
 	if not _cache.has(id):
 		var parts := _load_parts(id)
 		_cache[id] = parts if not parts.is_empty() else _bake(_parts_for(id))
+	var coat_key := id + "/coat"
+	if alternate and not Game.coat_name(id).is_empty():
+		if not _cache.has(coat_key):
+			_cache[coat_key] = _load_parts(id, true)
+		alternate = not _cache[coat_key].is_empty()
+	else:
+		alternate = false
+	var model_key := coat_key if alternate else id
 	var root: Node3D = FaceScript.new()
 	root.name = "Model_" + id
-	for entry: Dictionary in _cache[id]:
+	root.set_meta(&"alternate", alternate)
+	for entry: Dictionary in _cache[model_key]:
 		var node := MeshInstance3D.new()
 		node.name = entry.name
 		node.mesh = entry.mesh
@@ -195,10 +219,10 @@ static func build(id: String, wear: Variant = "", acc: String = "", silhouette: 
 	if join_wear:
 		_join_wear(hat_piece, face_piece, hat)
 		_join_wear(back_piece, neck_piece, back)
-	_attach_lids(root, id)
+	_attach_lids(root, id, model_key)
 	root.set_meta(&"outfit", outfit)
 	if silhouette:
-		var key: String = "%s/%s/%s/%s/%s/%s" % [id, hat, face, neck, back, join_wear]
+		var key: String = "%s/%s/%s/%s/%s/%s" % [model_key, hat, face, neck, back, join_wear]
 		Silhouette.attach(root, key)
 	return root
 
@@ -255,9 +279,10 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> MeshInstance3D
 
 ## Presses a head tuft flat and leans the ears apart.
 static func _make_room(root: Node3D, id: String, head: Node3D, hat: String = "") -> void:
+	var coat: bool = root.get_meta(&"alternate")
 	if TUFT_TOP.has(id):
 		var top: float = TUFT_TOP[id] - head.position.y
-		(head as MeshInstance3D).mesh = _reshaped("tuft/" + id, (head as MeshInstance3D).mesh,
+		(head as MeshInstance3D).mesh = _reshaped("tuft/%s/%s" % [id, coat], (head as MeshInstance3D).mesh,
 			func(at: Vector3) -> Vector3: return Vector3(at.x, minf(at.y, top), at.z))
 	if not EAR_FITS.has(id):
 		return
@@ -268,12 +293,12 @@ static func _make_room(root: Node3D, id: String, head: Node3D, hat: String = "")
 			continue
 		if HELMET_EARS.has(hat):
 			var small: float = HELMET_EARS[hat][id]
-			ear.mesh = _reshaped("%s/%s/%s" % [hat, id, ear.name], ear.mesh,
+			ear.mesh = _reshaped("%s/%s/%s/%s" % [hat, id, ear.name, coat], ear.mesh,
 				func(at: Vector3) -> Vector3: return at * small)
 			ear.position.x -= side * 0.035
 			continue
 		var lean := Basis(Vector3.BACK, deg_to_rad(float(fit.spread)) * -side)
-		ear.mesh = _reshaped("%s/%s" % [id, ear.name], ear.mesh,
+		ear.mesh = _reshaped("%s/%s/%s" % [id, ear.name, coat], ear.mesh,
 			func(at: Vector3) -> Vector3: return lean * at, lean)
 		ear.position.x += side * float(fit.out)
 
@@ -305,9 +330,24 @@ static func _attach_wear(root: Node3D, id: String, acc: String, slot: String, no
 		node.position = Vector3(0, face.at.y, face.at.z - float(face.size) * 0.38) - parent.position
 		node.position += fit.get("move", Vector3.ZERO)
 		node.scale = fit.get("size", Vector3(face.at.x / 0.2, float(face.size) / 0.185, 1.0))
+		if id in ["raccoon", "crocodile"]:
+			if acc == "moustache":
+				node.position = (Vector3(0, 0.672, -0.431) if id == "raccoon" else Vector3(0, 0.73, -0.494)) - parent.position
+				node.scale = Vector3(0.92, 0.62, 0.88)
+			elif id == "crocodile":
+				# Leave room below the lenses for the broad snout.
+				node.position.y += 0.015
+				node.position.z -= 0.025
 	else:
 		node.position = WEAR_SPOTS[id].at - parent.position
 		node.scale = WEAR_SPOTS[id].size
+		if id in ["raccoon", "crocodile"] and slot == "back":
+			var reference: Dictionary = WearFit.SPOTS.get("penguin/" + acc, {})
+			if not reference.is_empty():
+				node.position = reference.at - parent.position
+				node.rotation_degrees = reference.tilt
+			if acc in HIDES.ears:
+				node.position.z += 0.10
 		if acc == "cape" and CAPE_FITS.has(id):
 			var drop: float = CAPE_FITS[id].drop
 			var flare: float = CAPE_FITS[id].flare
@@ -323,6 +363,9 @@ static func _fit_tail(root: Node3D, id: String, acc: String) -> void:
 	var tail := root.get_node_or_null("Tail") as MeshInstance3D
 	var key: String = id + "/" + acc
 	var fit: Dictionary = WearFit.TAILS.get(key, TAIL_FITS.get(key, {}))
+	if id in ["raccoon", "crocodile"] and Game.wear_slot(acc) == "back":
+		# Tuck the tail at its root when a back piece occupies its usual space.
+		fit = {"hide": true, "turn": 0.0, "size": 0.42, "move": Vector3(0, 0, -0.31)}
 	if tail == null or fit.is_empty():
 		return
 	tail.visible = not fit.get("hide", false)
@@ -330,7 +373,7 @@ static func _fit_tail(root: Node3D, id: String, acc: String) -> void:
 	if fit.has("turn"):
 		var turn := Basis.from_euler(Vector3(deg_to_rad(float(fit.turn)), deg_to_rad(float(fit.get("yaw", 0.0))), 0.0))
 		var size := float(fit.get("size", 1.0))
-		tail.mesh = _reshaped("tail/%s/%s/%s/%s" % [id, fit.turn, fit.get("yaw", 0.0), size], tail.mesh,
+		tail.mesh = _reshaped("tail/%s/%s/%s/%s/%s" % [id, fit.turn, fit.get("yaw", 0.0), size, root.get_meta(&"alternate")], tail.mesh,
 			func(at: Vector3) -> Vector3: return turn * at * size, turn)
 
 
@@ -354,17 +397,20 @@ static func _reshaped(key: String, mesh: Mesh, warp: Callable, turn := Basis.IDE
 
 
 ## Closed eyes for blinking and moods; one hidden mesh, so nothing is drawn while the eyes are open.
-static func _attach_lids(root: Node3D, id: String) -> void:
+static func _attach_lids(root: Node3D, id: String, model_key: String) -> void:
 	var head := root.get_node_or_null("Head") as Node3D
 	if head == null:
 		return
 	var face: Dictionary = FACES[id] if _cache[id].size() > PARTS.size() else _simple_face(id)
-	if not _lids.has(id):
-		_lids[id] = {}
+	if model_key != id:
+		face = face.duplicate()
+		face.lid = COAT_LIDS.get(id, face.lid)
+	if not _lids.has(model_key):
+		_lids[model_key] = {}
 	var node := make_lids()
 	head.add_child(node)
 	root.set("lids", node)
-	root.set("looks", _lids[id])
+	root.set("looks", _lids[model_key])
 	root.set("look_names", LOOKS)
 	var pivot := head.position
 	root.set("make_look", func(look: StringName) -> Mesh: return _lid_mesh(look, face, pivot))
@@ -455,8 +501,9 @@ static func _simple_face(id: String) -> Dictionary:
 # --- Loading the model files ---
 
 ## The five parts of models/animal_<id>.glb, or an empty array if the file cannot be used.
-static func _load_parts(id: String) -> Array:
-	var scene := _open("res://models/animal_%s.glb" % id)
+static func _load_parts(id: String, alternate := false) -> Array:
+	var prefix := "coat" if alternate else "animal"
+	var scene := _open("res://models/%s_%s.glb" % [prefix, id])
 	if scene == null:
 		return []
 	var parts := []
@@ -472,7 +519,7 @@ static func _load_parts(id: String) -> Array:
 		var pivot: Vector3 = PIVOTS[id].get(part.left(-1) if pair else part, Vector3.ZERO)
 		if pair and part.ends_with("L"):
 			pivot.x = -pivot.x
-		parts.append({"name": part, "pivot": pivot, "mesh": _merge([source], scene, pivot)})
+		parts.append({"name": part, "pivot": pivot, "mesh": _merge([source], scene, pivot, alternate or id in ["raccoon", "crocodile"])})
 	scene.free()
 	return parts
 
@@ -508,7 +555,8 @@ static func model_parts(model_name: String) -> Dictionary:
 			var sources := scene.find_children("*", "MeshInstance3D", true, false)
 			if scene is MeshInstance3D:
 				sources.append(scene)
-			var linear_colors: bool = model_name.begins_with("hat_") or model_name.begins_with("acc_")
+			var linear_colors: bool = model_name.begins_with("hat_") or model_name.begins_with("acc_") \
+				or model_name in ["friend_raccoon", "friend_crocodile"]
 			for source: MeshInstance3D in sources:
 				parts[String(source.name)] = _merge([source], scene, Vector3.ZERO, linear_colors)
 			scene.free()

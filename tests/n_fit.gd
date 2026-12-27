@@ -129,7 +129,7 @@ func _check_catalog() -> void:
 		if animal in ["cat", "fox"]:
 			for back: String in PlayerModel.HIDES.tail:
 				_check_tail_room(animal, back)
-	print("checked every slot and layer on six animals; heaviest open outfit: ", heaviest, " ", max_tris)
+	print("checked every slot and layer on every animal; heaviest open outfit: ", heaviest, " ", max_tris)
 
 
 func _check_layers(animal: String, outfit: Dictionary) -> void:

@@ -80,7 +80,7 @@ This document defines the complete wire protocol for the multiplayer WebSocket r
 | `pc` | integer | `0` to `255`, the place counter (section 3) |
 | `n` | integer | `0` to `2147483647`, optional request number |
 | `adj` | integer | `0` to `19` (index into fixed 20-adjective list; no free text) |
-| `animal` | integer | `0` to `5` (index into fixed 6-animal list) |
+| `animal` | integer | `0` to `13` (fixed appearance index; see below) |
 | `wear` | array of 4 integers | `[head, face, neck, back]`, each `0` to `255` (`0` = none) |
 | `trail` | integer | `0` to `63` (`0` = none) |
 | `emote.id` | integer | `0` to `7` (8 fixed emotes/dances/faces) |
@@ -132,7 +132,9 @@ Every JSON message is an object with string discriminator `"t"`.
 { "t": "hello", "proto": 1, "build": "15.0.0", "adj": 4, "animal": 1, "wear": [3, 0, 12, 0], "trail": 2 }
 ```
 - Required: `t` (`"hello"`), `proto` (int), `build` (string).
-- Optional: `adj` (int `0..19`, default `0`), `animal` (int `0..5`, default `0`), `wear` (int[4] `0..255`, default `[0,0,0,0]`), `trail` (int `0..63`, default `0`).
+Appearance indices 0?7 are chick, cat, rabbit, frog, fox, penguin, raccoon, and crocodile. Indices 8?13 are the alternate coats for indices 0?5 in the same order. The roster name uses the species for either coat.
+
+- Optional: `adj` (int `0..19`, default `0`), `animal` (int `0..13`, default `0`), `wear` (int[4] `0..255`, default `[0,0,0,0]`), `trail` (int `0..63`, default `0`).
 - Sending `hello` again replaces the stored `proto` and `build`, and the profile fields it contains (omitted ones keep their last value), for future room creation/joins. It does not change an already-joined room roster.
 
 **Server -> Client**:
@@ -206,7 +208,7 @@ Each entry in `p` is a compact 9-element integer array to keep even a full 4-pla
 | --- | --- | --- |
 | `0` | `slot` | int `0..3` |
 | `1` | `adj` | int `0..19` |
-| `2` | `animal` | int `0..5` |
+| `2` | `animal` | int `0..13` |
 | `3` | `head` | int `0..255` (`0` = none) |
 | `4` | `face` | int `0..255` (`0` = none) |
 | `5` | `neck` | int `0..255` (`0` = none) |
