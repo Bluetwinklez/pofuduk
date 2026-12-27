@@ -1558,7 +1558,7 @@ func _refresh_level() -> void:
 			best_label.text += "  •  %s" % tr(MEDAL_NAMES[medal])
 			color = MEDAL_COLORS[medal]
 	else:
-		best_label.text = "Henüz bitmedi"
+		best_label.text = "Yeni bölüm" if id == "cave" and not record.done else "Henüz bitmedi"
 	best_label.add_theme_color_override("font_color", color)
 	_refresh_play()
 	_lay_title()
@@ -1641,7 +1641,8 @@ func show_gate(id: String) -> void:
 	if Game.level_coins_text(id) != "":
 		gate_treasure_label.text += "   " + Game.level_coins_text(id)
 	var medal: int = clampi(record.medal, 0, 3)
-	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else "Henüz bitmedi"
+	var unfinished := "Yeni bölüm" if id == "cave" and not record.done else "Henüz bitmedi"
+	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else unfinished
 	if record.best_time > 0.0 and medal > 0:
 		gate_best.text += "  •  %s" % tr(MEDAL_NAMES[medal])
 	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)

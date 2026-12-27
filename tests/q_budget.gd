@@ -18,6 +18,7 @@ const BUDGETS := {
 	"desert": [102000, 56000, 76],
 	"sky": [100000, 60000, 80],
 	"lantern": [100000, 60000, 80],
+	"cave": [100000, 60000, 80],
 	"hub": [90000, 80000, 80],
 }
 const SPOTS := 10
@@ -101,6 +102,15 @@ func _level(entry: Dictionary, windowed: bool) -> void:
 		var views := FOREST_VIEWS
 		if Game.in_hub:
 			views = HubShot.views()
+		elif id == "cave":
+			views = _along(script.main_path())
+			views.append_array([[script.OVERLOOK, Vector3(0.4, 0, -1)], [script.HIDDEN_ROOM, Vector3.RIGHT],
+				[Vector3(80, 2, -93), Vector3.FORWARD], [Vector3(80, 6, -98), Vector3.FORWARD],
+				[script.GOAL + Vector3.BACK * 4, Vector3.FORWARD]])
+			Game.start_level()
+			for resonator: Node3D in level.resonators:
+				resonator.hit(null, &"attack")
+				resonator.set_physics_process(false)
 		elif id != "forest":
 			views = _along(script.main_path())
 		var worst := Vector2i.ZERO

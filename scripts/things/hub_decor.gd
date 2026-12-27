@@ -38,10 +38,10 @@ const GLOW := Color(1.0, 0.86, 0.42)
 const PAPER := Color(1.0, 0.96, 0.84)
 
 ## Fire place: distance of the seats from the fire and their height.
-const SEATS := 6
+const SEATS := 7
 ## The seats stand on this arc (degrees); the rest of the circle is open toward the arriving player.
 const SEAT_ARC := Vector2(128.0, 360.0)
-const SEAT_REACH := 1.5
+const SEAT_REACH := 1.65
 ## The paper lantern is as wide as its roof up to the top: its solid has that size (radius, height), so
 ## that the camera never looks through it.
 const PAPER_SIZE := 0.68
@@ -216,6 +216,7 @@ static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) 
 		"desert": _sun_stone(parts, top)
 		"sky": _cloud_banner(parts, top)
 		"lantern": _paper_lantern(parts, top.scaled_local(Vector3.ONE * PAPER_SIZE))
+		"cave": parts._look(preload("res://scripts/levels/parts_cave.gd").crystal(Vector3.ZERO, 0.28, 1.05, Color("82d8ec"), Vector3(0.17, 0, 0)), &"", top)
 		_: _star(parts, top)
 
 
@@ -326,8 +327,8 @@ static func treasure_case(parts: HubParts, foot: Vector3, yaw: float) -> void:
 	var place := Parts.at(foot, Vector3.ONE, turn)
 	var columns := Game.LEVELS.size()
 	var rows := Game.TREASURES_PER_LEVEL
-	var step := Vector2(0.50, 0.54)
-	var width := columns * step.x + 0.16
+	var step := Vector2(3.0 / columns, 0.54)
+	var width := 3.16
 	var height := rows * step.y + 0.12
 	var low := 0.42
 	parts.solid_turned(place * Vector3(0, (low + height) * 0.5, 0), Vector3(width + 0.2, low + height, 0.6), turn)
@@ -344,7 +345,7 @@ static func treasure_case(parts: HubParts, foot: Vector3, yaw: float) -> void:
 		var x := (column - (columns - 1) * 0.5) * step.x
 		parts.paint(Parts.box(Vector3(step.x - 0.03, height - 0.1, 0.04)), tint.darkened(0.25), place.translated_local(Vector3(x, low + height * 0.5, -0.20)))
 		for row in rows:
-			var nut := place.translated_local(Vector3(x, low + (rows - row - 0.5) * step.y, 0.04)).scaled_local(Vector3(0.40, 0.40, 0.7))
+			var nut := place.translated_local(Vector3(x, low + (rows - row - 0.5) * step.y, 0.04)).scaled_local(Vector3(0.35, 0.40, 0.7))
 			if Game.has_treasure(id, row):
 				parts._look(HubParts.front(Parts.model("hub_nut")), &"", nut)
 			else:

@@ -83,6 +83,10 @@ func _state(state: String, want: Dictionary) -> void:
 		_check(stands == Game.level_record(Game.LEVELS[i].id).done, "monument of %s stands: %s" % [Game.LEVELS[i].id, stands])
 		for gate: Node3D in hub.portals:
 			_check(place.distance_to(gate.spot.global_position) > 2.0, "monument %d is clear of the ring of %s" % [i, gate.entry.id])
+	# Nobody arrives in a ring, and no gate stands behind the arriving player, where the camera is.
+	for gate: Node3D in hub.portals:
+		var ring: Vector3 = gate.spot.global_position
+		_check(Vector2(ring.x - HubScript.SPAWN.x, ring.z - HubScript.SPAWN.z).length() > 4.0 and gate.global_position.z < HubScript.SPAWN.z, "%s gate is clear of the arrival" % gate.entry.id)
 	var colours := _nut_colours(hub)
 	_check(colours == want.treasures + 2, "golden caps in the middle mesh: %d for %d treasures" % [colours, want.treasures])
 	var draws := 0

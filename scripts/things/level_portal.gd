@@ -5,6 +5,7 @@ extends Node3D
 ## The front is +Z.
 
 const Parts := preload("res://scripts/level_parts.gd")
+const CaveParts := preload("res://scripts/levels/parts_cave.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const SpotScript := preload("res://scripts/things/hub_spot.gd")
 const Challenges := preload("res://scripts/things/challenge_list.gd")
@@ -27,6 +28,9 @@ const THEMES := {
 	"sky": {"arch": "hub_gate_sky", "sky": Color(0.46, 0.68, 0.98), "glow": Color(1.0, 0.80, 0.72),
 		"far": Color(0.98, 0.76, 0.80), "near": Color(1.0, 0.95, 0.94), "sun": Color(1.0, 0.86, 0.40),
 		"prop": "sky_turret", "size": 0.36, "tint": Color(1.0, 0.74, 0.80)},
+	"cave": {"arch": "", "sky": Color("40376c"), "glow": Color("8275b7"),
+		"far": Color("695b8d"), "near": Color("4f6491"), "sun": Color("86dbed"),
+		"prop": "", "size": 1.0, "tint": Color("75e1e8")},
 	"lantern": {"arch": "hub_gate_lantern", "sky": Color(0.20, 0.22, 0.56), "glow": Color(0.62, 0.52, 0.86),
 		"far": Color(0.42, 0.42, 0.76), "near": Color(0.28, 0.50, 0.62), "sun": Color(1.0, 0.95, 0.76),
 		"prop": "lantern_stone", "size": 0.80, "tint": Color(1.0, 0.76, 0.36)},
@@ -69,13 +73,15 @@ func _ready() -> void:
 	treasures = int(record.treasures)
 	medal = clampi(record.medal, 0, 3)
 	_open = Game.level_unlocked(entry.id)
-	if absf(index - (Game.LEVELS.size() - 1) * 0.5) < 1.0:
+	if absf(index - 2.5) < 1.0:
 		sign_scale = MIDDLE_SIGN
 	var theme := _theme()
 	var parts := HubParts.new(self, "Arch")
 	var arch: ArrayMesh = Parts.model("village_gate_%s" % entry.id) if HubParts.VILLAGE_NEW["gates"] and THEMES.has(entry.id) else null
 	var village_gate := arch != null
-	if arch == null:
+	if entry.id == "cave":
+		arch = _cave_arch()
+	elif arch == null:
 		arch = Parts.model(theme.arch)
 	if arch:
 		parts._look(arch, &"", Transform3D.IDENTITY)
@@ -114,6 +120,17 @@ func _ready() -> void:
 	spot.position = SPOT
 	spot.chosen.connect(_enter)
 	add_child(spot)
+
+
+static func _cave_arch() -> ArrayMesh:
+	var pieces: Array[Array] = []
+	for side: float in [-1.0, 1.0]:
+		var base := Vector3(side * 2.20, 0, 0)
+		pieces.append([CaveParts.tint(Parts.box(Vector3(0.77, 3.66, 0.75)), Color("625b8d")), &"", Parts.at(base + Vector3.UP * 1.83)])
+		pieces.append([CaveParts.crystal(base + Vector3(0, 0.13, 0.34), 0.33, 2.48, CaveParts.CYAN, Vector3(-side * 0.12, 0, 0)), &"", Transform3D.IDENTITY])
+		pieces.append([CaveParts.crystal(base + Vector3(side * 0.38, 0, 0.27), 0.25, 1.56, CaveParts.VIOLET, Vector3(side * 0.32, 0, 0)), &"", Transform3D.IDENTITY])
+	pieces.append([CaveParts.tint(Parts.box(Vector3(5.08, 0.45, 0.73)), Color("7e77a3")), &"", Parts.at(Vector3(0, 3.62, 0))])
+	return Parts.merge(pieces)
 
 
 ## Grows what stands on the sign around its middle.
@@ -176,6 +193,15 @@ func _add_landscape(pieces: Array[Array], theme: Dictionary, village_gate: bool,
 	pieces.append([HubParts.flat_disc(sun, 0.42, theme.sun, z + 0.01), &"", Transform3D.IDENTITY])
 	pieces.append([_hills(half_width, 1.35, 0.28 if village_gate else 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
 	pieces.append([_hills(half_width, 0.75, 0.22, 2.4, theme.near, z + 0.03), &"", Transform3D.IDENTITY])
+	if entry.id == "cave":
+		for i in 4:
+			var x := -1.45 + i * 0.88
+			var color: Color = [CaveParts.CYAN, CaveParts.VIOLET, CaveParts.AMBER][i % 3]
+			var y := 0.60 + 0.16 * (i % 2)
+			pieces.append([HubParts.face(PackedVector2Array([Vector2(x - 0.24, y), Vector2(x + 0.22, y),
+				Vector2(x + 0.28, y + 0.88), Vector2(x, y + 1.25), Vector2(x - 0.24, y + 0.79)]),
+				PackedColorArray([color.darkened(0.32), color, color, color.lightened(0.57), color]), z + 0.08),
+				&"", Transform3D.IDENTITY])
 	if theme.prop != "" and not village_gate:
 		var prop := HubParts.front(Parts.model(theme.prop))
 		if prop:
@@ -233,9 +259,9 @@ func _add_marks(pieces: Array[Array]) -> void:
 
 
 func _mark(pieces: Array[Array], model_name: String, pos: Vector3, size: float, held: bool) -> void:
-	var mesh := HubParts.front(Parts.model(model_name))
-	if mesh:
-		pieces.append([mesh if held else HubParts.painted(mesh, EMPTY), &"", Parts.at(pos, Vector3.ONE * size)])
+	var acorn := model_name == "hub_nut"
+	var tone := (Color("f0b45e") if acorn else Color("ffd453")) if held else EMPTY
+	pieces.append([HubParts.progress_mark(acorn, tone), &"", Parts.at(pos, Vector3.ONE * size)])
 
 
 func _enter() -> void:

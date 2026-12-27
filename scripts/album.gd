@@ -1,5 +1,5 @@
 extends Node
-## The sticker album: six pages of five stickers for things a player does anyway. A full page gives
+## The sticker album: six pages for things a player does anyway. A full page gives
 ## a dance (things/dance_list.gd) or something to wear (things/reward_wear.gd) that is never sold.
 ## Child of the Game autoload. State in the save: Game.save.album = {won: ids of the stickers}.
 ## What an old save already knows counts at once; a sticker that was won stays. The pictures of the
@@ -25,18 +25,19 @@ const PAGES: Array[Dictionary] = [
 		{"id": "desert", "name": "Çöl kâşifi", "task": "Kum Harabeleri'ni bitir", "count": "_done", "of": "desert"},
 		{"id": "sky", "name": "Gök kâşifi", "task": "Bulut Şatosu'nu bitir", "count": "_done", "of": "sky"},
 		{"id": "lantern", "name": "Gece kâşifi", "task": "Fener Vadisi'ni bitir", "count": "_done", "of": "lantern"},
+		{"id": "cave", "name": "Kristal izi", "task": "Kristal Mağara'yı bitir", "count": "_done", "of": "cave", "bonus": true},
 	]},
 	{"name": "Dostlar", "reward": ["hat", "nest"], "stickers": [
 		{"id": "friends_1", "name": "Kafes açan", "task": "Bir bölümde bütün dostları kurtar", "count": "_all_friends"},
 		{"id": "friends_3", "name": "Dost canlısı", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 3},
-		{"id": "friends_6", "name": "Herkesin dostu", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 6},
+		{"id": "friends_6", "name": "Herkesin dostu", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 7},
 		{"id": "animals", "name": "Altı kafadar", "task": "Bütün hayvanları aç", "count": "_animals", "need": 6},
 		{"id": "party", "name": "Bayram var", "task": "Bütün bölümleri bitir, sonra köye uğra", "count": "_party", "hidden": true},
 	]},
 	{"name": "Hazine avı", "reward": ["dance", "wiggle"], "stickers": [
 		{"id": "treasure_4", "name": "Meraklı burun", "task": "%d gizli hazine bul", "count": "_treasures", "need": 4},
 		{"id": "treasure_9", "name": "Hazine avcısı", "task": "%d gizli hazine bul", "count": "_treasures", "need": 9},
-		{"id": "treasure_18", "name": "Hazine ustası", "task": "%d gizli hazine bul", "count": "_treasures", "need": 18},
+		{"id": "treasure_18", "name": "Hazine ustası", "task": "%d gizli hazine bul", "count": "_treasures", "need": 21},
 		{"id": "village_10", "name": "Köy kumbarası", "task": "Köyde %d gizli altın bul", "count": "_village_coins", "need": 10},
 		{"id": "village_20", "name": "Keskin göz", "task": "Köyde saklı altın kalmasın", "count": "_village_coins", "need": 20, "hidden": true},
 	]},
@@ -50,7 +51,7 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Şampiyonlar", "reward": ["acc", "medal"], "stickers": [
 		{"id": "challenge", "name": "Gözü pek", "task": "Bir meydan okuma kazan", "count": "_challenges"},
 		{"id": "challenge_6", "name": "Yarışçı", "task": "%d meydan okuma kazan", "count": "_challenges", "need": 6},
-		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 13},
+		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 15},
 		{"id": "challenge_gold", "name": "Altın yarışçı", "task": "Bir meydan okumada altın madalya al", "count": "_gold_challenges", "hidden": true},
 		{"id": "goals", "name": "Yardımsever", "task": "Köy panosunda %d hedef tamamla", "count": "_goals", "need": 10},
 	]},
@@ -233,7 +234,8 @@ func _watch_boss() -> void:
 
 
 static func _full(page: int, list: Array) -> bool:
-	return PAGES[page].stickers.all(func(sticker: Dictionary) -> bool: return sticker.id in list)
+	# Bonus stickers extend a page without taking away its existing reward.
+	return PAGES[page].stickers.all(func(sticker: Dictionary) -> bool: return sticker.get("bonus", false) or sticker.id in list)
 
 
 # --- What the save knows ------------------------------------------------------------------------
