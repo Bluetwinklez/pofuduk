@@ -19,6 +19,7 @@ const MOON_RADIUS := 1.7
 const THICKNESS := 0.4
 ## A second hit this soon after the first is the same swing.
 const REST := 0.3
+const POST_RELEASE_HIT := 10
 const POP_TIME := 0.2
 ## The body of the player (player.gd) with a little air around it.
 const BODY_RADIUS := 0.46
@@ -109,6 +110,11 @@ func switch(index: int) -> void:
 			_looks.show_platform(i, 0.0)
 	_looks.set_lit(lit)
 	_looks.swing(index)
+	if switches == POST_RELEASE_HIT and not lanterns[index][1]:
+		# The light stays here as a switch, so the field can still be crossed in either state.
+		var lantern := get_node("Lantern%d" % index) as StaticBody3D
+		lantern.set_deferred(&"collision_layer", Game.HITTABLE)
+		_looks.remove_post(index)
 	var place: Vector3 = lanterns[index][0] + (Vector3.ZERO if lanterns[index][1] else Vector3.UP * 1.7)
 	Parts.puff(self, place, LooksScript.GLOW_LIT if lit else LooksScript.GLOW_OUT, 8, 3.0)
 	_fill()

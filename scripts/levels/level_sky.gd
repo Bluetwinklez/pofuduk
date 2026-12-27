@@ -205,6 +205,7 @@ static func sea_height(x: float, z: float) -> float:
 # --- Building -----------------------------------------------------------------------------------
 
 var landmark_position: Vector3 = CASTLE + Vector3.UP * 16.0  ## the level intro looks here
+var camera_view := {"close_fov": 88.0, "close_lift": 2.35}
 var pads: Array[Node3D] = []
 var wheels: Array[Node3D] = []
 var _coins := PackedVector3Array()

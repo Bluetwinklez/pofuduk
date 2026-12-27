@@ -279,8 +279,7 @@ func _update_fountain(delta: float) -> void:
 		return
 	var reduced: bool = Motion.reduced()
 	var motion_scale: float = Decor.REDUCED_WATER_SPEED if reduced else 1.0
-	_water_phase = fposmod(_water_phase + Decor.WATER_SPEED * motion_scale * delta / Decor.WATER_WAVELENGTH, 1.0)
-	_water_material.set_shader_parameter(&"flow_phase", _water_phase)
+	_water_phase = Decor.advance_fountain(_water_material, _water_phase, delta, motion_scale)
 	var distance: float = INF
 	if Game.is_playing() and is_instance_valid(Game.player):
 		var player: Node3D = Game.player
@@ -702,7 +701,7 @@ func _batch_gates(parts: HubParts) -> void:
 			locked_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
 		picture.mesh = null
 	_merge_gate_pictures(first_open, open_pictures, Color.WHITE, HubParts.VILLAGE_NEW["sweep"])
-	_merge_gate_pictures(first_locked, locked_pictures, Color(0.45, 0.48, 0.60), false)
+	_merge_gate_pictures(first_locked, locked_pictures, Color.WHITE, false)
 
 
 func _merge_gate_pictures(holder: MeshInstance3D, pieces: Array[Array], tint: Color, sweep: bool) -> void:

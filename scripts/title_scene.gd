@@ -12,6 +12,7 @@ const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const Look := preload("res://scripts/look.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Decor := preload("res://scripts/things/hub_decor.gd")
 
 ## Where it stands: out of sight of every level.
 const FAR_AWAY := Vector3(0, 0, 4000)
@@ -40,6 +41,8 @@ const DEEP := Color(0.52, 0.72, 1.0)
 const WATER := Color(0.45, 0.76, 0.98)
 const MILL := Vector3(1.0, 2.35, -16.5)
 const MILL_SIZE := 0.40
+const FOUNTAIN_FOOT := Vector3(-2.9, 0.45, -7.1)
+const FOUNTAIN_SCALE := 0.34
 ## Streaks of the waterfall repeat after this many metres.
 const FALL_STEP := 0.9
 
@@ -56,6 +59,8 @@ var _environment: Environment
 var _sails: Node3D
 var _streaks: MeshInstance3D
 var _clouds: MeshInstance3D
+var _fountain_material: ShaderMaterial
+var _fountain_phase := 0.0
 ## Animal id -> {"from", "to": Vector3, "size_from", "size_to", "t"} of its way to its place.
 var _ways := {}
 var _chosen := ""
@@ -260,7 +265,14 @@ func _build_land() -> void:
 	_house(looks, Vector3(-4.0, 0.45, -9.3), 0.42, 0.55)
 	_house(looks, Vector3(-1.2, 1.45, -12.4), 0.42, 0.35)
 	_house(looks, Vector3(3.6, 1.45, -12.6), 0.42, -0.3)
-	_model(looks, "hub_fountain", Vector3(-2.9, 0.45, -7.1), 0.34)
+	var basin := Decor.fountain_stone()
+	if basin:
+		looks.append([basin, &"", Parts.at(FOUNTAIN_FOOT, Vector3.ONE * FOUNTAIN_SCALE)])
+		var water := Decor.fountain_water()
+		water.position = FOUNTAIN_FOOT
+		water.scale = Vector3.ONE * FOUNTAIN_SCALE
+		add_child(water)
+		_fountain_material = water.material_override as ShaderMaterial
 	_path(looks)
 	_bridge(looks)
 	for spot: Array in [["tree_round", Vector3(-5.3, 0.45, -8.6), 0.40], ["tree_round", Vector3(-2.7, 0.45, -10.4), 0.52],
@@ -565,6 +577,8 @@ func _process(delta: float) -> void:
 	_streaks.position.y = 0.36 - (0.0 if Motion.reduced() else fposmod(time * 1.5, FALL_STEP))
 	if _clouds:
 		_clouds.position.x = 0.9 * sin(time * 0.05 * pace)
+	if _fountain_material and not Motion.reduced():
+		_fountain_phase = Decor.advance_fountain(_fountain_material, _fountain_phase, delta, 1.0)
 	_pose(delta)
 
 

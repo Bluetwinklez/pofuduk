@@ -400,6 +400,7 @@ func _ice_bricks(base: Vector3, size: Vector3) -> Shapes.Facets:
 
 
 func _block_snow(base: Vector3, size: Vector3) -> void:
+	Parts.camera_box(_root, base + Vector3.UP * (size.y - 0.18), Vector3(size.x + 0.22, 0.42, size.z + 0.22))
 	_look(Parts.box(Vector3(size.x + 0.16, 0.4, size.z + 0.16)), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(base + Vector3.UP * (size.y - 0.185)))
 	for i in 6:
 		var angle := TAU * (i + 0.3) / 6.0
@@ -581,6 +582,7 @@ func summit(base: Vector3, top: Vector3, foot: float, neck: float, radius: float
 	for i in 12:
 		var angle := TAU * i / 12.0
 		var rim := Vector3(sin(angle), 0, cos(angle)) * radius * 0.94
+		Parts.camera_box(_root, top + rim + Vector3.DOWN * 0.72, Vector3(2.0, 1.15, 1.25), angle)
 		_look(Parts.ball(1.0, 8), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(top + rim + Vector3.DOWN * 0.72, Vector3(1.2, 0.65, 1.2)))
 		_look(_icicle(0.2, 4) if SNOW_NEW["land"] else Parts.cylinder(0.2, 0.0, 1.0, 5), &"icicle", Parts.at(top + rim * 0.97 + Vector3.DOWN * 1.6, Vector3(1, 1.2 + 0.4 * sin(i * 2.0), 1)))
 
@@ -669,6 +671,9 @@ func ice_curtain(a: Vector3, b: Vector3, drop: float) -> void:
 
 func pine(foot: Vector3, size := 1.0) -> void:
 	_solid.solid_box(foot + Vector3.UP * 1.5 * size, Vector3(0.6, 3.0, 0.6) * size)
+	Parts.camera_box(_root, foot + Vector3.UP * 1.48 * size, Vector3(2.4, 1.12, 2.4) * size)
+	Parts.camera_box(_root, foot + Vector3.UP * 2.65 * size, Vector3(1.64, 1.3, 1.64) * size)
+	Parts.camera_box(_root, foot + Vector3.UP * 3.77 * size, Vector3(0.84, 0.9, 0.84) * size)
 	var mesh: ArrayMesh = Parts.model("snow_pine_wds") if SNOW_NEW["pines"] else null
 	if mesh != null:
 		var yaw := fposmod(foot.x * 1.7 + foot.z * 2.3, TAU)

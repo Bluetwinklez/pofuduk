@@ -79,6 +79,7 @@ func _ready() -> void:
 		arch = Parts.model(theme.arch)
 	if arch:
 		parts._look(arch, &"", Transform3D.IDENTITY)
+		Parts.camera_box(self, Vector3(0, 3.44, -0.1) * SIZE, Vector3(3.6, 0.18, 0.5) * SIZE)
 	if not village_gate:
 		parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
 	var plate := Parts.model("hub_sign")
@@ -151,6 +152,26 @@ func _build_picture(theme: Dictionary, village_gate: bool) -> void:
 		outline.append(Vector2(-half_width, PICTURE_HEIGHT))
 		colors.append_array(PackedColorArray([theme.sky, theme.sky]))
 	pieces.append([HubParts.face(outline, colors, z), &"", Transform3D.IDENTITY])
+	if _open:
+		_add_landscape(pieces, theme, village_gate, half_width, z)
+	else:
+		_add_lock(pieces, z)
+	var marks: Array[Array] = []
+	_add_marks(marks)
+	for piece in marks:
+		piece[2] = _on_sign() * piece[2]
+		pieces.append(piece)
+	var mesh := Parts.merge(pieces)
+	mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE, true))
+	var node := MeshInstance3D.new()
+	node.name = "Picture"
+	node.mesh = mesh
+	node.scale = Vector3.ONE * SIZE
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+func _add_landscape(pieces: Array[Array], theme: Dictionary, village_gate: bool, half_width: float, z: float) -> void:
 	var sun := Vector2(0.62, 2.14) if village_gate else Vector2(0.75, 2.25)
 	pieces.append([HubParts.flat_disc(sun, 0.42, theme.sun, z + 0.01), &"", Transform3D.IDENTITY])
 	pieces.append([_hills(half_width, 1.35, 0.28 if village_gate else 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
@@ -161,19 +182,17 @@ func _build_picture(theme: Dictionary, village_gate: bool) -> void:
 			var flat := Vector3(1, 1, 0.05) * float(theme.size)
 			pieces.append([prop, &"", Parts.at(Vector3(-0.85, 0.62, z + 0.12), flat)])
 			pieces.append([prop, &"", Parts.at(Vector3(0.75, 0.42, z + 0.14), flat * 1.25)])
-	var marks: Array[Array] = []
-	_add_marks(marks)
-	for piece in marks:
-		piece[2] = _on_sign() * piece[2]
-		pieces.append(piece)
-	var mesh := Parts.merge(pieces)
-	mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE if _open else Color(0.45, 0.48, 0.60), true))
-	var node := MeshInstance3D.new()
-	node.name = "Picture"
-	node.mesh = mesh
-	node.scale = Vector3.ONE * SIZE
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+
+
+static func _add_lock(pieces: Array[Array], z: float) -> void:
+	var panel := Color("252d40")
+	var metal := Color("f5e5ad")
+	pieces.append([HubParts.flat_disc(Vector2(0, 1.47), 1.16, panel, z + 0.02, 12), &"", Transform3D.IDENTITY])
+	pieces.append([HubParts.flat_disc(Vector2(0, 1.79), 0.52, metal, z + 0.03, 12), &"", Transform3D.IDENTITY])
+	pieces.append([HubParts.flat_disc(Vector2(0, 1.79), 0.32, panel, z + 0.04, 12), &"", Transform3D.IDENTITY])
+	var plate := PackedVector2Array([Vector2(-0.7, 0.81), Vector2(0.7, 0.81), Vector2(0.7, 1.66), Vector2(-0.7, 1.66)])
+	pieces.append([HubParts.face(plate, PackedColorArray([metal, metal, metal, metal]), z + 0.05), &"", Transform3D.IDENTITY])
+	pieces.append([HubParts.flat_disc(Vector2(0, 1.25), 0.13, panel, z + 0.06, 8), &"", Transform3D.IDENTITY])
 
 
 func _hills(half_width: float, height: float, wave: float, start: float, color: Color, z: float) -> ArrayMesh:

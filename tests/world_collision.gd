@@ -2,6 +2,7 @@ extends Node
 ## Compare the authored initial collision and route data, before physics or gameplay advances.
 
 const BASELINE_DIR := "res://tests/data"
+const Parts := preload("res://scripts/level_parts.gd")
 const SCHEMA := 1
 const ROUTE_METHODS := ["main_path", "shortcut"]
 const ROUTE_FIELDS := {
@@ -126,6 +127,13 @@ func _collect(node: Node, parent: String, rows: Array[String]) -> void:
 			data["transform"] = _transform((node as Node3D).global_transform)
 	if node is CollisionObject3D:
 		var body := node as CollisionObject3D
+		# Camera scenery is outside the player collision snapshot. Check its isolation here.
+		if (body.collision_layer & Parts.CAMERA_OBSTACLE_LAYER) != 0:
+			if not body is StaticBody3D or body.collision_layer != Parts.CAMERA_OBSTACLE_LAYER or body.collision_mask != 0:
+				_fail("camera obstacle can affect gameplay: " + location)
+			for child in node.get_children():
+				_collect(child, location, rows)
+			return
 		var shapes: Array[Array] = []
 		for owner in body.get_shape_owners():
 			var transform := _transform(body.shape_owner_get_transform(owner))

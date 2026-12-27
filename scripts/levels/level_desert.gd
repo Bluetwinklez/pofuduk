@@ -890,7 +890,7 @@ func _desert_distance(pieces: Array[Array]) -> void:
 	for row in 3:
 		var count := 6 + row * 2
 		var radius := 90.0 + row * 81.0
-		var tone: Color = [Color("b96b50"), Color("be7862"), Color("b7827c")][row]
+		var tone: Color = [Color("a45840"), Color("a06354"), Color("945e61")][row]
 		for i in count:
 			var angle := TAU * (i + 0.29 * row) / count + _rng.randf_range(-0.16, 0.16)
 			var out := Vector3(sin(angle), 0, cos(angle)) * radius
@@ -941,7 +941,7 @@ static func _desert_mesa(top: Vector3, width: float, depth: float, height: float
 		Vector3(height, scale_factor * 0.42, 1.0),
 	]
 	var tones: Array[Color] = [tint.lightened(0.20), tint, tint.lightened(0.24), tint.lightened(0.24),
-		tint.darkened(0.06), tint, tint.lerp(Color("eab487"), 0.6)]
+		tint.darkened(0.12), tint, tint.lerp(Color("c38a66"), 0.45)]
 	return DesertParts.desert_layers(top, rim, rings, tones, true)
 
 
@@ -1056,7 +1056,7 @@ func _far_city(pieces: Array[Array]) -> void:
 func _horizon(pieces: Array[Array]) -> void:
 	for row in 2:
 		var count := 12 if row == 0 else 11
-		var tone := Color(0.90, 0.58, 0.48) if row == 0 else Color(0.94, 0.72, 0.66)
+		var tone := Color("aa624f") if row == 0 else Color("9c6462")
 		for i in count:
 			var angle := TAU * (i + 0.5 * row) / count + _rng.randf_range(-0.12, 0.12)
 			var out := Vector3(sin(angle), 0, cos(angle)) * (200.0 if row == 0 else 270.0)

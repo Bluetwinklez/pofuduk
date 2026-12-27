@@ -31,6 +31,9 @@ var _lanterns: Array[Array] = []
 var _slot := PackedInt32Array()  ## number of a platform within its own kind
 var _solid := {}
 var _ghost := {}
+var _posts: MultiMesh
+var _post_slots := PackedInt32Array()
+var _post_places: Array[Transform3D] = []  ## by slot; a headless multimesh cannot be read back
 var _lights: MultiMeshInstance3D
 var _halos: MultiMeshInstance3D
 var _swing: Tween
@@ -50,16 +53,32 @@ func build(platforms: Array[Array], lanterns: Array[Array], lit: bool) -> void:
 		show_platform(i, 1.0 if (platforms[i][1] == AMBER) == lit else 0.0)
 	var posts: Array[Transform3D] = []
 	for i in lanterns.size():
+		_post_slots.append(-1 if lanterns[i][1] else posts.size())
 		if not lanterns[i][1]:
 			posts.append(Parts.at(lanterns[i][0]))
-	var post := _multi("Posts", post_mesh(), posts.size(), true)
+	_posts = _multi("Posts", post_mesh(), posts.size(), true).multimesh
+	_posts.visible_instance_count = posts.size()
 	for i in posts.size():
-		post.multimesh.set_instance_transform(i, posts[i])
+		_posts.set_instance_transform(i, posts[i])
+	_post_places = posts
 	_lights = _multi("Lights", light_mesh(true), lanterns.size(), false)
 	_halos = _multi("Halos", halo_mesh(true), lanterns.size(), false)
 	for i in lanterns.size():
 		_place_light(i, 0.0)
 	set_lit(lit)
+
+
+func remove_post(index: int) -> void:
+	var slot: int = _post_slots[index]
+	if slot < 0:
+		return
+	var last := _posts.visible_instance_count - 1
+	if slot != last:
+		_post_places[slot] = _post_places[last]
+		_posts.set_instance_transform(slot, _post_places[slot])
+		_post_slots[_post_slots.find(last)] = slot
+	_post_slots[index] = -1
+	_posts.visible_instance_count = last
 
 
 func _multi(node_name: String, mesh: Mesh, count: int, shadow: bool) -> MultiMeshInstance3D:

@@ -175,6 +175,7 @@ static var _intro_shown := ""  ## the last world built: "again" in the same leve
 
 const Fx := preload("res://scripts/fx.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Parts := preload("res://scripts/level_parts.gd")
 
 var target: Node3D
 var camera: Camera3D
@@ -237,8 +238,13 @@ var _recentre := 0.0  ## seconds left
 var _far := 0.0  ## metres added by the hint of this place
 var _hint_pitch := PITCH_DEFAULT
 var _boss: Node3D
-## A level may ask for a wider view: `camera_view` = {across (least horizontal opening, degrees)}.
+## Levels can set the horizontal opening and the framing used against a wall.
 var _least_across := MIN_HORIZONTAL_FOV
+var _close_fov := NEAR_FOV
+var _close_lift := CLOSE_LIFT
+## Most the camera moves in one frame to get out of drawn scenery: no visible jump.
+const SCENERY_STEP := 0.5
+var _scenery_pull := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -255,6 +261,8 @@ func _ready() -> void:
 	var view: Variant = level.get(&"camera_view") if level else null
 	if view is Dictionary:
 		_least_across = view.get("across", MIN_HORIZONTAL_FOV)
+		_close_fov = view.get("close_fov", NEAR_FOV)
+		_close_lift = view.get("close_lift", CLOSE_LIFT)
 	Game.look_input.connect(_on_look_input)
 	Game.recentre_requested.connect(recentre)
 	Game.shake.connect(_on_shake)
@@ -502,6 +510,7 @@ func _update_view(delta: float) -> void:
 	var look := Basis.from_euler(Vector3(arm_pitch + STEEP_AIM * steepness, view_yaw, 0.0))
 	var posts: Array[Vector2] = []
 	var room := _room(pivot, back, minf(distance, _length), posts)
+	var has_camera_obstacles := get_tree().has_group(Parts.CAMERA_OBSTACLE_GROUP)
 	var under := DISTANCE * 2.0
 	if _steep > SCENERY_STEEP:
 		under = _under_scenery(feet, pivot, back, room)
@@ -509,6 +518,11 @@ func _update_view(delta: float) -> void:
 			under = minf(under, _under_scenery(feet, pivot, back, under))
 	_under = under if cut else lerpf(_under, under, 1.0 - exp(-(RISE_RATE if under < _under else EASE_OUT_RATE) * delta))
 	room = minf(room, _under)
+	if has_camera_obstacles:
+		var scenery_room := room * _free_fraction(pivot, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
+		if scenery_room < room:
+			_arm = minf(_arm, maxf(scenery_room, _arm - SCENERY_STEP))
+			room = scenery_room
 	var free := maxf(room, MIN_DISTANCE)
 	if cut:
 		_arm = free
@@ -526,10 +540,19 @@ func _update_view(delta: float) -> void:
 	_close = close if cut else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
 	_crowded_time = _crowded_time + delta if t >= 1.0 and _arm < CROWDED else 0.0
 	if _close > 0.001:
-		var up := Vector3.UP * CLOSE_LIFT * _close
+		var up := Vector3.UP * lerpf(CLOSE_LIFT, _close_lift, moves) * _close
 		place += up * _free_fraction(place, place + up)
 		var aim := look.get_euler().x
 		look = Basis.from_euler(Vector3(minf(aim, maxf(aim - CLOSE_TILT * _close, PITCH_MIN)), view_yaw, 0.0))
+	if has_camera_obstacles:
+		# The lift can take the camera off the arm. Check from below the foliage as well,
+		# since a sweep from a pivot already inside a shape cannot detect that shape.
+		var fit := start.lerp(place, _free_fraction(start, place, Parts.CAMERA_OBSTACLE_LAYER))
+		_scenery_pull = fit - place if cut else _scenery_pull.move_toward(fit - place, SCENERY_STEP)
+		place += _scenery_pull
+	var near := smoothstep(NEAR_FOV_FROM, NEAR_FOV_TO, place.distance_to(feet + Vector3.UP * BODY_HEIGHT * 0.5)) * t
+	_near_wide = near if cut else lerpf(_near_wide, near, 1.0 - exp(-NEAR_FOV_RATE * delta))
+	_update_fov()
 	look = Basis.from_euler(Vector3(_keep_whole(feet, place, look.get_euler().x, t), view_yaw, 0.0))
 	if _intro > 0.0:
 		var to := _landmark - place
@@ -537,10 +560,9 @@ func _update_view(delta: float) -> void:
 		var up_there := clampf(atan2(to.y, Vector2(to.x, to.z).length()), INTRO_PITCH_MIN, INTRO_PITCH_MAX)
 		look = Basis.from_euler(Vector3(lerpf(view_pitch, up_there, share), lerp_angle(view_yaw, atan2(-to.x, -to.z), share), 0.0))
 	global_transform = Transform3D(look, place)
-	var near := smoothstep(NEAR_FOV_FROM, NEAR_FOV_TO, place.distance_to(feet + Vector3.UP * BODY_HEIGHT * 0.5)) * t
-	_near_wide = near if cut else lerpf(_near_wide, near, 1.0 - exp(-NEAR_FOV_RATE * delta))
-	_update_fov()
 	_update_shake(delta)
+	if has_camera_obstacles and not camera.position.is_zero_approx():
+		camera.position *= _free_fraction(place, camera.global_position, Parts.CAMERA_OBSTACLE_LAYER)
 
 
 ## The pitch at which the whole animal is in the picture, `now` if it is.
@@ -852,13 +874,13 @@ func _in_the_open(pivot: Vector3, place: Vector3) -> bool:
 	return space.intersect_shape(query, 1).is_empty()
 
 
-## How much of the way from `from` to `to` is free of world geometry, 0..1.
-func _free_fraction(from: Vector3, to: Vector3) -> float:
+## How much of the way from `from` to `to` is free of the requested geometry, 0..1.
+func _free_fraction(from: Vector3, to: Vector3, mask := Game.WORLD) -> float:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _probe
 	query.transform = Transform3D(Basis.IDENTITY, from)
 	query.motion = to - from
-	query.collision_mask = Game.WORLD
+	query.collision_mask = mask
 	if target is CollisionObject3D:
 		query.exclude = [(target as CollisionObject3D).get_rid()]
 	var result := get_world_3d().direct_space_state.cast_motion(query)
@@ -870,7 +892,9 @@ func _update_fov() -> void:
 	var aspect := size.x / maxf(size.y, 1.0)
 	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(lerpf(MIN_HORIZONTAL_FOV, _least_across, smoothstep(0.0, 1.0, _blend))) * 0.5) / aspect))
 	var open := clampf(needed, FOV, MAX_FOV)
-	camera.fov = lerpf(open, maxf(open, NEAR_FOV), _near_wide) * lerpf(1.0, INTRO_FOV if Motion.camera_move() > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
+	var moves := Motion.camera_move()
+	var close_fov := lerpf(NEAR_FOV, _close_fov, moves)
+	camera.fov = lerpf(open, maxf(open, close_fov), _near_wide) * lerpf(1.0, INTRO_FOV if moves > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
 
 
 func _update_shake(delta: float) -> void:

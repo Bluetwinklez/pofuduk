@@ -484,6 +484,14 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 	match kind:
 		"pine":
 			solid_prism(foot + Vector3.UP * 4.4 * size, 0.42 * size, 0.42 * size, 4.4 * size)
+			if authored:
+				var turn := Basis(Vector3.UP, yaw)
+				camera_box(_root, foot + turn * Vector3(-0.28, 2.2, 0) * size, Vector3(2.95, 1.4, 2.1) * size, yaw)
+				camera_box(_root, foot + turn * Vector3(-0.12, 3.48, 0) * size, Vector3(1.95, 1.52, 1.66) * size, yaw)
+			else:
+				var turn := Basis(Vector3.UP, yaw)
+				camera_box(_root, foot + turn * Vector3(0.25, 2.5, 0) * size, Vector3(3.88, 1.45, 2.2) * size, yaw)
+				camera_box(_root, foot + turn * Vector3(0, 4.07, 0) * size, Vector3(1.8, 1.38, 2.0) * size, yaw)
 			_tone = NEEDLE
 			if authored:
 				_cast(cylinder(0.67, 1.0, 1.18, 6), place * at(Vector3(0, 3.17, 0), Vector3(1.38, 1, 0.80)))

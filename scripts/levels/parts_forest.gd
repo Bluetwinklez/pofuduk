@@ -737,6 +737,7 @@ func log_trunk(from: Vector3, to: Vector3, radius: float) -> void:
 ## Shelf mushroom on the side of a big stem.
 func shelf(top: Vector3, radius: float, tint: Color) -> void:
 	_solid.solid_prism(top, radius * 0.95, radius * 0.95, 0.6)
+	_cap_camera_boxes(top, radius, 0.75)
 	if FOREST_NEW["platforms"]:
 		prop("forest_cap_violet_wdf", Parts.at(top, Vector3(radius * (0.95 / 0.93), 0.6 / 0.324, radius * (0.95 / 0.93))))
 	else:
@@ -840,12 +841,19 @@ func _moss_color(noise: FastNoiseLite, point: Vector3, top: Vector3) -> Color:
 ## Giant mushroom to walk on. `top` is the centre of its flat top.
 func cap(top: Vector3, radius: float, color: Color) -> void:
 	_solid.solid_prism(top, radius * CAP_SOLID, radius * CAP_SOLID, 0.9)
+	_cap_camera_boxes(top, radius, cap_scale(radius).y * 0.42)
 	prop("forest_cap", Parts.at(top, cap_scale(radius), Vector3(0, top.x + top.z, 0)), color)
 	var thick := cap_scale(radius).y * 0.16
 	_cast(Parts.cylinder(radius * 0.92, radius * 0.85, thick, 12), Parts.at(top + Vector3.DOWN * (0.05 + thick * 0.5)))
 	var trunk := clampf(radius * 0.22, 0.45, 1.2)
 	_cast(Parts.cylinder(trunk * 0.95, trunk, 5.6, 6), Parts.at(top + Vector3.DOWN * 3.6))
 	stem(top + Vector3.DOWN * 0.8, clampf(radius * 0.22, 0.45, 1.2), top.y - floor_height(top.x, top.z))
+
+
+func _cap_camera_boxes(top: Vector3, radius: float, depth: float) -> void:
+	var size := Vector3(radius * 1.96, depth, radius * 1.22)
+	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI * 0.75]:
+		Parts.camera_box(_root, top - Vector3.UP * depth * 0.5, size, yaw)
 
 
 static func cap_scale(radius: float) -> Vector3:
