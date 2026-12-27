@@ -27,6 +27,8 @@ const BraveView := preload("res://scripts/ui/brave_view.gd")
 const SaveCodeView := preload("res://scripts/ui/save_code_view.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 const WaitSign := preload("res://scripts/ui/wait_sign.gd")
+const WorldMapView := preload("res://scripts/ui/world_map_view.gd")
+const RewardChest := preload("res://scripts/ui/reward_chest.gd")
 ## On a button of the title while the world it needs is still being built.
 const WAIT_TEXT := "Hazırlanıyor…"
 
@@ -48,10 +50,9 @@ const COMFORT_STEPS := Rows.COMFORT_STEPS
 const BACK_WIDTH := 332.0
 const INK := Color(0.12, 0.16, 0.28)
 const PANEL := Color("26386b")
-const PANEL_EDGE := Color("5d79c4")
-const BLUE := Color("3f6fd6")
+const BLUE := ToyBox.BLUE
 ## The one accent colour: main buttons, chosen values, highlights.
-const ACCENT := Color("ffc93c")
+const ACCENT := ToyBox.YELLOW
 const CREAM := Color("fff3b0")
 const PRESSED_SCALE := 0.92
 const HOVER_SCALE := 1.05
@@ -109,6 +110,7 @@ var level_next_button: Button
 var lock_icon: LockIcon
 var shop_button: Button
 var settings_button: Button
+var title_map_button: Button
 ## The level's three goal stars on the title screen, and the total over all levels.
 var title_stars: Array[StarIcon] = []
 var title_treasures: Array[TreasureIcon] = []
@@ -158,6 +160,7 @@ var photo_button: Button
 var album_view: AlbumView
 var album_button: Button
 var pause_album_button: Button
+var pause_map_button: Button
 var language_buttons: Dictionary = {}  # language code -> Button
 var settings_general_tab: Button
 var settings_controls_tab: Button
@@ -224,6 +227,11 @@ var again_button: Button
 var next_level_button: Button
 var menu_button: Button
 var result_hub_button: Button
+var result_map_button: Button
+var world_map: WorldMapView
+var reward_chest: RewardChest
+var _result_body: BoxContainer
+var _result_stack: VBoxContainer
 var result_stars: Array[StarIcon] = []
 var result_goal_labels: Array[Label] = []
 var result_treasures: Array[TreasureIcon] = []
@@ -381,6 +389,8 @@ func _ready() -> void:
 	_build_title()
 	_build_pause()
 	_build_result()
+	world_map = WorldMapView.new()
+	world_map.build(self)
 	_build_shop()
 	_build_settings()
 	_build_help()
@@ -512,6 +522,8 @@ func _fit_root() -> void:
 	save_code_view.lay_out.call_deferred()
 	photo_page.lay_out(columns == 1)
 	album_view.lay_out(columns == 1)
+	_lay_result(columns == 1)
+	world_map.lay_out(columns == 1)
 	_place_gate_card.call_deferred()
 	_lay_title()
 	_place_toast()
@@ -528,12 +540,16 @@ func _full(control: Control, parent: Node) -> Control:
 	return control
 
 
-func _panel_box(color := PANEL, margin := 28.0) -> StyleBox:
-	var box: StyleBox = ToyBox.plate(color, 38.0, PANEL_EDGE)
-	box.under = color.darkened(0.4)
-	box.depth = 8.0
-	box.set_content_margin_all(margin)
-	return box
+## The HUD reserves gutters of its own. These dialogs use the full device safe area.
+func _fit_safe_dialog(screen: Control) -> void:
+	var view := get_viewport().get_visible_rect().size
+	var safe: Vector4 = Native.safe_insets(view)
+	var factor := root.scale.x
+	var center: Control = screen.get_child(1)
+	center.offset_left = maxf(safe.x - root.position.x, 0.0) / factor
+	center.offset_top = maxf(safe.y - root.position.y, 0.0) / factor
+	center.offset_right = -maxf(safe.z - (view.x - root.position.x - root.size.x * factor), 0.0) / factor
+	center.offset_bottom = -maxf(safe.w - (view.y - root.position.y - root.size.y * factor), 0.0) / factor
 
 
 ## Dark plate behind texts that stand over the 3D picture.
@@ -541,8 +557,7 @@ func _plate(radius := 24) -> StyleBox:
 	return ToyBox.plate(Color(PANEL.darkened(0.35), 0.86), radius)
 
 
-## The look of every screen. Buttons are blue; "Primary" (what to press next, or the value that is
-## chosen) is the accent colour with dark text; "Choice" has narrow sides for short rows.
+## The shared menu buttons and text.
 func _make_theme() -> Theme:
 	# The built-in font, a little bolder, for buttons, headings and numbers.
 	_display_font = FontVariation.new()
@@ -550,23 +565,30 @@ func _make_theme() -> Theme:
 	_display_font.variation_embolden = 0.55
 	var theme := Theme.new()
 	_button_look(theme, "Button", BLUE, Color.WHITE)
-	theme.set_stylebox("disabled", "Button", ToyBox.key(Color("55607f"), 6.0))
-	theme.set_color("font_disabled_color", "Button", Color("c3cbe0"))
+	var disabled := ToyBox.key(ToyBox.DISABLED, 6.0)
+	disabled.shine = ToyBox.SHINE
+	theme.set_stylebox("disabled", "Button", disabled)
+	theme.set_color("font_disabled_color", "Button", Color("fff0ce"))
 	theme.set_color("icon_disabled_color", "Button", Color(1, 1, 1, 0.5))
 	theme.set_constant("icon_max_width", "Button", 44)
 	theme.set_constant("h_separation", "Button", 8)
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
 	ring.set_corner_radius_all(32)
-	ring.set_border_width_all(4)
+	ring.set_border_width_all(5)
 	ring.set_expand_margin_all(4.0)
+	ring.border_color = Color("ffe489")
+	ring.shadow_color = Color("282534")
+	ring.shadow_size = 3
 	theme.set_stylebox("focus", "Button", ring)
 	theme.set_font("font", "Button", _display_font)
 	theme.set_font_size("font_size", "Button", 32)
 	theme.set_type_variation("Primary", "Button")
 	_button_look(theme, "Primary", ACCENT, INK, 18.0, CREAM)
+	theme.set_type_variation("Continue", "Button")
+	_button_look(theme, "Continue", ToyBox.GREEN, Color.WHITE)
 	theme.set_type_variation("Danger", "Button")
-	_button_look(theme, "Danger", Color("d2483f"), Color.WHITE)
+	_button_look(theme, "Danger", ToyBox.RED, Color.WHITE)
 	for pair: Array in [["Choice", BLUE, Color.WHITE], ["ChoiceOn", ACCENT, INK]]:
 		theme.set_type_variation(pair[0], "Button")
 		_button_look(theme, pair[0], pair[1], pair[2], 4.0)
@@ -581,10 +603,11 @@ func _make_theme() -> Theme:
 
 
 func _button_look(theme: Theme, type: String, color: Color, text: Color, side_margin := 18.0, rim := Color(0, 0, 0, 0)) -> void:
-	theme.set_stylebox("normal", type, ToyBox.key(color, 10.0, 0.0, side_margin, rim))
-	theme.set_stylebox("hover", type, ToyBox.key(color.lightened(0.12), 10.0, 0.0, side_margin, rim))
-	# The face goes down onto its underside, text and icon with it.
-	theme.set_stylebox("pressed", type, ToyBox.key(color.darkened(0.06), 3.0, 7.0, side_margin, rim))
+	var edge := color.darkened(0.32) if rim.a == 0.0 else rim
+	for look: Array in [["normal", color], ["hover", color.lightened(0.035)], ["pressed", color.darkened(0.12)]]:
+		var face: StyleBox = ToyBox.key(look[1], 8.0, 0.0, side_margin, edge)
+		face.shine = ToyBox.SHINE
+		theme.set_stylebox(look[0], type, face)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		theme.set_color(state, type, text)
 
@@ -604,6 +627,8 @@ func _label(parent: Node, text: String, font_size: int, color := Color.WHITE, di
 	while above and above != root:
 		if above is PanelContainer:
 			label.add_theme_constant_override("outline_size", 0)
+			if above.get_theme_stylebox("panel").get_meta(&"cream_card", false):
+				label.add_theme_color_override("font_color", ToyBox.PAPER_INK)
 			break
 		above = above.get_parent()
 	parent.add_child(label)
@@ -611,7 +636,29 @@ func _label(parent: Node, text: String, font_size: int, color := Color.WHITE, di
 
 
 func _heading(parent: Node, text: String, font_size: int) -> Label:
+	var above := parent
+	while above and above != root:
+		if above is PanelContainer:
+			if above.get_theme_stylebox("panel").get_meta(&"cream_card", false):
+				return _ribbon(parent, text, font_size)
+			break
+		above = above.get_parent()
 	return _label(parent, text, font_size, CREAM, true)
+
+
+func _ribbon(parent: Node, text: String, font_size: int) -> Label:
+	var ribbon := PanelContainer.new()
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var space := StyleBoxEmpty.new()
+	space.content_margin_left = 56.0
+	space.content_margin_right = 56.0
+	space.content_margin_top = 5.0
+	space.content_margin_bottom = 12.0
+	ribbon.add_theme_stylebox_override("panel", space)
+	parent.add_child(ribbon)
+	ribbon.draw.connect(ToyBox.ribbon.bind(ribbon))
+	return _label(ribbon, text, font_size, Color.WHITE, true)
 
 
 func _button(parent: Node, text: String, min_size: Vector2, action: Callable) -> Button:
@@ -894,6 +941,7 @@ func _build_title() -> void:
 	var levels := _row(title_controls, 12)
 	level_prev_button = _arrow_button(levels, -1, Vector2(88, 118), func() -> void: _step_level(-1))
 	var card := _card(levels, Vector2(0, 118))
+	card.add_theme_stylebox_override("panel", ToyBox.card(28, 12))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var lines := _column(card, -2)
 	_level_lines = lines
@@ -933,20 +981,22 @@ func _build_title() -> void:
 		title_room_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title_room_button.add_theme_font_size_override("font_size", 24)
 	var last := _row(title_controls, 12)
-	help_button = _button(last, "Nasıl oynanır?", Vector2(264, 72), func() -> void: _open_overlay("help"))
-	album_button = _button(last, "Albüm", Vector2(164, 72), func() -> void: _open_overlay("album"))
-	for button: Button in [help_button, album_button]:
+	help_button = _button(last, "Nasıl oynanır?", Vector2(208, 92), func() -> void: _open_overlay("help"))
+	album_button = _button(last, "Albüm", Vector2(125, 92), func() -> void: _open_overlay("album"))
+	title_map_button = _button(last, "Harita", Vector2(125, 92), func() -> void: _open_overlay("map"))
+	title_map_button.theme_type_variation = &"Continue"
+	for button: Button in [help_button, album_button, title_map_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 26)
-	_set_icon(help_button, &"help", 36)
-	_set_icon(album_button, &"star", 36)
+		button.add_theme_font_size_override("font_size", 23)
 
 	title_picker = _column(title_screen, 10)
 	title_picker.alignment = BoxContainer.ALIGNMENT_END
 	title_picker.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var picker := _row(title_picker, 16)
 	prev_button = _arrow_button(picker, -1, Vector2(96, 88), func() -> void: _step_animal(-1))
-	var animal := _column(_card(picker, Vector2(290, 88)), -4)
+	var animal_card := _card(picker, Vector2(290, 88))
+	animal_card.add_theme_stylebox_override("panel", ToyBox.card(28, 12))
+	var animal := _column(animal_card, -4)
 	_animal_lines = animal
 	var animal_row := _row(animal, 8)
 	character_lock = _icon(animal_row, LockIcon.new(), Vector2(34, 40))
@@ -1111,7 +1161,8 @@ func _build_help() -> void:
 			var badge := PanelContainer.new()
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var face := ToyBox.key(move[0][i][1], 6.0, 0.0, 12.0)
+			var color: Color = move[0][i][1]
+			var face := ToyBox.key(color.darkened(0.44), 6.0, 0.0, 12.0)
 			face.radius = 24.0
 			badge.add_theme_stylebox_override("panel", face)
 			badges.add_child(badge)
@@ -1136,7 +1187,7 @@ func _build_dialog(margin := 26.0) -> Array:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _panel_box(PANEL, margin))
+	panel.add_theme_stylebox_override("panel", ToyBox.card(38, margin))
 	center.add_child(panel)
 	var column := _column(panel, 10)
 	column.custom_minimum_size = Vector2(440, 0)
@@ -1181,15 +1232,15 @@ func _build_pause() -> void:
 		_set_icon(pair[0], pair[1], 34)
 	for button: Button in [pause_settings_button, pause_help_button, sound_button, photo_button, pause_album_button]:
 		button.add_theme_font_size_override("font_size", 25)
-	var menu_row: Control = column
-	var menu_width := 718.0
+	var navigation := _row(column, 12)
 	if Game.room_flow != null:
-		menu_row = _row(column, 12)
-		menu_width = 226.0
-		pause_room_button = _button(menu_row, "Birlikte", Vector2(226, 86), _open_room)
-		pause_room_leave = _button(menu_row, "Odadan çık", Vector2(226, 86), _leave_room)
-	pause_menu_button = _button(menu_row, "Ana menü", Vector2(menu_width, 86),
+		pause_room_button = _button(navigation, "Birlikte", Vector2(200, 88), _open_room)
+		pause_room_leave = _button(navigation, "Odadan çık", Vector2(226, 88), _leave_room)
+	pause_menu_button = _button(navigation, "Ana menü", Vector2(226, 88),
 			func() -> void: _change_level(Game.level_id(), false))
+	pause_map_button = _button(navigation, "Dünya haritası", Vector2(264, 88), func() -> void: _open_overlay("map"))
+	pause_map_button.theme_type_variation = &"Continue"
+	_set_icon(pause_map_button, &"map", 36)
 	# The village has no goals and nothing to restart; its way out is the title screen.
 	_pause_leave = leave
 	_pause_rows = [column, first, extra, _row(column, 12)]
@@ -1210,39 +1261,62 @@ func _build_result() -> void:
 	var parts := _build_dialog(22.0)
 	result_screen = parts[0]
 	result_panel = parts[1]
-	var column: VBoxContainer = parts[2]
-	column.add_theme_constant_override("separation", 6)
+	_result_stack = parts[2]
+	_heading(_result_stack, "Bölüm tamam!", 46)
+	_result_body = _row(_result_stack, 18)
+	var column := _column(_result_body, 8)
 	column.custom_minimum_size = Vector2(640, 0)
-	_heading(column, "Bölüm tamam!", 46)
-	_goals(column, 80.0, 23, 208.0, result_stars, result_goal_labels)
+	_goals(column, 98.0, 23, 208.0, result_stars, result_goal_labels)
 	var medal_row := _row(column, 14)
 	medal_disc = _icon(medal_row, MedalDisc.new(), Vector2(56, 56))
-	medal_label = _label(medal_row, "", 34, Color.WHITE, true)
-	result_time = _label(medal_row, "", 34, Color.WHITE, true)
-	record_label = _label(medal_row, "Yeni rekor!", 28, ACCENT, true)
-	var counts := _row(column, 28)
-	result_coins = _label(counts, "", 25)
-	result_friends = _label(counts, "", 25)
+	medal_label = _label(medal_row, "", 29, Color.WHITE, true)
+	result_time = _label(medal_row, "", 29, Color.WHITE, true)
+	record_label = _label(medal_row, "Yeni rekor!", 24, ACCENT, true)
+	var counts := _row(column, 14)
+	result_coins = _result_counter(counts, CoinIcon.new())
+	result_friends = _result_counter(counts, PawIcon.new())
 	var found := _row(column, 14)
 	_treasure_row(found, 36.0, 4, result_treasures)
 	result_treasure_label = _label(found, "", 25)
 	result_best = _label(found, "", 25)
-	var onward := _row(column, 12)
-	next_level_button = _button(onward, "Sonraki bölüm", Vector2(330, 88), _next_level)
-	_make_primary(next_level_button)
-	result_hub_button = _button(onward, "Köye dön", Vector2(298, 88), _go_to_village)
-	var buttons := _row(column, 12)
-	again_button = _button(buttons, "Tekrar oyna", Vector2(314, 88), func() -> void: Game.restart_level())
-	menu_button = _button(buttons, "Ana menü", Vector2(314, 88), func() -> void: _change_level(Game.level_id(), false))
-	_set_icon(result_hub_button, &"home", 42)
-	_set_icon(again_button, &"restart", 40)
-	MainGlow.add(next_level_button)
+	reward_chest = RewardChest.new()
+	reward_chest.build(self, _result_body)
+	var onward := _row(_result_stack, 12)
+	next_level_button = _button(onward, "Sonraki bölüm", Vector2(330, 92), _next_level)
+	next_level_button.theme_type_variation = &"Continue"
+	result_hub_button = _button(onward, "Köye dön", Vector2(298, 92), _go_to_village)
+	var buttons := _row(_result_stack, 12)
+	again_button = _button(buttons, "Tekrar oyna", Vector2(218, 92), func() -> void: Game.restart_level())
+	result_map_button = _button(buttons, "Harita", Vector2(179, 92), func() -> void: _open_overlay("map"))
+	menu_button = _button(buttons, "Ana menü", Vector2(219, 92), func() -> void: _change_level(Game.level_id(), false))
+	for button: Button in [again_button, result_map_button, menu_button]:
+		button.add_theme_font_size_override("font_size", 26)
+	_set_icon(result_hub_button, &"home", 36)
+	_set_icon(result_map_button, &"map", 31)
+	_make_primary(result_map_button)
 	_result_show = ResultShow.new(self, [result_screen.get_child(0), result_panel])
+
+
+func _result_counter(parent: Node, icon: Control) -> Label:
+	var card := _card(parent, Vector2(0, 58), 24)
+	card.add_theme_stylebox_override("panel", ToyBox.plate(Color("1c484c"), 24, ToyBox.PAPER_EDGE))
+	var row := _row(card, 8)
+	_icon(row, icon, Vector2(46, 46))
+	return _label(row, "", 24, Color.WHITE, true)
+
+
+func _lay_result(upright: bool) -> void:
+	_fit_safe_dialog(result_screen)
+	var chest: Control = reward_chest.card
+	var parent: Control = _result_stack if upright else _result_body
+	if chest.get_parent() != parent:
+		chest.reparent(parent, false)
+		if upright:
+			parent.move_child(chest, 2)
 
 
 func _make_primary(button: Button) -> void:
 	button.theme_type_variation = &"Primary"
-	button.add_theme_color_override("font_disabled_color", Color("c3cbe0"))
 
 
 ## A button that cannot be pressed now shakes its head.
@@ -1274,6 +1348,8 @@ func _room_menu_changed(_next: int = -1) -> void:
 	restart_button.visible = can_travel
 	pause_hub_button.visible = can_travel
 	photo_button.visible = not Game.room_active
+	pause_map_button.visible = not Game.room_active
+	result_map_button.visible = not Game.room_active
 	if Game.state == Game.State.WON:
 		result_hub_button.visible = can_travel
 		again_button.visible = can_travel
@@ -1330,12 +1406,17 @@ func _open_overlay(overlay: String) -> void:
 			settings_view.refresh()
 	elif overlay == "album":
 		album_view.open()
+	elif overlay == "map":
+		if result_screen.visible:
+			_result_show.finish()
+			result_screen.hide()
+		world_map.open()
 	_show_screens()
 	if overlay == "shop":
 		wardrobe.open()
 	var buttons := {"shop": wardrobe.worn_cell() if overlay == "shop" else null, "animals": animals_done_button, "help": help_back_button,
 			"photo": photo_view.shoot_button, "photos": photo_page.first_button(),
-			"album": album_view.stickers[0]}
+			"album": album_view.stickers[0], "map": world_map.first_button() if overlay == "map" else null}
 	_focus_later.call_deferred(buttons.get(overlay, settings_back_button))
 
 
@@ -1388,6 +1469,8 @@ func close_overlay() -> void:
 		return
 	var from := _overlay
 	_overlay = ""
+	if from == "map":
+		_cancel_wait()
 	if from != "":
 		Sfx.play(&"ui_close")
 	if from in ["confirm", "place", "save_code"]:
@@ -1404,7 +1487,15 @@ func close_overlay() -> void:
 		Game.close_hub_menu()
 		return
 	_show_screens()
-	if from == "shop":
+	if from == "map":
+		result_screen.visible = Game.state == Game.State.WON
+		var button := title_map_button
+		if Game.state == Game.State.WON:
+			button = result_map_button
+		elif Game.state == Game.State.PAUSED:
+			button = pause_map_button
+		_focus_later.call_deferred(button)
+	elif from == "shop":
 		_focus_later.call_deferred(shop_button)
 	elif from == "settings":
 		_focus_later.call_deferred(pause_settings_button if Game.state == Game.State.PAUSED
@@ -1431,7 +1522,8 @@ func _show_screens() -> void:
 	var dialogs := {pause_screen: state == Game.State.PAUSED and _overlay == "",
 			settings_screen: _overlay == "settings", help_screen: _overlay == "help",
 			confirm_card.screen: _overlay == "confirm", save_code_view.screen: _overlay == "save_code",
-			photo_page.screen: _overlay == "photos", album_view.screen: _overlay == "album"}
+			photo_page.screen: _overlay == "photos", album_view.screen: _overlay == "album",
+			world_map.screen: _overlay == "map"}
 	if is_instance_valid(room_view):
 		dialogs[room_view.screen] = _overlay == "room"
 		room_view.allow_signs(state == Game.State.PLAYING and _overlay == "")
@@ -1650,17 +1742,14 @@ func _refresh_level() -> void:
 	total_treasure_label.text = "%d/%d" % [Game.total_treasures(), Game.max_treasures()]
 	lock_icon.visible = not open
 	var medal: int = clampi(record.medal, 0, 3)
-	var color := Color.WHITE
 	if not open:
 		best_label.text = tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
 	elif record.best_time > 0.0:
 		best_label.text = tr("En iyi: %s") % format_time(record.best_time)
 		if medal > 0:
 			best_label.text += "  •  %s" % tr(MEDAL_NAMES[medal])
-			color = MEDAL_COLORS[medal]
 	else:
-		best_label.text = "Yeni bölüm" if id == "cave" and not record.done else "Henüz bitmedi"
-	best_label.add_theme_color_override("font_color", color)
+		best_label.text = "Yeni bölüm" if id in ["cave", "palm"] and not record.done else "Henüz bitmedi"
 	_refresh_play()
 	_lay_title()
 
@@ -1705,6 +1794,8 @@ func _refresh_settings() -> void:
 	time_label.get_parent().get_parent().visible = Game.brave or bool(Game.setting("show_clock"))
 	_on_seconds_changed(int(Game.time))
 	fps_label.visible = bool(Game.setting("show_fps"))
+	if result_screen.visible and Motion.reduced() and _result_show.is_running():
+		_result_show.finish()
 	if fps_label.visible == _fps_timer.is_stopped():
 		if fps_label.visible:
 			_count_frames()
@@ -1725,6 +1816,8 @@ func _retranslate() -> void:
 	_fill_result_texts()
 	if is_instance_valid(room_view):
 		room_view.refresh()
+	world_map.retranslate()
+	reward_chest.retranslate()
 	if _gate_shown != "":
 		show_gate(_gate_shown)
 
@@ -1787,22 +1880,24 @@ func show_result(stats: Dictionary) -> void:
 	medal_disc.queue_redraw()
 	medal_label.visible = medal > 0
 	medal_label.text = MEDAL_NAMES[medal]
-	medal_label.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
 	var best: float = stats.get("best_time", 0.0)
 	result_best.visible = best > 0.0
 	record_label.visible = stats.get("new_best", false)
 	_fill_treasures(result_treasures)
 	var fresh: int = stats.get("new_stars", 0)
-	_result_show.start(int(stats.get("stars_best", 0)) | int(stats.get("stars", 0)) | fresh, fresh)
+	var run: int = stats.get("stars", 0)
+	reward_chest.prepare(int(stats.get("coins", 0)), fresh)
 	_overlay = ""
 	_show_screens()
 	var next := Game.next_level_id()
 	next_level_button.visible = next != "" and Game.level_unlocked(next)
 	result_hub_button.custom_minimum_size.x = 298.0 if next_level_button.visible else 640.0
+	ToyBox.link_focus([[next_level_button, result_hub_button], [again_button, result_map_button, menu_button]])
 	top_bar.visible = false
 	result_screen.visible = true
 	if is_instance_valid(room_view):
 		_room_menu_changed()
+	_result_show.start(int(stats.get("stars_best", 0)) | run | fresh, fresh, run)
 	result_screen.modulate.a = 0.0
 	result_panel.pivot_offset = result_panel.get_combined_minimum_size() * 0.5
 	result_panel.scale = Vector2.ONE if Motion.reduced() else Vector2(0.6, 0.6)
@@ -1813,7 +1908,8 @@ func show_result(stats: Dictionary) -> void:
 	# Focus late, so a jump key still held at the goal does not restart at once.
 	tween.chain().tween_interval(0.5)
 	tween.chain().tween_callback(func() -> void:
-		_focus_later(next_level_button if next_level_button.visible else again_button))
+		if _overlay == "":
+			_focus_later(next_level_button if next_level_button.visible else again_button))
 
 
 ## `share` below 1: time and coins are still counting up.
@@ -1821,7 +1917,8 @@ func _fill_result_texts(share := 1.0) -> void:
 	result_time.text = (tr("Cesur mod") + " • " if _result_stats.get("brave", false) else "") \
 			+ tr("Süre: %s") % format_time(_result_stats.get("time", 0.0) * share)
 	result_coins.text = tr("Altın para: %d") % roundi(_result_stats.get("coins", 0) * share)
-	result_friends.text = tr("Kurtarılan dostlar: %d/%d") % [_result_stats.get("friends", 0), _result_stats.get("friends_total", 0)]
+	result_friends.text = tr("Kurtarılan dostlar: %d/%d") % [roundi(int(_result_stats.get("friends", 0)) * share),
+			_result_stats.get("friends_total", 0)]
 	result_best.text = tr("En iyi: %s") % format_time(_result_stats.get("best_time", 0.0))
 	result_treasure_label.text = _treasure_text()
 
@@ -1889,7 +1986,6 @@ func _on_character_changed(_id: String) -> void:
 		button.focus_neighbor_top = button.get_path_to(coat_button) if coat_button.visible else NodePath()
 	if _animal_step != 0:
 		_slide_card(_animal_lines, _animal_step)
-	character_label.add_theme_color_override("font_color", Color.WHITE if missing == 0 else Color("b8c2d6"))
 	character_lock.visible = missing > 0
 	character_need_row.visible = missing > 0
 	character_need.text = tr("%d hazine daha") % missing

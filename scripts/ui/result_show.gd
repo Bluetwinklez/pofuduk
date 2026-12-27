@@ -1,10 +1,10 @@
 extends RefCounted
-## What happens on the result screen: time and coins count up, the medal drops in and the new stars
-## pop in one after another with a small burst. A tap beside the buttons skips to the end.
+## Counters, stars earned on this run, then the chest. A tap beside the buttons shows the end.
 
 const Anim := preload("res://scripts/ui/ui_anim.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const Motion := preload("res://scripts/motion.gd")
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const COUNT_SECONDS := 0.55
 const RAYS := 8
@@ -12,7 +12,7 @@ const RAYS := 8
 var _hud: CanvasLayer
 var _stars: Tween
 var _count: Tween
-var _pending: Array[Control] = []  ## new stars that have not popped in yet
+var _pending: Array[Control] = []
 
 
 func _init(hud: CanvasLayer, touch_places: Array) -> void:
@@ -24,43 +24,49 @@ func _init(hud: CanvasLayer, touch_places: Array) -> void:
 
 
 func is_running() -> bool:
-	return _stars != null or _count != null
+	return _stars != null or _count != null or _hud.reward_chest.is_opening()
 
 
-## Held stars are filled at once, those in `fresh` pop in.
-func start(held: int, fresh: int) -> void:
+## Stars earned in this run reveal in order. The new ones also get a burst.
+func start(held: int, fresh: int, run: int) -> void:
 	stop()
+	var calm := Motion.reduced()
 	var order := 0
+	if not calm:
+		_stars = Anim.tween(_hud)
+		_stars.tween_interval(0.42)
 	for i in _hud.result_stars.size():
 		var star: Control = _hud.result_stars[i]
 		var bit: int = 1 << i
 		var is_new: bool = fresh & bit != 0
 		star.set_star(held & bit != 0, is_new)
+		star.waiting = (run | fresh) & bit != 0
+		star.queue_redraw()
 		star.modulate.a = 1.0
-		var color := Color.WHITE
-		if is_new:
-			color = Color("ffe36e")
-		elif held & bit == 0:
-			color = Color("aab6d4")
+		var color := Color("744617") if is_new else ToyBox.PAPER_INK
 		_hud.result_goal_labels[i].add_theme_color_override("font_color", color)
-		if not is_new:
+		if not star.waiting:
 			continue
 		if not _stars:
 			_stars = Anim.tween(star)
-			_stars.tween_interval(0.45)
+			_stars.tween_interval(0.30)
 		_pending.append(star)
 		_stars.tween_callback(_pop_star.bind(star, 1.0 + 0.2 * order))
 		order += 1
-		if Motion.reduced():
-			_stars.tween_property(star, "modulate:a", 1.0, 0.35)
+		if calm:
+			_stars.tween_property(star, "modulate:a", 1.0, 0.22)
 		else:
 			_stars.tween_property(star, "scale", Vector2.ONE, 0.35) \
 					.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if calm:
+		_hud.reward_chest.reveal(false)
+	else:
+		_stars.tween_callback(_hud.reward_chest.reveal.bind(true))
 	if _stars:
 		_stars.tween_callback(func() -> void: _stars = null)
 	if _hud.medal_disc.visible:
 		Anim.drop_in(_hud.medal_disc, 0.3)
-	if not Motion.reduced():
+	if not calm:
 		_count = Anim.tween(_hud)
 		_count.tween_method(_hud._fill_result_texts, 0.0, 1.0, COUNT_SECONDS).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 		_count.tween_callback(func() -> void: _count = null)
@@ -73,7 +79,8 @@ func _pop_star(star: Control, pitch: float) -> void:
 		star.modulate.a = 0.0
 	else:
 		star.scale = Vector2(1.9, 1.9)
-		_burst(star)
+		if star.fresh:
+			_burst(star)
 	Sfx.play(&"star", pitch)
 
 
@@ -99,10 +106,12 @@ func finish() -> void:
 	if not is_running():
 		return
 	stop()
+	_hud.reward_chest.reveal(false)
 	Sfx.play(&"star")
 
 
 func stop() -> void:
+	_hud.reward_chest.cancel_animation()
 	for each: Tween in [_stars, _count]:
 		if each:
 			each.kill()

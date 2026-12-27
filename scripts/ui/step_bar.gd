@@ -8,7 +8,7 @@ const Motion := preload("res://scripts/motion.gd")
 
 const HIGH := 58.0
 const THIN := 7.0  ## the filling bar, below the number
-const GROOVE := Color(0.07, 0.1, 0.24, 0.7)
+const GROOVE := Color("23314e")
 const FILL := Color("4f9be8")
 const UNDER := 14.0  ## the bar goes this far under the buttons beside it
 
