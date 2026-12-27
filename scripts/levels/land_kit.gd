@@ -174,13 +174,19 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 	var inset := minf(_area(edge) / (2.0 * length) * 1.7, depth.y * 1.35)
 	var low := minf(limit, depth.x + depth.y)
 	var tiers := 3 if wall else (2 if low > depth.x + 0.62 else 1)
-	var top := _at_height(_offset_ring(ring, _filled(count, -0.025)), y - 0.015)
+	var shelf_depth: float = style.get("cliff_shelf_depth", lerpf(depth.x, low, 0.52))
+	var soil_depth: float = style.get("soil_depth", 0.0)
+	var inner := _offset_ring(ring, _filled(count, -0.025))
+	var top := _at_height(inner, y - 0.015 - soil_depth)
 	var out := Facets.new()
+	if soil_depth > 0.0:
+		var soil: Color = style.soil
+		_band(out, _at_height(inner, y - 0.015), top, Color(soil, 1.0), Color(soil.darkened(0.19), 1.0))
 	var upper := top
-	var tier_top := 0.015
+	var tier_top := 0.015 + soil_depth
 	for tier in tiers:
 		var last := tier == tiers - 1
-		var tier_bottom := low if last else (depth.x if tier == 0 else lerpf(depth.x, low, 0.52))
+		var tier_bottom := low if last else (depth.x if tier == 0 else shelf_depth)
 		var ends := _stone_joints(ring, width * (1.0 if tier == 0 else 1.6), tier, rng)
 		var shoulder_offset := _filled(count, 0.0)
 		var toe_offset := _filled(count, 0.0)
