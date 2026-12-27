@@ -1,0 +1,12 @@
+# A matched pair of layered ivory feather fans.
+# Neck origin. +Y faces the animal's front and +Z is up.
+def ring(p,x,z,k) = [(x+(a-x)*k,z+(b-z)*k) for (a,b) in p]
+def vane(p,x,z,d,s) = loft([(d-0.032,ring(p,x,z,0.76)),(d,p),(d+0.058,ring(p,x,z,0.61))]) | rot(90,0,0) | rot(0,0,-9) | move(0.060,0.005,0) | scale(s,1,1)
+_upper = [(0.032,-0.025),(0.105,0.112),(0.525,0.339),(0.557,0.295),(0.543,0.219),(0.484,0.138),(0.203,-0.012)]
+_middle = [(0.038,-0.056),(0.155,0.029),(0.334,0.087),(0.518,0.088),(0.549,0.036),(0.523,-0.042),(0.453,-0.096),(0.176,-0.112)]
+_lower = [(0.045,-0.07),(0.205,-0.065),(0.36,-0.147),(0.438,-0.224),(0.402,-0.28),(0.328,-0.285),(0.269,-0.258),(0.225,-0.34),(0.157,-0.358),(0.058,-0.222)]
+Acc = [vane(_upper,0.28,0.132,0.401,s) for s in [-1,1]] | mat("ivory",color=(1,0.94,0.78))
+Acc_middle = [vane(_middle,0.31,-0.015,0.385,s) for s in [-1,1]] | mat("cream",color=(0.98,0.88,0.70))
+Acc_lower = [vane(_lower,0.203,-0.18,0.377,s) for s in [-1,1]] | mat("biscuit",color=(0.98,0.87,0.70))
+Acc_binding = box(0.158,0.13,0.14,at=(0,-0.36,-0.045)) | bevel(vertical,0.016) | mat("cream",color=(1,0.90,0.73))
+Acc_saddle = box(0.134,0.213,0.068,at=(0,-0.276,-0.138)) | mat("biscuit",color=(0.84,0.70,0.50))

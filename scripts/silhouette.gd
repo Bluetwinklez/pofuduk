@@ -54,9 +54,16 @@ static func _join(nodes: Array[Node3D]) -> ArrayMesh:
 	var numbers := PackedVector2Array()
 	var order := PackedInt32Array()
 	for i in nodes.size():
-		var mesh := (nodes[i] as MeshInstance3D).mesh
+		var node := nodes[i] as MeshInstance3D
+		if not node.visible:
+			continue
+		var mesh: Mesh = node.mesh
+		var wear: bool = node.name in [&"Hat", &"Blades", &"Acc"]
 		for surface in mesh.get_surface_count():
 			var arrays := mesh.surface_get_arrays(surface)
+			if wear:
+				_append_wear(arrays, node, i, points, numbers, order)
+				continue
 			var first := points.size()
 			var own: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			points.append_array(own)
@@ -76,6 +83,35 @@ static func _join(nodes: Array[Node3D]) -> ArrayMesh:
 	var joined := ArrayMesh.new()
 	joined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 	return joined
+
+
+## Keeps the outline of wearables in the occluded silhouette without repeating their fine detail.
+static func _append_wear(arrays: Array, node: MeshInstance3D, part: int, points: PackedVector3Array,
+		numbers: PackedVector2Array, order: PackedInt32Array) -> void:
+	var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var mapped := PackedInt32Array()
+	var cells: Dictionary = {}
+	var used: Dictionary = {}
+	for at: Vector3 in source:
+		var key := Vector3i(((node.transform * at) / 0.065).round())
+		if not cells.has(key):
+			cells[key] = points.size()
+			points.append(at)
+			numbers.append(Vector2(part, 0))
+		mapped.append(cells[key])
+	for i: int in range(0, indices.size(), 3):
+		var a: int = mapped[indices[i]]
+		var b: int = mapped[indices[i + 1]]
+		var c: int = mapped[indices[i + 2]]
+		if a == b or b == c or c == a:
+			continue
+		var key := Vector3i(mini(a, mini(b, c)), maxi(a, maxi(b, c)), a + b + c)
+		if not used.has(key):
+			used[key] = true
+			order.append(a)
+			order.append(b)
+			order.append(c)
 
 
 func _ready() -> void:

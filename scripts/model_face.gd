@@ -24,6 +24,10 @@ var _left := 0.0
 var _effort := false
 var _camera_wink := false
 var _random := RandomNumberGenerator.new()
+var _moving_wear: Array[MeshInstance3D] = []
+var _preview_blades: Node3D
+var _blade_rest := Transform3D.IDENTITY
+var _wear_phase := 0.0
 
 
 func _ready() -> void:
@@ -42,6 +46,14 @@ func _ready() -> void:
 		Game.respawn_requested.connect(func(_place: Transform3D) -> void: _stand())
 	set_physics_process(idle != null)
 	set_process_input(idle != null)
+	for path: String in ["Head/Hat", "Body/Acc"]:
+		var piece := get_node_or_null(path) as MeshInstance3D
+		if piece and piece.has_meta(&"wear_rate"):
+			_moving_wear.append(piece)
+	if idle == null:
+		_preview_blades = get_node_or_null("Head/Blades") as Node3D
+		if _preview_blades:
+			_blade_rest = _preview_blades.transform
 
 
 func _physics_process(delta: float) -> void:
@@ -105,6 +117,14 @@ func _show_current() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_visible_in_tree() and (not _moving_wear.is_empty() or _preview_blades != null):
+		var pace: float = 0.5 if Game.setting("reduce_motion") else 1.0
+		_wear_phase += delta * pace
+		for piece: MeshInstance3D in _moving_wear:
+			var phase: float = _wear_phase * float(piece.get_meta(&"wear_rate"))
+			piece.set_blend_shape_value(0, (0.5 + 0.5 * sin(phase)) * pace)
+		if _preview_blades:
+			_preview_blades.basis = _blade_rest.basis * Basis(Vector3.UP, _wear_phase * 2.5)
 	if mood != &"":
 		if _left > 0.0:
 			_left -= delta

@@ -1,0 +1,8 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Fried egg, softly irregular ivory white and raised orange-yellow yolk.
+def white(rx,ry) = [(rx*(1+0.12*sin(3*a+0.22)+0.093*cos(5*a))*cos(a),ry*(1+0.12*sin(3*a+0.22)+0.093*cos(5*a))*sin(a)) for a in [i*pi/8 for i in range(16)]]
+Hat = loft([(0,white(0.28,0.228)),(0.026,white(0.335,0.263)),(0.055,white(0.343,0.279)),(0.082,white(0.315,0.246)),(0.107,white(0.185,0.156))]) | mat("white",color=(0.995,0.947,0.79)) | smooth(24)
+Hat_yolk = brim([(0,0.075),(0.155,0.075),(0.165,0.104),(0.158,0.157),(0.124,0.21),(0.07,0.242),(0,0.25)],10,0.91) | move(0.032,-0.018,0) | mat("yolk",color=(1,0.65,0.018)) | flat()

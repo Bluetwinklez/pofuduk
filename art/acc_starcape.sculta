@@ -1,0 +1,9 @@
+# Purple hero cape with a curved hem and a raised golden star.
+# Neck origin. +Y faces the animal's front and +Z is up.
+def row(w,z,d,arc) = [(w*i/4,-d+arc*max(0,(abs(w*i/4)-0.149)/(w-0.138))**1.55,z+0.035*(abs(i)/4)**2) for i in range(-4,5)]
+def star(r,k) = [((r if i%2==0 else r*k)*cos(pi/2+i*pi/5),(r if i%2==0 else r*k)*sin(pi/2+i*pi/5)) for i in range(10)]
+Acc = sheet([row(0.152,-0.073,0.342,0.025),row(0.211,-0.164,0.379,0.056),row(0.274,-0.296,0.433,0.077),row(0.334,-0.412,0.481,0.097)],t=0.026) | mat("violet",color=(0.60,0.20,0.80))
+Acc_band = sheet([row(0.151,-0.032,0.325,0.024),row(0.164,-0.085,0.348,0.032)],t=0.044) | mat("orchid",color=(0.68,0.25,0.83))
+Acc_hem = sheet([row(0.310,-0.378,0.467,0.086),row(0.334,-0.412,0.482,0.097)],t=0.030) | mat("plum",color=(0.47,0.145,0.66))
+Acc_star = loft([(0,star(0.145,0.51)),(0.033,star(0.145,0.51)),(0.053,star(0.049,0.59))]) | rot(68,0,0) | move(0,-0.416,-0.248) | mat("gold",color=(1,0.77,0.11))
+Acc_saddle = box(0.132,0.233,0.067,at=(0,-0.30,-0.177)) | mat("plum",color=(0.42,0.15,0.59))

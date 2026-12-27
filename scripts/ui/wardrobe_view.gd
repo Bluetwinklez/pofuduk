@@ -16,6 +16,9 @@ const GAP := 12
 const EDGE := 8
 const GUTTER := 24
 const DRAG_DISTANCE := 14.0
+## Cells made per frame ahead of the first opening, and the frames to let the screen behind settle.
+const WARM_CELLS := 3
+const WARM_AFTER := 20
 const TAB_NAMES: Array[String] = ["Baş", "Yüz", "Boyun", "Sırt"]
 
 var slot: String = "head"
@@ -27,6 +30,11 @@ var back_button: Button
 var clear_button: Button
 
 var _entries: Array[Dictionary] = []
+## Slot -> its cells, made once and only shown or hidden afterwards.
+var _pages: Dictionary = {}
+var _warm_wait: int = WARM_AFTER
+## Selected or not -> the cell's plate and focus ring, shared by all cells.
+var _looks: Dictionary = {}
 var _bar: SegmentBar
 var _atlas: Texture2D
 var _preview: SubViewportContainer
@@ -154,7 +162,6 @@ func _keep_focus_visible() -> void:
 
 
 func open() -> void:
-	_turntable.rotation.y = 0.25
 	turn_to("head")
 	refresh_preview()
 	Anim.slide_in(_frame, Vector2(-28, 0))
@@ -166,22 +173,40 @@ func turn_to(next_slot: String) -> void:
 	_pointer = -2
 	_down_cell = null
 	slot = next_slot
+	# The back page starts from behind (with Reduce motion the turntable stands still).
+	_turntable.rotation.y = PI - 0.5 if slot == "back" else 0.25
 	_bar.choose(Game.WEAR_SLOTS.find(slot))
 	_entries = Game.wear_list(slot)
-	for cell: Button in cells:
-		grid.remove_child(cell)
-		cell.queue_free()
-	cells.clear()
-	for entry: Dictionary in _entries:
+	_fill(slot, _entries.size())
+	if cells != _pages[slot]:
+		for cell: Button in cells:
+			cell.hide()
+		cells.assign(_pages[slot])
+		for cell: Button in cells:
+			cell.show()
+	scroll.set_deferred("scroll_vertical", 0)
+	_link_focus()
+	refresh()
+	Anim.slide_in(grid, Vector2.ZERO)
+	_show_worn()
+
+
+## Makes the page's cells (hidden) until it has `count` of them.
+func _fill(page_slot: String, count: int) -> void:
+	var page: Array = _pages.get_or_add(page_slot, [])
+	var entries: Array[Dictionary] = Game.wear_list(page_slot)
+	for i: int in range(page.size(), mini(count, entries.size())):
+		var entry: Dictionary = entries[i]
 		var id: String = entry.id
 		var cell := Button.new()
 		cell.name = "None" if id.is_empty() else id
+		cell.visible = false
 		cell.custom_minimum_size = Vector2(CELL, CELL)
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.focus_mode = Control.FOCUS_ALL
 		cell.pressed.connect(_choose.bind(id))
 		grid.add_child(cell)
-		cells.append(cell)
+		page.append(cell)
 		var label := Label.new()
 		label.name = "Caption"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -195,11 +220,29 @@ func turn_to(next_slot: String) -> void:
 		label.position = Vector2(3, 5)
 		label.size = Vector2(CELL - 6, CELL - 20)
 		_add_icon(cell, label, entry)
-	scroll.set_deferred("scroll_vertical", 0)
-	_link_focus()
-	refresh()
-	Anim.slide_in(grid, Vector2.ZERO)
-	_show_worn()
+
+
+## A few cells a frame until every page is there, so that opening does not hitch.
+func _warm() -> void:
+	if _warm_wait > 0:
+		_warm_wait -= 1
+		return
+	for page_slot: String in Game.WEAR_SLOTS:
+		var made: int = _pages.get(page_slot, []).size()
+		if made < Game.wear_list(page_slot).size():
+			_fill(page_slot, made + WARM_CELLS)
+			return
+	_warm_wait = -1
+	# The preview's first picture compiles its shaders and uploads the outfit: draw it once now.
+	if not is_visible_in_tree():
+		_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false) as ModelFace
+		_turntable.add_child(_animal)
+		_world.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		_world.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		if not is_visible_in_tree() and is_instance_valid(_animal):
+			_animal.free()
+			_animal = null
 
 
 ## The cell of what is worn on this page ("Yok" when nothing is).
@@ -230,10 +273,22 @@ func _add_icon(cell: Button, label: Label, entry: Dictionary) -> void:
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cell.add_child(image)
-	image.position = Vector2(32, 7)
-	image.size = Vector2(68, 62)
-	label.position.y = 68
-	label.size.y = 53
+	_place_caption(cell, false)
+
+
+## Icon above, caption below. A price or lock takes a third line: the icon makes room. The text
+## keeps the size that is still readable on a small phone.
+func _place_caption(cell: Button, priced: bool) -> void:
+	if cell.get_child_count() < 2:
+		return
+	var label: Label = cell.get_node("Caption")
+	var image: TextureRect = cell.get_child(1)
+	label.position.x = 1  # the longest single names fill the cell
+	label.size.x = CELL - 2
+	image.position = Vector2(32, 4) if priced else Vector2(32, 6)
+	image.size = Vector2(68, 40 if priced else 62)
+	label.position.y = 43 if priced else 66
+	label.size.y = 88 if priced else 62
 
 
 func cell_for(id: String) -> Button:
@@ -256,18 +311,29 @@ func refresh() -> void:
 			status = Game.tr("Kilitli") if entry.get("earned", false) else Game.tr("%d altın") % int(entry.price)
 		cell.tooltip_text = title if status.is_empty() else title + "\n" + status
 		cell.accessibility_name = cell.tooltip_text
-		label.text = status if _atlas != null and not id.is_empty() else cell.tooltip_text
+		label.text = cell.tooltip_text if _atlas != null and not id.is_empty() else title
+		_place_caption(cell, not status.is_empty())
+		if cell.has_meta(&"selected") and cell.get_meta(&"selected") == selected:
+			continue
+		cell.set_meta(&"selected", selected)
+		var look: Array = _look(selected)
+		for style: String in ["normal", "hover", "pressed"]:
+			cell.add_theme_stylebox_override(style, look[0])
+		label.add_theme_color_override("font_color", Color("202947") if selected else Color.WHITE)
+		cell.add_theme_stylebox_override("focus", look[1])
+
+
+func _look(selected: bool) -> Array:
+	if not _looks.has(selected):
 		var color: Color = Color("ffc93c") if selected else Color("3f6fd6")
 		var rim: Color = Color("fff3b0") if selected else Color.TRANSPARENT
-		for style: String in ["normal", "hover", "pressed"]:
-			cell.add_theme_stylebox_override(style, ToyBox.key(color, 8.0, 0.0, 4.0, rim))
-		label.add_theme_color_override("font_color", Color("202947") if selected else Color.WHITE)
 		var focus := StyleBoxFlat.new()
 		focus.draw_center = false
 		focus.border_color = Color("202947") if selected else Color.WHITE
 		focus.set_border_width_all(4)
 		focus.set_corner_radius_all(26)
-		cell.add_theme_stylebox_override("focus", focus)
+		_looks[selected] = [ToyBox.key(color, 8.0, 0.0, 4.0, rim), focus]
+	return _looks[selected]
 
 
 func refresh_preview() -> void:
@@ -304,6 +370,8 @@ func _visibility_changed() -> void:
 
 
 func _process(delta: float) -> void:
+	if _warm_wait >= 0:
+		_warm()
 	if is_visible_in_tree() and not Motion.reduced():
 		_turntable.rotate_y(delta * 0.65)
 

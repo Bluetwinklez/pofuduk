@@ -1183,7 +1183,7 @@ func _find_limbs() -> void:
 	_blades = _model.get_node_or_null("Head/Blades") as Node3D
 	_drive.forget()
 	var worn: String = Game.wear_id("back")
-	if worn == "cape" and _model.has_node("Body/Acc"):
+	if worn == "cape" and _model.has_node("Body/Acc") and not _model.get_node("Body/Acc").has_meta(&"layered"):
 		_cape = Motion.Limb.new()
 		_cape.node = _model.get_node("Body/Acc")
 		_cape.setup(&"Cape")
@@ -1209,7 +1209,10 @@ func _find_limbs() -> void:
 		limb.side = 0.0 if part == "Tail" else (-1.0 if part.ends_with("L") else 1.0)
 		limb.setup(StringName(part.left(-1) if part != "Tail" else part))
 		limb.on_head = on_head
-		if part == "Tail" and (worn == "cape" or worn == "backpack"):
+		if part == "Tail" and worn in PlayerModel.HIDES.tail:
+			limb.room = 0.13
+			limb.keep_below(0.025)
+		elif part == "Tail" and worn == "backpack":
 			limb.room = 0.5
 			limb.keep_below(0.04)
 		elif part == "Tail" and Game.character_id() == "cat":
@@ -1524,7 +1527,7 @@ func _animate_limbs(delta: float, running: float) -> void:
 	if _cape:
 		_cape.advance(_drive, sin(_clock * 11.0) * 0.05 * running, sin(_clock * 7.0) * 0.03 * running, delta)
 		_cape.node.transform = Transform3D(_cape.pose() * _cape_rest.basis, _cape_rest.origin)
-	if _hat:
+	if _hat and not _hat.node.has_meta(&"layered"):
 		_hat.advance(_drive, 0.0, 0.0, delta)
 		_hat.node.position = _hat.at + Vector3.UP * _hat.bend_angle()
 	if _blades:

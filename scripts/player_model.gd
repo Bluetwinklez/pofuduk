@@ -26,6 +26,8 @@ const FIGURE_SHADER := preload("res://shaders/figure.gdshader")
 const FaceScript := preload("res://scripts/model_face.gd")
 const Silhouette := preload("res://scripts/silhouette.gd")
 const RewardWear := preload("res://scripts/things/reward_wear.gd")
+const WearFit := preload("res://scripts/wear_fit.gd")
+const WearMotion := preload("res://scripts/wear_motion.gd")
 const PARTS: Array[String] = ["Body", "Head", "Tail", "FootL", "FootR"]
 const EXTRA_PARTS: Array[String] = ["EarL", "EarR", "ArmL", "ArmR"]
 
@@ -98,8 +100,15 @@ const EAR_FITS := {
 	"rabbit": {"spread": 15.0, "out": 0.035},
 	"fox": {"spread": 9.0, "out": 0.02},
 }
+## Closed helmet: the ears fold down small inside it instead of leaning apart. Value: their size.
+const HELMET_EARS := {"astronaut": {"cat": 0.6, "rabbit": 0.45, "fox": 0.6}}
 ## Hats that leave the top of the head open: nothing makes way for them.
-const OPEN_HATS: Array[String] = ["headphones", "flowers"]
+const OPEN_HATS: Array[String] = ["headphones", "flowers", "stars"]
+const HIDES := {
+	"face": ["astronaut", "knight"],
+	"ears": {"guitar": 0.045, "balloons": 0.075, "kite": 0.055},
+	"tail": ["cape", "starcape", "wings", "butterfly", "beewings", "kite", "shell", "jetpack", "basket"],
+}
 ## "<animal>/<wearable>": the tail turned back and down (degrees), made smaller and moved, or hidden.
 const TAIL_FITS := {
 	"chick/cape": {"hide": true},
@@ -169,49 +178,61 @@ static func build(id: String, wear: Variant = "", acc: String = "", silhouette: 
 		node.mesh = entry.mesh
 		node.position = entry.pivot
 		root.add_child(node)
-	_attach_hat(root, id, outfit.get("head", ""))
+	var hat: String = outfit.get("head", "")
+	var hat_piece: MeshInstance3D = _attach_hat(root, id, hat)
 	var back: String = outfit.get("back", "")
 	var neck: String = outfit.get("neck", "")
 	var face: String = outfit.get("face", "")
-	_attach_wear(root, id, back, "back")
-	var neck_piece: MeshInstance3D = _attach_wear(root, id, neck, "neck", "NeckWear" if back != "" else "Acc")
-	var face_piece: MeshInstance3D = _attach_wear(root, id, face, "face")
-	# The tail moves once, for the thing on the back; a neck piece only counts without one.
-	_fit_tail(root, id, back if TAIL_FITS.has(id + "/" + back) else neck)
-	# The hat and cape retain their separate animation. Keep the existing draw count with layers.
-	if join_wear and neck_piece != null and back != "":
-		_join_wear(neck_piece)
-	if join_wear and face_piece != null and (neck != "" or back != ""):
-		_join_wear(face_piece)
+	var back_piece: MeshInstance3D = _attach_wear(root, id, back, "back")
+	var neck_piece: MeshInstance3D = _attach_wear(root, id, neck, "neck", "NeckWear" if back_piece else "Acc")
+	var face_piece: MeshInstance3D = null
+	if not hat_piece or not hat in HIDES.face:
+		face_piece = _attach_wear(root, id, face, "face")
+	_fit_tail(root, id, back if back_piece else neck)
+	if back_piece and neck_piece and neck in ["scarf", "bandana"]:
+		neck_piece.mesh = _reshaped("tucked/" + neck, neck_piece.mesh, func(at: Vector3) -> Vector3:
+			return Vector3(at.x, at.y + maxf(at.z - 0.20, 0.0) * 0.26, minf(at.z, 0.20) + maxf(at.z - 0.20, 0.0) * 0.18))
+	if join_wear:
+		_join_wear(hat_piece, face_piece, hat)
+		_join_wear(back_piece, neck_piece, back)
 	_attach_lids(root, id)
 	root.set_meta(&"outfit", outfit)
 	if silhouette:
-		var key: String = "%s/%s/%s/%s/%s" % [id, outfit.get("head", ""), face, neck, back]
+		var key: String = "%s/%s/%s/%s/%s/%s" % [id, hat, face, neck, back, join_wear]
 		Silhouette.attach(root, key)
 	return root
 
 
-static func _join_wear(piece: MeshInstance3D) -> void:
-	var parent: MeshInstance3D = piece.get_parent() as MeshInstance3D
-	var layers: Array[Array] = [[parent.mesh, &"", Transform3D.IDENTITY], [piece.mesh, &"", piece.transform]]
-	parent.mesh = Parts.merge(layers)
-	parent.mesh.surface_set_material(0, _shared_material())
-	piece.free()
+static func _join_wear(primary: MeshInstance3D, layer: MeshInstance3D, id: String) -> void:
+	if primary == null:
+		return
+	var layers: Array[Array] = [[primary.mesh, &"", Transform3D.IDENTITY]]
+	var base_mesh := primary.mesh as ArrayMesh
+	var base_count: int = base_mesh.surface_get_array_len(0)
+	if layer:
+		layers.append([layer.mesh, &"", primary.transform.affine_inverse() * layer.transform])
+		layer.free()
+		primary.set_meta(&"layered", true)
+		primary.mesh = Parts.merge(layers)
+		primary.mesh.surface_set_material(0, _shared_material())
+	WearMotion.prepare(primary, id, base_count, layers.size() > 1)
 
 
 ## Puts the hat on the animal's head, as a child of Head so that it follows every nod.
-static func _attach_hat(root: Node3D, id: String, hat: String) -> void:
+static func _attach_hat(root: Node3D, id: String, hat: String) -> MeshInstance3D:
 	var head := root.get_node_or_null("Head") as Node3D
 	if hat == "" or head == null:
-		return
+		return null
 	if not _hats.has(hat):
 		_hats[hat] = _load_hat(hat)
 	if _hats[hat] == null:
-		return
-	var spot: Dictionary = HAT_SPOTS.get(id + "/" + hat, HAT_SPOTS[id])
+		return null
+	var key: String = id + "/" + hat
+	var spot: Dictionary = WearFit.SPOTS.get(key, HAT_SPOTS.get(key, HAT_SPOTS[id]))
 	var node := MeshInstance3D.new()
 	node.name = "Hat"
 	node.mesh = _hats[hat]
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = spot.at - head.position
 	node.rotation_degrees = spot.tilt
 	node.scale = Vector3.ONE * float(spot.size)
@@ -228,11 +249,12 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> void:
 		blades.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		head.add_child(blades)
 	if not hat in OPEN_HATS:
-		_make_room(root, id, head)
+		_make_room(root, id, head, hat)
+	return node
 
 
 ## Presses a head tuft flat and leans the ears apart.
-static func _make_room(root: Node3D, id: String, head: Node3D) -> void:
+static func _make_room(root: Node3D, id: String, head: Node3D, hat: String = "") -> void:
 	if TUFT_TOP.has(id):
 		var top: float = TUFT_TOP[id] - head.position.y
 		(head as MeshInstance3D).mesh = _reshaped("tuft/" + id, (head as MeshInstance3D).mesh,
@@ -243,6 +265,12 @@ static func _make_room(root: Node3D, id: String, head: Node3D) -> void:
 	for side: float in [-1.0, 1.0]:
 		var ear := root.get_node_or_null("EarL" if side < 0.0 else "EarR") as MeshInstance3D
 		if ear == null:
+			continue
+		if HELMET_EARS.has(hat):
+			var small: float = HELMET_EARS[hat][id]
+			ear.mesh = _reshaped("%s/%s/%s" % [hat, id, ear.name], ear.mesh,
+				func(at: Vector3) -> Vector3: return at * small)
+			ear.position.x -= side * 0.035
 			continue
 		var lean := Basis(Vector3.BACK, deg_to_rad(float(fit.spread)) * -side)
 		ear.mesh = _reshaped("%s/%s" % [id, ear.name], ear.mesh,
@@ -262,7 +290,16 @@ static func _attach_wear(root: Node3D, id: String, acc: String, slot: String, no
 	var node := MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = _wear[acc]
-	if on_face:
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var key: String = id + "/" + acc
+	if WearFit.SPOTS.has(key):
+		var spot: Dictionary = WearFit.SPOTS[key]
+		node.position = spot.at - parent.position
+		node.rotation_degrees = spot.tilt
+		node.scale = spot.size
+		if EAR_FITS.has(id) and HIDES.ears.has(acc):
+			node.position.y -= float(HIDES.ears[acc])
+	elif on_face:
 		var face: Dictionary = FACES[id]
 		var fit: Dictionary = GLASSES_FITS.get(id, {})
 		node.position = Vector3(0, face.at.y, face.at.z - float(face.size) * 0.38) - parent.position
@@ -284,15 +321,16 @@ static func _attach_wear(root: Node3D, id: String, acc: String, slot: String, no
 ## Moves the tail out of the way of a thing on the back.
 static func _fit_tail(root: Node3D, id: String, acc: String) -> void:
 	var tail := root.get_node_or_null("Tail") as MeshInstance3D
-	var fit: Dictionary = TAIL_FITS.get(id + "/" + acc, {})
+	var key: String = id + "/" + acc
+	var fit: Dictionary = WearFit.TAILS.get(key, TAIL_FITS.get(key, {}))
 	if tail == null or fit.is_empty():
 		return
 	tail.visible = not fit.get("hide", false)
 	tail.position += fit.get("move", Vector3.ZERO)
 	if fit.has("turn"):
-		var turn := Basis(Vector3.RIGHT, deg_to_rad(float(fit.turn)))
+		var turn := Basis.from_euler(Vector3(deg_to_rad(float(fit.turn)), deg_to_rad(float(fit.get("yaw", 0.0))), 0.0))
 		var size := float(fit.get("size", 1.0))
-		tail.mesh = _reshaped("tail/%s/%s/%s" % [id, fit.turn, size], tail.mesh,
+		tail.mesh = _reshaped("tail/%s/%s/%s/%s" % [id, fit.turn, fit.get("yaw", 0.0), size], tail.mesh,
 			func(at: Vector3) -> Vector3: return turn * at * size, turn)
 
 
@@ -470,8 +508,9 @@ static func model_parts(model_name: String) -> Dictionary:
 			var sources := scene.find_children("*", "MeshInstance3D", true, false)
 			if scene is MeshInstance3D:
 				sources.append(scene)
+			var linear_colors: bool = model_name.begins_with("hat_") or model_name.begins_with("acc_")
 			for source: MeshInstance3D in sources:
-				parts[String(source.name)] = _merge([source], scene, Vector3.ZERO)
+				parts[String(source.name)] = _merge([source], scene, Vector3.ZERO, linear_colors)
 			scene.free()
 		_models[model_name] = parts
 	return _models[model_name]
@@ -572,7 +611,7 @@ static func _open(path: String) -> Node:
 
 ## Copies meshes into one, moved so that `pivot` becomes the origin. Vertex colours are kept, plain
 ## material colours become vertex colours, all in a single surface; a surface with a texture stays separate and keeps its material.
-static func _merge(sources: Array, scene: Node, pivot: Vector3) -> ArrayMesh:
+static func _merge(sources: Array, scene: Node, pivot: Vector3, linear_colors: bool = false) -> ArrayMesh:
 	var plain := _empty_arrays()
 	var result := ArrayMesh.new()
 	for source: MeshInstance3D in sources:
@@ -595,6 +634,9 @@ static func _merge(sources: Array, scene: Node, pivot: Vector3) -> ArrayMesh:
 			var colors := PackedColorArray()
 			if arrays[Mesh.ARRAY_COLOR] != null:
 				colors = arrays[Mesh.ARRAY_COLOR]
+				if linear_colors:
+					for i: int in colors.size():
+						colors[i] = colors[i].linear_to_srgb()
 			else:
 				colors.resize(vertices.size())
 				colors.fill(material.albedo_color if material else Color.WHITE)

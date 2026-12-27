@@ -1,0 +1,8 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Floating gold circlet with five raised five-point stars.
+def star(r) = extrude2d([(r*(1 if i%2==0 else 0.51)*sin(pi*i/5),r*(1 if i%2==0 else 0.51)*cos(pi*i/5)) for i in range(10)],-0.016,0.016,plane="xz") | flat()
+Hat = torus(0.295,0.027,segs=16,rings=4) | scale(1,0.8,1) | move(0,0,0.106) | mat("gold",color=(0.96,0.60,0.045)) | smooth(40)
+Hat_stars = [star(r) | rot(tilt,0,0) | move(0,d,z) | rot(0,0,a) for (a,r,d,z,tilt) in [(0,0.105,0.243,0.118,18),(-68,0.083,0.289,0.13,15),(68,0.083,0.289,0.13,15),(-139,0.086,0.259,0.124,15),(139,0.086,0.259,0.124,15)]] | mat("yellow",color=(1,0.79,0.093))

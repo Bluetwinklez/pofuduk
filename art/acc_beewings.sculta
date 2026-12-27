@@ -1,0 +1,15 @@
+# Pale blue solid wings with blue ribs and a gold-and-brown bee body.
+# Neck origin. +Y faces the animal's front and +Z is up.
+def ring(p,x,z,k) = [(x+(a-x)*k,z+(b-z)*k) for (a,b) in p]
+def edge(p,x,z,d,s) = loft([(d-0.018,ring(p,x,z,0.92)),(d,p),(d+0.038,ring(p,x,z,0.88))]) | rot(90,0,0) | rot(0,0,-7) | move(0.048,0.004,0) | scale(s,1,1)
+_upper = [(0.047,0.016),(0.103,0.133),(0.304,0.31),(0.415,0.32),(0.516,0.196),(0.476,0.108),(0.206,-0.013)]
+_lower = [(0.053,-0.011),(0.210,-0.007),(0.418,-0.106),(0.427,-0.173),(0.380,-0.227),(0.302,-0.237),(0.099,-0.095)]
+Acc = [edge(_upper,0.287,0.142,0.406,s) for s in [-1,1]] | mat("ice",color=(0.68,0.90,0.94))
+Acc_lower = [edge(_lower,0.258,-0.105,0.391,s) for s in [-1,1]] | mat("ice",color=(0.68,0.90,0.94))
+def vein(p,s) = tube(p,r=0.009,segs=3) | rot(0,0,-7) | move(0.048,0.004,0) | scale(s,1,1)
+Acc_ribs = [vein([(0.105,-0.431,0.068),(0.294,-0.447,0.146),(0.451,-0.437,0.221)],s) for s in [-1,1]] | mat("sky",color=(0.33,0.66,0.73))
+Acc_forks = [vein([(0.294,-0.443,0.146),(0.339,-0.434,0.277)],s) for s in [-1,1]] | mat("sky",color=(0.33,0.66,0.73))
+def bee(p) = revolve(p,segs=7) | scale(1,0.83,1) | move(0,-0.423,-0.024)
+Acc_gold = bee([(0,-0.179),(0.068,-0.120),(0.091,-0.033),(0.084,0.050),(0.048,0.105),(0,0.127)]) | mat("gold",color=(1,0.75,0.11))
+Acc_bands = [bee([(0,a),(r,a),(t,b),(0,b)]) for (a,r,b,t) in [(-0.118,0.073,-0.083,0.084),(-0.031,0.096,0.014,0.092)]] | mat("cocoa",color=(0.34,0.19,0.11))
+Acc_saddle = box(0.132,0.231,0.061,at=(0,-0.283,-0.142)) | mat("cocoa",color=(0.46,0.29,0.15))

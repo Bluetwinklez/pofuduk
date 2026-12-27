@@ -1,0 +1,13 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def orb(x,y,z,n=8,m=5) = sphere(1,segs=n,rings=m) | scale(x,y,z)
+def facet(x,y,z) = icosphere(1,subdiv=0) | scale(x,y,z) | flat()
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Turquoise teapot with a face-facing recess, curved spout and open handle.
+Hat = brim([(0,0.205),(0.144,0.19),(0.208,0.138),(0.236,0),(0.263,0),(0.302,0.114),(0.285,0.207),(0.187,0.28),(0,0.28)],10,0.87) | cut(orb(0.188,0.117,0.121,7,4) | move(0,0.245,-0.029)) | decimate(ratio=0.85) | mat("jade",color=(0.075,0.67,0.65)) | flat()
+Hat_lid = brim([(0,0.254),(0.199,0.254),(0.205,0.283),(0,0.298)],9,0.88) | mat("cream",color=(1,0.875,0.59))
+Hat_lidtop = brim([(0,0.28),(0.176,0.28),(0.145,0.32),(0,0.351)],9,0.90) | mat("jade",color=(0.125,0.73,0.70)) | flat()
+Hat_knob = facet(0.055,0.054,0.052) | move(0,0,0.38) | mat("coral",color=(1,0.34,0.26))
+Hat_spout = revolve([(0.064,0),(0.097,0),(0.073,0.125),(0.044,0.247),(0.028,0.247),(0.052,0.082),(0.064,0)],segs=6) | rot(0,-51,4) | move(-0.217,0.022,0.109) | mat("jade",color=(0.075,0.67,0.65)) | smooth(27)
+Hat_handle = sweep(oval(0.033,0.031,5),[(0.231,-0.012,0.228),(0.355,-0.009,0.268),(0.415,-0.010,0.229),(0.421,-0.008,0.15),(0.387,-0.003,0.087),(0.269,0,0.048)],up=(0,1,0)) | mat("jade",color=(0.075,0.67,0.65)) | smooth(27)

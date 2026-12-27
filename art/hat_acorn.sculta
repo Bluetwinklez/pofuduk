@@ -1,0 +1,12 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+def leaf(l,w,t) = loft([(0,oval(0.006,0.006,4)), (l*0.26,oval(w*0.86,t,4)), (l*0.60,oval(w,t*0.85,4)), (l,[(0.001*cos(pi*i/2),-t*0.75+0.001*sin(pi*i/2)) for i in range(4)])]) | flat()
+
+# Faceted brown acorn cap with a bent twig and green leaf.
+Hat = brim([(0,0.206),(0.15,0.183),(0.223,0.056),(0.238,0),(0.269,0),(0.288,0.089),(0.232,0.227),(0.129,0.297),(0,0.326)],9,0.89) | mat("acorn",color=(0.63,0.34,0.16)) | flat()
+Hat_lip = brim([(0.232,0.001),(0.275,0.001),(0.290,0.031),(0.282,0.058),(0.232,0.001)],8,0.895) | mat("wood",color=(0.50,0.237,0.099))
+def scalelet(w,h) = loft([(0,[(w,0),(0,h),(-w,0),(0,-h)]),(0.010,oval(0.003,0.008,4))])
+Hat_scales = [scalelet(0.056,0.049) | rot(-68,0,0) | move(0,r,z) | rot(0,0,a) for (r,z,a) in [(0.253,0.098,-53),(0.256,0.105,0),(0.253,0.098,53),(0.230,0.188,-28),(0.230,0.188,28),(0.170,0.257,0),(0.251,0.103,126),(0.251,0.103,233)]] | mat("nut",color=(0.74,0.44,0.235)) | flat()
+Hat_twig = sweep(oval(0.031,0.027,6),[(-0.038,-0.005,0.304),(-0.027,0,0.369),(0.007,0.009,0.431),(0.044,0.009,0.453)],scales=[1.1,1,0.87,0.75],up=(0,1,0)) | mat("twig",color=(0.52,0.255,0.117)) | flat()
+Hat_leaf = leaf(0.203,0.060,0.021) | rot(-8,103,-2) | move(-0.009,0.023,0.385) | mat("leaf",color=(0.37,0.66,0.13))

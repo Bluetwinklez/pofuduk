@@ -1,0 +1,10 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def orb(x,y,z,n=8,m=5) = sphere(1,segs=n,rings=m) | scale(x,y,z)
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Basalt crater with orange lava runs and a cream steam plume.
+Hat = brim([(0,0.207),(0.151,0.172),(0.233,0),(0.272,0),(0.313,0.031),(0.224,0.147),(0.135,0.283),(0.096,0.259),(0,0.232)],8,0.88) | mat("basalt",color=(0.35,0.37,0.41)) | flat()
+Hat_lava = brim([(0.095,0.247),(0.147,0.254),(0.163,0.282),(0.131,0.306),(0.090,0.294),(0.095,0.247)],6,0.89) | mat("orange",color=(1,0.47,0.041)) | flat()
+Hat_flows = [sweep(oval(0.036,0.025,4),[(0,0.126,0.279),(u*0.017,0.178,0.203),(u*0.013,0.247,0.113-d)],scales=[1,0.91,0.54],up=(1,0,0)) | rot(0,0,a) for (a,u,d) in [(-57,1,0.007),(2,-1,0.022),(63,1,0.003),(170,-1,0.005)]] | mat("orange",color=(1,0.39,0.029)) | smooth(28)
+Hat_steam = [orb(x,y,z,6,3) | flat() | move(dx,dy,dz) for (x,y,z,dx,dy,dz) in [(0.037,0.033,0.077,0.008,-0.023,0.345),(0.066,0.056,0.067,0.059,-0.026,0.419),(0.085,0.064,0.083,0.115,-0.02,0.461)]] | mat("steam",color=(1,0.924,0.742))

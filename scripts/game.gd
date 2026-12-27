@@ -966,6 +966,9 @@ func wear_catalog_entry(id: String) -> Dictionary:
 	return {}
 
 
+var _wear_seen: Dictionary = {}
+
+
 func wear_entry(slot: String, id: String) -> Dictionary:
 	if slot not in WEAR_SLOTS:
 		return {}
@@ -1002,8 +1005,11 @@ func wear_from_number(slot: String, number: int) -> String:
 func _wear_ready(entry: Dictionary) -> bool:
 	if entry.get("earned", false):
 		return true  # The album's two pieces are built in code.
-	var prefix: String = "hat" if entry.slot == "head" else "acc"
-	return ResourceLoader.exists("res://models/%s_%s.glb" % [prefix, entry.id], "PackedScene")
+	if not _wear_seen.has(entry.id):
+		# Asked many times over by the wardrobe; the files do not come or go while the game runs.
+		var prefix: String = "hat" if entry.slot == "head" else "acc"
+		_wear_seen[entry.id] = ResourceLoader.exists("res://models/%s_%s.glb" % [prefix, entry.id], "PackedScene")
+	return _wear_seen[entry.id]
 
 
 func owns_wear(slot: String, id: String) -> bool:

@@ -1,0 +1,12 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+def leaf(l,w,t) = loft([(0,oval(0.006,0.006,4)), (l*0.26,oval(w*0.86,t,4)), (l*0.60,oval(w,t*0.85,4)), (l,[(0.001*cos(pi*i/2),-t*0.75+0.001*sin(pi*i/2)) for i in range(4)])]) | flat()
+
+# Coral pot with a two-leaf sprout.
+Hat = brim([(0,0.182),(0.165,0.156),(0.232,0),(0.255,0),(0.271,0.036),(0.310,0.205),(0,0.207)],12,0.91) | mat("clay",color=(0.94, 0.22, 0.15)) | flat()
+Hat_rim = brim([(0.278,0.181),(0.308,0.168),(0.338,0.186),(0.338,0.232),(0.313,0.253),(0.278,0.243),(0.278,0.181)],10,0.91) | mat("rim",color=(1, 0.34, 0.24)) | smooth(20)
+Hat_earth = brim([(0,0.192),(0.275,0.192),(0.287,0.219),(0,0.232)],10,0.91) | mat("earth",color=(0.51, 0.158, 0.088)) | flat()
+Hat_stem = sweep(oval(0.024,0.025,6),[(0,0,0.216),(-0.009,0.006,0.315),(0.011,0.004,0.378)],scales=[1,0.89,0.74]) | mat("stem",color=(0.42,0.66,0.085))
+Hat_leaf_right = leaf(0.232,0.073,0.029) | rot(12,55,0) | move(0.002,0,0.352) | mat("lime",color=(0.66,0.86,0.09))
+Hat_leaf_left = leaf(0.206,0.073,0.027) | rot(5,-62,3) | move(0.001,0.008,0.348) | mat("sprout",color=(0.52,0.76,0.045))

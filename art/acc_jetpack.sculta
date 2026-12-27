@@ -1,0 +1,12 @@
+# A toy rocket with a blue porthole, red fins and a sculpted flame.
+# Neck origin. +Y faces the animal's front and +Z is up.
+def fin(a) = extrude2d([(0.076,-0.072),(0.153,-0.13),(0.187,-0.225),(0.177,-0.273),(0.125,-0.255),(0.079,-0.208)],-0.023,0.023,plane="xz") | rot(0,0,a) | move(0,-0.392,0)
+Acc = revolve([(0,-0.225),(0.077,-0.225),(0.107,-0.18),(0.125,-0.11),(0.119,0.05),(0.111,0.116),(0,0.117)],segs=8) | move(0,-0.392,0) | mat("porcelain",color=(0.98,0.94,0.85))
+Acc_nose = revolve([(0,0.105),(0.114,0.108),(0.092,0.157),(0.055,0.205),(0,0.243)],segs=8) | move(0,-0.392,0) | mat("red",color=(0.99,0.23,0.25))
+Acc_fins = [fin(a) for a in [0,180,270]] | mat("red",color=(0.96,0.22,0.25))
+Acc_frame = revolve([(0,0.491),(0.069,0.495),(0.082,0.513),(0.072,0.54),(0,0.55)],segs=8) | rot(90,0,0) | move(0,0,0.032) | mat("steel",color=(0.27,0.39,0.47))
+Acc_glass = revolve([(0,0.54),(0.063,0.547),(0.052,0.568),(0,0.578)],segs=8) | rot(90,0,0) | move(0,0,0.032) | mat("blue",color=(0.14,0.72,0.93))
+Acc_nozzle = revolve([(0,-0.258),(0.074,-0.258),(0.084,-0.208),(0,-0.207)],segs=8) | move(0,-0.392,0) | mat("graphite",color=(0.30,0.31,0.34))
+Acc_flame = revolve([(0,-0.374),(0.052,-0.306),(0.052,-0.252),(0,-0.245)],segs=7) | move(0,-0.392,0) | mat("amber",color=(1,0.63,0.12))
+Acc_flame_tip = revolve([(0,-0.38),(0.034,-0.346),(0,-0.32)],segs=6) | move(0,-0.392,0) | mat("orange",color=(1,0.39,0.075))
+Acc_saddle = box(0.125,0.181,0.077,at=(0,-0.244,-0.162)) | mat("red",color=(0.68,0.17,0.20))

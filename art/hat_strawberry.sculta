@@ -1,0 +1,10 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+def leaf(l,w,t) = loft([(0,oval(0.006,0.006,4)), (l*0.26,oval(w*0.86,t,4)), (l*0.60,oval(w,t*0.85,4)), (l,[(0.001*cos(pi*i/2),-t*0.75+0.001*sin(pi*i/2)) for i in range(4)])]) | flat()
+
+# Scarlet berry, golden seeds and a green leafy crown.
+Hat = brim([(0,0.29),(0.149,0.263),(0.234,0.068),(0.245,0),(0.276,0),(0.293,0.071),(0.276,0.183),(0.195,0.299),(0,0.346)],10,0.88) | mat("scarlet",color=(0.98,0.185,0.20)) | flat()
+Hat_calyx = [leaf(0.185,0.061,0.021) | rot(0,111,0) | move(0.019,0,0.335) | rot(0,0,a) for a in [18,90,162,234,306]] | mat("leaf",color=(0.51,0.76,0.047))
+Hat_stem = cyl(0.032,0.079,segs=6) | rot(0,16,0) | move(0,0,0.335) | mat("stem",color=(0.38,0.62,0.04))
+Hat_seeds = [extrude2d([(0,0.031),(0.023,0.002),(0,-0.029),(-0.023,0.002)],-0.016,0.009,plane="xz") | rot(-14,0,0) | move(0,t,z) | rot(0,0,a) for (a,t,z) in [(-75,0.258,0.119),(-35,0.249,0.207),(4,0.266,0.104),(45,0.249,0.195),(85,0.261,0.112),(136,0.242,0.201),(193,0.260,0.12),(241,0.249,0.198)]] | mat("seed",color=(1,0.79,0.25))

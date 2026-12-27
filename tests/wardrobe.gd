@@ -102,12 +102,12 @@ func _test_saves() -> void:
 	Game._apply_save_data({"acc": "scarf"})
 	_check(Game.wear_id("neck") == "scarf", "legacy scarf migrates to neck")
 	Game.set_wear("head", "cap")
-	Game.set_wear("head", "astronaut")
+	Game.set_wear("head", "no_such_hat")
 	Game.set_wear("back", "glasses")
 	Game.set_wear("tail", "cape")
 	_check(Game.wear_id("head") == "cap" and Game.wear_id("back") == "" and Game.wear_id("tail") == ""
-		and Game.wear_list("tail").is_empty() and Game.wear_entry("head", "astronaut").is_empty(),
-		"missing model, wrong slot and unknown slot cannot be worn")
+		and Game.wear_list("tail").is_empty() and Game.wear_entry("head", "no_such_hat").is_empty(),
+		"unknown id, wrong slot and unknown slot cannot be worn")
 	for slot: String in Game.WEAR_SLOTS:
 		Game.set_wear(slot, FULL[slot])
 
@@ -117,11 +117,14 @@ func _test_models() -> void:
 	var dressed: Node3D = PlayerModel.build("cat", Game.worn(), "", false)
 	_check(dressed.get_meta(&"outfit") == FULL and dressed.has_node("Head/Hat")
 		and dressed.has_node("Body/Acc"), "model keeps cap and cape")
-	for part: String in ["Head", "Body"]:
-		var bare_mesh: MeshInstance3D = plain.get_node(part)
-		var dressed_mesh: MeshInstance3D = dressed.get_node(part)
-		_check(dressed_mesh.mesh.get_faces().size() > bare_mesh.mesh.get_faces().size(),
-			"%s includes the merged wearable" % part)
+	var without_neck: Node3D = PlayerModel.build("cat", {"back": "cape"}, "", false)
+	for pair: Array in [[plain, "Head/Hat"], [without_neck, "Body/Acc"]]:
+		var single: MeshInstance3D = pair[0].get_node(pair[1])
+		var layered_mesh: MeshInstance3D = dressed.get_node(pair[1])
+		_check(layered_mesh.mesh.get_faces().size() > single.mesh.get_faces().size()
+			and layered_mesh.mesh.get_surface_count() == 1, "%s includes the merged wearable" % pair[1])
+	_check(not dressed.has_node("Head/Acc") and not dressed.has_node("Body/NeckWear"), "layers need two meshes")
+	without_neck.free()
 	plain.free()
 	dressed.free()
 	# The tail answers to the thing on the back alone, however many pieces are worn with it.
@@ -165,6 +168,11 @@ func _layout(window: Vector2i, insets: Vector4) -> void:
 		await _frames()
 		_check(_wardrobe.cell_for("") == _wardrobe.cells[0] and _wardrobe.cells[0].tooltip_text == "Yok",
 			"%s starts with Yok" % slot)
+		var sample: Button = _wardrobe.cells[1]
+		var caption: Label = sample.get_node("Caption")
+		_check(not caption.text.is_empty() and caption.text in sample.tooltip_text, "%s cell shows its name" % slot)
+		if _wardrobe._atlas:
+			_check(sample.get_child_count() == 2 and sample.get_child(1) is TextureRect, "%s cell has an atlas tile" % slot)
 		_wardrobe.cells[0].grab_focus()
 		for i: int in _wardrobe.cells.size():
 			var current: Button = _wardrobe.cells[i]

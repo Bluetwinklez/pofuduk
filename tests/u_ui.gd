@@ -267,7 +267,7 @@ func _settings() -> void:
 func _shop() -> void:
 	print("[shop]")
 	Game._set_state(Game.State.TITLE)
-	_check(Game.HATS.size() == 19 and Game.ACCS.size() == 7, "%d hats, %d accessories with the empty ones" % [Game.HATS.size(), Game.ACCS.size()])
+	_check(Game.HATS.size() == 39 and Game.ACCS.size() == 33, "%d hats, %d accessories with the empty ones" % [Game.HATS.size(), Game.ACCS.size()])
 	for item: Dictionary in Game.HATS.slice(1) + Game.ACCS.slice(1):
 		var path := "res://models/%s_%s.glb" % ["acc" if item in Game.ACCS else "hat", item.id]
 		if not ResourceLoader.exists(path) or item.price < 40 or item.price > 400:

@@ -1,0 +1,9 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def orb(x,y,z,n=8,m=5) = sphere(1,segs=n,rings=m) | scale(x,y,z)
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Bent violet cloth with a yellow cuff and hanging pompom.
+Hat = sweep(oval(0.264,0.234,10),[(0,0,0.047),(-0.016,-0.008,0.154),(0.020,0.002,0.298),(0.119,0.024,0.412),(0.241,0.062,0.392),(0.331,0.078,0.266)],scales=[1,0.85,0.61,0.43,0.26,0.12],up=(0,1,0)) | mat("violet",color=(0.36,0.17,0.68)) | flat()
+Hat_cuff = brim([(0.245,0),(0.274,0),(0.296,0.026),(0.29,0.082),(0.242,0.089),(0.245,0)],10,0.89) | mat("yellow",color=(1,0.73,0.035)) | smooth(24)
+Hat_pom = orb(0.073,0.071,0.073,7,4) | move(0.333,0.079,0.237) | mat("yellow",color=(1,0.74,0.047)) | flat()

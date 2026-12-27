@@ -1,0 +1,13 @@
+# Three bright balloons gathered into one compact back harness.
+# Neck origin. +Y faces the animal's front and +Z is up.
+def balloon(s,x,d,z,tilt) = revolve([(0,-0.137),(0.046,-0.127),(0.125,-0.056),(0.129,0.067),(0.081,0.138),(0,0.158)],segs=7) | scale(s,s*0.88,s) | rot(0,tilt,0) | move(x,-d,z)
+Acc = balloon(1.06,-0.188,0.470,0.418,-14) | mat("coral",color=(1,0.30,0.28))
+Acc_teal = balloon(1.07,0.190,0.46,0.432,14) | mat("turquoise",color=(0.04,0.77,0.74))
+Acc_gold = balloon(1.17,0.008,0.50,0.596,0) | mat("sun",color=(1,0.79,0.13))
+def tie(x,d,z) = revolve([(0,-0.021),(0.032,-0.018),(0.024,0.02),(0,0.023)],segs=5) | move(x,-d,z)
+Acc_coral_tie = tie(-0.152,0.47,0.276) | mat("coral",color=(0.94,0.24,0.25))
+Acc_teal_tie = tie(0.155,0.46,0.29) | mat("turquoise",color=(0.03,0.62,0.62))
+Acc_gold_tie = tie(0.008,0.50,0.439) | mat("sun",color=(0.98,0.68,0.08))
+Acc_stems = [tube([(0,-0.347,-0.096),(x,-d,z)],r=0.016,segs=4) for (x,d,z) in [(-0.152,0.47,0.276),(0.155,0.46,0.29),(0.008,0.50,0.439)]] | mat("cream",color=(1,0.91,0.73))
+Acc_cuff = box(0.114,0.104,0.088,at=(0,-0.343,-0.094)) | bevel(vertical,0.016) | mat("gold",color=(1,0.63,0.12))
+Acc_saddle = box(0.114,0.175,0.066,at=(0,-0.255,-0.126)) | mat("leather",color=(0.67,0.36,0.12))

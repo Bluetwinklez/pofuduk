@@ -1,0 +1,24 @@
+# A graduated strand of warm ivory pearls.
+# Metres, Z up, front +Y. Origin at the neck midpoint.
+
+_n = 16
+def a(i) = 2 * pi * i / _n
+def front(i) = (1 + cos(a(i))) / 2
+def bead(i) = 0.054 + 0.017 * front(i) ** 3
+def pearl(i) = icosphere(bead(i), subdiv=0) | scale(1, 0.98, 1.05) | rot(0, 0, 11 + 29 * i) | move(0.249 * sin(a(i)), 0.251 * cos(a(i)), 0.015 - 0.083 * front(i) ** 3)
+Acc_pearl00 = pearl(0) | mat("pearl00", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl01 = pearl(1) | mat("pearl01", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl02 = pearl(2) | mat("pearl02", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl03 = pearl(3) | mat("pearl03", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl04 = pearl(4) | mat("pearl04", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl05 = pearl(5) | mat("pearl05", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl06 = pearl(6) | mat("pearl06", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl07 = pearl(7) | mat("pearl07", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl08 = pearl(8) | mat("pearl08", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl09 = pearl(9) | mat("pearl09", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl10 = pearl(10) | mat("pearl10", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl11 = pearl(11) | mat("pearl11", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl12 = pearl(12) | mat("pearl12", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl13 = pearl(13) | mat("pearl13", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl14 = pearl(14) | mat("pearl14", color=(1, 0.94, 0.82)) | smooth(30)
+Acc_pearl15 = pearl(15) | mat("pearl15", color=(1, 0.94, 0.82)) | smooth(30)

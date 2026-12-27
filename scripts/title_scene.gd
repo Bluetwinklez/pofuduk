@@ -526,7 +526,7 @@ func _dress(at_once: bool) -> void:
 
 
 ## The player's animal with fewer parts: what never moves on its own is joined to the body and the
-## head. Left are Body, Head, ArmR (it waves) and the lids: three draw calls, not nine.
+## head. Moving wear keeps its own surface, as do the waving arm and lids.
 func _animal(id: String, wear: Dictionary) -> Node3D:
 	var node := PlayerModel.build(id, wear, "", false)
 	node.set_meta(&"wear", wear)
@@ -542,10 +542,11 @@ func _animal(id: String, wear: Dictionary) -> Node3D:
 				if limb.visible:
 					pieces.append([limb.mesh, &"", trunk.transform.affine_inverse() * limb.transform])
 				joined.append(limb)
-		for worn in trunk.get_children():
-			if worn is MeshInstance3D and worn.name != &"Lids":
-				pieces.append([worn.mesh, &"", worn.transform])
-				joined.append(worn)
+		for worn: Node in trunk.get_children():
+			if worn is MeshInstance3D and worn.name not in [&"Lids", &"Blades"] and not worn.has_meta(&"wear_rate"):
+				var piece := worn as MeshInstance3D
+				pieces.append([piece.mesh, &"", piece.transform])
+				joined.append(piece)
 		trunk.mesh = Parts.merge(pieces)
 		trunk.mesh.surface_set_material(0, PlayerModel._shared_material())
 		for limb in joined:

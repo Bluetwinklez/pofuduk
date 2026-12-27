@@ -1,0 +1,11 @@
+# Metres. The lower edge is centred at the origin. Front is +Y and up is +Z.
+def oval(rx, ry, n) = [(rx * cos(2*pi*i/n), ry * sin(2*pi*i/n)) for i in range(n)]
+def facet(x,y,z) = icosphere(1,subdiv=0) | scale(x,y,z) | flat()
+def brim(profile,n=12,d=0.9) = revolve(profile,segs=n) | scale(1,d,1) | smooth(24)
+
+# Three floppy cloth points and three gold bells.
+Hat = brim([(0,0.008),(0.251,0.008),(0.274,0.051),(0.253,0.143),(0.176,0.218),(0,0.245)],10,0.9) | mat("plum",color=(0.57,0.20,0.72)) | flat()
+Hat_cuff = brim([(0.232,0),(0.272,0),(0.296,0.023),(0.281,0.063),(0.239,0.064),(0.232,0)],9,0.91) | mat("plum",color=(0.64,0.25,0.77))
+Hat_centre = sweep(oval(0.108,0.094,6),[(0,0.017,0.13),(0.006,0.014,0.275),(0.042,0.02,0.407),(0.116,0.038,0.474),(0.179,0.048,0.438),(0.195,0.055,0.367)],scales=[1.23,1.07,0.83,0.56,0.32,0.13],up=(0,1,0)) | mat("plum",color=(0.57,0.20,0.72)) | flat()
+Hat_points = [sweep(oval(0.098,0.090,4),[(s*0.131,-0.021,0.113),(s*0.215,-0.044,0.208),(s*0.302,-0.041,0.267),(s*0.363,-0.024,0.222),(s*0.376,0.008,0.133)],scales=[1.12,1,0.76,0.51,0.18],up=(0,1,0)) for s in [-1,1]] | mat("turquoise",color=(0.016,0.68,0.70)) | flat()
+Hat_bells = [facet(r,r,r) | move(x,y,z) for (x,y,z,r) in [(-0.376,0.008,0.113,0.054),(0.376,0.008,0.113,0.054),(0.198,0.052,0.339,0.052)]] | mat("gold",color=(1,0.74,0.08))

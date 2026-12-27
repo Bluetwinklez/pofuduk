@@ -2,10 +2,11 @@ extends Node
 ## Rendering cost of the levels and the village: triangles of the whole level, and triangles and draw calls
 ## of single views along the path (both include the shadow pass). Fails when a view is over its
 ## budget. The views need a window:
-## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 6000 res://tests/q_budget.tscn
+## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 12000 res://tests/q_budget.tscn
 ## With "-- <folder>" the views are also saved as <folder>/<level>_<n>.png.
 
 const PlayerScript := preload("res://scripts/player.gd")
+const PlayerModel := preload("res://scripts/player_model.gd")
 const HubShot := preload("res://tests/h_hub_shot.gd")
 const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
 ## Per level: most triangles in the whole level, in one view, most draw calls in one view. About 5 %
@@ -32,6 +33,7 @@ const FOREST_VIEWS: Array[Array] = [
 var _fails := 0
 var _folder := ""
 var _camera: Camera3D
+var _heaviest: Dictionary = {}
 
 
 func _ready() -> void:
@@ -47,6 +49,9 @@ func _ready() -> void:
 	Game.save.neck = ""
 	Game.save.back = ""
 	Game.save.character = "chick"
+	if windowed:
+		_heaviest = _heaviest_outfit()
+		print("Packed outfit: ", _heaviest)
 	for entry in Game.LEVELS:
 		# Levels without a budget here belong to other tests.
 		if BUDGETS.has(entry.id):
@@ -84,6 +89,7 @@ func _level(entry: Dictionary, windowed: bool) -> void:
 	print("== %s: whole level %d triangles (budget %d)" % [id, total, budget[0]])
 	_check(total <= budget[0], "%s whole level" % id)
 	if windowed:
+		_set_outfit({})
 		var player: CharacterBody3D = PlayerScript.new()
 		player.transform = Game.checkpoint
 		add_child(player)
@@ -113,10 +119,43 @@ func _level(entry: Dictionary, windowed: bool) -> void:
 		print("%s worst view: %d triangles (budget %d), %d draw calls (budget %d)" % [id, worst.x, budget[1], worst.y, budget[2]])
 		_check(worst.x <= budget[1], "%s view triangles" % id)
 		_check(worst.y <= budget[2], "%s view draw calls" % id)
+		var dressed_worst := Vector2i.ZERO
+		for head_id: String in [_heaviest.get("head", ""), "propeller"]:
+			_set_outfit(_heaviest.merged({"head": head_id}, true))
+			Game.hat_changed.emit(Game.wear_id("head"))
+			for i: int in views.size():
+				var found: Vector2i = await _view(player, views[i], "%s_%s_%d" % [id, head_id, i])
+				dressed_worst = Vector2i(maxi(dressed_worst.x, found.x), maxi(dressed_worst.y, found.y))
+		print("%s dressed view: %d triangles (budget %d), %d draw calls (budget %d)" % [
+			id, dressed_worst.x, budget[1], dressed_worst.y, budget[2]])
+		_check(dressed_worst.x <= budget[1], "%s dressed view triangles" % id)
+		_check(dressed_worst.y <= budget[2], "%s dressed view draw calls" % id)
 		_camera.free()
 		player.free()
 	level.free()
 	await get_tree().process_frame
+
+
+func _heaviest_outfit() -> Dictionary:
+	var outfit: Dictionary = {}
+	for slot: String in Game.WEAR_SLOTS:
+		var largest: int = 0
+		for entry: Dictionary in Game.wear_list(slot):
+			var id: String = entry.id
+			if id.is_empty() or id in PlayerModel.HIDES.face:
+				continue
+			var prefix: String = "hat_" if slot == "head" else "acc_"
+			var mesh: Mesh = PlayerModel.model(prefix + id)
+			if mesh and mesh.get_faces().size() > largest:
+				largest = mesh.get_faces().size()
+				outfit[slot] = id
+		_check(outfit.has(slot), "packed outfit includes " + slot)
+	return outfit
+
+
+func _set_outfit(outfit: Dictionary) -> void:
+	for slot: String in Game.WEAR_SLOTS:
+		Game.save[Game.WEAR_KEYS[slot]] = outfit.get(slot, "")
 
 
 func _check(ok: bool, text: String) -> void:

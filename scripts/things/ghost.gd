@@ -457,7 +457,8 @@ static func mesh_of(animal: String, wear: Dictionary = {}) -> ArrayMesh:
 		if part.get_parent() != model:
 			var parent: Node3D = part.get_parent()
 			fit = parent.transform * fit
-		var share: float = EAR_CELL if part.name.begins_with("Ear") or part.name in [&"Hat", &"Blades", &"Acc", &"NeckWear"] else 1.0
+		var is_wear: bool = part.name in [&"Hat", &"Blades", &"Acc", &"NeckWear"]
+		var share: float = 0.34 if is_wear else (EAR_CELL if part.name.begins_with("Ear") else 1.0)
 		for surface: int in part.mesh.get_surface_count():
 			var arrays: Array = part.mesh.surface_get_arrays(surface)
 			var points: PackedVector3Array = fit * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
@@ -466,7 +467,7 @@ static func mesh_of(animal: String, wear: Dictionary = {}) -> ArrayMesh:
 				order = arrays[Mesh.ARRAY_INDEX]
 			if order.is_empty():
 				order = PackedInt32Array(range(points.size()))
-			parts.append([points, order, share])
+			parts.append([points, order, share, is_wear])
 	model.free()
 	var cell: float = CELLS.get(animal, 0.14)
 	var made: Array = _simplified(parts, cell)
@@ -501,6 +502,7 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 			shares[number] += 1
 			became.append(number)
 		var corners: PackedInt32Array = part[1]
+		var first: int = order.size()
 		for i in range(0, corners.size(), 3):
 			var a := became[corners[i]]
 			var b := became[corners[i + 1]]
@@ -518,6 +520,9 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 				order.append(a)
 				order.append(b)
 				order.append(c)
+		if bool(part[3]) and order.size() == first:
+			# Very thin pieces can collapse into a line on the coarse animal grid.
+			_keep_wear_face(part[0], corners, points, shares, order)
 	var normals := PackedVector3Array()
 	normals.resize(points.size())
 	for i in points.size():
@@ -535,3 +540,20 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = order
 	return arrays
+
+
+static func _keep_wear_face(source: PackedVector3Array, corners: PackedInt32Array,
+		points: PackedVector3Array, shares: PackedInt32Array, order: PackedInt32Array) -> void:
+	var best: int = 0
+	var area: float = 0.0
+	for i: int in range(0, corners.size(), 3):
+		var at: Vector3 = source[corners[i]]
+		var size_sq: float = (source[corners[i + 1]] - at).cross(source[corners[i + 2]] - at).length_squared()
+		if size_sq > area:
+			best = i
+			area = size_sq
+	if area > 0.0:
+		for i: int in range(best, best + 3):
+			order.append(points.size())
+			points.append(source[corners[i]])
+			shares.append(1)
