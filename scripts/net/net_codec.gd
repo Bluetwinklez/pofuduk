@@ -1,5 +1,5 @@
 extends RefCounted
-## Wire validation and little-endian encoding for relay protocol 1.
+## Wire validation and little-endian encoding for relay protocol 2.
 
 const MAX_BYTES := 256
 const MAX_NUMBER := 2147483647
@@ -175,15 +175,20 @@ static func _decode_room(msg: Dictionary) -> Dictionary:
 
 
 static func _decode_event(msg: Dictionary, stomp: bool) -> Dictionary:
-	var allowed := ["t", "s", "id", "place"] if stomp else ["t", "s", "id"]
+	var allowed := ["t", "s", "id", "place", "pc", "winner"] if stomp else ["t", "s", "id"]
 	if not _only(msg, allowed) or not integer(msg.get("s"), 0, 3) \
 			or not integer(msg.get("id"), 0, 255 if stomp else 7):
 		return {}
-	if stomp and not valid_place(msg.get("place")):
+	if stomp and (not valid_place(msg.get("place")) or not integer(msg.get("pc"), 0, 255)):
 		return {}
 	var result := {"t": msg.t, "s": int(msg.s), "id": int(msg.id)}
 	if stomp:
 		result["place"] = msg.place
+		result["pc"] = int(msg.pc)
+		if msg.has("winner"):
+			if not integer(msg.winner, 0, 3):
+				return {}
+			result["winner"] = int(msg.winner)
 	return result
 
 

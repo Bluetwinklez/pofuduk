@@ -581,8 +581,17 @@ func complete_level() -> void:
 		medal = mini(medal, 2)
 	var record := level_record()
 	var new_best: bool = record.best_time <= 0.0 or time < record.best_time
+	# Old records use best_time for both clocks. Store the solo time only when they differ.
+	var solo_time: float = record.get("ghost_time", record.best_time)
+	var new_ghost := not room_active and (solo_time <= 0.0 or time < solo_time)
+	if new_ghost:
+		solo_time = time
 	if new_best:
 		record.best_time = time
+	if solo_time != record.best_time:
+		record["ghost_time"] = solo_time
+	else:
+		record.erase("ghost_time")
 	record.best_friends = maxi(record.best_friends, friends_rescued)
 	record.medal = maxi(record.medal, medal)
 	record.done = true
@@ -602,7 +611,7 @@ func complete_level() -> void:
 	## medal: 3 gold, 2 silver, 1 bronze, 0 none.
 	level_completed.emit({
 		"time": time, "coins": coins, "friends": friends_rescued, "friends_total": friends_total,
-		"medal": medal, "best_time": record.best_time, "new_best": new_best,
+		"medal": medal, "best_time": record.best_time, "new_best": new_best, "new_ghost": new_ghost,
 		## Bit masks of STAR_*: earned in this run, held in total, earned for the first time now.
 		"stars": run_stars, "stars_best": record.stars, "new_stars": new_stars,
 	})
@@ -695,6 +704,8 @@ func level_record(id := "") -> Dictionary:
 	var stored: Variant = save.levels.get(wanted)
 	if stored is Dictionary:
 		record.best_time = float(stored.get("best_time", 0.0))
+		if stored.has("ghost_time"):
+			record["ghost_time"] = float(stored.ghost_time)
 		record.best_friends = int(stored.get("best_friends", 0))
 		record.medal = int(stored.get("medal", 0))
 		record.done = bool(stored.get("done", false))

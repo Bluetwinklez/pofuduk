@@ -60,6 +60,18 @@ func _decode(msg: Dictionary) -> Dictionary:
 
 
 func _test_control() -> void:
+	var hit := {"t": "stomp", "s": 1, "id": 5, "place": "meadow", "pc": 255}
+	_check(_decode(hit) == hit, "request preserves pc")
+	hit["winner"] = 2
+	_check(_decode(hit) == hit, "decision preserves winner")
+	hit.winner = 4
+	_check(_decode(hit).is_empty(), "invalid winner rejected")
+	hit.erase("winner")
+	for invalid: Variant in [-1, 256, 0.5, true, "1"]:
+		hit.pc = invalid
+		_check(_decode(hit).is_empty(), "invalid stomp counter rejected")
+	hit.erase("pc")
+	_check(_decode(hit).is_empty(), "missing stomp counter rejected")
 	var row := [0, 19, 5, 255, 255, 255, 255, 63, 1]
 	var roster := {"t": "room", "code": "BCDF", "place": "0123456789abcdef", "host": 0,
 		"pc": 255, "p": [row, [1, 19, 5, 255, 255, 255, 255, 63, 1],

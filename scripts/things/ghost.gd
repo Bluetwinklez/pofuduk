@@ -2,7 +2,7 @@ extends MeshInstance3D
 ## The ghost: a see-through copy of the animal that runs the player's own best run of a level.
 ## Child of the Game autoload, which makes it. It records every run (place, facing and a simple pose
 ## RATE times per second of the level clock) and keeps the recording when Game says that the run is
-## a new best time, so whatever counts for the best time counts here. In the next run of that level
+## a new solo best time. In the next run of that level
 ## it follows the level clock, and so stops in the pause and slows down with the game speed.
 ## It is only a picture: no body, no shadow, no sound. One draw call, at most MAX_TRIANGLES.
 ##
@@ -193,7 +193,7 @@ static func _pose_of(player: Node3D) -> int:
 
 
 func _on_level_completed(stats: Dictionary) -> void:
-	if Game.room_active or stats.get("brave", false) or not stats.new_best:
+	if Game.room_active or stats.get("brave", false) or not stats.get("new_ghost", stats.new_best):
 		return
 	if _recording and is_instance_valid(Game.player):
 		var place: Transform3D = Game.player.global_transform
@@ -243,7 +243,8 @@ static func _remove(path: String) -> void:
 
 ## Whether there is a recording of the best time that the save knows.
 func _find_best(level: String) -> bool:
-	var time: float = Game.level_record(level).best_time
+	var record: Dictionary = Game.level_record(level)
+	var time: float = record.get("ghost_time", record.best_time)
 	if time <= 0.0:
 		return false
 	if _best_level != level or _best.is_empty() or absf(_best.time - time) > 0.01:

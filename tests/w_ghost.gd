@@ -38,6 +38,7 @@ func _ready() -> void:
 		_test_files()
 		await _test_run()
 		await _test_not_better()
+		await _test_room_best()
 		await _test_pause_and_speed()
 		await _test_respawn_and_help()
 		await _test_nowhere_else()
@@ -55,7 +56,9 @@ func _ready() -> void:
 	Game._unsaved = false
 	Game.apply_settings()
 	for file: String in kept:
-		FileAccess.open(file, FileAccess.WRITE).store_buffer(kept[file])
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(kept[file])
+		out.close()  # a temporary stays open for a while, its last bytes are not on disk yet
 	_check(_read_all() == kept, "the files are as they were")
 	print("RESULT w_ghost: ", "ok" if _fails == 0 else "FAIL (%d)" % _fails)
 	get_tree().quit(mini(_fails, 1))
@@ -306,6 +309,32 @@ func _test_not_better() -> void:
 	_ghost._clock = Game.time
 	await _frames(10)
 	_check(not _ghost._recording and _ghost._data.size() == Ghost.MAX_SAMPLES * Ghost.SAMPLE_BYTES, "the length is limited")
+
+
+func _test_room_best() -> void:
+	await _best_run(5.0)
+	var path := Ghost.path_of("meadow")
+	var old := FileAccess.get_file_as_bytes(path)
+	var solo: float = Game.save.best_time
+	_check(not Game.save.levels.meadow.has("ghost_time"), "legacy record uses the personal best")
+	await _start()
+	Game.room_active = true
+	await _play(2.0)
+	Game.complete_level()
+	Game.room_active = false
+	var room_time: float = Game.save.best_time
+	Game._load()
+	_ghost.forget()
+	await _start()
+	_check(room_time < solo and is_equal_approx(Game.save.best_time, room_time) and _ghost._shown and
+		is_equal_approx(_ghost._best.time, solo) and FileAccess.get_file_as_bytes(path) == old,
+		"room record preserves the solo ghost across a save reload")
+	await _play(3.0)
+	Game.complete_level()
+	_ghost.forget()
+	await _start()
+	_check(is_equal_approx(Game.save.best_time, room_time) and _ghost._shown and _ghost._best.time < solo and
+		_ghost._best.time > room_time, "a faster solo run replaces the ghost while the room record stands")
 
 
 func _best_run(seconds: float, during := Callable()) -> void:

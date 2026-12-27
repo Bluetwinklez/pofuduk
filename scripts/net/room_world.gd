@@ -209,6 +209,8 @@ func _sync_beetles() -> void:
 			enemy.take_room_authority(records.get(id, {}))
 	if host and Time.get_ticks_msec() >= _next_batch:
 		_send_beetles()
+	if not host:
+		_unsent_stomps.clear()
 	for id: int in _unsent_stomps.keys():
 		if client.send_stomp(id, flow.loaded_pc):
 			_unsent_stomps.erase(id)
@@ -249,17 +251,50 @@ func _restore_beetles() -> void:
 func _local_stomp(id: int) -> bool:
 	if not Game.room_active or flow.loaded_pc != client.room.pc:
 		return false
-	_owned_defeats[id] = true
-	if not client.send_stomp(id, flow.loaded_pc):
+	if client.is_host():
+		_owned_defeats[id] = true
+	elif is_instance_valid(player):
+		var feet := player.global_transform
+		client.submit_player(flow.loaded_pc, feet.origin, feet.basis.get_euler().y, Client.pose_of(player))
+	if not client.send_stomp(id, flow.loaded_pc) and client.is_host():
 		_unsent_stomps[id] = true
 	return true
 
 
-func _stomp(_slot: int, id: int, pc: int) -> void:
-	if _loaded() and pc == flow.loaded_pc and beetles.has(id):
-		var enemy: Enemy = beetles[id]
-		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
-			enemy.room_defeat()
+func _stomp(slot: int, id: int, pc: int) -> void:
+	if not _loaded() or pc != flow.loaded_pc or not beetles.has(id):
+		return
+	var enemy: Enemy = beetles[id]
+	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
+		return
+	if client.is_host():
+		if enemy.defeated or not can_hit(client.room.contact_sample(slot), enemy):
+			return
+		if not client.send_stomp(id, pc, slot):
+			return
+	var reward := slot == client.room.you
+	enemy.confirm_room_defeat(reward)
+	if reward:
+		_owned_defeats[id] = true
+
+
+## Allow for one delayed beetle update and the guest's interpolation of its walk.
+static func can_hit(sample: Dictionary, enemy: Enemy) -> bool:
+	if sample.is_empty():
+		return false
+	var offset: Vector3 = sample.place - enemy.global_position
+	var distance := Vector2(offset.x, offset.z).length()
+	match int(sample.pose):
+		Client.Ghost.Pose.AIR:
+			return not enemy.spiky and sample.rise < -0.5 and offset.y > Enemy.HEIGHT * 0.5 \
+				and offset.y <= 1.4 and distance <= 1.7
+		Client.Ghost.Pose.ROLL, Client.Ghost.Pose.FLAT:
+			return absf(offset.y) <= 1.2 and distance <= 2.4
+		Client.Ghost.Pose.STRIKE:
+			return absf(offset.y) <= 1.5 and distance <= 2.8
+		Client.Ghost.Pose.POUND:
+			return absf(offset.y) <= 1.8 and distance <= 3.0
+	return false
 
 
 func _emote(slot: int, id: int) -> void:

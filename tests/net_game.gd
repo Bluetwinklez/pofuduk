@@ -5,6 +5,8 @@ const Net := preload("res://scripts/net/net.gd")
 const World := preload("res://scripts/net/room_world.gd")
 const Enemy := preload("res://scripts/things/enemy.gd")
 const Loot := preload("res://scripts/things/coin_loot.gd")
+const Treasure := preload("res://scripts/things/treasure.gd")
+const Goal := preload("res://scripts/things/goal.gd")
 const Budget := preload("res://scripts/net/room_budget.gd")
 const Views := preload("res://tests/q_budget.gd")
 const HubViews := preload("res://tests/h_hub_shot.gd")
@@ -239,7 +241,7 @@ func _check_view(place: String) -> void:
 
 func _check_stomps(host: Net) -> void:
 	var world := _world()
-	if not _check(world.beetles.size() >= 3, "test level has beetles"):
+	if not _check(world.beetles.size() >= 4, "test level has beetles"):
 		return
 	var other: Enemy = world.beetles[0]
 	var own: Enemy = world.beetles[1]
@@ -248,12 +250,17 @@ func _check_stomps(host: Net) -> void:
 	host.send_stomp(0, host.room.pc)
 	_check(await _wait(func() -> bool: return other.defeated), "guest applies host stomp")
 	_check(_loot_count(world.level) == loot_before and Game.save == saved, "remote stomp earns no local loot or progress")
-	# Both hit it in the same moment: the host's claim is already on its way.
-	host.send_stomp(1, host.room.pc)
+	# The peer has no simulated world. Hold its decision until after the local reaction.
 	own.hit(Game.player, &"pound")
 	own.hit(Game.player, &"pound")
+	_check(not own.defeated and not own._look.visible and _loot_count(world.level) == loot_before,
+		"immediate response without speculative loot")
 	_check(await _wait(func() -> bool: return _stomps.has(1)), "guest stomp reaches host")
-	_check(own.defeated and _loot_count(world.level) == loot_before + 1, "guest earns own stomp loot")
+	host.send_stomp(1, host.room.pc, Game.net.room.you)
+	_check(await _wait(func() -> bool: return own.defeated and _loot_count(world.level) == loot_before + 1),
+		"guest earns own stomp loot")
+	world._stomp(Game.net.room.you, 1, host.room.pc)
+	_check(_loot_count(world.level) == loot_before + 1, "repeated confirmation gives no second coin")
 	_check(await _wait(func() -> bool: return Game.bank() == int(saved.bank) + 1), "loot goes to own wallet")
 	Game._save()
 	var written: Variant = Game._read_save(Game.SAVE_PATH)
@@ -262,6 +269,20 @@ func _check_stomps(host: Net) -> void:
 	await _frames(30)
 	_check(own.defeated and own.collision_layer == 0 and _loot_count(world.level) <= loot_before + 1 \
 		and Game.bank() == int(saved.bank) + 1, "a double hit gives one reward and no stuck beetle")
+	# A simultaneous host hit wins before the guest request arrives.
+	var contested: Enemy = world.beetles[2]
+	host.send_stomp(2, host.room.pc)
+	contested.hit(Game.player, &"pound")
+	_check(await _wait(func() -> bool: return contested._prediction_until == 0 and contested.defeated),
+		"host decision settles the simultaneous hit")
+	_check(not contested._room_local_defeat and Game.bank() == int(saved.bank) + 1 and
+		_loot_count(world.level) <= loot_before, "losing guest earns no second reward")
+	var rejected: Enemy = world.beetles[4]
+	rejected.hit(Game.player, &"roll")
+	rejected._prediction_until = Time.get_ticks_msec()
+	await _frames(2)
+	_check(not rejected.defeated and rejected._look.visible and rejected.collision_layer == Game.ENEMY
+		and not rejected._room_local_defeat, "unconfirmed hit restores the beetle without loot")
 	var dance: CanvasLayer = _main().get_node("DanceHud")
 	dance.button.show()
 	dance.toggle()
@@ -276,11 +297,11 @@ func _loot_count(level: Node) -> int:
 
 func _check_handoff_and_leave(host: Net) -> void:
 	var world := _world()
-	var beetle: Enemy = world.beetles.get(2)
+	var beetle: Enemy = world.beetles.get(3)
 	if not is_instance_valid(beetle):
 		_check(false, "handoff beetle exists")
 		return
-	var record := beetle.room_record(2)
+	var record := beetle.room_record(3)
 	var xz: Vector2 = record.xz
 	record.xz = xz + Vector2(0.5, 0)
 	host.submit_beetles(host.room.pc, [record])
@@ -301,6 +322,10 @@ func _check_handoff_and_leave(host: Net) -> void:
 	Game.set_paused(false)
 	await _frames(20)
 	_check(Vector2(body.velocity.x, body.velocity.z).length() < 0.5 and not Input.is_action_pressed("move_forward"), "no input stays stuck")
+	await _check_paused_contacts(body)
+	body.set_physics_process(true)
+	body.global_position = Game.checkpoint.origin
+	body.reset_physics_interpolation()
 	Game.set_paused(true)
 	var hud: CanvasLayer = _main().get_node("Hud")
 	hud.pause_room_leave.pressed.emit()
@@ -311,6 +336,35 @@ func _check_handoff_and_leave(host: Net) -> void:
 	var remote_defeat: Enemy = world.beetles[0]
 	_check(not remote_defeat.defeated and not remote_defeat._room_puppet, "shared defeat is cleared in solo play")
 	Game.set_paused(false)
+
+
+func _check_paused_contacts(body: CharacterBody3D) -> void:
+	var start := Vector3(0, 50, 0)
+	var treasure := Treasure.new()
+	var goal := Goal.new()
+	treasure.position = start
+	goal.position = start + Vector3.RIGHT * 10.0
+	add_child(treasure)
+	add_child(goal)
+	body.set_physics_process(false)
+	Game.set_paused(true)
+	body.global_position = treasure.global_position
+	await _frames(3)
+	_check(treasure.overlaps_body(body) and not treasure._taken, "paused entry waits for resume")
+	body.global_position = goal.global_position
+	await _frames(3)
+	_check(goal.overlaps_body(body) and Game.state == Game.State.PAUSED, "paused goal does not finish")
+	Game.set_paused(false)
+	await _frames(1)
+	_check(not treasure._taken and Game.state == Game.State.WON, "resume finishes only the overlapping goal")
+	goal.free()
+	Game._set_state(Game.State.PLAYING)
+	Game.set_paused(true)
+	body.global_position = treasure.global_position
+	await _frames(3)
+	Game.set_paused(false)
+	_check(treasure._taken and Game.has_treasure("meadow", treasure.index), "resume collects overlapping treasure")
+	treasure.free()
 
 
 func _check_late_join() -> void:

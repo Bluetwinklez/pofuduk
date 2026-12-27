@@ -2,7 +2,7 @@
 
 This document defines the complete wire protocol for the multiplayer WebSocket relay so a client can be implemented from this file alone.
 
-- Protocol version: `1` (carried in `hello.proto`)
+- Protocol version: `2` (carried in `hello.proto`)
 - Transport: WebSocket (RFC 6455, version 13)
 - TLS: Production builds (web and iOS) use `wss://`. Local testing uses `ws://127.0.0.1:8765`.
 - Extensions: None negotiated (`RSV1`, `RSV2`, `RSV3` must all be `0`).
@@ -101,12 +101,12 @@ No free-text field exists anywhere in the protocol. Client-to-server JSON object
    - The relay checks every `250 ms`, so a change can come up to that much after the time named.
    - A player who was replaced **does not get the role back** when it returns; it is an ordinary player until the current host is replaced by the same rules.
    - Every change is announced with `room` and then `host`. A client in a room **must send something at least once a second** (the player state at `10 / s` does this), also while it is alone or standing still.
-   - **Taking over beetles**: the relay stores no beetle data. Every client keeps, for each beetle id, the last record received for the current `pc`. A client that becomes host continues simulating from those records (a beetle it has no record of starts from the place's normal start). From then on it sends batches, which the others apply.
+   - **Taking over beetles**: the relay remembers confirmed ids for deduplication. Every client keeps, for each beetle id, the last record received for the current `pc`. A client that becomes host continues simulating from those records (a beetle it has no record of starts from the place's normal start). From then on it sends batches, which the others apply.
    - **Place counter `pc`**: `0` when the room is created, plus `1` for every accepted `place` (also to the same place), wrapping from `255` to `0`. It is in every `room` and `place` message and in both binary messages. A client puts the latest `pc` it received into what it sends, and ignores binary messages whose `pc` differs; the relay drops those without an error. Beetle records are forgotten when `pc` changes.
 4. **Authority**:
    - Each player owns their own progress (coins, friends, treasures, stars, medals, bosses) and saves locally.
    - The host simulates beetles and sends `0x02` beetle batches. Non-host clients render puppets.
-   - Any connected client may send `stomp`; the relay forwards it to all other players in the room.
+   - Guests request a stomp from the host. Only the host can confirm the defeat and name the winner.
    - The host changes the room's place with `place`; other players receive it, show a 5-second card, and load the new place. Late joiners read `room.place` and spawn at its first checkpoint.
 5. **Seat key & reconnect**:
    - `create` and fresh `join` return a random 64-bit `key` (16 hex chars) in the unicast `room` reply. The relay never sends a player's `key` to any other client.
@@ -129,7 +129,7 @@ Every JSON message is an object with string discriminator `"t"`.
 
 **Client -> Server** (required before `create` or `join`):
 ```json
-{ "t": "hello", "proto": 1, "build": "15.0.0", "adj": 4, "animal": 1, "wear": [3, 0, 12, 0], "trail": 2 }
+{ "t": "hello", "proto": 2, "build": "15.0.0", "adj": 4, "animal": 1, "wear": [3, 0, 12, 0], "trail": 2 }
 ```
 - Required: `t` (`"hello"`), `proto` (int), `build` (string).
 - Optional: `adj` (int `0..19`, default `0`), `animal` (int `0..5`, default `0`), `wear` (int[4] `0..255`, default `[0,0,0,0]`), `trail` (int `0..63`, default `0`).
@@ -137,7 +137,7 @@ Every JSON message is an object with string discriminator `"t"`.
 
 **Server -> Client**:
 ```json
-{ "t": "hello", "ok": true, "proto": 1, "build": "15.0.0" }
+{ "t": "hello", "ok": true, "proto": 2, "build": "15.0.0" }
 ```
 
 ### 4.2 `create`
@@ -257,18 +257,18 @@ Each entry in `p` is a compact 9-element integer array to keep even a full 4-pla
 
 ### 4.8 `stomp`
 
-**Client -> Server** (any connected player in the room):
+**Guest -> Server -> Host**:
 ```json
-{ "t": "stomp", "id": 5, "place": "meadow" }
+{ "t": "stomp", "id": 5, "place": "meadow", "pc": 3 }
 ```
-- Required: `t` (`"stomp"`), `id` (int `0..255`).
-- Optional: `place` (string). If provided and different from the room's current `place`, the relay silently drops the stale stomp without returning an error.
+- Required: `t`, `id` (int `0..255`), `place` and `pc`. The relay silently drops stale requests and decisions.
+- The relay stamps `s` with the sender's slot. The host checks the guest's recent position and pose before accepting.
 
-**Server -> Client** (broadcast to all **other** connected players in the room):
+**Host -> Server -> Guests** (the relay adds `s`):
 ```json
-{ "t": "stomp", "s": 2, "id": 5, "place": "meadow" }
+{ "t": "stomp", "s": 0, "id": 5, "place": "meadow", "pc": 3, "winner": 2 }
 ```
-- `s` is stamped by the relay from the sender's actual slot; `place` is always the room's current `place`.
+- Only the host may send `winner`, the connected slot earning the reward. The relay forwards the first decision per beetle until the next place change, including a restart.
 
 ### 4.9 `host`
 
@@ -346,7 +346,7 @@ Relay behavior: checks room membership and `(length - 2) > 0 && (length - 2) % 6
 | `no_hello` | `create` or `join` sent before a valid `hello` | Send `hello` first |
 | `not_in_room` | `place`, `leave`, `emote`, `stomp`, or binary state sent outside a room | Return to lobby UI |
 | `already_in_room` | `create` or `join` sent while already in a room | Send `leave` first |
-| `not_host` | Non-host sent `place` | Only enable travel control for host |
+| `not_host` | Non-host sent `place` or a stomp decision | Only allow host travel and decisions |
 | `create_rate_limit` | Address exceeded 5 room creations in 60 s | Wait before creating again |
 | `bad_code` | Room code missing, wrong length, or invalid alphabet char | Show invalid code hint |
 | `room_not_found` | No active room matches `code` (or room already expired) | Show room-not-found hint |
@@ -403,12 +403,12 @@ Relay behavior: checks room membership and `(length - 2) > 0 && (length - 2) % 6
 `A >` is sent by A, `A <` is received by A. Text lines are JSON text frames; hex lines are binary frames. `A2` is A's new connection. Room code and keys are random in real use.
 
 ```text
-A > {"t":"hello","proto":1,"build":"15.0.0","n":1}
-A < {"t":"hello","ok":true,"proto":1,"build":"15.0.0"}
+A > {"t":"hello","proto":2,"build":"15.0.0","n":1}
+A < {"t":"hello","ok":true,"proto":2,"build":"15.0.0"}
 A > {"t":"create","place":"hub","n":2}
 A < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1]],"you":0,"key":"83383077d51cbdef"}
-B > {"t":"hello","proto":1,"build":"15.0.0","n":1}
-B < {"t":"hello","ok":true,"proto":1,"build":"15.0.0"}
+B > {"t":"hello","proto":2,"build":"15.0.0","n":1}
+B < {"t":"hello","ok":true,"proto":2,"build":"15.0.0"}
 B > {"t":"join","code":"G6DD","n":2}
 B < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]],"you":1,"key":"be65b42f683f7eb8"}
 A < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]]}

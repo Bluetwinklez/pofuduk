@@ -7,6 +7,7 @@ const Haptics := preload("res://scripts/haptics.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 
 var _egg: MeshInstance3D
+var _paused_entry := false
 
 
 func _ready() -> void:
@@ -23,6 +24,7 @@ func _ready() -> void:
 	add_child(node)
 	_build_visual()
 	body_entered.connect(_on_body_entered)
+	Game.state_changed.connect(_on_state_changed)
 
 
 func _build_visual() -> void:
@@ -55,8 +57,18 @@ func _process(delta: float) -> void:
 	_egg.position.y = 1.5 + sin(Time.get_ticks_msec() / 400.0) * 0.12
 
 
-func _on_body_entered(_body: Node3D) -> void:
+func _on_state_changed(state: int) -> void:
+	if not _paused_entry or state == Game.State.PAUSED:
+		return
+	_paused_entry = false
+	if state == Game.State.PLAYING and is_instance_valid(Game.player) and overlaps_body(Game.player):
+		# Finish after the other resume listeners have seen PLAYING.
+		_on_body_entered.call_deferred(Game.player)
+
+
+func _on_body_entered(body: Node3D) -> void:
 	if not Game.is_playing():
+		_paused_entry = Game.room_active and Game.state == Game.State.PAUSED and body == Game.player
 		return
 	Sfx.play(&"win")
 	Haptics.tap(&"goal")

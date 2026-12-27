@@ -55,7 +55,7 @@ func can_choose(place: String) -> bool:
 
 
 func valid_place(place: String) -> bool:
-	return place == Game.HUB.id or Game._level_exists(place)
+	return NetClient.Room.supports_place(place)
 
 
 func leave() -> void:
@@ -80,6 +80,7 @@ func _state_changed(next: int) -> void:
 		_set_status("Yeniden bağlanıyor…")
 	else:
 		_entered = false
+		_open_on_arrival = false
 		loaded_pc = -1
 		_clear_travel()
 		if Game.state == Game.State.PAUSED:
@@ -93,12 +94,13 @@ func _error(code: String, _request: String, _number: int) -> void:
 	var lost := status == "Yeniden bağlanıyor…"
 	_set_status(message_for(code, _entered or lost))
 	# Outside the room screen nobody sees its error page.
-	if lost and not Game.room_active and Game.state == Game.State.PLAYING:
+	if code == "unsupported_place" or (lost and not Game.room_active and Game.state == Game.State.PLAYING):
 		Game.toast.emit(status)
 
 
 static func message_for(code: String, was_in_room: bool) -> String:
 	match code:
+		"unsupported_place": return "Bu yer bu oyunda yok."
 		"bad_code", "room_not_found": return "Bu kodla oda bulunamadı."
 		"room_full": return "Bu oda dolu."
 		"version_mismatch": return "Oyunu güncelle."
@@ -117,10 +119,6 @@ func _set_status(value: String) -> void:
 
 
 func _place_changed(place: String, pc: int, _from_slot: int) -> void:
-	if not valid_place(place):
-		_set_status("Bu yer bu oyunda yok.")
-		Game.toast.emit(status)
-		return
 	var first := not _entered
 	_entered = true
 	if first and _creating and not _entered_brave and Game.state != Game.State.TITLE and scene_place == place:

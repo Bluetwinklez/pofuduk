@@ -76,6 +76,7 @@ var _room_target := Vector3.ZERO
 var _room_move := false
 var _room_positioned := false
 var _room_local_defeat := false
+var _prediction_until := 0
 var _room_hop_flag := false
 
 
@@ -159,7 +160,7 @@ static func beetle_mesh(with_spikes: bool) -> ArrayMesh:
 
 
 func _physics_process(delta: float) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
 	if is_instance_valid(_touching):
 		_check_touch(_touching)
@@ -374,20 +375,20 @@ func _on_touch_exited(body: Node3D) -> void:
 
 ## Checked on entry and on every tick while the player stays inside the zone.
 func _check_touch(player: Node3D) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
 	var from_above: bool = player.velocity.y < -0.5 and player.global_position.y > global_position.y + HEIGHT * 0.5
 	if player.is_pounding():
 		# On a spiky beetle the landing shockwave does the work.
 		if not spiky:
-			player.bounce()
 			_defeat()
+			player.bounce()
 	elif player.is_rolling() or player.get(&"attack_hit") == 3:
 		# The third hit hops: a touch before it lands must not hurt the one who strikes.
 		_defeat()
 	elif from_above and not spiky:
-		player.bounce()
 		_defeat()
+		player.bounce()
 	else:
 		player.take_hit(global_position)
 
@@ -397,9 +398,17 @@ func hit(from: Node3D, kind: StringName) -> void:
 
 
 func _defeat(slam := false) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
 	var keep := bool(room_stomp.call()) if room_stomp.is_valid() else false
+	if keep and not Game.net.is_host():
+		# Give immediate feedback while the host checks the contact. No loot yet.
+		_prediction_until = Time.get_ticks_msec() + 1250
+		collision_layer = 0
+		_look.hide()
+		Sfx.play(&"enemy")
+		Fx.defeat(self, global_position + Vector3.UP * 0.4)
+		return
 	_room_local_defeat = keep
 	defeated = true
 	_touching = null
@@ -441,6 +450,8 @@ func room_record(id: int) -> Dictionary:
 
 func apply_room_record(record: Dictionary) -> void:
 	_room_puppet = true
+	if _prediction_until > 0 and Time.get_ticks_msec() >= _prediction_until:
+		_cancel_prediction()
 	if record.is_empty() or defeated:
 		return
 	var flags: int = record.state
@@ -480,6 +491,7 @@ func _move_puppet(delta: float) -> void:
 
 
 func take_room_authority(record: Dictionary) -> void:
+	_cancel_prediction()
 	if not record.is_empty() and not _room_positioned:
 		apply_room_record(record)
 	if _room_puppet and not defeated:
@@ -492,6 +504,7 @@ func take_room_authority(record: Dictionary) -> void:
 
 
 func room_defeat() -> void:
+	_prediction_until = 0
 	if defeated:
 		return
 	defeated = true
@@ -500,12 +513,27 @@ func room_defeat() -> void:
 	_look.hide()
 
 
+func confirm_room_defeat(reward: bool) -> void:
+	room_defeat()
+	if reward and not _room_local_defeat:
+		_room_local_defeat = true
+		CoinLoot.drop(get_parent(), global_position + Vector3.UP * 0.6, 1)
+
+
+func _cancel_prediction() -> void:
+	if _prediction_until > 0:
+		_prediction_until = 0
+		collision_layer = Game.ENEMY
+		_look.show()
+
+
 func suspend_room_beetle() -> void:
 	if _room_puppet:
 		take_room_authority({})
 
 
 func leave_room_beetle(owned_defeat: bool) -> void:
+	_cancel_prediction()
 	room_stomp = Callable()
 	_room_puppet = false
 	_room_positioned = false
