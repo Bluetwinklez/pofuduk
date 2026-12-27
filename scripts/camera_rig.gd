@@ -45,6 +45,14 @@ const STEEP_AIM := deg_to_rad(5.0)  ## then the animal stands this far under the
 ## before the view arrives at a wall. A view that does not turn only asks its own.
 const LEAD_SECONDS := 0.25
 const LEAD_STEPS := 6
+## The directions ahead are fixed ones, this far apart, and each answer is kept while it is still
+## true enough. Only LEAD_ASKS new ones are asked in one
+## picture: all of them at once would be felt on a phone.
+const LEAD_BIN := deg_to_rad(10.0)
+const LEAD_ASKS := 1
+const LEAD_MOVED := 0.35  ## metres
+const LEAD_TILTED := deg_to_rad(4.0)
+const LEAD_AGE := 0.5  ## seconds
 const LEAD_FADE := 0.1  ## each step farther ahead counts this much less
 const LEAD_MOST := deg_to_rad(62.0)
 const TURN_RATE_EASE := 14.0
@@ -203,6 +211,8 @@ var _solids := {}  ## Mesh -> TriangleMesh
 var _under := DISTANCE * 2.0  ## most arm the scenery overhead allows
 var _turn := 0.0  ## radians/s of the view
 var _last_yaw := 0.0
+var _ahead_views := {}  ## number of the direction -> [pivot, pitch, distance, seconds, answer]
+var _view_time := 0.0
 var _probe := SphereShape3D.new()
 var _feeler := SphereShape3D.new()
 var _lift := 0.0  ## times LIFT, 0..LIFT_HIGH
@@ -468,6 +478,9 @@ func _update_view(delta: float) -> void:
 	pivot = start + (pivot - start) * _free_fraction(start, pivot)
 	view_pitch = _look_over(pivot, view_pitch, view_yaw, distance, delta, t)
 	var cut := delta <= 0.0 or t < 1.0 or _cut
+	_view_time += delta
+	if cut:
+		_ahead_views.clear()
 	_cut = delta <= 0.0
 	var turned := 0.0 if cut else angle_difference(_last_yaw, view_yaw) / delta
 	_turn = 0.0 if cut else lerpf(_turn, turned, 1.0 - exp(-TURN_RATE_EASE * delta))
@@ -552,9 +565,23 @@ func _make_room(pivot: Vector3, view_pitch: float, view_yaw: float, distance: fl
 	var lead := clampf(_turn * LEAD_SECONDS, -LEAD_MOST, LEAD_MOST)
 	if absf(lead) < deg_to_rad(2.0):
 		return out
-	for i in range(1, LEAD_STEPS + 1):
-		var share := 1.0 - LEAD_FADE * (i - 1)
-		var got := _from_above(pivot, view_pitch, view_yaw + lead * i / LEAD_STEPS, distance)
+	var side := signf(lead)
+	var first := floori(view_yaw * side / LEAD_BIN) + 1
+	var last := maxi(floori((view_yaw * side + absf(lead)) / LEAD_BIN), first)
+	var asks := LEAD_ASKS
+	for i in range(first, last + 1):
+		var ahead := i * LEAD_BIN - view_yaw * side
+		var share := clampf(1.0 - LEAD_FADE * (ahead / absf(lead) * LEAD_STEPS - 1.0), 0.0, 1.0)
+		var id := posmod(i * int(side), roundi(TAU / LEAD_BIN))
+		var known: Array = _ahead_views.get(id, [])
+		var good: bool = not known.is_empty() and pivot.distance_to(known[0]) < LEAD_MOVED and absf(view_pitch - known[1]) < LEAD_TILTED and absf(distance - known[2]) < LEAD_MOVED and _view_time - known[3] < LEAD_AGE
+		if not good:
+			if asks == 0:
+				continue
+			asks -= 1
+			known = [pivot, view_pitch, distance, _view_time, _from_above(pivot, view_pitch, i * LEAD_BIN * side, distance)]
+			_ahead_views[id] = known
+		var got: Vector2 = known[4]
 		out.x = maxf(out.x, got.x * share)
 		out.y = minf(out.y, lerpf(distance, got.y, share))
 	return out
