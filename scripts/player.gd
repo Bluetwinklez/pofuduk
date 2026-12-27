@@ -48,8 +48,7 @@ const ATTACK_HIT_TO := 0.24
 const DIVE_SPEED := 12.0
 const DIVE_LIFT := 4.0
 const DIVE_BURST_TIME := 0.25
-const DIVE_COOLDOWN := 0.22
-const DIVES_PER_JUMP := 2
+const DIVES_PER_JUMP := 1
 const SLIDE_TIME := 0.35
 const SLIDE_DECEL := 26.0
 const ROLL_SPEED := 11.0
@@ -132,7 +131,6 @@ var _jump_from := 0.0
 var _can_float := false  ## an ordinary jump, not yet landed
 var _super_window := 0.0
 var _dives := DIVES_PER_JUMP
-var _dive_cooldown := 0.0
 var _roll_cooldown := 0.0
 
 var _wall_normal := Vector3.ZERO
@@ -321,7 +319,6 @@ func _tick_timers(delta: float) -> void:
 	_attack_buffer = maxf(_attack_buffer - delta, 0.0)
 	_roll_buffer = maxf(_roll_buffer - delta, 0.0)
 	_super_window = maxf(_super_window - delta, 0.0)
-	_dive_cooldown = maxf(_dive_cooldown - delta, 0.0)
 	_roll_cooldown = maxf(_roll_cooldown - delta, 0.0)
 	_wall_time = maxf(_wall_time - delta, 0.0)
 	_steer_lock = maxf(_steer_lock - delta, 0.0)
@@ -406,7 +403,7 @@ func _update_normal(wish: Vector3, delta: float) -> void:
 	if _attack_buffer > 0.0:
 		if _grounded:
 			_start_attack(wish)
-		elif _dives > 0 and _dive_cooldown <= 0.0:
+		elif _dives > 0:
 			_start_dive(wish)
 	elif _roll_buffer > 0.0:
 		if _grounded:
@@ -604,7 +601,6 @@ func _update_attack(wish: Vector3, delta: float) -> void:
 func _start_dive(wish: Vector3) -> void:
 	_attack_buffer = 0.0
 	_dives -= 1
-	_dive_cooldown = DIVE_COOLDOWN
 	if _wall_sliding:
 		_heading = _wall_normal
 	else:
@@ -625,9 +621,7 @@ func _update_dive(wish: Vector3, delta: float) -> void:
 		if wish != Vector3.ZERO and wish.dot(_heading) > 0.0:
 			_heading = _heading.slerp(wish.normalized(), minf(4.0 * delta, 1.0)).normalized()
 	_strike(&"dive", _reach(0.6, 0.5), 0.75)
-	if _attack_buffer > 0.0 and _dives > 0 and _dive_cooldown <= 0.0:
-		_start_dive(wish)
-	elif _roll_buffer > 0.0:
+	if _roll_buffer > 0.0:
 		_start_pound()
 
 
@@ -755,7 +749,6 @@ func _after_move(wish: Vector3, fall_speed: float) -> void:
 		return
 	if _wall_time >= WALL_COYOTE and velocity.y < 0.0 and wish.normalized().dot(_wall_normal) < -0.3:
 		_wall_sliding = true
-		_dives = DIVES_PER_JUMP
 
 
 func _land(fall_speed: float) -> void:
@@ -814,7 +807,6 @@ func _try_ledge(wish: Vector3) -> bool:
 	velocity = Vector3.ZERO
 	_leave_ground()
 	_carry = Vector3.ZERO
-	_dives = DIVES_PER_JUMP
 	_set_move(Move.LEDGE)
 	_clear_buffers()
 	Sfx.play(&"grab")

@@ -171,8 +171,9 @@ func _main_run() -> void:
 		_check(left >= SPARE, "ball lane %d: bot left the groove %.1f s before the next ball" % [i, left])
 
 
-## Runs to the edge, jumps and dives twice, as in tests/f_forest_run.gd.
+## Runs to the edge, jumps and dives once, as in tests/f_forest_run.gd.
 func _dive_to(place: Vector3) -> bool:
+	var start_respawns := _respawns
 	for i in 240:
 		var dir := _flat(_p.global_position, place).normalized()
 		_steer(dir)
@@ -181,7 +182,7 @@ func _dive_to(place: Vector3) -> bool:
 			break
 		await _ticks(1)
 	Input.action_press("jump")
-	await _ticks(18)
+	await _ticks(22)
 	Input.action_release("jump")
 	Input.action_press("attack")
 	await _ticks(3)
@@ -190,13 +191,10 @@ func _dive_to(place: Vector3) -> bool:
 		if _p.is_on_floor():
 			break
 		_steer(_flat(_p.global_position, place).normalized())
-		if i == 14:
-			Input.action_press("attack")
-		elif i == 17:
-			Input.action_release("attack")
 		await _ticks(1)
 	_release()
-	return _p.is_on_floor() and absf(_p.global_position.y - place.y) < 0.3
+	return _respawns == start_respawns and _p.is_on_floor() and absf(_p.global_position.y - place.y) < 0.3 \
+			and _flat(_p.global_position, place).length() < 3.7
 
 
 ## Stone by stone, without a stop: the plates of the shortcut drop away behind the bot.
@@ -218,18 +216,19 @@ func _aqueduct() -> void:
 	_check(await _go(bays[0]) and await _go(bays[1]), "two jumps along the aqueduct")
 	_check(await _dive_to(bays[2]), "dive to the last arch: %s" % _p.global_position)
 	await _go(bays[2] + Vector3.LEFT * 1.6, 0.5)
-	_check(await _dive_to(bays[1] + Vector3.LEFT), "dive back: %s" % _p.global_position)
+	_check(await _dive_to(bays[1]), "dive back: %s" % _p.global_position)
 	_check(await _go(bays[0]) and await _go(LevelScript.FLOORS[3][0]), "back on the way")
 
 
 func _optional_routes() -> void:
 	await _shortcut()
 	await _aqueduct()
+	var islet: Vector3 = LevelScript.ISLANDS.islet[0]
 	await _put(Vector3(42, 6, -44))
-	_check(await _dive_to(Vector3(58.7, 6, -44)), "dive reaches the islet: %s" % _p.global_position)
+	_check(await _dive_to(islet), "dive reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(3), "cage 4 freed")
-	await _go(Vector3(57, 6, -44), 0.5)
-	_check(await _dive_to(Vector3(44, 6, -44)), "dive back to the oasis: %s" % _p.global_position)
+	await _go(islet + Vector3.LEFT * 2.3, 0.5)
+	_check(await _dive_to(Vector3(45, 6, -44)), "dive back to the oasis: %s" % _p.global_position)
 	# Ground pound beside the high block, jump at once, grab the edge, pull up.
 	await _put(Vector3(-4, 1, -45.6))
 	Input.action_press("jump")
