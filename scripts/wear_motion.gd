@@ -1,12 +1,20 @@
 extends RefCounted
-## One morph on the existing surface. Only the primary piece receives the displacement.
+## One morph on the existing surface. Each moving piece displaces only its own vertices.
 
 const RATES := {"raincloud": 6.8, "balloons": 2.6, "wings": 7.2, "butterfly": 8.6,
 	"beewings": 12.0, "starcape": 4.1, "cape": 4.1}
+const TRAVELLER_RATES := {
+	"forest_hood": 3.6, "rune_hood": 3.1,
+	"trail_wrap": 3.9, "survey_tie": 4.3, "star_pendant": 3.6,
+	"forest_pack": 3.0, "survey_satchel": 3.4, "tool_pack": 3.7, "ridge_pack": 2.7, "scroll_pack": 3.2,
+}
 
 
-static func prepare(node: MeshInstance3D, id: String, base_count: int, layered: bool) -> void:
-	if not RATES.has(id) or (id == "cape" and not layered):
+static func prepare(node: MeshInstance3D, id: String, base_count: int, layered: bool,
+		layer_id: String = "", layer_fit: Transform3D = Transform3D.IDENTITY) -> void:
+	var animate_base: bool = (RATES.has(id) and (id != "cape" or layered)) or TRAVELLER_RATES.has(id)
+	var animate_layer: bool = layered and TRAVELLER_RATES.has(layer_id)
+	if not animate_base and not animate_layer:
 		return
 	var arrays: Array = node.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -14,8 +22,11 @@ static func prepare(node: MeshInstance3D, id: String, base_count: int, layered: 
 	points = points.duplicate()
 	normals = normals.duplicate()
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	for i: int in base_count:
+	for i: int in (base_count if animate_base else 0):
 		var at: Vector3 = points[i]
+		if TRAVELLER_RATES.has(id):
+			points[i] = at + _traveller_offset(id, at)
+			continue
 		match id:
 			"raincloud":
 				if colors[i].b - colors[i].r > 0.25:
@@ -31,6 +42,11 @@ static func prepare(node: MeshInstance3D, id: String, base_count: int, layered: 
 				var hinge := Vector3(0.09 * side, 0, 0.32)
 				points[i] = hinge + turn * (at - hinge)
 				normals[i] = turn * normals[i]
+	if animate_layer:
+		var inverse: Transform3D = layer_fit.affine_inverse()
+		for i: int in range(base_count, points.size()):
+			var local: Vector3 = inverse * points[i]
+			points[i] += layer_fit.basis * _traveller_offset(layer_id, local)
 	var target: Array = []
 	target.resize(Mesh.ARRAY_MAX)
 	target[Mesh.ARRAY_VERTEX] = points
@@ -44,4 +60,21 @@ static func prepare(node: MeshInstance3D, id: String, base_count: int, layered: 
 	mesh.surface_set_material(0, node.mesh.surface_get_material(0))
 	node.mesh = mesh
 	node.extra_cull_margin = 0.12
-	node.set_meta(&"wear_rate", RATES[id])
+	var rate: float = RATES.get(id, TRAVELLER_RATES.get(id, TRAVELLER_RATES.get(layer_id, 0.0)))
+	node.set_meta(&"wear_rate", rate)
+	if TRAVELLER_RATES.has(id) or animate_layer:
+		node.set_meta(&"wear_still_when_reduced", true)
+
+
+static func _traveller_offset(id: String, at: Vector3) -> Vector3:
+	match id:
+		"forest_hood":
+			return Vector3(0.024, -0.012, 0.021) * smoothstep(0.39, 0.55, at.y)
+		"rune_hood":
+			return Vector3(-0.027, -0.029, 0.024) * smoothstep(0.44, 0.66, at.y)
+		"trail_wrap", "survey_tie":
+			return Vector3(0.017, 0.014, -0.029) * smoothstep(0.09, 0.20, -at.y)
+		"star_pendant":
+			return Vector3(0.025, 0.008, -0.011) * smoothstep(0.065, 0.18, -at.y)
+		_:
+			return Vector3(0.009, 0.018, 0.015) * smoothstep(0.26, 0.47, at.z)

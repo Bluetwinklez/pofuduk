@@ -194,7 +194,10 @@ static func build(id: String, wear: Variant = "", acc: String = "", silhouette: 
 			return Vector3(at.x, at.y + maxf(at.z - 0.20, 0.0) * 0.26, minf(at.z, 0.20) + maxf(at.z - 0.20, 0.0) * 0.18))
 	if join_wear:
 		_join_wear(hat_piece, face_piece, hat)
-		_join_wear(back_piece, neck_piece, back)
+		if back_piece:
+			_join_wear(back_piece, neck_piece, back, neck)
+		elif neck_piece:
+			_join_wear(neck_piece, null, neck)
 	_attach_lids(root, id)
 	root.set_meta(&"outfit", outfit)
 	if silhouette:
@@ -203,19 +206,21 @@ static func build(id: String, wear: Variant = "", acc: String = "", silhouette: 
 	return root
 
 
-static func _join_wear(primary: MeshInstance3D, layer: MeshInstance3D, id: String) -> void:
+static func _join_wear(primary: MeshInstance3D, layer: MeshInstance3D, id: String, layer_id: String = "") -> void:
 	if primary == null:
 		return
 	var layers: Array[Array] = [[primary.mesh, &"", Transform3D.IDENTITY]]
 	var base_mesh := primary.mesh as ArrayMesh
 	var base_count: int = base_mesh.surface_get_array_len(0)
+	var layer_fit := Transform3D.IDENTITY
 	if layer:
-		layers.append([layer.mesh, &"", primary.transform.affine_inverse() * layer.transform])
+		layer_fit = primary.transform.affine_inverse() * layer.transform
+		layers.append([layer.mesh, &"", layer_fit])
 		layer.free()
 		primary.set_meta(&"layered", true)
 		primary.mesh = Parts.merge(layers)
 		primary.mesh.surface_set_material(0, _shared_material())
-	WearMotion.prepare(primary, id, base_count, layers.size() > 1)
+	WearMotion.prepare(primary, id, base_count, layers.size() > 1, layer_id, layer_fit)
 
 
 ## Puts the hat on the animal's head, as a child of Head so that it follows every nod.
@@ -227,17 +232,20 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> MeshInstance3D
 		_hats[hat] = _load_hat(hat)
 	if _hats[hat] == null:
 		return null
-	var key: String = id + "/" + hat
-	var spot: Dictionary = WearFit.SPOTS.get(key, HAT_SPOTS.get(key, HAT_SPOTS[id]))
+	var spot: Dictionary = WearFit.spot(id, hat)
+	if spot.is_empty():
+		spot = HAT_SPOTS.get(id + "/" + hat, HAT_SPOTS[id])
 	var node := MeshInstance3D.new()
 	node.name = "Hat"
 	node.mesh = _hats[hat]
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = spot.at - head.position
 	node.rotation_degrees = spot.tilt
-	node.scale = Vector3.ONE * float(spot.size)
+	node.scale = spot.size if spot.size is Vector3 else Vector3.ONE * float(spot.size)
 	head.add_child(node)
 	var parts := model_parts("hat_" + hat)
+	if parts.has("EarPanels") and (root.has_node("EarL") or root.has_node("EarR")):
+		node.mesh = parts.Hat
 	if parts.has("Blades"):
 		node.mesh = parts.Hat
 		# Beside the hat, not under it: whoever joins the head's children gets the whole hat.
@@ -248,7 +256,7 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> MeshInstance3D
 		# No shadow of its own: the hat costs one draw call more, not two.
 		blades.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		head.add_child(blades)
-	if not hat in OPEN_HATS:
+	if hat not in OPEN_HATS and hat not in WearFit.TRAVELLER_HEAD_PIECES:
 		_make_room(root, id, head, hat)
 	return node
 
@@ -291,9 +299,8 @@ static func _attach_wear(root: Node3D, id: String, acc: String, slot: String, no
 	node.name = node_name
 	node.mesh = _wear[acc]
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var key: String = id + "/" + acc
-	if WearFit.SPOTS.has(key):
-		var spot: Dictionary = WearFit.SPOTS[key]
+	var spot: Dictionary = WearFit.spot(id, acc)
+	if not spot.is_empty():
 		node.position = spot.at - parent.position
 		node.rotation_degrees = spot.tilt
 		node.scale = spot.size
@@ -323,6 +330,8 @@ static func _fit_tail(root: Node3D, id: String, acc: String) -> void:
 	var tail := root.get_node_or_null("Tail") as MeshInstance3D
 	var key: String = id + "/" + acc
 	var fit: Dictionary = WearFit.TAILS.get(key, TAIL_FITS.get(key, {}))
+	if acc in WearFit.TRAVELLER_BACK_PIECES:
+		fit = WearFit.TRAVELLER_TAIL.get(id, {})
 	if tail == null or fit.is_empty():
 		return
 	tail.visible = not fit.get("hide", false)

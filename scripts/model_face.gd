@@ -5,6 +5,7 @@ extends Node3D
 
 const IdlePose := preload("res://scripts/things/idle_pose.gd")
 const DancePose := preload("res://scripts/things/dance_pose.gd")
+const Motion := preload("res://scripts/motion.gd")
 const BLINK_TIME := 0.11
 const PAUSE_MIN := 1.8
 const PAUSE_MAX := 4.6
@@ -118,11 +119,14 @@ func _show_current() -> void:
 
 func _process(delta: float) -> void:
 	if is_visible_in_tree() and (not _moving_wear.is_empty() or _preview_blades != null):
-		var pace: float = 0.5 if Game.setting("reduce_motion") else 1.0
+		var reduced: bool = Motion.reduced()
+		var pace: float = 0.5 if reduced else 1.0
 		_wear_phase += delta * pace
 		for piece: MeshInstance3D in _moving_wear:
 			var phase: float = _wear_phase * float(piece.get_meta(&"wear_rate"))
-			piece.set_blend_shape_value(0, (0.5 + 0.5 * sin(phase)) * pace)
+			var weight: float = 0.0 if reduced and piece.get_meta(&"wear_still_when_reduced", false) \
+				else (0.5 + 0.5 * sin(phase)) * pace
+			piece.set_blend_shape_value(0, weight)
 		if _preview_blades:
 			_preview_blades.basis = _blade_rest.basis * Basis(Vector3.UP, _wear_phase * 2.5)
 	if mood != &"":

@@ -280,6 +280,64 @@ const SPOTS := {
 	"rabbit/wings": {"at": Vector3(0, 0.455, -0.129), "tilt": Vector3(0, 0, 0), "size": Vector3(0.95, 0.9, 0.95)},
 }
 
+## Head fits leave the ears at their usual pivots. The brim sits higher on the frog.
+const TRAVELLER_HEAD := {
+	"cat": {"at": Vector3(0, 0.832, 0.008), "tilt": Vector3(4, 0, 0), "size": Vector3(1.03, 1.0, 1.04)},
+	"chick": {"at": Vector3(0, 0.815, 0.008), "tilt": Vector3(4, 0, 0), "size": Vector3(0.93, 1.02, 1.03)},
+	"fox": {"at": Vector3(0, 0.806, 0.005), "tilt": Vector3(4, 0, 0), "size": Vector3(1.03, 0.96, 0.99)},
+	"frog": {"at": Vector3(0, 0.945, 0.028), "tilt": Vector3(10, 0, 0), "size": Vector3(1.01, 0.79, 0.94)},
+	"penguin": {"at": Vector3(0, 0.846, 0.006), "tilt": Vector3(5, 0, 0), "size": Vector3(0.95, 1.0, 1.04)},
+	"rabbit": {"at": Vector3(0, 0.727, 0.002), "tilt": Vector3(4, 0, 0), "size": Vector3(0.93, 0.82, 1.0)},
+}
+const TRAVELLER_HEAD_PIECES := ["forest_hood", "work_helmet", "rune_hood"]
+const TRAVELLER_NECK_PIECES := ["trail_wrap", "survey_tie", "signal_collar", "ridge_collar", "star_pendant"]
+const TRAVELLER_BACK_PIECES := ["forest_pack", "survey_satchel", "tool_pack", "ridge_pack", "scroll_pack"]
+
+const TRAVELLER_NECK := {
+	"cat": {"at": Vector3(0, 0.454, -0.011), "tilt": Vector3(0, 0, 0), "size": Vector3(0.98, 0.95, 1.01)},
+	"chick": {"at": Vector3(0, 0.442, -0.019), "tilt": Vector3(0, 0, 0), "size": Vector3(1.12, 1.0, 1.08)},
+	"fox": {"at": Vector3(0, 0.453, -0.009), "tilt": Vector3(0, 0, 0), "size": Vector3(1.02, 0.94, 1.04)},
+	"frog": {"at": Vector3(0, 0.465, -0.015), "tilt": Vector3(0, 0, 0), "size": Vector3(1.27, 1.0, 1.18)},
+	"penguin": {"at": Vector3(0, 0.472, -0.012), "tilt": Vector3(0, 0, 0), "size": Vector3(1.18, 1.04, 1.19)},
+	"rabbit": {"at": Vector3(0, 0.409, -0.015), "tilt": Vector3(0, 0, 0), "size": Vector3(0.99, 0.89, 1.03)},
+}
+const TRAVELLER_BACK := {
+	"cat": {"at": Vector3(0, 0.599, -0.009), "tilt": Vector3(-5, 0, 0), "size": Vector3(0.94, 0.9, 0.94)},
+	"chick": {"at": Vector3(0, 0.582, 0.004), "tilt": Vector3(-4, 0, 0), "size": Vector3(1.02, 0.98, 1.0)},
+	"fox": {"at": Vector3(0, 0.631, -0.017), "tilt": Vector3(-4, 0, 0), "size": Vector3(0.93, 0.92, 0.96)},
+	"frog": {"at": Vector3(0, 0.605, 0.007), "tilt": Vector3(-4, 0, 0), "size": Vector3(1.12, 0.99, 1.1)},
+	"penguin": {"at": Vector3(0, 0.619, 0.001), "tilt": Vector3(-3, 0, 0), "size": Vector3(1.07, 0.99, 1.1)},
+	"rabbit": {"at": Vector3(0, 0.541, -0.017), "tilt": Vector3(-5, 0, 0), "size": Vector3(0.95, 0.92, 0.95)},
+}
+const TRAVELLER_TAIL := {
+	"cat": {"turn": 40.0, "yaw": 12.0, "size": 0.9, "move": Vector3(0.04, 0.0, 0.022)},
+	"fox": {"turn": 25.0, "yaw": 0.0, "size": 0.86, "move": Vector3(0, 0.049, 0.016)},
+	"rabbit": {"turn": 20.0, "size": 0.88, "move": Vector3(0, -0.054, 0.01)},
+	"chick": {"turn": 22.0, "size": 0.94, "move": Vector3(0, -0.014, 0)},
+}
+
+
+static func spot(animal: String, piece: String) -> Dictionary:
+	if piece in TRAVELLER_HEAD_PIECES and TRAVELLER_HEAD.has(animal):
+		var head: Dictionary = TRAVELLER_HEAD[animal]
+		if piece == "work_helmet":
+			# The hard peak is shallower than the soft hoods. Seat it higher on the brow.
+			var helmet: Dictionary = head.duplicate()
+			helmet.at += Vector3(0, 0.09 if animal == "frog" else 0.075, 0.025)
+			return helmet
+		if piece == "rune_hood" and animal == "chick":
+			# The round cheeks are wider than this hood: a little more room.
+			var roomy: Dictionary = head.duplicate()
+			roomy.size *= Vector3(1.14, 1.03, 1.02)
+			return roomy
+		return head
+	if piece in TRAVELLER_NECK_PIECES:
+		return TRAVELLER_NECK.get(animal, {})
+	if piece in TRAVELLER_BACK_PIECES:
+		return TRAVELLER_BACK.get(animal, {})
+	return SPOTS.get(animal + "/" + piece, {})
+
+
 const TAILS := {
 	"cat/balloons": {"turn": 28.0, "size": 0.86, "move": Vector3(0, 0, 0)},
 	"cat/basket": {"turn": 28, "yaw": 0, "size": 0.9, "move": Vector3(0, 0.04, 0)},

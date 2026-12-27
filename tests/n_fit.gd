@@ -1,6 +1,6 @@
 extends Node
 ## Do hats and wearables fit every animal?
-## Headless: every animal x hat x wearable builds, nothing leaks, hats stay above the eyes.
+## Headless: every animal x hat x wearable builds, nothing leaks, eyes stay visible.
 ##   bash tools_g.sh --headless --fixed-fps 60 --quit-after 30000 res://tests/n_fit.tscn
 ## With a window it also saves contact sheets per animal to build/shots/fit/ (look at them by eye):
 ##   bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/n_fit.tscn
@@ -113,7 +113,7 @@ func _check_catalog() -> void:
 			var slot: String = entry.slot
 			var id: String = entry.id
 			if Game.WEAR.find(entry) >= LEGACY_COUNT:
-				_expect(WearFit.SPOTS.has(animal + "/" + id), "%s %s fitted spot" % [animal, id])
+				_expect(not WearFit.spot(animal, id).is_empty(), "%s %s fitted spot" % [animal, id])
 			_check_layers(animal, {slot: id})
 		for hat: String in _ids(Game.wear_list("head")).slice(1):
 			for face: String in _ids(Game.wear_list("face")).slice(1):
@@ -128,6 +128,9 @@ func _check_catalog() -> void:
 			_check_layers(animal, heaviest.merged({"head": "propeller"}, true))
 		if animal in ["cat", "fox"]:
 			for back: String in PlayerModel.HIDES.tail:
+				_check_tail_room(animal, back)
+		if WearFit.TRAVELLER_TAIL.has(animal):
+			for back: String in WearFit.TRAVELLER_BACK_PIECES:
 				_check_tail_room(animal, back)
 	print("checked every slot and layer on six animals; heaviest open outfit: ", heaviest, " ", max_tris)
 
@@ -155,7 +158,10 @@ func _check_layers(animal: String, outfit: Dictionary) -> void:
 		var count: int = piece.mesh.get_faces().size() / 3
 		_expect(count > 0 and bounds.position.y >= -0.02 and bounds.end.y < 1.95, label + " wearable volume")
 		if i == 0 and not hid_face and hat_id != "headphones":
-			_expect(bounds.position.y >= float(PlayerModel.FACES[animal].at.y), label + " crown clears eyes")
+			if hat_id in WearFit.TRAVELLER_HEAD_PIECES:
+				_expect(_open_brow(piece, animal), label + " eyes visible from the front and both sides")
+			else:
+				_expect(bounds.position.y >= float(PlayerModel.FACES[animal].at.y), label + " crown clears eyes")
 		if i == 1:
 			_expect(bounds.position.z < float(PlayerModel.FACES[animal].at.z), label + " face sits ahead of the eyes")
 		if i == 3 and PlayerModel.HIDES.ears.has(back_id):
@@ -189,6 +195,29 @@ func _check_layers(animal: String, outfit: Dictionary) -> void:
 		_expect((tail.transform * tail.get_aabb()).position.y >= -0.01, label + " tail clears ground")
 	separate.free()
 	merged.free()
+
+
+func _open_brow(hat: MeshInstance3D, animal: String) -> bool:
+	# Hood hems can hang behind the eyes. Trace the visible part of each eye toward the camera.
+	var head := hat.get_parent() as Node3D
+	var points: PackedVector3Array = (head.transform * hat.transform) * hat.mesh.get_faces()
+	var model := head.get_parent() as Node3D
+	for path: String in ["EarL", "EarR"]:
+		var ear := model.get_node_or_null(path) as MeshInstance3D
+		if ear and _crosses(ear.transform * ear.mesh.get_faces(), points):
+			return false
+	var face: Dictionary = PlayerModel.FACES[animal]
+	var offsets: Array[Vector2] = [Vector2.ZERO, Vector2(-0.32, 0), Vector2(0.32, 0),
+		Vector2(0, 0.45), Vector2(0, -0.45)]
+	for side: float in [-1.0, 1.0]:
+		for offset: Vector2 in offsets:
+			var eye: Vector3 = face.at * Vector3(side, 1, 1) + Vector3(offset.x, offset.y, -0.02) * float(face.size)
+			for view: float in [-0.27, 0.0, 0.27]:
+				var from: Vector3 = eye + Vector3(view, 0.10, -0.65)
+				for i: int in range(0, points.size(), 3):
+					if Geometry3D.segment_intersects_triangle(from, eye, points[i], points[i + 1], points[i + 2]) != null:
+						return false
+	return true
 
 
 func _check_layer_volume(model: Node3D, neck_path: String, hat_id: String, back_id: String, label: String) -> void:

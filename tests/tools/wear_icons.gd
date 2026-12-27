@@ -4,13 +4,12 @@ extends Node
 const PlayerModel := preload("res://scripts/player_model.gd")
 const TILE := 96
 const COLUMNS := 9
-const ROWS := 8
 const OUTPUT := "res://textures/wear_icons.png"
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless" or Game.WEAR.size() != COLUMNS * ROWS:
-		push_error("The wear atlas needs a rendering window and a complete 72-piece catalog.")
+	if DisplayServer.get_name() == "headless":
+		push_error("The wear atlas needs a rendering window.")
 		get_tree().quit(1)
 		return
 	var view := SubViewport.new()
@@ -38,7 +37,8 @@ func _ready() -> void:
 	world.environment.ambient_light_color = Color.WHITE
 	world.environment.ambient_light_energy = 0.65
 	view.add_child(world)
-	var atlas: Image = Image.create_empty(TILE * COLUMNS, TILE * ROWS, false, Image.FORMAT_RGBA8)
+	var rows: int = ceili(float(Game.WEAR.size()) / COLUMNS)
+	var atlas: Image = Image.create_empty(TILE * COLUMNS, TILE * rows, false, Image.FORMAT_RGBA8)
 	for index: int in Game.WEAR.size():
 		var entry: Dictionary = Game.WEAR[index]
 		var prefix: String = "hat_" if entry.slot == "head" else "acc_"
