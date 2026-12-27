@@ -1238,7 +1238,7 @@ func _build_pause() -> void:
 		pause_room_leave = _button(navigation, "Odadan çık", Vector2(226, 88), _leave_room)
 	pause_menu_button = _button(navigation, "Ana menü", Vector2(226, 88),
 			func() -> void: _change_level(Game.level_id(), false))
-	pause_map_button = _button(navigation, "Dünya haritası", Vector2(264, 88), func() -> void: _open_overlay("map"))
+	pause_map_button = _button(navigation, "Harita", Vector2(264, 88), func() -> void: _open_overlay("map"))
 	pause_map_button.theme_type_variation = &"Continue"
 	_set_icon(pause_map_button, &"map", 36)
 	# The village has no goals and nothing to restart; its way out is the title screen.
