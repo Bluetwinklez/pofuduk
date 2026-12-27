@@ -33,6 +33,8 @@ const MODEL_ALPHA := 0.98
 const SWAY := {
 	"grass_tuft": 0.45, "flower": 0.45, "bush": 0.35, "leaf_puff": 0.35, "tree_round": 0.8, "tree_fruit": 0.8,
 	"tree_pine": 0.7, "forest_fern": 0.6, "desert_palm": 1.0, "desert_tuft": 0.45,
+	"lantern_blossom": 0.6, "lantern_pine": 0.5, "lantern_bell": 0.4,
+	"forest_tall": 0.4, "forest_twin": 0.2,
 }
 ## Ground plants with lighter tips, patchy greens and wind in waves.
 const GRASS: Array[String] = ["grass_tuft", "desert_tuft", "forest_fern"]
@@ -211,11 +213,42 @@ static func _load_model(path: String) -> ArrayMesh:
 	var scene := load(path) as PackedScene
 	if scene == null:
 		return null
+	return _model_from_scene(scene, path.get_file().get_basename())
+
+
+static func _has_vertex_colors(arrays: Array, model_name: String, material: BaseMaterial3D) -> bool:
+	# The existing boss pod ships with an older palette that the scenery loaders paint over.
+	# A replacement with the new baked material is handled like any other coloured surface.
+	if model_name == "forest_pod" and material != null and material.resource_name == "vertex":
+		return false
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	return not colors.is_empty()
+
+
+## The model tool writes COLOR_0 in linear light, as glTF asks, and the importer passes it on
+## unchanged; the scenery shader takes sRGB. Alpha is motion data and stays.
+static func _srgb_arrays(arrays: Array, material: BaseMaterial3D) -> Array:
+	if material == null or material.resource_name != "vertex_colour":
+		return arrays
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR].duplicate()
+	for i in colors.size():
+		var srgb := colors[i].linear_to_srgb()
+		srgb.a = colors[i].a
+		colors[i] = srgb
+	var out := arrays.duplicate()
+	out[Mesh.ARRAY_COLOR] = colors
+	return out
+
+
+static func _model_from_scene(scene: PackedScene, model_name: String) -> ArrayMesh:
 	var root := scene.instantiate()
+	if root == null:
+		return null
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var baked: Array[Array] = []
 	var nodes: Array[Node] = [root]
 	nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
 	for node in nodes:
@@ -228,9 +261,14 @@ static func _load_model(path: String) -> ArrayMesh:
 			xform = (above as Node3D).transform * xform
 			above = above.get_parent()
 		for surface in instance.mesh.get_surface_count():
+			var arrays := instance.mesh.surface_get_arrays(surface)
 			var mat := instance.mesh.surface_get_material(surface) as BaseMaterial3D
 			var one := ArrayMesh.new()
-			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, instance.mesh.surface_get_arrays(surface))
+			var coloured := _has_vertex_colors(arrays, model_name, mat)
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _srgb_arrays(arrays, mat) if coloured else arrays)
+			if coloured:
+				baked.append([one, &"", xform])
+				continue
 			var part := merge([[one, &"", xform]]).surface_get_arrays(0)
 			var first := verts.size()
 			verts.append_array(part[Mesh.ARRAY_VERTEX])
@@ -243,12 +281,15 @@ static func _load_model(path: String) -> ArrayMesh:
 				indices.append(index + first)
 	root.free()
 	if verts.is_empty():
-		return null
-	var model_name := path.get_file().get_basename()
+		return null if baked.is_empty() else merge(baked)
 	if model_name != "coin":  # it has a shader of its own
 		normals = soft_normals(verts, normals, indices, 64.0 if is_round(model_name) else 40.0)
 		paint_model(model_name, verts, colors)
-	return _colored_mesh(verts, normals, colors, indices)
+	var legacy := _colored_mesh(verts, normals, colors, indices)
+	if baked.is_empty():
+		return legacy
+	baked.push_front([legacy, &"", Transform3D.IDENTITY])
+	return merge(baked)
 
 
 static func is_round(model_name: String) -> bool:

@@ -1,0 +1,60 @@
+extends RefCounted
+## Visual switches and palettes. The village uses the existing hub id.
+
+const V2 := {
+	"meadow": false, "snow": false, "forest": false, "desert": false,
+	"sky": false, "lantern": false, "hub": false,
+}
+
+## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
+const ROWS := {
+	"meadow": {
+		"seed": 1501, "ground": Color("6cc24a"), "ground_shade": Color("4fa43c"), "lip": Color("b4d93e"),
+		"rock": Color("8e8a99"), "rock_base": Color("5e5a72"), "path": Color("e2b77a"), "wood": Color("9a6b43"),
+		"accent": Color("ffd23f"), "crest_tint": Color("4fa43c"), "horizon": Color("8395b5"),
+		"depth": Vector2(1.45, 4.2), "wedges": 7, "kerb_model": 0, "stone_density": 1.0,
+		"crest": Vector3(0.55, 1.3, 0.75), "far_motif": &"canopy",
+	},
+	"snow": {
+		"seed": 1502, "ground": Color("f4f8ff"), "ground_shade": Color("bfd3f2"), "lip": Color("fcfdff"),
+		"rock": Color("6fd3f0"), "rock_base": Color("3ba7db"), "path": Color("d3e3f5"), "wood": Color("8a5a3c"),
+		"accent": Color("e5484d"), "crest_tint": Color("b5e9fa"), "horizon": Color("9bb8d2"),
+		"depth": Vector2(1.25, 4.6), "wedges": 6, "kerb_model": 1, "stone_density": 0.78,
+		"crest": Vector3(0.85, 0.48, 0.06), "far_motif": &"star",
+	},
+	"forest": {
+		"seed": 1503, "ground": Color("2fa58a"), "ground_shade": Color("1e7f78"), "lip": Color("7fc89f"),
+		"rock": Color("6b4a7a"), "rock_base": Color("3d345a"), "path": Color("b8734f"), "wood": Color("99694f"),
+		"accent": Color("7cf5d0"), "crest_tint": Color("b770a8"), "horizon": Color("79769f"),
+		"depth": Vector2(1.65, 5.2), "wedges": 8, "kerb_model": 0, "stone_density": 0.9,
+		"crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
+	},
+	"desert": {
+		"seed": 1504, "ground": Color("f2c078"), "ground_shade": Color("dfab70"), "lip": Color("f8d399"),
+		"rock": Color("e08e5a"), "rock_base": Color("b9623f"), "path": Color("f5d6a6"), "wood": Color("a06d4c"),
+		"accent": Color("ffc933"), "crest_tint": Color("d6a27a"), "horizon": Color("ac8fa6"),
+		"depth": Vector2(1.9, 4.9), "wedges": 6, "kerb_model": 2, "stone_density": 0.84,
+		"crest": Vector3(1.05, 0.72, 0.43), "far_motif": &"sun",
+	},
+	"sky": {
+		"seed": 1505, "ground": Color("ffffff"), "ground_shade": Color("f3d9ec"), "lip": Color("fff9f2"),
+		"rock": Color("ede3f2"), "rock_base": Color("b9a8d6"), "path": Color("f5c6c0"), "wood": Color("b58a81"),
+		"accent": Color("ffc94d"), "crest_tint": Color("ead0ba"), "horizon": Color("b1a6ca"),
+		"depth": Vector2(1.3, 3.7), "wedges": 5, "kerb_model": 0, "stone_density": 0.86,
+		"crest": Vector3(0.86, 0.73, 0.1), "far_motif": &"roof",
+	},
+	"lantern": {
+		"seed": 1506, "ground": Color("2fa39a"), "ground_shade": Color("237870"), "lip": Color("a8a6e0"),
+		"rock": Color("7c73c8"), "rock_base": Color("4b3f8f"), "path": Color("e8c9ab"), "wood": Color("975258"),
+		"accent": Color("ffd36b"), "crest_tint": Color("cf9294"), "horizon": Color("716ca9"),
+		"depth": Vector2(1.6, 4.5), "wedges": 7, "kerb_model": 1, "stone_density": 0.94,
+		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
+	},
+	"hub": {
+		"seed": 1507, "ground": Color("e9d9b8"), "ground_shade": Color("bfac90"), "lip": Color("fff1d6"),
+		"rock": Color("a29b9f"), "rock_base": Color("6f6e83"), "path": Color("eedcb6"), "wood": Color("8a5a3c"),
+		"accent": Color("fff1d6"), "crest_tint": Color("dac3a7"), "horizon": Color("8597b4"),
+		"depth": Vector2(1.4, 4.0), "wedges": 8, "kerb_model": 2, "stone_density": 0.9,
+		"crest": Vector3(0.86, 0.68, 0.38), "far_motif": &"sails",
+	},
+}
