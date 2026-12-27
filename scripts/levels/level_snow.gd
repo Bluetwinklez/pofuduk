@@ -21,6 +21,7 @@ const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
 const CrumblePlateScript := preload("res://scripts/things/crumble_plate.gd")
 const WindColumnScript := preload("res://scripts/things/wind_column.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -247,6 +248,8 @@ var _snowfall: CPUParticles3D
 var _star: Node3D
 var _tick := 0
 var _legs: Array[PackedVector3Array] = []
+var _window_paint: StandardMaterial3D
+var _window_time := 0.0
 
 
 func _ready() -> void:
@@ -278,8 +281,18 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_star.rotate_y(delta * 0.8)
+	_flicker_windows(delta)
 	if is_instance_valid(Game.player):
 		_snowfall.global_position = Game.player.global_position + Vector3.UP * 8.0
+
+
+func _flicker_windows(delta: float) -> void:
+	var alpha := 1.0
+	if not Motion.reduced():
+		_window_time += delta
+		alpha = 0.83 + 0.11 * sin(_window_time * 2.6) + 0.06 * sin(_window_time * 6.7)
+	if _window_paint.albedo_color.a != alpha:
+		_window_paint.albedo_color.a = alpha
 
 
 func _collect_grounds() -> void:
@@ -430,6 +443,7 @@ func _build_window_light() -> void:
 	var node := MeshInstance3D.new()
 	node.name = "WindowLight"
 	node.mesh = SnowParts.window_light(places)
+	_window_paint = node.mesh.surface_get_material(0) as StandardMaterial3D
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 

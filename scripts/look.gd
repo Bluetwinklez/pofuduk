@@ -8,6 +8,7 @@ const SkyShader := preload("res://shaders/sky.gdshader")
 const CLOUDS := preload("res://textures/clouds.png")
 const CLOUD_SEA := preload("res://textures/cloud_sea.png")
 const DistanceShader := preload("res://shaders/distance.gdshader")
+const Motion := preload("res://scripts/motion.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const DETAILS := {
 	"meadow": preload("res://textures/detail_meadow.png"),
@@ -131,6 +132,7 @@ var environment: Environment
 var sun: DirectionalLight3D
 var _time := 0.0
 var _petals: CPUParticles3D
+var _cloud_paint: ShaderMaterial
 
 
 ## The place that is being built now.
@@ -213,9 +215,13 @@ func _paint_distance(level: Node, style: Dictionary) -> void:
 			paint.set_shader_parameter("sun_direction", sun.global_basis.z)
 		paint.set_shader_parameter("haze", style.fog[0])
 		if wanted == "Clouds":
+			_cloud_paint = paint
 			paint.set_shader_parameter("light_tint", style.sky.cloud_light)
 			paint.set_shader_parameter("shade_tint", (style.sky.cloud_shade as Color).lerp(style.sky.cloud_light, 0.25))
 		else:
+			if wanted == "FarIslands" and place == "hub":
+				_cloud_paint = paint
+				paint.set_shader_parameter("drift_marked_only", true)
 			paint.set_shader_parameter("light_tint", Color(1.0, 0.99, 0.94))
 			paint.set_shader_parameter("shade_tint", Color(0.72, 0.76, 0.92))
 			# Islands of a MultiMesh are one size high; the others stand at their place in the world.
@@ -289,7 +295,12 @@ func _share_material(level: Node) -> void:
 
 func _on_settings() -> void:
 	var low := int(Game.setting("quality")) == 0
-	Parts.vertex_material().shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
+	var world := Parts.vertex_material()
+	world.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
+	world.set_shader_parameter("detail_strength", PLACES[place].world.get("detail_strength", 1.0))
+	if _cloud_paint:
+		var drift := 18.0 if place == "sky" else 10.0
+		_cloud_paint.set_shader_parameter("drift_amount", drift * (0.5 if Motion.reduced() else 1.0))
 	PlayerModel._shared_material().shader = Parts.PLAIN_SHADER if low else PlayerModel.FIGURE_SHADER
 	if sun:
 		sun.light_energy = PLACES[place].sun[1] * (LOW_SUN if low else 1.0)
