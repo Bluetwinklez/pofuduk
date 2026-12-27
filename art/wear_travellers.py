@@ -20,26 +20,150 @@ def color(hex_color):
     return tuple(bytes.fromhex(hex_color)[i] / 255 for i in range(3))
 
 
-def arch(piece, panels, sections, cloth, hem, band=None):
-    """Hollow crown with two slots between its brow and the back of the cowl."""
-    angles = np.deg2rad([0, 24, 48, 80, 100, 132, 156, 180])
-    rings = [[np.array((shift + width * cos(a), base + peak * sin(a) ** profile, z))
-              for a in angles] for z, width, base, peak, shift, profile in sections]
-    inner = [[p + np.array((-0.013 * cos(a), -0.014 * sin(a), 0))
-              for p, a in zip(ring, angles)] for ring in rings]
+# Ear openings of the crowns, one per eared animal: how far the opening reaches along eight
+# directions in (arc from the lower edge, z), metres of the hat file. Measured where each animal's
+# ears cross the uncut crown at its fit in wear_fit.gd, plus 1.5 cm. Measure again if a fit moves.
+EARS = {
+    'hat_forest_hood': {
+        'cat': (0.543, 0.391, 0.097, -0.108, -0.178, -0.124, 0.09, 0.389),
+        'fox': (0.547, 0.416, 0.12, -0.107, -0.193, -0.139, 0.086, 0.391),
+        'rabbit': (0.577, 0.418, 0.06, -0.262, -0.387, -0.268, 0.055, 0.413),
+        'raccoon': (0.503, 0.38, 0.087, -0.182, -0.295, -0.201, 0.058, 0.36),
+    },
+    'hat_rune_hood': {
+        'cat': (0.514, 0.37, 0.099, -0.107, -0.182, -0.119, 0.089, 0.379),
+        'fox': (0.533, 0.376, 0.09, -0.117, -0.191, -0.113, 0.116, 0.41),
+        'rabbit': (0.579, 0.416, 0.054, -0.243, -0.354, -0.236, 0.073, 0.426),
+        'raccoon': (0.492, 0.356, 0.066, -0.178, -0.268, -0.166, 0.094, 0.374),
+    },
+    'hat_work_helmet': {
+        'cat': (0.51, 0.347, 0.071, -0.021, -0.033, -0.016, 0.111, 0.383),
+        'fox': (0.507, 0.36, 0.078, -0.02, -0.042, -0.03, 0.106, 0.378),
+        'rabbit': (0.554, 0.384, 0.045, -0.206, -0.282, -0.184, 0.081, 0.409),
+        'raccoon': (0.45, 0.326, 0.073, -0.084, -0.129, -0.089, 0.084, 0.332),
+    },
+}
+ARC = .0073  # metres of crown per degree of arch
+DIRS = [(cos(i * pi / 4), sin(i * pi / 4)) for i in range(8)]
+
+
+def clip(polygon, side):
+    """The part of a convex polygon where `side` is not negative."""
+    out = []
+    for i, a in enumerate(polygon):
+        b = polygon[(i + 1) % len(polygon)]
+        da, db = side(a), side(b)
+        if da >= 0:
+            out.append(a)
+        if da * db < 0:
+            out.append(a + (b - a) * (da / (da - db)))
+    return out if len(out) > 2 else []
+
+
+def opening(hole):
+    """The opening as a convex polygon in (arc, z)."""
+    polygon = [np.array(p, float) for p in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for (x, y), reach in zip(DIRS, hole):
+        polygon = clip(polygon, lambda p: reach - p[0] * x - p[1] * y)
+    return polygon
+
+
+def around(low, high, front, back, hole):
+    """Simple polygons covering a cell without the opening, and the opening's edges inside it."""
+    inside = clip(clip(opening(hole), lambda p: p[0] - low), lambda p: high - p[0])
+    corner = lambda s, z: np.array((s, z))
+    if not inside or max(p[0] for p in inside) - min(p[0] for p in inside) < 1e-6:
+        return [[corner(low, front), corner(high, front), corner(high, back), corner(low, back)]], []
+    left, right = min(p[0] for p in inside), max(p[0] for p in inside)
+    at_low, at_high = left - low < 1e-6, high - right < 1e-6
+    if not at_low and not at_high:
+        middle = (left + right) / 2
+        first, second = around(low, middle, front, back, hole), around(middle, high, front, back, hole)
+        return first[0] + second[0], first[1] + second[1]
+    # Walk the opening counter-clockwise from its lowest-arc, lowest-z corner.
+    count = len(inside)
+    start = min(range(count), key=lambda i: (round(inside[i][0], 6), inside[i][1]))
+    ring = [inside[(start + i) % count] for i in range(count)]
+    end = min(range(count), key=lambda i: (-round(ring[i][0], 6), ring[i][1]))
+    under = ring[:end + 1]
+    over = ring[end:] + ring[:1]
+    while len(over) > 1 and abs(over[-1][0] - over[-2][0]) < 1e-6:
+        over.pop()
+    while len(over) > 1 and abs(over[0][0] - over[1][0]) < 1e-6:
+        over.pop(0)
+    # `under` runs low to high arc, `over` high to low.
+    edges = [(a, b) for a, b in zip(ring, ring[1:] + ring[:1])
+             if not (abs(a[0] - b[0]) < 1e-6 and (abs(a[0] - low) < 1e-6 or abs(a[0] - high) < 1e-6))]
+    f0, f1, b1, b0 = corner(low, front), corner(high, front), corner(high, back), corner(low, back)
+    if at_low and at_high:
+        return [[f0, f1] + under[::-1], over[::-1] + [b1, b0]], edges
+    if at_high:
+        return [[f0, f1] + under[::-1] + over[::-1] + [b1, b0]], edges
+    return [[f0, f1, b1, b0] + over[::-1] + under[::-1]], edges
+
+
+def triangles(polygon):
+    """Ear clipping of a simple counter-clockwise polygon."""
+    def area(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    points = []
+    for p in polygon:
+        if not points or not np.allclose(points[-1], p, atol=1e-7):
+            points.append(p)
+    if np.allclose(points[0], points[-1], atol=1e-7):
+        points.pop()
+    while len(points) > 2:
+        count = len(points)
+        for i in range(count):
+            a, b, c = points[i - 1], points[i], points[(i + 1) % count]
+            if area(a, b, c) <= 1e-10:
+                continue
+            others = [p for p in points if not any(np.allclose(p, q, atol=1e-7) for q in (a, b, c))]
+            if any(area(a, b, p) >= -1e-10 and area(b, c, p) >= -1e-10 and area(c, a, p) >= -1e-10
+                   for p in others):
+                continue
+            yield a, b, c
+            points.pop(i)
+            break
+        else:
+            # Only straight runs are left.
+            flat = next((i for i in range(count)
+                         if abs(area(points[i - 1], points[i], points[(i + 1) % count])) <= 1e-10), None)
+            if flat is None:
+                raise ValueError(f'cannot triangulate {points}')
+            points.pop(flat)
+
+
+def arch(piece, hole, sections, cloth, hem, band=None):
+    """Hollow crown; with `hole` it has one snug opening for each ear."""
+    degrees = [0, 24, 48, 80, 100, 132, 156, 180]
+
+    def point(z, width, base, peak, shift, profile, degree):
+        a = np.deg2rad(degree)
+        rise = np.sign(sin(a)) * abs(sin(a)) ** profile
+        return np.array((shift + width * cos(a), base + peak * rise, z))
+
+    def inward(p, degree):
+        a = np.deg2rad(degree)
+        return p + np.array((-0.013 * cos(a), -0.014 * sin(a), 0))
+
+    rings = [[point(*section, d) for d in degrees] for section in sections]
+    inner = [[inward(p, d) for p, d in zip(ring, degrees)] for ring in rings]
     boundaries = set()
     for row in range(len(rings) - 1):
-        for i in range(len(angles) - 1):
-            slotted = row == 2 and i != 3
-            target = panels if slotted else piece
+        for i in range(len(degrees) - 1):
             keys = [(row, i), (row, i + 1), (row + 1, i + 1), (row + 1, i)]
-            angle = (angles[i] + angles[i + 1]) / 2
+            angle = np.deg2rad((degrees[i] + degrees[i + 1]) / 2)
             out = np.array((cos(angle), sin(angle), 0.0))
             fabric = band if band and (i == 3 or row == 0) else cloth
-            target.quad(*(rings[r][j] for r, j in keys), fabric, out)
-            target.quad(*(inner[r][j] for r, j in keys), hem, -out)
-            if slotted:
-                continue
+            if hole is not None and row == 2 and i != 3:
+                corners = [rings[r][j] for r, j in keys], [inner[r][j] for r, j in keys]
+                cut(piece, hole, corners, degrees[i], degrees[i + 1], sections[row][0], sections[row + 1][0],
+                    fabric, hem, out)
+            else:
+                piece.quad(*(rings[r][j] for r, j in keys), fabric, out)
+                piece.quad(*(inner[r][j] for r, j in keys), hem, -out)
             for a, b in zip(keys, keys[1:] + keys[:1]):
                 if (b, a) in boundaries:
                     boundaries.remove((b, a))
@@ -55,8 +179,29 @@ def arch(piece, panels, sections, cloth, hem, band=None):
     for loop, tip, direction in ((rings[-1], tips[0], 1), (inner[-1], tips[1], -1)):
         for a, b in zip(loop, loop[1:]):
             piece.tri(a, b, tip, cloth if direction == 1 else hem, (0, 0, direction))
-    for i in (0, -1):
-        panels.quad(rings[2][i], rings[3][i], inner[3][i], inner[2][i], hem, (0, -1, 0))
+
+
+def cut(piece, hole, corners, from_degree, to_degree, front, back, fabric, hem, out):
+    """One quad of the crown with the opening taken out of it, and the opening's rim."""
+    mirrored = from_degree >= 90
+    low, high = sorted(((180 - d if mirrored else d) * ARC for d in (from_degree, to_degree)))
+
+    def at(p, quad):
+        degree = 180 - p[0] / ARC if mirrored else p[0] / ARC
+        u = (degree - from_degree) / (to_degree - from_degree)
+        t = (p[1] - front) / (back - front)
+        a, b, c, d = quad
+        return (a * (1 - u) + b * u) * (1 - t) + (d * (1 - u) + c * u) * t
+
+    parts, edges = around(low, high, front, back, hole)
+    for part in parts:
+        for face in triangles(part):
+            for quad, tint, way in ((corners[0], fabric, out), (corners[1], hem, -out)):
+                piece.tri(*(at(p, quad) for p in face), tint, way)
+    centre = np.array(((-hole[4] + hole[0]) / 2, (-hole[6] + hole[2]) / 2))
+    for a, b in edges:
+        face = [at(a, corners[0]), at(b, corners[0]), at(b, corners[1]), at(a, corners[1])]
+        piece.quad(*face, hem, at(centre, corners[0]) - (face[0] + face[1]) / 2)
 
 
 def blade(piece, outline, ridge, color_one, color_two):
@@ -68,8 +213,8 @@ def blade(piece, outline, ridge, color_one, color_two):
         piece.tri(a, b, centre - np.array(ridge) * .23, color_two, -np.array(ridge))
 
 
-def forest_hood(piece, panels):
-    arch(piece, panels, [(-.40, .35, .105, .205, 0, .72), (-.33, .415, .035, .315, 0, .76),
+def forest_hood(piece, hole):
+    arch(piece, hole, [(-.40, .35, .105, .205, 0, .72), (-.33, .415, .035, .315, 0, .76),
                  (-.15, .46, -.055, .423, 0, .86), (.19, .44, -.14, .479, 0, .85),
                  (.36, .355, -.165, .421, 0, .9), (.425, .17, -.135, .235, 0, .95)],
          color('789d40'), color('3a5027'), color('99b955'))
@@ -80,8 +225,8 @@ def forest_hood(piece, panels):
               color('d8663f'), (0, 0, -1))
 
 
-def hard_hat(piece, panels):
-    arch(piece, panels, [(-.428, .31, .061, .045, 0, .75), (-.35, .394, .082, .084, 0, .77),
+def hard_hat(piece, hole):
+    arch(piece, hole, [(-.428, .31, .061, .045, 0, .75), (-.35, .394, .082, .084, 0, .77),
                  (-.145, .381, .04, .288, 0, .67), (.18, .369, .022, .298, 0, .69),
                  (.313, .31, .005, .239, 0, .75), (.365, .18, .009, .138, 0, .9)],
          color('f6c333'), color('a87520'), color('ffdd68'))
@@ -90,8 +235,8 @@ def hard_hat(piece, panels):
     blade(piece, visor, (0, .021, 0), color('f8c52e'), color('dd9a1c'))
 
 
-def rune_hood(piece, panels):
-    arch(piece, panels, [(-.405, .345, .106, .185, 0, .74), (-.335, .409, .027, .302, 0, .75),
+def rune_hood(piece, hole):
+    arch(piece, hole, [(-.405, .345, .106, .185, 0, .74), (-.335, .409, .027, .302, 0, .75),
                  (-.15, .455, -.052, .417, 0, .84), (.19, .43, -.135, .645, .025, 1.9),
                  (.33, .358, -.145, .727, .055, 3.6), (.45, .225, -.11, .64, .095, 5.5)],
          color('298d93'), color('164f5d'), color('60c4b6'))
@@ -345,17 +490,19 @@ def main():
     for index, (name, build) in enumerate(TRAVELLERS, 72):
         piece = Piece()
         if name.startswith('hat_'):
-            panels = Piece()
-            build(piece, panels)
-            parts = {'Hat': piece, 'EarPanels': panels}
+            # 'Hat' is the closed crown; 'Eared_<animal>' replaces it on an animal with ears.
+            build(piece, None)
+            parts = {'Hat': piece}
+            for animal, hole in EARS[name].items():
+                parts['Eared_' + animal] = Piece()
+                build(parts['Eared_' + animal], hole)
         else:
             build(piece)
             parts = {'Acc': piece}
-        drawn = [np.array([value for part in parts.values() for value in getattr(part, attr)])
-                 for attr in ('points', 'normals', 'colors')]
-        count = len(drawn[0]) // 3
-        if count > 350:
-            raise ValueError(f'{name}: {count} triangles exceeds 350')
+        drawn = [np.array(getattr(piece, attr)) for attr in ('points', 'normals', 'colors')]
+        counts = {node: len(part.points) // 3 for node, part in parts.items()}
+        if max(counts.values()) > 350:
+            raise ValueError(f'{name}: {counts} exceeds 350 triangles')
         meshes = {}
         for node, part in parts.items():
             points, normals, colors = map(np.array, (part.points, part.normals, part.colors))
@@ -364,7 +511,7 @@ def main():
         write(Path('models', name + '.glb'), meshes)
         atlas.paste(icon(*drawn, name.endswith(('pack', 'satchel'))),
                     ((index % 9) * 96, (index // 9) * 96))
-        print(name, count)
+        print(name, counts)
     atlas.save(atlas_path)
 
 

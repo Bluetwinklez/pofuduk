@@ -5,6 +5,8 @@ const I18n := preload("res://scripts/i18n.gd")
 const Model := preload("res://scripts/player_model.gd")
 const Wardrobe := preload("res://scripts/ui/wardrobe_view.gd")
 const FIRST := 72
+const SKULL_SLACK := 0.004
+const SKULL_SHARE := 0.005
 const IDS: Array[String] = ["forest_hood", "trail_wrap", "forest_pack", "survey_tie", "survey_satchel",
 	"work_helmet", "signal_collar", "tool_pack", "ridge_collar", "ridge_pack", "rune_hood", "star_pendant", "scroll_pack"]
 
@@ -35,6 +37,7 @@ func _ready() -> void:
 	for animal: Dictionary in Game.CHARACTERS:
 		_check_ears(animal.id)
 		_check_spots(animal.id)
+		_check_skull(animal.id)
 	_check_motion()
 	print("RESULT travellers: %s" % ("ok" if _errors == 0 else "%d errors" % _errors))
 	get_tree().quit(0 if _errors == 0 else 1)
@@ -47,7 +50,7 @@ func _check_ears(animal: String) -> void:
 		var hat := dressed.get_node_or_null("Head/Hat") as MeshInstance3D
 		var parts: Dictionary = Model.model_parts("hat_" + id)
 		var has_ears: bool = bare.has_node("EarL") or bare.has_node("EarR")
-		var expected: Mesh = parts.get("Hat") if has_ears else Model.model("hat_" + id)
+		var expected: Mesh = parts.get("Eared_" + animal) if has_ears else Model.model("hat_" + id)
 		_check(hat != null and expected != null and hat.mesh.get_faces() == expected.get_faces(),
 			"%s %s selects the right crown" % [animal, id])
 		for path: String in ["Head", "EarL", "EarR"]:
@@ -64,6 +67,44 @@ func _check_spots(animal: String) -> void:
 	var missing: Array = (Fit.TRAVELLER_HEAD_PIECES + Fit.TRAVELLER_NECK_PIECES + Fit.TRAVELLER_BACK_PIECES).filter(
 		func(id: String) -> bool: return Fit.spot(animal, id).is_empty())
 	_check(missing.is_empty(), "%s has a fit for every traveller piece %s" % [animal, missing])
+
+
+## No part of the skull (ears are separate nodes, the head tuft above TUFT_TOP is meant to poke
+## through) may come out through the crown. A ray from the
+## middle of the head through each surface sample must meet the cloth, if at all, outside the skull.
+## The uncut model is the shell, so bulging out of an ear slot counts too.
+func _check_skull(animal: String) -> void:
+	for id: String in Fit.TRAVELLER_HEAD_PIECES:
+		var model: Node3D = Model.build(animal, {"head": id}, "", false, false)
+		var head := model.get_node("Head") as MeshInstance3D
+		var hat := head.get_node("Hat") as MeshInstance3D
+		var shell: PackedVector3Array = hat.transform * Model.model("hat_" + id).get_faces()
+		var faces: PackedVector3Array = head.mesh.get_faces()
+		var centre: Vector3 = head.mesh.get_aabb().get_center()
+		var covered := 0
+		var outside := 0
+		for i: int in range(0, faces.size(), 3):
+			for u: int in 4:
+				for v: int in 4 - u:
+					var at: Vector3 = faces[i].lerp(faces[i + 1], u / 3.0) + (faces[i + 2] - faces[i]) * (v / 3.0)
+					if head.position.y + at.y > float(Model.TUFT_TOP.get(animal, INF)) + 0.001:
+						continue
+					var far := _shell_distance(shell, centre, (at - centre).normalized())
+					if far >= 0.0:
+						covered += 1
+						outside += int(centre.distance_to(at) > far + SKULL_SLACK)
+		var share: float = float(outside) / maxi(covered, 1)
+		_check(covered > 0 and share <= SKULL_SHARE, "%s %s holds the skull (%.4f outside)" % [animal, id, share])
+		model.free()
+
+
+func _shell_distance(shell: PackedVector3Array, from: Vector3, towards: Vector3) -> float:
+	var far := -1.0
+	for i: int in range(0, shell.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(from, towards, shell[i], shell[i + 1], shell[i + 2])
+		if hit != null:
+			far = maxf(far, from.distance_to(hit))
+	return far
 
 
 func _check_motion() -> void:

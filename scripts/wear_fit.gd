@@ -435,8 +435,19 @@ const TRAVELLER_HEAD := {
 	"raccoon": {"at": Vector3(0, 0.79, 0.0), "tilt": Vector3(4, 0, 0), "size": Vector3(1.02, 1.02, 1.02)},
 	"crocodile": {"at": Vector3(0, 0.868, 0.012), "tilt": Vector3(5, 0, 0), "size": Vector3(0.96, 0.95, 1.07)},
 }
-## Pieces that need their own spot: the raccoon's wide skull, the crocodile's level helmet.
+## Pieces that need their own spot: a wide skull under a narrow crown, the crocodile's level helmet.
 const TRAVELLER_HEAD_OWN := {
+	# Wide enough that the ears come through the sides of the helmet, above its edge.
+	"cat/work_helmet": {"at": Vector3(0, 0.887, 0.033), "tilt": Vector3(4, 0, 0), "size": Vector3(1.155, 1.0, 1.04)},
+	"fox/work_helmet": {"at": Vector3(0, 0.881, 0.03), "tilt": Vector3(4, 0, 0), "size": Vector3(1.155, 0.96, 0.99)},
+	# A little higher than usual, so that the head tuft leaves no stray tips beside the helmet crown.
+	"chick/work_helmet": {"at": Vector3(0, 0.908, 0.033), "tilt": Vector3(4, 0, 0), "size": Vector3(0.93, 1.02, 1.03)},
+	"penguin/work_helmet": {"at": Vector3(0, 0.942, 0.031), "tilt": Vector3(5, 0, 0), "size": Vector3(0.95, 1.0, 1.04)},
+	"cat/rune_hood": {"at": Vector3(0, 0.857, 0.008), "tilt": Vector3(4, 0, 0), "size": Vector3(1.071, 1.0, 1.04)},
+	"fox/rune_hood": {"at": Vector3(0, 0.818, 0.035), "tilt": Vector3(4, 0, 0), "size": Vector3(1.03, 0.96, 0.99)},
+	"penguin/rune_hood": {"at": Vector3(0, 0.846, 0.021), "tilt": Vector3(5, 0, 0), "size": Vector3(1.036, 1.0, 1.04)},
+	"rabbit/forest_hood": {"at": Vector3(0, 0.739, 0.002), "tilt": Vector3(4, 0, 0), "size": Vector3(0.93, 0.82, 1.0)},
+	"rabbit/rune_hood": {"at": Vector3(0, 0.772, 0.022), "tilt": Vector3(4, 0, 0), "size": Vector3(0.94, 0.825, 1.0)},
 	"raccoon/work_helmet": {"at": Vector3(0, 0.86, 0.02), "tilt": Vector3(4, 0, 0), "size": Vector3(1.02, 1.02, 1.02)},
 	"raccoon/rune_hood": {"at": Vector3(0, 0.83, 0.025), "tilt": Vector3(4, 0, 0), "size": Vector3(1.05, 1.02, 1.02)},
 	"crocodile/work_helmet": {"at": Vector3(0, 0.955, 0.037), "tilt": Vector3(0, 0, 0), "size": Vector3(0.96, 0.95, 1.07)},
@@ -486,7 +497,8 @@ static func spot(animal: String, piece: String) -> Dictionary:
 		if piece == "rune_hood" and animal == "chick":
 			# The round cheeks are wider than this hood: a little more room.
 			var roomy: Dictionary = head.duplicate()
-			roomy.size *= Vector3(1.14, 1.03, 1.02)
+			roomy.size *= Vector3(1.14, 1.05, 1.02)
+			roomy.at += Vector3(0, 0.01, 0)
 			return roomy
 		if piece == "rune_hood" and animal == "crocodile":
 			# Its narrow point is tighter than the broad back of this head.

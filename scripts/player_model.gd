@@ -268,8 +268,9 @@ static func _attach_hat(root: Node3D, id: String, hat: String) -> MeshInstance3D
 	node.scale = spot.size if spot.size is Vector3 else Vector3.ONE * float(spot.size)
 	head.add_child(node)
 	var parts := model_parts("hat_" + hat)
-	if parts.has("EarPanels") and (root.has_node("EarL") or root.has_node("EarR")):
-		node.mesh = parts.Hat
+	# A crown with ear openings cut for this animal.
+	if parts.has("Eared_" + id):
+		node.mesh = parts["Eared_" + id]
 	if parts.has("Blades"):
 		node.mesh = parts.Hat
 		# Beside the hat, not under it: whoever joins the head's children gets the whole hat.
@@ -540,6 +541,12 @@ static func _load_hat(hat: String) -> Mesh:
 ## A whole model file as one mesh in the characters' material, or null when it is missing.
 static func model(model_name: String) -> ArrayMesh:
 	var parts := model_parts(model_name)
+	if parts.has("Hat"):
+		# The openings are alternatives to the closed crown, not parts of it.
+		for part: String in parts.keys():
+			if part.begins_with("Eared_"):
+				parts = parts.duplicate()
+				parts.erase(part)
 	if parts.size() == 1:
 		return parts.values()[0]
 	if parts.is_empty():
