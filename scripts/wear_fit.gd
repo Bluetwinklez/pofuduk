@@ -432,8 +432,14 @@ const TRAVELLER_HEAD := {
 	"frog": {"at": Vector3(0, 0.945, 0.028), "tilt": Vector3(10, 0, 0), "size": Vector3(1.01, 0.79, 0.94)},
 	"penguin": {"at": Vector3(0, 0.846, 0.006), "tilt": Vector3(5, 0, 0), "size": Vector3(0.95, 1.0, 1.04)},
 	"rabbit": {"at": Vector3(0, 0.727, 0.002), "tilt": Vector3(4, 0, 0), "size": Vector3(0.93, 0.82, 1.0)},
-	"raccoon": {"at": Vector3(0, 0.785, 0.0), "tilt": Vector3(4, 0, 0), "size": Vector3(0.94, 0.96, 0.96)},
+	"raccoon": {"at": Vector3(0, 0.79, 0.0), "tilt": Vector3(4, 0, 0), "size": Vector3(1.02, 1.02, 1.02)},
 	"crocodile": {"at": Vector3(0, 0.868, 0.012), "tilt": Vector3(5, 0, 0), "size": Vector3(0.96, 0.95, 1.07)},
+}
+## Pieces that need their own spot: the raccoon's wide skull, the crocodile's level helmet.
+const TRAVELLER_HEAD_OWN := {
+	"raccoon/work_helmet": {"at": Vector3(0, 0.86, 0.02), "tilt": Vector3(4, 0, 0), "size": Vector3(1.02, 1.02, 1.02)},
+	"raccoon/rune_hood": {"at": Vector3(0, 0.83, 0.025), "tilt": Vector3(4, 0, 0), "size": Vector3(1.05, 1.02, 1.02)},
+	"crocodile/work_helmet": {"at": Vector3(0, 0.955, 0.037), "tilt": Vector3(0, 0, 0), "size": Vector3(0.96, 0.95, 1.07)},
 }
 const TRAVELLER_HEAD_PIECES := ["forest_hood", "work_helmet", "rune_hood"]
 const TRAVELLER_NECK_PIECES := ["trail_wrap", "survey_tie", "signal_collar", "ridge_collar", "star_pendant"]
@@ -469,6 +475,8 @@ const TRAVELLER_TAIL := {
 
 static func spot(animal: String, piece: String) -> Dictionary:
 	if piece in TRAVELLER_HEAD_PIECES and TRAVELLER_HEAD.has(animal):
+		if TRAVELLER_HEAD_OWN.has(animal + "/" + piece):
+			return TRAVELLER_HEAD_OWN[animal + "/" + piece]
 		var head: Dictionary = TRAVELLER_HEAD[animal]
 		if piece == "work_helmet":
 			# The hard peak is shallower than the soft hoods. Seat it higher on the brow.
@@ -480,10 +488,10 @@ static func spot(animal: String, piece: String) -> Dictionary:
 			var roomy: Dictionary = head.duplicate()
 			roomy.size *= Vector3(1.14, 1.03, 1.02)
 			return roomy
-		if piece == "rune_hood" and animal in ["raccoon", "crocodile"]:
-			# Its narrow point is tighter than the broad back of these two heads.
+		if piece == "rune_hood" and animal == "crocodile":
+			# Its narrow point is tighter than the broad back of this head.
 			var wide: Dictionary = head.duplicate()
-			wide.size *= Vector3(1.09, 1.05, 1.06) if animal == "crocodile" else Vector3(1.12, 1.03, 1.09)
+			wide.size *= Vector3(1.09, 1.05, 1.06)
 			return wide
 		return head
 	if piece in TRAVELLER_NECK_PIECES:
