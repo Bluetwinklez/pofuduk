@@ -1,0 +1,11 @@
+def _rim(r,z,w) = [(r*cos(i*pi/5),r*sin(i*pi/5),z+w*cos(i*pi/5*3)) for i in range(10)]
+_points = _rim(1.22,0,0) + _rim(1.82,0.20,0.054) + _rim(2.08,0.49,0.082) + _rim(1.98,0.81,0.086) + _rim(1.63,0.70,0.059) + _rim(1.47,0.27,0.028)
+_floor = [[0,i+2,i+1] for i in range(8)] + [[50,51+i,52+i] for i in range(8)]
+_side_a = [[r*10+i,r*10+(i+1)%10,(r+1)*10+(i+1)%10] for r in range(5) for i in range(10)]
+_side_b = [[r*10+i,(r+1)*10+(i+1)%10,(r+1)*10+i] for r in range(5) for i in range(10)]
+_tags = ["bottom_twig" for i in range(16)] + [["warm","twig","twig"][(i+i//10)%3] for i in range(50)] + [["twig","warm","warm"][(i+i//10)%3] for i in range(50)]
+basket = facets(_points,_floor+_side_a+_side_b,tags=_tags) | vcolor(color=(0.48,0.25,0.12),faces="bottom_twig") | vcolor(color=(0.76,0.42,0.20),faces="twig") | vcolor(color=(0.87,0.54,0.28),faces="warm")
+def _leaf(x,y,height,a) = icosphere(1,subdiv=0) | scale(0.44,0.19,0.11) | rot(10,-23,a) | move(x,y,height) | vcolor(axis=z,ramp=[(0.6,(0.31,0.48,0.13)),(1.0,(0.59,0.75,0.27))])
+leaf_left = _leaf(-1.51,0.92,0.86,27)
+leaf_right = _leaf(1.50,0.92,0.84,-32)
+leaf_back = _leaf(0.69,-1.60,0.80,81)
