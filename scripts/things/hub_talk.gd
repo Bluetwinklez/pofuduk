@@ -10,6 +10,7 @@ const HOME := {
 	"desert": "Güneş taşımızı kapının yanına diktik. Parıl parıl!",
 	"sky": "Bulut sancağımız rüzgârda dalgalanıyor. Yukarıdan geldim ben!",
 	"cave": "Mağaradan getirdiğimiz kristaller geceleri meydanı renklendiriyor.",
+	"palm": "Adadaki sıcak buhar bizi bulutlara kadar kaldırdı!",
 	"lantern": "Kapının yanına vadimizden bir fener astık. Artık gece hiç karanlık değil!",
 }
 const THANKS := "Beni kafesten kurtardığın için çok sağ ol!"

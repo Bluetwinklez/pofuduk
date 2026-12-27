@@ -20,6 +20,7 @@ const LOOKS := {
 	"photo": ["badge", Color("ffb35c")], "dance": ["flower", Color("b79bff")],
 	"snow": ["round", Color("5f9fe8")], "forest": ["round", Color("6fae6a")], "desert": ["round", Color("ffb765")],
 	"sky": ["round", Color("6cc5f5")], "lantern": ["round", Color("4a4a9c")],
+	"palm": ["round", Color("18beba")],
 	"cave": ["round", Color("554789")],
 	"friends_1": ["badge", Color("7ec4ff")], "friends_3": ["flower", Color("ffb35c")], "friends_6": ["burst", Color("ff8aa8")],
 	"animals": ["round", Color("8ed08a")], "party": ["burst", Color("6a5fd0")],
@@ -148,6 +149,12 @@ func _picture(at: Vector2, u: float) -> void:
 			_shape(at, u, [Vector2(-16, -9), Vector2(-8, -19), Vector2(8, -19), Vector2(16, -9)], INK)
 			_shape(at, u, [Vector2(-13, 17), Vector2(13, 17), Vector2(13, 22), Vector2(-13, 22)], INK)
 			draw_arc(at + Vector2(0, -19) * u, 7.0 * u, PI, TAU, 10, INK, 3.0 * u, true)
+		"palm":
+			_shape(at, u, [Vector2(-23, 17), Vector2(-8, -6), Vector2(7, -6), Vector2(23, 17)], Color("95585a"))
+			_oval(at + Vector2(0, -6) * u, Vector2(8, 3) * u, GOLD)
+			_shape(at, u, [Vector2(-7, 18), Vector2(-2, -16), Vector2(2, -16), Vector2(1, 18)], Color("774234"))
+			for side: float in [-1.0, 1.0]:
+				_shape(at, u, [Vector2(0, -16), Vector2(14 * side, -24), Vector2(23 * side, -10), Vector2(8 * side, -14)], Color("8fdb38"))
 		"cave":
 			_shape(at, u, [Vector2(-20, 16), Vector2(-12, -8), Vector2(0, 2), Vector2(7, 16)], Color("bc9fff"))
 			_shape(at, u, [Vector2(-6, 17), Vector2(-9, -9), Vector2(5, -29), Vector2(18, -10), Vector2(14, 17)], Color("68e3ec"))

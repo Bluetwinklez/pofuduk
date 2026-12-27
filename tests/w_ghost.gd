@@ -529,7 +529,7 @@ func _test_cost() -> void:
 		_main.get_node("Hud").settings_view.show_row("ghost")
 		await _frames(40)
 		await _measure("settings_" + language)
-	for level: String in ["forest", "meadow", "snow", "desert", "sky", "lantern", "cave"]:
+	for level: String in ["forest", "meadow", "snow", "desert", "sky", "lantern", "cave", "palm"]:
 		Game.save.level = level
 		Game.save.character = {"forest": "rabbit", "meadow": "fox", "snow": "penguin", "desert": "cat", "sky": "frog"}.get(level, "chick")
 		Game.save.levels = {}

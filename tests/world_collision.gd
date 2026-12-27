@@ -18,6 +18,7 @@ const ROUTE_FIELDS := {
 	"lantern_field": ["lit", "platforms", "lanterns"],
 	"cave_resonator": ["duration", "steps"],
 	"cave_cap": ["landing"],
+	"palm_raft": ["point_a", "point_b", "travel_time", "pause_time", "running"],
 	"checkpoint": ["order"],
 	"cage": ["friend_index"],
 	"treasure": ["index", "ghost"],

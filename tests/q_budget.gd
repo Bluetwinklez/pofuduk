@@ -19,6 +19,7 @@ const BUDGETS := {
 	"sky": [100000, 60000, 80],
 	"lantern": [100000, 60000, 80],
 	"cave": [100000, 60000, 80],
+	"palm": [100000, 60000, 80],
 	"hub": [90000, 80000, 80],
 }
 const SPOTS := 10
@@ -102,6 +103,10 @@ func _level(entry: Dictionary, windowed: bool) -> void:
 		var views := FOREST_VIEWS
 		if Game.in_hub:
 			views = HubShot.views()
+		elif id == "palm":
+			views = _along(script.main_path())
+			views.append_array([[script.SPAWN, Vector3.FORWARD], [script.SPRING, Vector3.FORWARD],
+				[Vector3(-16, 4, -129), Vector3.RIGHT], [script.GATE + Vector3.BACK * 5, Vector3.FORWARD]])
 		elif id == "cave":
 			views = _along(script.main_path())
 			views.append_array([[script.OVERLOOK, Vector3(0.4, 0, -1)], [script.HIDDEN_ROOM, Vector3.RIGHT],

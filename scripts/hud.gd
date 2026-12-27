@@ -1837,7 +1837,7 @@ func show_gate(id: String) -> void:
 	if Game.level_coins_text(id) != "":
 		gate_treasure_label.text += "   " + Game.level_coins_text(id)
 	var medal: int = clampi(record.medal, 0, 3)
-	var unfinished := "Yeni bölüm" if id == "cave" and not record.done else "Henüz bitmedi"
+	var unfinished := "Yeni bölüm" if id in ["cave", "palm"] and not record.done else "Henüz bitmedi"
 	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else unfinished
 	if record.best_time > 0.0 and medal > 0:
 		gate_best.text += "  •  %s" % tr(MEDAL_NAMES[medal])

@@ -82,6 +82,7 @@ const ROWS := {
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
 		"gate_post": Color("A6A0C5"), "gate_door": Color("BD9C87"),
 	},
+	"palm": {"gate_post": Color("e9a657"), "gate_door": Color("21b6a4")},
 	"cave": {
 		"gate_post": Color("a9b4dc"), "gate_door": Color("8a76ba"),
 	},

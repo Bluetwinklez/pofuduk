@@ -1,5 +1,5 @@
 extends Area3D
-## A ring on the village ground. Standing in it for HOLD seconds lights 24 lamps one after another
+## A ring on the village ground. Standing in it for HOLD seconds lights 18 lamps one after another
 ## around the ring, then `chosen` is emitted. Running across takes about 0.4 s and only lights a
 ## few; they go out again. After a choice the ring waits until the player has left it once.
 
@@ -10,7 +10,7 @@ const LandKit := preload("res://scripts/levels/land_kit.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const RADIUS := 1.35
 const HOLD := 0.8
-const LIGHTS := 24
+const LIGHTS := 18
 const RIM_SIDES := 20
 
 static var _light: Mesh
@@ -53,9 +53,9 @@ static func add_ring(parts: HubParts, center: Vector3, tint: Color) -> void:
 		var edge := Color("fff0d0")
 		var band := tint.darkened(0.26)
 		var enamel := tint.lerp(edge, 0.36)
-		for i in 16:
-			var first := TAU * i / 16.0
-			var last := TAU * (i + 1) / 16.0
+		for i in 12:
+			var first := TAU * i / 12.0
+			var last := TAU * (i + 1) / 12.0
 			var a := Vector3(cos(first), 0, sin(first))
 			var b := Vector3(cos(last), 0, sin(last))
 			var a_outer := top + a * (RADIUS + 0.20)
