@@ -420,7 +420,11 @@ func _decorate(parts: Parts, key: String) -> void:
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
 		if kind == "fence":
-			parts.prop("fence", Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0)))
+			var pose := Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0))
+			if key in ["start", "foot"]:
+				parts.front_fence(pose)
+			else:
+				parts.prop("fence", pose)
 		else:
 			parts.prop(kind, Parts.at(pos, Vector3.ONE * size, Vector3(0, yaw, 0)))
 		busy.append(pos)
@@ -557,6 +561,12 @@ func _build_things() -> void:
 		var checkpoint := CheckpointScript.new()
 		checkpoint.order = i
 		_put(checkpoint, "Checkpoint%d" % (i + 1), CHECKPOINTS[i][0], CHECKPOINTS[i][1])
+		if not Parts.MEADOW_NEW["flag_pole"]:
+			for child in checkpoint.get_children():
+				var pole := child as MeshInstance3D
+				if pole != null and pole.position == CheckpointScript.FLAG_SIDE:
+					pole.mesh = Parts.old_meadow_prop("flag_pole")
+					break
 	for i in MOVERS.size():
 		var mover := MovingPlatformScript.new()
 		mover.name = "Mover%d" % i

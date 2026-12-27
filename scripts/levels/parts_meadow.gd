@@ -17,11 +17,11 @@ const Kit := preload("res://scripts/levels/land_kit.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 const PALETTE: Dictionary = Style.ROWS["meadow"]
 const KIT_LAND: bool = Style.V2["meadow"]
-## Which parts are drawn the new way. Each pair was compared in the game; false means the
-## previous drawing looked better. Trees, the great tree and the fences use the model files.
+## True selects the newer model, false selects the earlier meadow silhouette.
 const MEADOW_NEW := {
 	"gate": true, "pillars": true, "cottage": true, "well": true,
 	"bridges": true, "stones": true, "far": true,
+	"log": false, "flag_pole": false, "rock": false, "fence": false,
 }
 
 ## Colours of the cliffs and of the skirt that hangs over the edge; parts_snow.gd has others.
@@ -37,6 +37,7 @@ static var _water: ShaderMaterial
 static var _fall: ShaderMaterial
 static var _puff: ArrayMesh
 static var _meadow_flowers: Array[ArrayMesh] = []
+static var _old_props: Dictionary[String, ArrayMesh] = {}
 
 
 func _init(parent: Node3D, section_name: String) -> void:
@@ -58,6 +59,79 @@ static func smooth(mesh: ArrayMesh) -> ArrayMesh:
 	for i in colors.size():
 		colors[i].a = MODEL_ALPHA
 	return _colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+
+
+func prop(model_name: String, xform: Transform3D) -> bool:
+	if model_name == "log" and not MEADOW_NEW["log"]:
+		_look(old_meadow_prop("log"), &"", xform)
+		_cast(cylinder(0.22, 0.24, 1.67, 6), xform * at(Vector3.UP * 0.16, Vector3.ONE, Vector3(0, 0, PI * 0.5)))
+		return true
+	return super(model_name, xform)
+
+
+func front_fence(pose: Transform3D) -> void:
+	if MEADOW_NEW["fence"]:
+		prop("fence", pose)
+		return
+	_look(old_meadow_prop("fence"), &"", pose)
+	var shadow := model("fence")
+	if shadow != null:
+		_cast(shadow, pose)
+
+
+func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
+	# This comparison is for the large rock on the starting meadow.
+	if MEADOW_NEW["rock"] or not is_zero_approx(foot.y):
+		super(foot, radius, height)
+		return
+	var turn := absi(roundi(foot.x) + roundi(foot.z))
+	var pose := at(foot, Vector3(radius, height, radius), Vector3(0, turn * 1.3, 0))
+	var mesh := old_meadow_prop("rock_a" if turn % 2 == 0 else "rock_b")
+	_look(mesh, &"", pose)
+	_cast(ball(0.6, 7), pose.translated_local(Vector3.UP * 0.25))
+
+
+## Use the original models when present. The packaged meadow draws the same features with the
+## shared primitives because the comparison assets are outside the export.
+static func old_meadow_prop(model_name: String) -> ArrayMesh:
+	if _old_props.has(model_name):
+		return _old_props[model_name]
+	var mesh := _load_model("res://build/backup_world/%s.glb" % model_name)
+	if mesh == null:
+		var pieces: Array[Array] = []
+		match model_name:
+			"flag_pole":
+				pieces = [
+					[cylinder(0.49, 0.60, 0.22, 10), &"stone", at(Vector3.UP * 0.11)],
+					[cylinder(0.23, 0.29, 0.14, 8), &"stone_dark", at(Vector3.UP * 0.28)],
+					[cylinder(0.055, 0.067, 2.44, 7), &"white", at(Vector3.UP * 1.52)],
+					[cylinder(0.077, 0.083, 0.12, 7), &"red", at(Vector3.UP * 1.02)],
+					[ball(0.18, 6), &"gold", at(Vector3.UP * 2.82)],
+				]
+			"fence":
+				for x: float in [-0.85, 0.0, 0.85]:
+					pieces.append([cylinder(0.12, 0.15, 0.88, 4), &"wood", at(Vector3(x, 0.44, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.25, 0.0))])
+					pieces.append([cylinder(0.0, 0.12, 0.14, 4), &"wood", at(Vector3(x, 0.95, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.25, 0.0))])
+				pieces.append([box(Vector3(1.77, 0.14, 0.12)), &"wood", at(Vector3(0, 0.69, -0.065), Vector3.ONE, Vector3(0, 0, 0.026))])
+				pieces.append([box(Vector3(1.72, 0.15, 0.12)), &"wood", at(Vector3(0, 0.38, -0.065), Vector3.ONE, Vector3(0, 0, -0.035))])
+			"log":
+				var turn := Vector3(0.0, 0.0, PI * 0.5)
+				pieces = [
+					[cylinder(0.245, 0.266, 1.76, 8), &"wood_dark", at(Vector3.UP * 0.16, Vector3.ONE, turn)],
+					[cylinder(0.07, 0.105, 0.34, 5), &"wood_dark", at(Vector3(0.35, 0.50, 0.02), Vector3.ONE, Vector3(-0.16, 0, -0.20))],
+					[ball(1.0, 6), &"grass", at(Vector3(-0.33, 0.402, 0.0), Vector3(0.46, 0.081, 0.19))],
+				]
+				for side: float in [-1.0, 1.0]:
+					pieces.append([cylinder(0.206, 0.206, 0.012, 8), &"wood", at(Vector3(side * 0.886, 0.16, 0.0), Vector3.ONE, turn)])
+					pieces.append([cylinder(0.087, 0.087, 0.008, 6), &"wood_dark", at(Vector3(side * 0.896, 0.145, 0.014), Vector3.ONE, turn)])
+			"rock_a", "rock_b":
+				var wide := Vector3(0.98, 0.72, 0.90) if model_name == "rock_a" else Vector3(0.94, 0.75, 0.91)
+				pieces = [[ball(1.0, 8), &"stone", at(Vector3(0, 0.34, 0), wide)], [
+					ball(1.0, 6), &"stone_dark", at(Vector3(-0.54, 0.22, 0.16), Vector3(0.44, 0.32, 0.49)),
+				]]
+		mesh = smooth(merge(pieces))
+	_old_props[model_name] = mesh
+	return mesh
 
 
 # --- Shapes -------------------------------------------------------------------------------------
@@ -175,18 +249,23 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, depth: float, openings: Array[PackedVector3Array]) -> void:
 	var style := PALETTE.duplicate()
 	var limit := 8.2
-	var kerb_spacing := 22.0
-	style.path_lift = 0.04
+	style.rounded_cliff = true
+	style.raised_path = true
 	# The loft rests on the mill. The high meadow sits on the massif beside the cave.
 	# Short landings and the crown keep their exposed edge at the original step height.
 	match key:
 		"terrace", "loft", "high", "shelf_a", "crown":
 			limit = depth
 			style.cliff_overhang = 0.0
-			style.depth = Vector2(maxf(0.3, minf(1.35, depth * 0.47)), depth * 0.22)
+			style.lip_width = 0.0
+			style.lip_tongues = Vector2(0.15, minf(0.5, depth * 0.33))
+			var band := clampf(depth * 0.49, 0.35, 1.62)
+			style.depth = Vector2(band, depth - band)
 		"massif":
 			limit = depth
 			style.cliff_overhang = 0.0
+			style.cliff_wall = true
+			style.depth = Vector2(1.74, depth - 1.74)
 		"mill":
 			limit = 4.1
 		"thorn", "tree":
@@ -195,20 +274,24 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 			limit = depth
 			style.depth = Vector2(0.95, 0.55)
 			style.cliff_overhang = 0.0
-			style.lip_width = 0.13
+			style.lip_width = 0.0
 	style.cliff_limit = limit
-	if key in ["hollow", "loft", "side", "tower", "pillar_a", "pillar_b", "shelf_a", "shelf_b", "shelf_c", "stone", "crown", "massif"]:
-		kerb_spacing *= 2.0
-	style.kerb_group_spacing = kerb_spacing
 	var cliff := Kit.cliff(rim, y, style)
-	_look(_top(rim, y, true, key == "massif"), &"", Transform3D.IDENTITY)
+	var top := _top(rim, y, true, key == "massif")
+	_look(top, &"", Transform3D.IDENTITY)
 	if cliff.get_surface_count() == 0:
 		# Keep the face visible if a tight intersection defeats loft triangulation.
 		_cliff(rim, y, lobes, "slab", limit, true)
 	else:
 		_look(cliff, &"", Transform3D.IDENTITY)
-	_look(Kit.lip(rim, y, style), &"", Transform3D.IDENTITY)
-	if key not in ["massif", "crown"]:
+	if key != "massif":
+		var border := _even(rim, 1.5)
+		var colors: PackedColorArray = top.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		style.lip_colors = colors.slice(0, border.size())
+		_look(Kit.lip(border, y, style), &"", Transform3D.IDENTITY)
+	if key == "gate":
+		style.kerb_group_spacing = 50.0
+		style.inset_kerbs = true
 		_look(Kit.kerbs(rim, y, style, openings), &"", Transform3D.IDENTITY)
 	if MEADOW_NEW["stones"] and key != "massif":
 		for leg in route:
@@ -594,13 +677,19 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 				continue
 			var angle := deg_to_rad(degrees)
 			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
-			var pose := at(spot, Vector3.ONE * ring[3], Vector3(0, angle * 2.0, 0))
+			var size: float = ring[3]
+			var scale := Vector3.ONE * size
+			# The last three steps approach the nest from the east and pass under both rings.
+			if degrees >= 46.0 and degrees <= 172.0:
+				scale *= Vector3(0.85, 0.58, 0.85)
+				spot.y = maxf(spot.y + 1.8, base.y + height + 3.65 + 2.0 * scale.y)
+			var pose := at(spot, scale, Vector3(0, angle * 2.0, 0))
 			var leaves := _soft_puff()
 			if leaves != null:
 				_look(leaves, &"", pose)
 				_cast(ball(1.3, 8), pose)
 			else:
-				_look(ball(2.0 * ring[3], 8), &"leaf", at(spot))
+				_look(ball(2.0, 8), &"leaf", pose)
 
 
 ## The crown of the great tree: the light leaf model with rounded shading and a deeper green,

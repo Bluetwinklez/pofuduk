@@ -33,7 +33,7 @@ const LOW_AMBIENT := 1.3
 ## haze: the fog that swallows what lies below this height, and how fast. petals: colours of what drifts in the air.
 const PLACES := {
 	"meadow": {
-		"world": {"broad": 0.42, "pale_soft": 0.35, "ground_amount": 0.27, "detail_strength": 0.35, "wall_amount": 0.6, "ground_size": 3.4, "wall_size": 4.5, "leafy": 1.0,
+		"world": {"broad": 0.42, "pale_soft": 0.35, "ground_amount": 0.27, "detail_strength": 0.35, "wall_amount": 0.75, "ground_size": 3.4, "wall_size": 4.8, "leafy": 1.0,
 			"dark_tint": Color(0.86, 0.96, 1.0), "light_tint": Color(1.0, 0.98, 0.84),
 			"under_tint": Color(0.72, 0.74, 0.95), "rim_color": Color(0.75, 0.86, 1.0)},
 		"sky": {"top_color": Color(0.13, 0.46, 0.92), "horizon_color": Color(0.74, 0.91, 1.0),

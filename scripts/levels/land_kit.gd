@@ -36,6 +36,7 @@ class Facets:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
 
 	func triangle(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 		# Front faces in the engine wind clockwise.
@@ -43,12 +44,35 @@ class Facets:
 		if normal.length_squared() <= EPSILON * EPSILON:
 			return
 		normal = normal.normalized()
+		var first := points.size()
 		points.append_array(PackedVector3Array([a, b, c]))
 		normals.append_array(PackedVector3Array([normal, normal, normal]))
 		colors.append_array(PackedColorArray([ca, cb, cc]))
+		indices.append_array(PackedInt32Array([first, first + 1, first + 2]))
+
+	## A patch shares normals with its own faces. Its neighbours can keep their crease.
+	func patch(verts: PackedVector3Array, tones: PackedColorArray, order: PackedInt32Array, directions := PackedVector3Array()) -> void:
+		if directions.is_empty():
+			directions.resize(verts.size())
+			for i in range(0, order.size(), 3):
+				var a := order[i]
+				var b := order[i + 1]
+				var c := order[i + 2]
+				var normal := (verts[c] - verts[a]).cross(verts[b] - verts[a]).normalized()
+				directions[a] += normal
+				directions[b] += normal
+				directions[c] += normal
+			for i in directions.size():
+				directions[i] = directions[i].normalized()
+		var first := points.size()
+		points.append_array(verts)
+		normals.append_array(directions)
+		colors.append_array(tones)
+		for index in order:
+			indices.append(first + index)
 
 	func mesh() -> ArrayMesh:
-		return Parts._colored_mesh(points, normals, colors, PackedInt32Array(range(points.size())))
+		return Parts._colored_mesh(points, normals, colors, indices)
 
 
 ## Closed rock solids under the island: a tapering core of big facets, a ring of rounded boulders
@@ -60,6 +84,8 @@ static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> Array
 	var cap := maxi(floori(length * CLIFF_TRIS_PER_METRE), edge.size() * CLIFF_TRIS_PER_SAMPLE)
 	if edge.size() < 3 or not _simple(edge):
 		return ArrayMesh.new()
+	if style.get("rounded_cliff", false):
+		return _rounded_cliff(edge, y, style, length)
 	var rng := _random(style, 0)
 	var foot: Color = Color(style.rock_base, Parts.MODEL_ALPHA)
 	var rock: Color = Color(style.rock, Parts.MODEL_ALPHA)
@@ -130,6 +156,140 @@ static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> Array
 	return out.mesh()
 
 
+## A closed shell. Stone rows share their contact curves but retain separate normals at joints.
+static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary, length: float) -> ArrayMesh:
+	var rng := _random(style, 0)
+	var depth: Vector2 = style.depth
+	var limit: float = style.get("cliff_limit", depth.x + depth.y)
+	var overhang: float = style.get("cliff_overhang", 1.0)
+	var wall: bool = style.get("cliff_wall", false)
+	var width: Vector2 = style.cliff_rock_width
+	var reach: Vector2 = style.cliff_bulge
+	var rock := Color(style.rock, 1.0)
+	var foot := Color(style.rock_base, 1.0)
+	var ring := _resample(edge, width.y * 0.49)
+	var count := ring.size()
+	var inset := minf(_area(edge) / (2.0 * length) * 1.7, depth.y * 1.35)
+	var low := minf(limit, depth.x + depth.y)
+	var tiers := 3 if wall else (2 if low > depth.x + 0.62 else 1)
+	var top := _at_height(_offset_ring(ring, _filled(count, -0.025)), y - 0.015)
+	var out := Facets.new()
+	var upper := top
+	var tier_top := 0.015
+	for tier in tiers:
+		var last := tier == tiers - 1
+		var tier_bottom := low if last else (depth.x if tier == 0 else lerpf(depth.x, low, 0.52))
+		var ends := _stone_joints(ring, width * (1.0 if tier == 0 else 1.6), tier, rng)
+		var shoulder_offset := _filled(count, 0.0)
+		var toe_offset := _filled(count, 0.0)
+		var shoulder_drop := _filled(count, 0.0)
+		var toe_drop := _filled(count, 0.0)
+		var start_inset := (0.0 if tier == 0 else inset * (0.19 if tier == 1 else 0.48)) * overhang
+		var end_inset := inset * (1.0 if last else (0.19 if tier == 0 else 0.48)) * overhang
+		var front_inset := start_inset if tier == 0 else lerpf(start_inset, end_inset, 0.32)
+		var thickness := tier_bottom - tier_top
+		for stone in ends.size():
+			var first := ends[stone]
+			var next := ends[stone + 1] if stone + 1 < ends.size() else ends[0] + count
+			var bulge := rng.randf_range(reach.x, reach.y)
+			var drop := rng.randf_range(0.14, 0.30) * thickness
+			for k in range(first, next):
+				var index := k % count
+				var arc := sin(PI * (k - first) / (next - first))
+				shoulder_offset[index] = -front_inset - bulge * 0.28 + arc * bulge * (0.28 + overhang)
+				toe_offset[index] = -end_inset - (0.08 + 0.08 * (1.0 - arc)) * (1.0 - overhang)
+				if tier > 0:
+					toe_offset[index] -= (1.0 - arc) * inset * 0.18 * overhang
+				shoulder_drop[index] = tier_top + thickness * (0.35 + arc * 0.10)
+				toe_drop[index] = tier_bottom - drop * (1.0 - arc)
+		var shoulder := _at_height(_offset_ring(ring, shoulder_offset, 1.28), y)
+		var toe := _at_height(_offset_ring(ring, toe_offset), y)
+		for i in count:
+			shoulder[i].y -= shoulder_drop[i]
+			toe[i].y -= toe_drop[i]
+		var tone := rock if tier == 0 else (rock.lerp(foot, 0.35) if wall else foot)
+		var tip := PackedVector3Array()
+		if last and tier > 0 and overhang > 0.5:
+			for stone in ends.size():
+				var first := ends[stone]
+				var finish := ends[stone + 1] if stone + 1 < ends.size() else ends[0] + count
+				for k in range(first, finish, 2):
+					tip.append(toe[k % count])
+			var footprint := PackedVector2Array()
+			for point in tip:
+				footprint.append(_xz(point))
+			if not _simple(footprint):
+				tip.clear()
+		_rock_row(out, upper, shoulder, toe, ends, tone, rng, not tip.is_empty())
+		upper = tip if not tip.is_empty() else toe
+		tier_top = tier_bottom
+	if not _indexed_cap(out, top, rock, true) or not _indexed_cap(out, upper, foot, false):
+		return ArrayMesh.new()
+	return out.mesh()
+
+
+static func _indexed_cap(out: Facets, ring: PackedVector3Array, color: Color, up: bool) -> bool:
+	var order := _ears(ring)
+	if order.size() != 3 * (ring.size() - 2):
+		return false
+	if not up:
+		order.reverse()
+	var tones := PackedColorArray()
+	tones.resize(ring.size())
+	tones.fill(color)
+	out.patch(ring, tones, order)
+	return true
+
+
+static func _stone_joints(ring: PackedVector2Array, width: Vector2, phase: int, rng: RandomNumberGenerator) -> PackedInt32Array:
+	var count := ring.size()
+	var start := phase % count
+	var ends := PackedInt32Array([start])
+	var run := 0.0
+	var target := rng.randf_range(width.x, width.y)
+	for k in range(start + 1, start + count - 1):
+		run += ring[(k - 1) % count].distance_to(ring[k % count])
+		if k - ends[-1] >= 2 and run >= target - 0.5 * ring[k % count].distance_to(ring[(k + 1) % count]):
+			ends.append(k)
+			run = 0.0
+			target = rng.randf_range(width.x, width.y)
+	return ends
+
+
+static func _rock_row(out: Facets, upper: PackedVector3Array, shoulder: PackedVector3Array, toe: PackedVector3Array, ends: PackedInt32Array, tone: Color, rng: RandomNumberGenerator, blunt: bool) -> void:
+	var count := upper.size()
+	for stone in ends.size():
+		var first := ends[stone]
+		var finish := ends[stone + 1] if stone + 1 < ends.size() else ends[0] + count
+		var span := finish - first + 1
+		var verts := PackedVector3Array()
+		var tones := PackedColorArray()
+		var order := PackedInt32Array()
+		var light := tone.lerp(Color.WHITE, rng.randf_range(0.025, 0.11))
+		light.a = 1.0  # painted: the wall texture draws the single stones
+		var rows: Array[PackedVector3Array] = [upper, shoulder]
+		for row in 2:
+			var color := light.darkened(0.055 * row)
+			for k in range(first, finish + 1):
+				verts.append(rows[row][k % count])
+				tones.append(color)
+		for k in span - 1:
+			var b := span + k
+			order.append_array(PackedInt32Array([k, b, b + 1, k, b + 1, k + 1]))
+		var step := 2 if blunt else 1
+		verts.append(toe[first % count])
+		tones.append(light.darkened(0.11))
+		for k in range(0, span - 1, step):
+			var link := mini(k + step, span - 1)
+			var previous := verts.size() - 1
+			verts.append(toe[(first + link) % count])
+			tones.append(light.darkened(0.11))
+			for sample in range(k, link):
+				order.append_array(PackedInt32Array([span + sample, previous, span + sample + 1]))
+			order.append_array(PackedInt32Array([span + link, previous, previous + 1]))
+		out.patch(verts, tones, order)
+
+
 ## Big rounded rocks side by side under the lip: what makes the island look carried by stone.
 static func _boulders(out: Facets, edge: PackedVector2Array, count: int, y: float, style: Dictionary, rng: RandomNumberGenerator, limit: float) -> void:
 	var length := _perimeter(edge)
@@ -160,7 +320,7 @@ static func _boulders(out: Facets, edge: PackedVector2Array, count: int, y: floa
 
 
 ## A closed rounded rock of 28 triangles: narrow foot, full waist, domed top.
-static func _rock(out: Facets, center: Vector2, along: Vector2, across: Vector2, top_y: float, low_y: float, high: Color, deep: Color, rng: RandomNumberGenerator) -> void:
+static func _rock(out: Facets, center: Vector2, along: Vector2, across: Vector2, top_y: float, low_y: float, high: Color, deep: Color, rng: RandomNumberGenerator, soften := false) -> void:
 	# The footprint turns the same way for every rock, so that the faces point outwards.
 	if along.cross(across) < 0.0:
 		across = -across
@@ -177,15 +337,19 @@ static func _rock(out: Facets, center: Vector2, along: Vector2, across: Vector2,
 			ring.append(Vector3(spot.x, lerpf(top_y, low_y, clampf(row.y * (1.0 + (uneven[(i + 2) % ROCK_SIDES] - 0.95) * 0.8), 0.0, 1.0)), spot.y))
 		rings.append(ring)
 	var mid := deep.lerp(high, 0.55)
-	_band(out, rings[2], rings[1], high, mid)
-	_band(out, rings[1], rings[0], mid, deep)
+	var faces := Facets.new() if soften else out
+	_band(faces, rings[2], rings[1], high, mid)
+	_band(faces, rings[1], rings[0], mid, deep)
 	var peak := Vector3(center.x, top_y + minf(0.12, (top_y - low_y) * 0.1), center.y)
 	peak.y = minf(peak.y, top_y + 0.05)
 	for i in ROCK_SIDES:
 		var next := (i + 1) % ROCK_SIDES
-		out.triangle(peak, rings[2][i], rings[2][next], high.lightened(0.05), high, high)
+		faces.triangle(peak, rings[2][i], rings[2][next], high.lightened(0.05), high, high)
 	for i in range(1, ROCK_SIDES - 1):
-		out.triangle(rings[0][0], rings[0][i + 1], rings[0][i], deep, deep, deep)
+		faces.triangle(rings[0][0], rings[0][i + 1], rings[0][i], deep, deep, deep)
+	if soften:
+		var normals := Parts.soft_normals(faces.points, faces.normals, faces.indices, 130.0)
+		out.patch(faces.points, faces.colors, faces.indices, normals)
 
 
 ## The rim's own corners, with more points on its long sides.
@@ -204,6 +368,8 @@ static func lip(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMe
 	var edge := _rim(rim)
 	if edge.size() < 3:
 		return ArrayMesh.new()
+	if style.has("lip_tongues"):
+		return _grass_edge(rim, y, style)
 	edge = _resample(edge, LIP_STEP)
 	var width: float = style.get("lip_width", LIP_WIDTH)
 	var outer := _offset_ring(edge, _filled(edge.size(), width))
@@ -218,12 +384,57 @@ static func lip(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMe
 	return out.mesh()
 
 
+static func _grass_edge(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMesh:
+	var edge := PackedVector2Array()
+	var colors := PackedColorArray()
+	var source: PackedColorArray = style.get("lip_colors", PackedColorArray())
+	var green: Color = style.lip
+	for i in rim.size():
+		var next := (i + 1) % rim.size()
+		var steps := ceili(rim[i].distance_to(rim[next]) / 1.5)
+		for j in steps:
+			var part := float(j) / steps
+			edge.append(rim[i].lerp(rim[next], part))
+			colors.append(source[i].lerp(source[next], part) if source.size() == rim.size() else green)
+	if _area(edge) < 0.0:
+		edge.reverse()
+		colors.reverse()
+	var width: float = style.get("lip_width", LIP_WIDTH)
+	var tongue: Vector2 = style.lip_tongues
+	var rng := _random(style, 4)
+	var drops := PackedFloat32Array()
+	var offsets := PackedFloat32Array()
+	for i in edge.size():
+		var wave := rng.randf_range(0.58, 1.0) if i % 3 == 1 else rng.randf_range(0.0, 0.66)
+		drops.append(lerpf(tongue.x, tongue.y, wave))
+		offsets.append(width * lerpf(0.42, 1.0, wave))
+	var hem := _offset_ring(edge, offsets, 1.18)
+	var verts := _at_height(edge, y)
+	var directions := PackedVector3Array()
+	for i in edge.size():
+		directions.append(Vector3.UP)
+	for i in edge.size():
+		var tangent := (edge[(i + 1) % edge.size()] - edge[i - 1]).normalized()
+		verts.append(Vector3(hem[i].x, y - drops[i], hem[i].y))
+		directions.append(Vector3(tangent.y, 0.09, -tangent.x).normalized())
+		colors.append(Color(green.lerp(colors[i], 0.28).darkened(0.13), Parts.MODEL_ALPHA))
+	var order := PackedInt32Array()
+	for i in edge.size():
+		var next := (i + 1) % edge.size()
+		order.append_array(PackedInt32Array([i, i + edge.size(), next + edge.size(), i, next + edge.size(), next]))
+	var out := Facets.new()
+	out.patch(verts, colors, order, directions)
+	return out.mesh()
+
+
 ## Large rounded edge stones outside the rim, with gaps between them and at bridge approaches.
 ## Pass each route crossing as a continuous polyline in skip_route.
 static func kerbs(rim: PackedVector2Array, y: float, style: Dictionary, skip_route: Array[PackedVector3Array] = []) -> ArrayMesh:
 	var edge := _rim(rim)
 	var length := _perimeter(edge)
 	var group_spacing: float = style.get("kerb_group_spacing", 0.0)
+	if style.get("inset_kerbs", false):
+		return _inset_kerbs(edge, y, style, skip_route, group_spacing, length)
 	if group_spacing > 0.0:
 		return _kerb_groups(edge, y, style, skip_route, group_spacing, length)
 	var count := floori(length / KERB_STEP)
@@ -258,6 +469,31 @@ static func kerbs(rim: PackedVector2Array, y: float, style: Dictionary, skip_rou
 				_pillow(out, hull, center, low_y, top_y, Color(tint, Parts.MODEL_ALPHA))
 				break
 			half *= 0.68
+	return out.mesh()
+
+
+static func _inset_kerbs(edge: PackedVector2Array, y: float, style: Dictionary, skip_route: Array[PackedVector3Array], spacing: float, length: float) -> ArrayMesh:
+	var out := Facets.new()
+	var rng := _random(style, 1)
+	var count := floori(length / maxf(spacing, KERB_SPACING))
+	var color := Color(style.rock, Parts.MODEL_ALPHA)
+	for i in count:
+		var at := length / count * (i + 0.54)
+		var from := _along_rim(edge, at - 1.0)
+		var to := _along_rim(edge, at + 1.0)
+		var along := (to - from).normalized()
+		var outward := Vector2(along.y, -along.x)
+		var spot := _along_rim(edge, at)
+		var hull := _bevel(spot, along, 1.12, 0.52, 0)
+		if _near_route(hull, skip_route) or absf((spot - from).dot(outward)) > 0.10:
+			continue
+		var sizes := PackedFloat32Array([0.49, 0.39, 0.32] if i % 2 == 0 else [0.46, 0.40])
+		var cursor := -0.78
+		for half in sizes:
+			var center := spot + along * (cursor + half) + outward * 0.17
+			_rock(out, center, along * half, outward * 0.37, y - 0.135, y - 0.70,
+				color, color.darkened(0.14), rng, true)
+			cursor += half * 2.0 - 0.22
 	return out.mesh()
 
 
@@ -340,6 +576,9 @@ static func path_stones(route: PackedVector3Array, style: Dictionary) -> ArrayMe
 			var end := route[leg + 1]
 			var along := (_xz(end) - _xz(start)) / run
 			var offset := want - done
+			if style.get("raised_path", false):
+				_path_slab(out, start, end, offset, run, first + i, style, rng)
+				continue
 			var half_length := minf(rng.randf_range(0.74, 0.96), minf(offset, run - offset) - MIN_DETAIL)
 			if half_length < MIN_DETAIL:
 				continue
@@ -356,6 +595,47 @@ static func path_stones(route: PackedVector3Array, style: Dictionary) -> ArrayMe
 			var face: Color = style.get("path_stone", path.lightened(0.3))
 			_stone(out, top, MIN_DETAIL, 0.86, Color(face.lightened(rng.randf_range(0.0, 0.1)), Parts.MODEL_ALPHA))
 	return out.mesh()
+
+
+static func _path_slab(out: Facets, start: Vector3, end: Vector3, offset: float, run: float, index: int, style: Dictionary, rng: RandomNumberGenerator) -> void:
+	var size: Vector2 = style.path_slab
+	var half := minf(0.5 * rng.randf_range(size.x, size.y), minf(offset, run - offset) - MIN_DETAIL)
+	if half < size.x * 0.5:
+		return
+	var along := (_xz(end) - _xz(start)) / run
+	var across := Vector2(-along.y, along.x)
+	var drift := rng.randf_range(0.22, 0.39) * (1.0 if index % 2 == 0 else -1.0)
+	var center := _xz(start) + along * offset + across * drift
+	var floor_y := lerpf(start.y, end.y, offset / run)
+	var turn := rng.randf_range(-0.36, 0.36)
+	var sides := rng.randi_range(5, 7)
+	var rise: float = style.path_relief
+	var tone: Color = style.path_stone
+	var top := Color(tone.lightened(rng.randf_range(0.0, 0.085)), Parts.MODEL_ALPHA)
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var normals := PackedVector3Array()
+	var order := PackedInt32Array()
+	var hull := PackedVector2Array()
+	for i in sides:
+		var angle := TAU * (i + rng.randf_range(-0.12, 0.12)) / sides
+		var shape := Vector2(cos(angle), sin(angle) * 0.78).rotated(turn) * half * rng.randf_range(0.90, 1.0)
+		hull.append(along * shape.x + across * shape.y)
+	var up := (Vector3.UP - Vector3(along.x, 0.0, along.y) * ((end.y - start.y) / run)).normalized()
+	for row in 2:
+		for point in hull:
+			var spread := point * (0.86 if row == 0 else 1.0)
+			var spot := center + spread
+			var height := floor_y + spread.dot(along) * (end.y - start.y) / run
+			verts.append(Vector3(spot.x, height + (rise if row == 0 else 0.001), spot.y))
+			colors.append(top if row == 0 else top.darkened(0.20))
+			normals.append(up if row == 0 else (up * 0.32 + Vector3(point.x, 0.0, point.y).normalized()).normalized())
+	for i in sides:
+		var next := (i + 1) % sides
+		order.append_array(PackedInt32Array([i, i + sides, next + sides, i, next + sides, next]))
+	for i in range(1, sides - 1):
+		order.append_array(PackedInt32Array([0, i, i + 1]))
+	out.patch(verts, colors, order, normals)
 
 
 ## a and b mark the existing deck surface at its centreline; rise adds to b.y.
@@ -524,13 +804,13 @@ static func _filled(size: int, value: float) -> PackedFloat32Array:
 
 ## Mitered offsets keep the given vertices and join cleanly at both convex and concave corners.
 ## Reduce the offset at tight bends until the new ring is simple.
-static func _offset_ring(edge: PackedVector2Array, offsets: PackedFloat32Array) -> PackedVector2Array:
+static func _offset_ring(edge: PackedVector2Array, offsets: PackedFloat32Array, max_miter := 1.0 / 0.45) -> PackedVector2Array:
 	var miters := PackedVector2Array()
 	for i in edge.size():
 		var before := (edge[i] - edge[i - 1]).normalized()
 		var after := (edge[(i + 1) % edge.size()] - edge[i]).normalized()
 		var bisector := Vector2(before.y + after.y, -before.x - after.x).normalized()
-		miters.append(bisector / maxf(bisector.dot(Vector2(after.y, -after.x)), 0.45))
+		miters.append(bisector / maxf(bisector.dot(Vector2(after.y, -after.x)), 1.0 / max_miter))
 	for attempt in 5:
 		var out := PackedVector2Array()
 		var scale := pow(0.5, attempt)

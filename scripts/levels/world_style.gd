@@ -9,11 +9,13 @@ const V2 := {
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
 const ROWS := {
 	"meadow": {
-		"seed": 1501, "ground": Color("69a53a"), "ground_shade": Color("589434"), "lip": Color("70aa3a"),
-		"rock": Color("93868f"), "rock_base": Color("7d6f92"), "path": Color("c99763"), "wood": Color("ae7849"),
+		"seed": 1501, "ground": Color("69a53a"), "ground_shade": Color("589434"), "lip": Color("589434"),
+		"rock": Color("a89a8c"), "rock_base": Color("8a7f8c"), "path": Color("c99763"), "wood": Color("ae7849"),
 		"accent": Color("ffd23f"), "crest_tint": Color("4fa43c"), "horizon": Color("8395b5"),
-		"depth": Vector2(1.35, 3.6), "wedges": 3, "kerb_model": 0, "stone_density": 1.0,
-		"kerb_color": Color("a89a98"), "path_stone": Color("a8978c"),
+		"depth": Vector2(1.62, 3.6), "wedges": 3, "kerb_model": 0, "stone_density": 1.0,
+		"cliff_rock_width": Vector2(2.3, 3.5), "cliff_bulge": Vector2(0.34, 0.53),
+		"lip_width": 0.37, "lip_tongues": Vector2(0.15, 0.5),
+		"path_stone": Color("a29489"), "path_slab": Vector2(0.72, 1.50), "path_relief": 0.072,
 		"crest": Vector3(0.55, 1.3, 0.75), "far_motif": &"canopy",
 	},
 	"snow": {
