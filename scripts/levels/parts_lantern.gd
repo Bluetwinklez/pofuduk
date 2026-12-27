@@ -27,6 +27,7 @@ const LANTERN_NEW := {
 }
 
 var ground_lamps := PackedVector3Array()
+var garden_way := PackedVector2Array()
 var paper_lights: Array[Array] = []
 var _island_shadows := PackedInt32Array()
 
@@ -142,7 +143,8 @@ func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) 
 			[cliff_depth * 0.36, 0.92, style.rock], [cliff_depth, 0.30, style.rock_base],
 		]
 		cliff = _rock(top, edge, fallback_bands, false, 1)
-	var cap := _garden_cap(top, edge, style, ceili(maxf(rx, rz) / 4.0) + 1)
+	var rings := ceili(maxf(rx, rz) / 4.0) + (1 if small else 2)
+	var cap := _garden_cap(top, edge, style, rings)
 	_look(cap, &"", Transform3D.IDENTITY)
 	_look(cliff, &"", Transform3D.IDENTITY)
 	_look(Kit.kerbs(rim, top.y, style), &"", Transform3D.IDENTITY)
@@ -156,14 +158,12 @@ func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) 
 		[cliff_depth * 0.22, 0.90, style.rock], [cliff_depth, 0.30, style.rock_base],
 	]
 	_far_pieces.append([_rock(top, coast, bands, true, 1), &"", Transform3D.IDENTITY])
-	_far_pieces.append([_fan(turf, Color(style.ground, MODEL_ALPHA)), &"", at(top)])
+	_far_pieces.append([_fan(turf, style.ground), &"", at(top)])
 
 
 func _garden_cap(top: Vector3, edge: PackedVector2Array, style: Dictionary, rings: int) -> ArrayMesh:
 	var verts := PackedVector3Array([top])
-	var ground: Color = style.ground
-	var shade: Color = style.ground_shade
-	var colors := PackedColorArray([_lamp_wash(top, ground)])
+	var colors := PackedColorArray([_garden_tone(top, Vector2.ZERO, 0.0, style)])
 	var order := PackedInt32Array()
 	var count: int = edge.size()
 	for row in rings:
@@ -171,9 +171,9 @@ func _garden_cap(top: Vector3, edge: PackedVector2Array, style: Dictionary, ring
 			var reach := (float(row + 1) / (rings - 1)) * (1.0 - 0.49 / point.length())
 			if row == rings - 1:
 				reach = 1.0
-			var world := top + Vector3(point.x, 0, point.y) * reach
-			var wave := smoothstep(-0.80, 0.80, 0.58 * sin(world.x * 0.40 + world.z * 0.23) + 0.42 * cos(world.z * 0.52 - world.x * 0.15))
-			colors.append(_lamp_wash(world, ground.lerp(shade, wave)))
+			var offset := point * reach
+			var world := top + Vector3(offset.x, 0, offset.y)
+			colors.append(_garden_tone(world, offset, reach, style))
 			if row == rings - 1:
 				world.y -= 0.019
 			verts.append(world)
@@ -192,6 +192,26 @@ func _garden_cap(top: Vector3, edge: PackedVector2Array, style: Dictionary, ring
 	return _colored_mesh(verts, normals, colors, order)
 
 
+static func garden_way_distance(point: Vector2, way: PackedVector2Array) -> float:
+	var distance := INF
+	for i in range(1, way.size()):
+		var closest := Geometry2D.get_closest_point_to_segment(point, way[i - 1], way[i])
+		distance = minf(distance, point.distance_to(closest))
+	return distance
+
+
+func _garden_tone(world: Vector3, offset: Vector2, reach: float, style: Dictionary) -> Color:
+	var ground: Color = style.ground
+	var shade: Color = style.ground_shade
+	var wave := 0.63 * sin(world.x * 0.48 + world.z * 0.23) + 0.37 * cos(world.z * 0.55 - world.x * 0.25)
+	var moss := Color("4f916a").lerp(ground, smoothstep(-0.75, 0.73, wave))
+	var wear := 1.0 - smoothstep(0.25, 2.9, garden_way_distance(offset, garden_way))
+	var rim := smoothstep(0.74, 1.0, reach)
+	var color := moss.lerp(Color("83a276"), 0.73 * wear)
+	color = color.lerp(shade, rim * (0.69 - 0.24 * wear))
+	return _lamp_wash(world, color)
+
+
 func _lamp_wash(point: Vector3, color: Color) -> Color:
 	if not LANTERN_NEW["lamp_wash"]:
 		return color
@@ -199,6 +219,68 @@ func _lamp_wash(point: Vector3, color: Color) -> Color:
 	for lamp in ground_lamps:
 		weight = maxf(weight, 1.0 - smoothstep(0.20, 2.75, point.distance_to(lamp)))
 	return color.lerp(Color(0.73, 0.55, 0.23, color.a), weight * 0.40)
+
+
+## Little details in the ground and night-light batches, below the paving stones' visual scale.
+func garden_detail(kind: String, foot: Vector3, angle: float, size: float, index: int) -> void:
+	var pose := at(foot, Vector3.ONE * size, Vector3(0, angle, 0))
+	match kind:
+		"petal":
+			var shape := PackedVector3Array([
+				Vector3(-0.08, 0.010, -0.01), Vector3(0.015, 0.026, -0.053),
+				Vector3(0.094, 0.014, 0.016), Vector3(0.003, 0.008, 0.049),
+			])
+			var colors := PackedColorArray([Color("ae6c94"), Color("d389ad"), Color("b6739a"), Color("9f658d")])
+			for i in colors.size():
+				colors[i].a = MODEL_ALPHA
+			var normals := PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+			_look(_colored_mesh(shape, normals, colors, PackedInt32Array([0, 1, 2, 0, 2, 3])), &"", pose)
+		"stone":
+			var pebble := cylinder(0.071, 0.115, 0.074, 5)
+			pebble.cap_bottom = false
+			var tinted := shaded(pebble, Color("514b70"), Color("8986a2") if index == 0 else Color("747f90"))
+			_look(tinted, &"", pose * at(Vector3.UP * 0.035, Vector3(1.2, 1.0, 0.82)))
+		"tuft":
+			_look(_garden_tuft(), &"", pose)
+		"mushroom":
+			var stem := cylinder(0.024, 0.035, 0.16, 5)
+			stem.cap_bottom = false
+			stem.cap_top = false
+			_look(shaded(stem, Color("626285"), Color("a1aeaa")), &"", pose * at(Vector3.UP * 0.08))
+			var cap := shaded(ball(0.115, 5), Color("64837e"), Color("b4d5b5"))
+			var arrays := cap.surface_get_arrays(0)
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for i in colors.size():
+				colors[i].a = 1.0
+			var glow := _colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+			paper_lights.append([glow, &"", pose * at(Vector3.UP * 0.177, Vector3(1.0, 0.42, 0.87))])
+
+
+static func _garden_tuft() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in 3:
+		var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 3.0)
+		var side := out.cross(Vector3.UP)
+		var middle := out * 0.07 + Vector3.UP * (0.15 + 0.025 * i)
+		var start := points.size()
+		points.append_array(PackedVector3Array([
+			out * 0.015, middle + side * 0.038, out * 0.18 + Vector3.UP * (0.20 + 0.03 * i),
+			middle - side * 0.038,
+		]))
+		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]))
+		colors.append_array(PackedColorArray([
+			Color("316653"), Color("51836a"), Color("72a387"), Color("497860"),
+		]))
+		indices.append_array(PackedInt32Array([
+			start, start + 1, start + 2, start, start + 2, start + 3,
+			start, start + 2, start + 1, start, start + 3, start + 2,
+		]))
+	for i in colors.size():
+		colors[i].a = MODEL_ALPHA
+	return _colored_mesh(points, normals, colors, indices)
 
 
 ## The distant silhouette uses the same palette with fewer corners than the walking edge.

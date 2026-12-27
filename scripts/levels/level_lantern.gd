@@ -377,6 +377,8 @@ func _section(keys: Array) -> void:
 			parts.route.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
 	for key: String in keys:
 		var island: Array = ISLANDS[key]
+		var way := PackedVector2Array(PAVING[key])
+		parts.garden_way = way
 		parts.ground_lamps = PackedVector3Array()
 		for entry: Array in LANTERNS:
 			if not entry[1] and _on_island(entry[0], island):
@@ -386,9 +388,10 @@ func _section(keys: Array) -> void:
 				if entry[0] == "stone" and _on_island(entry[1], island):
 					parts.ground_lamps.append(entry[1])
 		parts.island(island[0], island[1], island[2])
-		parts.pave_route(island[0], island[1], island[2], _paving_gaps(), PackedVector2Array(PAVING[key]))
+		parts.pave_route(island[0], island[1], island[2], _paving_gaps(), way)
 		if not LanternParts.LANTERN_NEW["land"]:
 			_edge(parts, island)
+		var garden_props: Array[Array] = []
 		for entry in PROPS:
 			if _on_island(entry[1], island):
 				var foot: Vector3 = entry[1]
@@ -397,12 +400,73 @@ func _section(keys: Array) -> void:
 					var reach := LanternParts.table_reach(foot, center, island[1], island[2])
 					foot = center.lerp(foot, clampf(0.83 / reach, 1.0, 1.55)) if reach > 0.01 else foot
 				parts.thing(entry[0], foot, entry[2], entry[3])
+				garden_props.append([entry[0], foot, entry[2], entry[3]])
+		_dress_garden(parts, island, way, garden_props, path)
 		if key == "orchard":
 			parts.keep_block(BLOCK[0], BLOCK[1])
 		if key == "top":
 			_build_tower(parts)
 	_paper_lights.append_array(parts.paper_lights)
 	parts.finish_far(FULL_RANGE)
+
+
+func _dress_garden(parts: LanternParts, island: Array, way: PackedVector2Array, props: Array[Array], path: Array[Array]) -> void:
+	var anchors: Array[Array] = props.duplicate()
+	for lamp in parts.ground_lamps:
+		if not props.any(func(prop: Array) -> bool: return prop[0] == "stone" and prop[1] == lamp):
+			anchors.append(["stone", lamp, 1.0, 0.0])
+	var taken: Array[Vector3] = [GATE, GOAL, TOWER, BLOCK[0], SPAWN]
+	taken.append_array(CRATES)
+	taken.append_array(TREASURES)
+	taken.append_array(PLATES)
+	for list: Array in [PLATFORMS, CAPS, CAGES, CHECKPOINTS]:
+		for entry: Array in list:
+			taken.append(entry[0])
+	for step: Array in path:
+		taken.append(step[0])
+	var broad: bool = minf(island[1], island[2]) >= 4.0
+	var tufts := 0
+	var mushrooms := 0
+	for anchor in anchors:
+		var kind: String = anchor[0]
+		var foot: Vector3 = anchor[1]
+		var size: float = anchor[2]
+		var yaw: float = anchor[3]
+		match kind:
+			"blossom":
+				_garden_scatter(parts, island, way, taken, foot, yaw, size, "petal", 5)
+			"stone":
+				_garden_scatter(parts, island, way, taken, foot, yaw, size, "stone", 2)
+			"pine":
+				if broad and tufts < 2:
+					tufts += _garden_scatter(parts, island, way, taken, foot, yaw, size, "tuft", 1)
+			"bells":
+				if broad and mushrooms == 0:
+					mushrooms += _garden_scatter(parts, island, way, taken, foot, yaw, size, "mushroom", 2)
+
+
+func _garden_scatter(parts: LanternParts, island: Array, way: PackedVector2Array, taken: Array[Vector3],
+		foot: Vector3, yaw: float, size: float, kind: String, count: int) -> int:
+	var top: Vector3 = island[0]
+	var placed := 0
+	for i in 12:
+		var angle := yaw + 2.39996 * i
+		var radius := (0.68 + 0.13 * (i % 5)) * size
+		var spot := foot + Vector3(cos(angle), 0.0, sin(angle)) * radius
+		if not _on_island(spot, island, 0.84):
+			continue
+		if LanternParts.garden_way_distance(Vector2(spot.x - top.x, spot.z - top.z), way) < 1.65:
+			continue
+		if taken.any(func(p: Vector3) -> bool: return absf(p.y - spot.y) < 2.0 and Vector2(p.x - spot.x, p.z - spot.z).length() < 1.45):
+			continue
+		if parts.route.any(func(leg: PackedVector3Array) -> bool:
+			return absf(leg[0].y - spot.y) < 0.2 and absf(leg[1].y - spot.y) < 0.2 and SnowParts.off_line(spot, leg[0], leg[1]) < 1.45):
+			continue
+		parts.garden_detail(kind, spot, angle, 0.78 + 0.11 * (i % 4), placed)
+		placed += 1
+		if placed == count:
+			break
+	return placed
 
 
 ## Low violet stones here and there beside the way over this garden, only to look at. They leave out
@@ -701,12 +765,8 @@ func _distant_ring(pieces: Array[Array], lights: Array[Array], house: ArrayMesh,
 		var moss := Color("508f91").lerp(Color("757fb4"), haze)
 		var ground := Parts.cylinder(wide * 0.94, wide, 0.43, 9)
 		ground.cap_bottom = false
-		var taper := Parts.cylinder(wide, wide * 0.63, wide * 0.40, 9)
-		taper.cap_top = false
-		taper.cap_bottom = false
 		pieces.append([LanternParts.painted(ground, Color(moss, Parts.MODEL_ALPHA)), &"", Parts.at(top + Vector3.DOWN * 0.215)])
-		pieces.append([LanternParts.shaded(taper, rock.darkened(0.13), rock), &"", Parts.at(top + Vector3.DOWN * (0.43 + wide * 0.20))])
-		pieces.append([LanternParts.shaded(_open_cone(wide * 0.66), rock.darkened(0.28), rock.darkened(0.12)), &"", Parts.at(top + Vector3.DOWN * (0.43 + wide * 0.961))])
+		pieces.append([_far_rock_layers(wide, wide * 1.52, 9, rock, float(i)), &"", Parts.at(top + Vector3.DOWN * 0.425)])
 		var scale := Vector3.ONE * clampf(wide / 3.9, 1.0, 2.05)
 		var pose := Parts.at(top, scale, Vector3(0, 0.23 * sin(i * 2.42), 0))
 		pieces.append([house if has_house else tree, &"", pose])
@@ -783,7 +843,7 @@ func _far_gardens(pieces: Array[Array], lights: Array[Array]) -> void:
 		var wide := _rng.randf_range(3.0, 6.0)
 		pieces.append([LanternParts.far_shaft(wide, wide, 0.5, 10, LanternParts.EDGE_STONE), &"", Parts.at(top + Vector3.DOWN * 0.26)])
 		pieces.append([LanternParts.painted(Parts.cylinder(wide * 0.95, wide * 0.94, 0.06, 10), LanternParts.MOSS), &"", Parts.at(top)])
-		pieces.append([LanternParts.painted(_open_cone(wide), LanternParts.CRAG_HIGH), &"", Parts.at(top + Vector3.DOWN * (0.5 + wide * 0.85))])
+		pieces.append([_far_rock_layers(wide * 0.95, wide * 1.7, 9, LanternParts.CRAG_HIGH, x), &"", Parts.at(top + Vector3.DOWN * 0.49)])
 		if placed % 3 == 0:
 			# A round house with a lit door and a violet roof.
 			pieces.append([LanternParts.far_shaft(wide * 0.34, wide * 0.40, 3.0, 8, LanternParts.MASONRY), &"", Parts.at(top + Vector3.UP * 1.5)])
@@ -798,12 +858,42 @@ func _far_gardens(pieces: Array[Array], lights: Array[Array]) -> void:
 			lights.append([_paper(), &"", Parts.at(top + Vector3(wide * 0.6, 1.0, wide * 0.3), Vector3.ONE * 1.1)])
 
 
-## Rock below a far garden, without the lids nobody sees.
-static func _open_cone(wide: float) -> CylinderMesh:
-	var cone := Parts.cylinder(wide * 0.95, 0.3, wide * 1.7, 10)
-	cone.cap_top = false
-	cone.cap_bottom = false
-	return cone
+## Rounded shoulders and narrower seams break up the distant rock silhouette.
+static func _far_rock_layers(radius: float, depth: float, sides: int, rock: Color, phase: float) -> ArrayMesh:
+	# Depth, radius and shade down the profile.
+	var profile := PackedVector3Array([
+		Vector3(0.0, 1.0, 0.0), Vector3(0.15, 0.96, 0.02), Vector3(0.30, 0.75, -0.07),
+		Vector3(0.41, 0.68, -0.13), Vector3(0.54, 0.65, -0.055),
+		Vector3(0.78, 0.39, -0.14), Vector3(1.0, 0.065, -0.23),
+	])
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for row in profile.size():
+		var layer := profile[row]
+		for i in sides:
+			var angle := TAU * i / sides
+			var wobble := sin(angle * 2.0 + phase + row * 0.75)
+			var inset := sin(PI * layer.x)
+			var reach := radius * layer.y * (1.0 + 0.09 * wobble * inset)
+			points.append(Vector3(sin(angle) * reach, -depth * (layer.x + 0.033 * wobble * inset), cos(angle) * reach))
+			var tone := rock.lightened(layer.z) if layer.z > 0.0 else rock.darkened(-layer.z)
+			colors.append(tone.darkened(0.035 * (1.0 + wobble)))
+	for row in profile.size():
+		for i in sides:
+			var a := row * sides + i
+			var b := row * sides + (i + 1) % sides
+			var before := maxi(row - 1, 0) * sides + i
+			var after := mini(row + 1, profile.size() - 1) * sides + i
+			var around := points[b] - points[row * sides + (i + sides - 1) % sides]
+			normals.append((points[after] - points[before]).cross(around).normalized())
+			if row < profile.size() - 1:
+				indices.append_array(PackedInt32Array([a, b, b + sides, a, b + sides, a + sides]))
+	var bottom := (profile.size() - 1) * sides
+	for i in range(1, sides - 1):
+		indices.append_array(PackedInt32Array([bottom, bottom + i, bottom + i + 1]))
+	return Parts._colored_mesh(points, normals, colors, indices)
 
 
 ## A lantern tower on a rock of its own, off to the side of the great lantern.
@@ -822,7 +912,7 @@ func _far_tower(pieces: Array[Array], lights: Array[Array]) -> void:
 	var wide := 7.0 * size
 	pieces.append([LanternParts.far_shaft(wide, wide, 0.7, 12, LanternParts.EDGE_STONE), &"", Parts.at(top + Vector3.DOWN * 0.38)])
 	pieces.append([LanternParts.painted(Parts.cylinder(wide * 0.95, wide * 0.94, 0.06, 12), LanternParts.MOSS), &"", Parts.at(top)])
-	pieces.append([LanternParts.painted(_open_cone(wide), LanternParts.CRAG_HIGH), &"", Parts.at(top + Vector3.DOWN * (0.7 + wide * 0.85))])
+	pieces.append([_far_rock_layers(wide * 0.95, wide * 1.7, 12, LanternParts.CRAG_HIGH, 0.0), &"", Parts.at(top + Vector3.DOWN * 0.72)])
 
 
 ## Two rows of soft hills all around, the far row paler.

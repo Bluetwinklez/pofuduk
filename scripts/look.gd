@@ -99,7 +99,7 @@ const PLACES := {
 		"haze": [-18.0, 0.0035],
 	},
 	"lantern": {
-		"world": {"broad": 0.37, "pale_soft": 0.45, "ground_amount": 0.07, "detail_strength": 0.35, "wall_amount": 0.31, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
+		"world": {"broad": 0.37, "pale_soft": 0.45, "ground_amount": 0.19, "detail_strength": 0.35, "wall_amount": 0.31, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
 			"dark_tint": Color(0.95, 0.94, 1.0), "light_tint": Color(1.0, 0.98, 0.94),
 			"under_tint": Color(0.78, 0.76, 1.0), "rim_color": Color(0.62, 0.74, 1.0)},
 		"sky": {"top_color": Color(0.17, 0.18, 0.42), "horizon_color": Color(0.49, 0.39, 0.64),
