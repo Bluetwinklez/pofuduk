@@ -95,10 +95,13 @@ func _uses(level: Node, material: Material) -> int:
 func _main_scene() -> void:
 	Game.in_hub = false
 	Game.save.level = "snow"
+	# The title has the village behind it, so the level itself is started.
+	Game.skip_title = true
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
 	var look := main.get_node_or_null("Level/Look")
 	_check(look != null and look.place == "snow", "main.gd applies the look")
 	main.free()
+	Game.skip_title = false
 	await get_tree().process_frame

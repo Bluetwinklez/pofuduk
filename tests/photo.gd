@@ -27,6 +27,8 @@ func _check(ok: bool, text: String) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
+	# The test save is shared: what an earlier test left in it (won dances) must not count here.
+	Game.save = Game._fresh.duplicate(true)
 	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "fox", "language": "tr", "levels": {}, "muted": true, "level": "meadow"}, true)
 	Game.apply_settings()
 	_clear()
@@ -181,6 +183,8 @@ func _stands_still(place: String) -> void:
 	await _ticks(12)
 	Input.action_release("move_right")
 	await _ticks(60)
+	# Open eyes: a blink frozen by the pause ends early in the photo mode, which is not a leftover.
+	Game.player._model.set_mood(&"")
 	Game.set_paused(true)
 	await _ticks(20)
 	var before := _world()

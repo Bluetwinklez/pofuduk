@@ -103,6 +103,14 @@ func _ready() -> void:
 	get_tree().quit(1 if fails else 0)
 
 
+## A title card only changes the choice: the same scene stays.
+func tap_in_place(control: Control) -> void:
+	var old := get_tree().current_scene.get_instance_id()
+	await tap(control)
+	await frames(10)
+	check(get_tree().current_scene.get_instance_id() == old, "scene kept")
+
+
 func test_levels() -> void:
 	print("[levels]")
 	var first: String = Game.LEVELS[0].id
@@ -110,12 +118,12 @@ func test_levels() -> void:
 	check(hud.level_label.text == Game.level_name(first) and hud.best_label.text == "Henüz bitmedi"
 			and not hud.lock_icon.visible, "title names level 1, no record, no lock")
 	Game.save.levels = {second: {"best_time": 83.0, "best_friends": 3, "medal": 2, "done": true}}
-	await tap_and_reload(hud.level_next_button)
+	await tap_in_place(hud.level_next_button)
 	check(Game.level_id() == second and Game.state == Game.State.TITLE, "> loads level 2, title")
 	check(hud.level_label.text == Game.level_name(second)
 			and hud.best_label.text == "En iyi: 01:23  •  Gümüş", hud.best_label.text)
 	await shot("title_record")
-	await tap_and_reload(hud.level_prev_button)
+	await tap_in_place(hud.level_prev_button)
 	check(Game.level_id() == first and hud.level_label.text == Game.level_name(first), "< goes back")
 
 

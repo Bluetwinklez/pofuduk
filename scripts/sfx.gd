@@ -11,6 +11,9 @@ const PACK_CHUNK := 28000
 const FADE_OUT_SEC := 0.3
 const FADE_IN_SEC := 0.3
 const MUSIC_TARGET_PEAK := 0.68
+const FOUNTAIN_RATE: int = 11025
+const FOUNTAIN_LOOP_SECONDS: float = 2.0
+const FOUNTAIN_CROSSFADE_SECONDS: float = 0.08
 
 enum Wave { SINE, TRIANGLE, SQUARE, NOISE, PLUCK, BAND_NOISE }
 
@@ -33,6 +36,7 @@ var sound_volume := 1.0
 var ui_volume := 1.0
 ## name -> AudioStreamWAV
 var streams: Dictionary = {}
+var _fountain_water: AudioStreamWAV
 var music_stream: AudioStreamWAV
 var music_player: AudioStreamPlayer
 ## True once the game has reached PLAYING (browsers need a user tap before audio).
@@ -114,6 +118,34 @@ func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
 	player.pitch_scale = maxf(pitch * scale, 0.05)
 	player.volume_db = volume_db + linear_to_db(maxf(loud, 0.001))
 	player.play()
+
+
+## An ambient loop for a world-owned positional player. The effect pool plays one-shots.
+func fountain_water() -> AudioStreamWAV:
+	if _fountain_water == null:
+		var length: int = roundi(FOUNTAIN_RATE * FOUNTAIN_LOOP_SECONDS)
+		var overlap: int = roundi(FOUNTAIN_RATE * FOUNTAIN_CROSSFADE_SECONDS)
+		var source := PackedFloat32Array()
+		source.resize(length + overlap)
+		var noise := RandomNumberGenerator.new()
+		noise.seed = 2879
+		var low: float = 0.0
+		var high: float = 0.0
+		var swell: float = 0.0
+		for i: int in source.size():
+			var sample: float = noise.randf_range(-1.0, 1.0)
+			low = lerpf(low, sample, 0.065)
+			high = lerpf(high, sample, 0.32)
+			swell = lerpf(swell, absf(sample), 0.012)
+			source[i] = (high - low) * (0.44 + 0.36 * swell) + low * 0.24
+		var loop: PackedFloat32Array = source.slice(0, length)
+		for i: int in overlap:
+			loop[i] = lerpf(source[length + i], source[i], smoothstep(0.0, float(overlap - 1), float(i)))
+		_fountain_water = _to_wav(loop, FOUNTAIN_RATE)
+		_fountain_water.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_fountain_water.loop_begin = 0
+		_fountain_water.loop_end = length
+	return _fountain_water
 
 
 func set_volumes(music: float, sound: float, ui := 1.0) -> void:

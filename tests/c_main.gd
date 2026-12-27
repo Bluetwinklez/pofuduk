@@ -26,6 +26,7 @@ func _ready() -> void:
 	Game.start_level()
 	print("playing: ", Game.is_playing(), "  ", hud.friends_label.text)
 	var start: Vector3 = Game.player.global_position
+	var ok := Game.is_playing() and not Game.in_hub
 	var tc: Control = hud.touch
 	var down := InputEventScreenTouch.new()
 	down.position = get_viewport().get_final_transform() * Vector2(220, 470)
@@ -36,14 +37,21 @@ func _ready() -> void:
 	Input.parse_input_event(drag)
 	for i in 40:
 		await get_tree().physics_frame
-	print("moved by stick: ", start.distance_to(Game.player.global_position))
+	var distance := start.distance_to(Game.player.global_position)
+	ok = ok and distance > 0.1
+	print("moved by stick: ", distance)
 	var up: InputEventScreenTouch = down.duplicate()
 	up.pressed = false
 	Input.parse_input_event(up)
 	await get_tree().physics_frame
-	print("stick released: ", not Input.is_action_pressed("move_forward"))
+	var released := not Input.is_action_pressed("move_forward")
+	ok = ok and released
+	print("stick released: ", released)
 	await _tap(hud, hud.pause_button)
+	ok = ok and get_tree().paused
 	print("paused: ", get_tree().paused)
 	await _tap(hud, hud.resume_button)
+	ok = ok and not get_tree().paused and Game.is_playing()
 	print("resumed: ", not get_tree().paused, "  music: ", Sfx.music_player.playing)
-	get_tree().quit()
+	print("RESULT main touch: ", "ok" if ok else "FAILED")
+	get_tree().quit(0 if ok else 1)

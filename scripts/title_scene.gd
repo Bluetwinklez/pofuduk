@@ -49,6 +49,7 @@ var sun: DirectionalLight3D
 var animals := {}
 
 var _level: Node3D
+var _petals: Array[Node] = []
 var _play_camera: Camera3D
 var _paint: ShaderMaterial
 var _environment: Environment
@@ -64,6 +65,9 @@ var _rng := RandomNumberGenerator.new()
 ## `level` is hidden while this is shown, `play_camera` gets the picture back afterwards.
 func setup(level: Node3D, play_camera: Camera3D) -> void:
 	_level = level
+	# Tests build the picture alone, without a level behind it.
+	if is_instance_valid(level):
+		_petals = level.find_children("Petals", "", true, false)
 	_play_camera = play_camera
 
 
@@ -109,10 +113,10 @@ func set_shown(shown: bool) -> void:
 
 ## The petals (or snow) of the level fly around whatever camera is in use, so they wait as well.
 func _hold_petals() -> void:
-	if not is_instance_valid(_level):
-		return
-	for petals: Node3D in _level.find_children("Petals", "", true, false):
-		petals.visible = not visible and int(Game.setting("quality")) > 0
+	var shown := not visible and int(Game.setting("quality")) > 0
+	for entry: Node in _petals:
+		if is_instance_valid(entry) and entry is Node3D:
+			entry.visible = shown
 
 
 ## The model of the chosen animal.

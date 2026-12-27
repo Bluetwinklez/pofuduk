@@ -10,6 +10,7 @@ const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const RADIUS := 1.35
 const HOLD := 0.8
 const LIGHTS := 24
+const RIM_SIDES := 20
 
 static var _light: Mesh
 
@@ -44,17 +45,18 @@ func _ready() -> void:
 
 ## The ring as it lies on the ground, for the merged mesh of its owner.
 static func add_ring(parts: HubParts, center: Vector3, tint: Color) -> void:
-	parts.paint(Parts.cylinder(RADIUS + 0.24, RADIUS + 0.24, 0.03, 24), Color(1.0, 0.97, 0.90), Parts.at(center + Vector3.UP * 0.035))
-	parts.paint(Parts.cylinder(RADIUS + 0.08, RADIUS + 0.08, 0.03, 24), tint.darkened(0.45), Parts.at(center + Vector3.UP * 0.05))
-	parts.paint(Parts.cylinder(RADIUS - 0.20, RADIUS - 0.20, 0.03, 24), tint, Parts.at(center + Vector3.UP * 0.065))
+	parts.paint(Parts.cylinder(RADIUS + 0.24, RADIUS + 0.24, 0.03, RIM_SIDES), Color(1.0, 0.97, 0.90), Parts.at(center + Vector3.UP * 0.035))
+	parts.paint(Parts.cylinder(RADIUS + 0.08, RADIUS + 0.08, 0.03, RIM_SIDES), tint.darkened(0.45), Parts.at(center + Vector3.UP * 0.05))
+	parts.paint(Parts.cylinder(RADIUS - 0.20, RADIUS - 0.20, 0.03, RIM_SIDES), tint, Parts.at(center + Vector3.UP * 0.065))
 
 
 func _build_lamps() -> void:
 	if _light == null:
 		# Low studs, open below: a ball costs three times as much and looks the same from above.
-		_light = Parts.cylinder(0.08, 0.16, 0.13, 6)
-		_light.cap_bottom = false
-		_light.material = HubParts.unshaded(Color(1.0, 0.92, 0.30))
+		var stud: CylinderMesh = Parts.cylinder(0.08, 0.16, 0.13, 5)
+		stud.cap_bottom = false
+		stud.material = HubParts.unshaded(Color(1.0, 0.92, 0.30))
+		_light = stud
 	_lamps = MultiMesh.new()
 	_lamps.transform_format = MultiMesh.TRANSFORM_3D
 	_lamps.mesh = _light

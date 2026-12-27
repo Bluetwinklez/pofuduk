@@ -863,5 +863,6 @@ func _on_respawn(xform: Transform3D) -> void:
 
 func _on_state_changed(state: int) -> void:
 	# "Play again" starts at once: no blend from a title view that was never shown.
-	if state == Game.State.PLAYING and _title_time < 0.1:
+	# The opening picture has its own camera, so this one's title view was not shown either.
+	if state == Game.State.PLAYING and (_title_time < 0.1 or not camera.is_current()):
 		_blend = 1.0

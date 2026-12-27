@@ -9,6 +9,7 @@ func _run() -> void:
 	var tree := get_tree()
 	# The test collects coins: put the player's own save back at the end.
 	var saved: Dictionary = Game.save.duplicate(true)
+	Game.save.level = "meadow"
 	get_parent().remove_child(self)
 	tree.root.add_child(self)
 	tree.change_scene_to_file("res://main.tscn")

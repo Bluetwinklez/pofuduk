@@ -41,6 +41,8 @@ static var _stand_ins: Array[Material] = []
 
 ## False lets a test feed frame times itself.
 var sample := true
+## Give the opening picture its first frame before starting the warm-up pass.
+var draw_title_first := false
 ## Numbers of the last warm-up: things drawn, milliseconds to set up, milliseconds of its frames.
 var warm_count := 0
 var warm_setup_ms := 0.0
@@ -56,7 +58,7 @@ var _quality := 1
 var _auto := true
 var _shadows := true
 var _lowering := false
-## The warm-up under way: its node under the camera, frames left and when it started.
+## The warm-up under way: its node follows the current camera without belonging to it.
 var _holder: Node3D
 var _warm_left := 0
 var _warm_start := 0
@@ -69,6 +71,13 @@ func _ready() -> void:
 	_auto = bool(Game.setting("auto_quality"))
 	_shadows = bool(Game.setting("shadows"))
 	Game.settings_changed.connect(_on_settings)
+	if draw_title_first and DisplayServer.get_name() != "headless":
+		RenderingServer.frame_post_draw.connect(_queue_initial_warm_up, CONNECT_ONE_SHOT)
+	else:
+		_queue_initial_warm_up()
+
+
+func _queue_initial_warm_up() -> void:
 	warm_up.call_deferred()
 
 
@@ -80,12 +89,17 @@ func _process(_delta: float) -> void:
 	_last_usec = now
 	# Counted here and not awaited: a scene change may free this node in the middle.
 	if _warm_left > 0:
+		var camera := get_viewport().get_camera_3d()
+		if is_instance_valid(_holder) and camera != null:
+			_place_holder(_holder, camera)
 		_warm_left -= 1
 		if _warm_left == 0:
 			_end_warm_up()
 
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_queue_initial_warm_up):
+		RenderingServer.frame_post_draw.disconnect(_queue_initial_warm_up)
 	_warm_left = 0
 	if is_instance_valid(_holder):
 		_holder.queue_free()
@@ -176,9 +190,9 @@ func warm_up() -> void:
 	var holder := Node3D.new()
 	holder.name = "WarmUp"
 	holder.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	camera.add_child(holder)
+	add_child(holder)
 	_holder = holder
-	holder.position = Vector3(0, 0, -1)
+	_place_holder(holder, camera)
 	warm_count = 0
 	var seen := {}
 	var quad := QuadMesh.new()
@@ -191,11 +205,25 @@ func warm_up() -> void:
 	_warm_left = WARM_FRAMES + 1
 
 
+func _place_holder(holder: Node3D, camera: Camera3D) -> void:
+	holder.global_transform = camera.get_camera_transform().translated_local(Vector3(0, 0, -1))
+
+
+## Explicit level starts replace the world, so they need their own pass.
+func refresh_world_warm_up() -> void:
+	_warm_left = 0
+	if is_instance_valid(_holder):
+		_holder.free()
+	_holder = null
+	warm_up.call_deferred()
+
+
 func _end_warm_up() -> void:
 	warm_frames_ms = (Time.get_ticks_usec() - _warm_start) * 0.001
 	if is_instance_valid(_holder):
 		_holder.free()
 	_holder = null
+	Game.boot_warmed()
 	warmed.emit()
 
 
