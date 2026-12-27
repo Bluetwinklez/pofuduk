@@ -43,8 +43,6 @@ func build(hud: CanvasLayer) -> void:
 		var entry: Dictionary = Game.LEVELS[i]
 		var card: Button = hud._button(_grid, entry.name, CELL, _choose.bind(i))
 		card.add_theme_font_size_override("font_size", 24)
-		card.clip_text = true
-		card.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		card.focus_entered.connect(_select.bind(i))
 		# ui_accept has no pad button, so the map answers A itself.
 		card.gui_input.connect(func(event: InputEvent) -> void:
@@ -97,6 +95,8 @@ func first_button() -> Button:
 
 
 func retranslate() -> void:
+	for card in cards:
+		Island.Art.fit(card, card.text, CELL.x - 28, 24)
 	previous_button.accessibility_name = Game.tr("Önceki sayfa")
 	next_button.accessibility_name = Game.tr("Sonraki sayfa")
 	_page_number.text = "%d / %d" % [page + 1, _pages()]

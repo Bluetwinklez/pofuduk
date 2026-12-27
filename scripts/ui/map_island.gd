@@ -2,13 +2,35 @@ extends Control
 ## Small, static island portraits drawn in the map's shared art space.
 
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
+const Art := preload("res://scripts/ui/menu_art.gd")
 
 var level_id := ""
+var portrait_only := false
 var stars := 0
 var locked := false
 
 
 func _draw() -> void:
+	var sprite: Texture2D = Art.ISLANDS.get(level_id)
+	if sprite:
+		var area := size if portrait_only else Vector2(size.x - 20, 111)
+		var ratio := minf(area.x / sprite.get_width(), area.y / sprite.get_height())
+		var extent := sprite.get_size() * ratio
+		var centre := size * 0.5 if portrait_only else Vector2(size.x * 0.5, 65)
+		draw_texture_rect(sprite, Rect2(centre - extent * 0.5, extent), false)
+	else:
+		_draw_land()
+	if portrait_only:
+		return
+	var x := size.x * 0.5
+	if locked:
+		Atlas.icon(self, &"lock", Vector2(x, size.y - 25), 28.0)
+	else:
+		for i in 3:
+			Atlas.icon(self, &"star" if stars & (1 << i) != 0 else &"star_off", Vector2(x + (i - 1) * 31, size.y - 25), 26.0)
+
+
+func _draw_land() -> void:
 	var ground := Color("9bbb56")
 	var cliff := Color("735667")
 	match level_id:
@@ -29,7 +51,9 @@ func _draw() -> void:
 	if level_id.contains("volcano") or level_id.contains("palm"):
 		ground = Color("f3ca83")
 
-	draw_set_transform(Vector2(size.x * 0.5, 84))
+	var scale_by := minf(size.x / 204.0, size.y / 100.0) if portrait_only else 1.0
+	var centre := size * 0.5 + Vector2(0, 11 * scale_by) if portrait_only else Vector2(size.x * 0.5, 84)
+	draw_set_transform(centre, 0, Vector2.ONE * scale_by)
 	var item := get_canvas_item()
 	Atlas.box(item, Rect2(-102, -61, 204, 99), 18.0, Color("a6d7e4"))
 	Atlas.box(item, Rect2(-90, -48, 42, 10), 5.0, Color("d7eef1"))
@@ -74,12 +98,6 @@ func _draw() -> void:
 		_:
 			_frontier()
 	draw_set_transform(Vector2.ZERO)
-	var x := size.x * 0.5
-	if locked:
-		Atlas.icon(self, &"lock", Vector2(x, size.y - 25), 28.0)
-	else:
-		for i in 3:
-			Atlas.icon(self, &"star" if stars & (1 << i) != 0 else &"star_off", Vector2(x + (i - 1) * 31, size.y - 25), 26.0)
 
 
 func _frontier() -> void:

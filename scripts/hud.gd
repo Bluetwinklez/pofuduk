@@ -24,9 +24,12 @@ const Rows := preload("res://scripts/ui/setting_rows.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const SettingsView := preload("res://scripts/ui/settings_view.gd")
 const BraveView := preload("res://scripts/ui/brave_view.gd")
+const Art := preload("res://scripts/ui/menu_art.gd")
+const Island := preload("res://scripts/ui/map_island.gd")
 const SaveCodeView := preload("res://scripts/ui/save_code_view.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 const WaitSign := preload("res://scripts/ui/wait_sign.gd")
+const FocusLook := preload("res://scripts/ui/focus_look.gd")
 const WorldMapView := preload("res://scripts/ui/world_map_view.gd")
 const RewardChest := preload("res://scripts/ui/reward_chest.gd")
 ## On a button of the title while the world it needs is still being built.
@@ -119,15 +122,23 @@ var total_treasure_label: Label
 var character_lock: LockIcon
 var character_need: Label
 var character_need_row: HBoxContainer
-var total_panel: PanelContainer
+var total_panel: Control
 var total_label: Label
 ## Title parts that are hidden while the title's animal picker is used in the village.
 var title_top: Control
-var title_controls: VBoxContainer
-var title_picker: VBoxContainer
+var title_controls: Control
+var title_picker: Control
+var _title_name: Label
+var _level_card: Control
+var _level_face: Panel
+var _island: Island
+var _plank: TextureRect
+var _need_face: Panel
+var _coin_art: TextureRect
+var _wallet_dark: StyleBox
+var _wallet_milk: StyleBox
 var _level_lines: Control  ## what stands on the card of the level, and on that of the animal
 var _animal_lines: Control
-var title_play_row: Control
 var animals_heading: Label
 var animals_done_button: Button
 
@@ -228,6 +239,7 @@ var next_level_button: Button
 var menu_button: Button
 var result_hub_button: Button
 var result_map_button: Button
+var _result_focus: Tween
 var world_map: WorldMapView
 var reward_chest: RewardChest
 var _result_body: BoxContainer
@@ -273,8 +285,6 @@ var loader: Node
 ## The button that waits for the world, what it looked like, and the sign on it.
 var _wait_button: Button
 var _wait_text := ""
-var _wait_font := 0
-var _wait_clip := false
 var _wait_sign: Control
 ## The picture behind the title (title_scene.gd), set by main.gd; gone once play has started.
 var diorama: Node3D
@@ -478,7 +488,26 @@ func _process(delta: float) -> void:
 	_update_toast(delta)
 
 
+## Seen before the menus take it, so the first press of a key already shows where it goes.
+func _input(event: InputEvent) -> void:
+	var steered: Variant = FocusLook.told_by(event)
+	if steered == null or steered == FocusLook.shown:
+		return
+	FocusLook.shown = steered
+	var held := get_viewport().gui_get_focus_owner()
+	if held:
+		held.queue_redraw()
+		if held is Button:
+			_scale_to(held, HOVER_SCALE if steered else 1.0, 0.1, false)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if title_screen.visible and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+		var target := get_viewport().gui_get_focus_owner() as Button
+		if target and title_screen.is_ancestor_of(target) and not target.disabled:
+			get_viewport().set_input_as_handled()
+			target.pressed.emit()
+			return
 	if _overlay != "" and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
 		close_overlay()
 		get_viewport().set_input_as_handled()
@@ -572,15 +601,7 @@ func _make_theme() -> Theme:
 	theme.set_color("icon_disabled_color", "Button", Color(1, 1, 1, 0.5))
 	theme.set_constant("icon_max_width", "Button", 44)
 	theme.set_constant("h_separation", "Button", 8)
-	var ring := StyleBoxFlat.new()
-	ring.draw_center = false
-	ring.set_corner_radius_all(32)
-	ring.set_border_width_all(5)
-	ring.set_expand_margin_all(4.0)
-	ring.border_color = Color("ffe489")
-	ring.shadow_color = Color("282534")
-	ring.shadow_size = 3
-	theme.set_stylebox("focus", "Button", ring)
+	theme.set_stylebox("focus", "Button", FocusLook.make(30))
 	theme.set_font("font", "Button", _display_font)
 	theme.set_font_size("font_size", "Button", 32)
 	theme.set_type_variation("Primary", "Button")
@@ -688,7 +709,7 @@ func _set_icon(button: Button, icon: StringName, side := 0) -> void:
 
 
 ## Every button sinks to 0.92 when pressed, springs back on release and grows a little under the
-## mouse or the keyboard focus.
+## mouse, or under a focus that is shown (focus_look.gd).
 func _animate(button: BaseButton) -> void:
 	# It may get its size only after it has grown for the focus.
 	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
@@ -696,10 +717,12 @@ func _animate(button: BaseButton) -> void:
 	button.button_up.connect(func() -> void:
 		_scale_to(button, 1.0, 0.24, true)
 		Anim.spring_up(button))
-	for event: Signal in [button.mouse_entered, button.focus_entered]:
-		event.connect(func() -> void:
-			if not button.disabled:
-				_scale_to(button, HOVER_SCALE, 0.1, false))
+	button.mouse_entered.connect(func() -> void:
+		if not button.disabled:
+			_scale_to(button, HOVER_SCALE, 0.1, false))
+	button.focus_entered.connect(func() -> void:
+		if not button.disabled and FocusLook.shown:
+			_scale_to(button, HOVER_SCALE, 0.1, false))
 	for event: Signal in [button.mouse_exited, button.focus_exited]:
 		event.connect(func() -> void: _scale_to(button, 1.0, 0.1, false))
 
@@ -926,169 +949,337 @@ func _build_toast() -> void:
 	toast_star.visible = false
 
 
-## Name and controls stand in a column on the left, the animal picker on the right under the animals
-## of the picture (title_scene.gd). _lay_title() puts the pieces in place.
 func _build_title() -> void:
 	title_screen = _full(Control.new(), root)
+	title_top = _title_group(title_screen)
+	Art.picture(title_top, Art.EMBLEM).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_title_name = _label(title_top, "Pofuduk", 64, Color("ffda59"), true)
+	_title_name.add_theme_color_override("font_outline_color", Color("693518"))
+	_title_name.add_theme_constant_override("outline_size", 12)
+	_title_name.add_theme_color_override("font_shadow_color", Color("86431c"))
+	_title_name.add_theme_constant_override("shadow_offset_y", 6)
+	_title_name.add_theme_constant_override("shadow_outline_size", 10)
 
-	var top := _column(title_screen, 0)
-	title_top = top
-	var title := _heading(top, "Pofuduk", 104)
-	title.add_theme_constant_override("outline_size", 26)
-	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-
-	title_controls = _column(title_screen, 12)
-	var levels := _row(title_controls, 12)
-	level_prev_button = _arrow_button(levels, -1, Vector2(88, 118), func() -> void: _step_level(-1))
-	var card := _card(levels, Vector2(0, 118))
-	card.add_theme_stylebox_override("panel", ToyBox.card(28, 12))
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lines := _column(card, -2)
-	_level_lines = lines
-	var name_row := _row(lines, 10)
-	lock_icon = _icon(name_row, LockIcon.new(), Vector2(36, 40))
-	level_label = _label(name_row, "", 32, Color.WHITE, true)
-	var record_row := _row(lines, 14)
-	var star_row := _row(record_row, 2)
+	title_controls = _title_group(title_screen)
+	_level_card = _title_group(title_controls)
+	_level_face = _title_plate(_level_card, Art.plate(Art.MILK, 32))
+	_island = Island.new()
+	_island.portrait_only = true
+	_island.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_level_card.add_child(_island)
+	_level_lines = _title_group(_level_card)
+	var name_row := _row(_level_lines, 6)
+	lock_icon = _icon(name_row, LockIcon.new(), Vector2(30, 34))
+	level_label = _label(name_row, "", 30, Art.INK, true)
+	level_label.add_theme_constant_override("outline_size", 0)
+	var record_row := _row(_level_lines, 16)
+	var star_row := _row(record_row, 3)
 	for i in 3:
-		title_stars.append(_star(star_row, 34.0))
-	_treasure_row(record_row, 28.0, 2, title_treasures)
-	best_label = _label(_row(lines, 0), "", 23)
-	level_next_button = _arrow_button(levels, 1, Vector2(88, 118), func() -> void: _step_level(1))
-	# Brave mode stands beside "Oyna", so that the title grows neither wider nor higher for it.
-	var main_row := _row(title_controls, 12)
-	play_button = _button(main_row, "Oyna", Vector2(440, 124), _go_to_village)
-	play_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	play_button.add_theme_font_size_override("font_size", 60)
-	_make_primary(play_button)
+		title_stars.append(_star(star_row, 34))
+	_treasure_row(record_row, 31, 3, title_treasures)
+	var paper := _title_group(_level_lines)
+	paper.draw.connect(Art.paper.bind(paper))
+	best_label = _label(paper, "", 22, Color("533118"), true)
+	best_label.add_theme_constant_override("outline_size", 0)
+	level_prev_button = _arrow_button(title_controls, -1, Vector2(92, 92), func() -> void: _step_level(-1))
+	level_next_button = _arrow_button(title_controls, 1, Vector2(92, 92), func() -> void: _step_level(1))
+	for arrow: Button in [level_prev_button, level_next_button]:
+		Art.soft(arrow, Art.BLUE, Color.WHITE, 99, Vector2(12, 12))
+
+	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _go_to_village)
+	Art.play(play_button)
 	MainGlow.add(play_button)
 	_shake_when_locked(play_button)
-	brave_view.add_title(main_row)
-	title_play_row = _row(title_controls, 12)
-	shop_button = _button(title_play_row, "Gardırop", Vector2(214, 84), _open_shop)
-	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
-	for button: Button in [shop_button, settings_button]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 28)
-	_set_icon(shop_button, &"hat", 42)
-	_set_icon(settings_button, &"gear", 42)
+	brave_view.add_title(title_controls)
+	shop_button = _button(title_controls, "Gardırop", Vector2(214, 84), _open_shop)
+	settings_button = _button(title_controls, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
+	help_button = _button(title_controls, "Nasıl oynanır?", Vector2(208, 92), func() -> void: _open_overlay("help"))
+	album_button = _button(title_controls, "Albüm", Vector2(125, 92), func() -> void: _open_overlay("album"))
+	title_map_button = _button(title_controls, "Harita", Vector2(125, 92), func() -> void: _open_overlay("map"))
+	Art.milk(shop_button, "outfits")
+	Art.milk(album_button, "album")
+	Art.milk(help_button, "help")
+	Art.milk(settings_button, "settings")
+	Art.milk(title_map_button, "map")
 	if Game.room_flow != null:
-		for button: Button in [shop_button, settings_button]:
-			button.custom_minimum_size.x = 172
-			button.add_theme_font_size_override("font_size", 24)
-			button.add_theme_constant_override("icon_max_width", 29)
-		title_room_button = _button(title_play_row, "Birlikte", Vector2(176, 84), _open_room)
-		title_room_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_room_button.add_theme_font_size_override("font_size", 24)
-	var last := _row(title_controls, 12)
-	help_button = _button(last, "Nasıl oynanır?", Vector2(208, 92), func() -> void: _open_overlay("help"))
-	album_button = _button(last, "Albüm", Vector2(125, 92), func() -> void: _open_overlay("album"))
-	title_map_button = _button(last, "Harita", Vector2(125, 92), func() -> void: _open_overlay("map"))
-	title_map_button.theme_type_variation = &"Continue"
-	for button: Button in [help_button, album_button, title_map_button]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 23)
+		title_room_button = _button(title_controls, "Birlikte", Vector2(176, 84), _open_room)
+		Art.milk(title_room_button, "together")
 
-	title_picker = _column(title_screen, 10)
-	title_picker.alignment = BoxContainer.ALIGNMENT_END
-	title_picker.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var picker := _row(title_picker, 16)
-	prev_button = _arrow_button(picker, -1, Vector2(96, 88), func() -> void: _step_animal(-1))
-	var animal_card := _card(picker, Vector2(290, 88))
-	animal_card.add_theme_stylebox_override("panel", ToyBox.card(28, 12))
-	var animal := _column(animal_card, -4)
-	_animal_lines = animal
-	var animal_row := _row(animal, 8)
-	character_lock = _icon(animal_row, LockIcon.new(), Vector2(34, 40))
+	title_picker = _title_group(title_screen)
+	_plank = Art.picture(title_picker, Art.RIBBON)
+	_plank.stretch_mode = TextureRect.STRETCH_SCALE
+	prev_button = _arrow_button(title_picker, -1, Vector2(96, 92), func() -> void: _step_animal(-1))
+	next_button = _arrow_button(title_picker, 1, Vector2(96, 92), func() -> void: _step_animal(1))
+	for arrow: Button in [prev_button, next_button]:
+		Art.soft(arrow, Art.BLUE, Color.WHITE, 99, Vector2(12, 10))
+	_animal_lines = _title_group(title_picker)
+	var animal_row := _row(_animal_lines, 6)
+	character_lock = _icon(animal_row, LockIcon.new(), Vector2(30, 34))
 	character_label = _label(animal_row, "", 34, Color.WHITE, true)
-	coat_button = _button(animal, "", Vector2(224, 54), func() -> void: Game.toggle_coat(Game.shown_character_id()))
-	coat_button.add_theme_font_size_override("font_size", 23)
-	coat_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	character_need_row = _row(animal, 6)
+	character_label.add_theme_color_override("font_outline_color", Color("492513"))
+	character_label.add_theme_constant_override("outline_size", 8)
+	coat_button = _button(_animal_lines, "", Vector2(224, 54), func() -> void: Game.toggle_coat(Game.shown_character_id()))
+	Art.soft(coat_button, Art.BLUE, Color.WHITE, 99, Vector2(14, 12))
+	character_need_row = _row(_animal_lines, 6)
 	_treasure(character_need_row, 28.0).set_filled(true)
-	character_need = _label(character_need_row, "", 24, ACCENT)
-	next_button = _arrow_button(picker, 1, Vector2(96, 88), func() -> void: _step_animal(1))
+	character_need = _label(character_need_row, "", 24, Art.INK, true)
+	character_need.add_theme_constant_override("outline_size", 0)
+	_need_face = _title_plate(_animal_lines, Art.plate(Art.MILK, 22))
+	_animal_lines.move_child(_need_face, 0)
 	animals_done_button = _button(title_picker, "Tamam", Vector2(290, 96), close_overlay)
-	animals_done_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	coat_button.focus_neighbor_left = coat_button.get_path_to(prev_button)
-	coat_button.focus_neighbor_right = coat_button.get_path_to(next_button)
-	coat_button.focus_neighbor_bottom = coat_button.get_path_to(animals_done_button)
-	_make_primary(animals_done_button)
+	Art.soft(animals_done_button, Art.GOLD, Art.INK, 99, Vector2(0, 8))
 	animals_heading = _heading(title_screen, "Hayvanını seç", 56)
 	animals_heading.add_theme_constant_override("outline_size", 18)
 	animals_heading.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	animals_heading.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	animals_heading.offset_top = 12.0
 
-	# Stars and treasures of all levels together, quietly in the top right corner.
-	total_panel = _card(title_screen, Vector2(0, 60), 30)
-	var style := _plate(30)
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	total_panel.add_theme_stylebox_override("panel", style)
-	var totals := _row(total_panel, 8)
-	_star(totals, 36.0).set_star(true)
-	total_label = _label(totals, "", 28, Color.WHITE, true)
-	_icon(totals, Control.new(), Vector2(6, 0))
-	_treasure(totals, 36.0).set_filled(true)
-	total_treasure_label = _label(totals, "", 28, Color.WHITE, true)
+	total_panel = _title_group(title_screen)
+	var totals := _row(total_panel, 10)
+	total_label = _title_total(totals, "star")
+	total_treasure_label = _title_total(totals, "acorn")
 
 
-## Places the parts of the title for the size of the screen, and gives the picture behind it the
-## room that stays free, so that nothing ever lies over an animal.
+func _title_group(parent: Control) -> Control:
+	var group := Control.new()
+	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(group)
+	return group
+
+
+func _title_plate(parent: Control, style: StyleBox) -> Panel:
+	var panel := Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	return panel
+
+
+func _title_total(parent: Control, icon: String) -> Label:
+	var pill := _card(parent, Vector2(0, 60))
+	pill.add_theme_stylebox_override("panel", Art.plate(Art.MILK, 28))
+	var row := _row(pill, 4)
+	Art.picture(row, Art.icon(icon)).custom_minimum_size = Vector2(46, 46)
+	var label := _label(row, "", 26, Art.INK, true)
+	label.custom_minimum_size.x = 82
+	return label
+
+
+## Work inside the device safe rectangle in the HUD's local units.
 func _lay_title() -> void:
-	var room := root.size
-	var upright := room.y > room.x
+	var view := get_viewport().get_visible_rect().size
+	var inset: Vector4 = Native.safe_insets(view)
+	var start := (Vector2(inset.x, inset.y) - root.position) / root.scale
+	var end := (view - Vector2(inset.z, inset.w) - root.position) / root.scale
+	var safe := Rect2(start, end - start)
+	var upright := view.y > view.x
 	var picking := _overlay == "animals"
-	var width := minf(room.x - 2.0 * SIDE, 680.0) if upright else clampf(room.x * 0.36, 480.0, 540.0)
-	width = maxf(width, title_controls.get_combined_minimum_size().x)  # a long level name
-	var left := (room.x - width) * 0.5 if upright else SIDE
-	var high := title_controls.get_combined_minimum_size().y
-	var name_high := title_top.get_combined_minimum_size().y
-	var low := room.y - MARGIN
-	title_controls.position = Vector2(left, low - high)
-	title_top.position = Vector2(left, 100.0)
-	if not upright:
-		# Name and controls together in the middle of the height.
-		title_top.position.y = maxf((room.y - high - name_high) * 0.42, 0.0)
-		title_controls.position.y = minf(title_top.position.y + name_high + 4.0, low - high)
-	title_controls.size = Vector2(width, high)
-	title_top.size = Vector2(width, name_high)
+	var on_title := title_screen.visible and not picking
+	_title_wallet(on_title)
+	if not on_title:
+		wallet.position = Vector2(SIDE, MARGIN)
+	if not title_screen.visible:
+		return
 
-	var totals := total_panel.get_combined_minimum_size()
-	total_panel.size = totals
-	total_panel.position = Vector2(room.x - SIDE - totals.x, MARGIN)
-	# On the title the coins stand beside the totals; the name has the left side for itself.
+	var left := maxf(safe.position.x + 12, SIDE)
+	var right := minf(safe.end.x - 12, root.size.x - 24)
+	var top := safe.position.y + 6
+	var bottom := minf(safe.end.y - 12, root.size.y - 18)
+	var above := top + 80
+	var stage := Rect2(left, above, right - left, bottom - above)
+	if picking:
+		animals_heading.position.y = top
+		above = top + 90
+	else:
+		var width := minf(right - left, 690.0) if upright else clampf(root.size.x * 0.39, 540, 590)
+		if title_room_button:
+			width = maxf(width, 564)
+		if not upright:
+			width = minf(width, right - left - 530)
+		var high := clampf((bottom - top) * 0.97, 630, 760)
+		var x := (left + right - width) * 0.5 if upright else left
+		var y := bottom - high if upright else top + (bottom - top - high) * 0.5
+		Art.place(title_controls, Rect2(x, y, width, high))
+		_lay_plates()
+		_lay_counters(right, top, upright)
+		# Upright under the counters; wide beside them if there is room, or else under them, over
+		# the village and above the animals.
+		var logo_width := 490.0
+		var logo_x := (root.size.x - logo_width) * 0.5
+		var logo_y := top + 72
+		if not upright:
+			var space := wallet.position.x - x - width - 32
+			var field := right - x - width - 12
+			if space >= 330:
+				logo_width = minf(space, 450)
+				logo_x = x + width + 16 + (space - logo_width) * 0.5
+				logo_y = top
+			else:
+				logo_width = clampf(field * 0.6, 300, 430)
+				logo_x = x + width + 12 + (field - logo_width) * 0.5
+				logo_y = top + 68
+		var logo_size := Vector2(logo_width, logo_width * 234.0 / 528.0)
+		title_top.custom_minimum_size = logo_size
+		Art.place(title_top, Rect2(logo_x, logo_y, logo_size.x, logo_size.y))
+		Art.fit(_title_name, _title_name.text, logo_width * 0.79, int(logo_width * 0.19))
+		Art.place(_title_name, Rect2(0, logo_size.y * 0.38, logo_width, logo_size.y * 0.52))
+		above = logo_y + logo_size.y + 8
+		if upright:
+			bottom = y - 12
+		else:
+			stage.position.x = x + width + 12
+			stage.size.x = right - stage.position.x
+
+	var picker_height := (170.0 if coat_button.visible else 132.0) + (106.0 if picking else 0.0)
+	stage.position.y = above
+	stage.size.y = bottom - picker_height - above - 8
+	_lay_picker(stage.get_center().x, bottom - picker_height, picking)
+	if is_instance_valid(diorama):
+		diorama.frame(Rect2(root.position + stage.position * root.scale, stage.size * root.scale))
+		var lowest := 0.0
+		for id: String in diorama.animals:
+			lowest = maxf(lowest, diorama.screen_rect(id).end.y)
+		var feet: float = (lowest - root.position.y) / root.scale.y
+		title_picker.position.y = minf(title_picker.position.y, feet + 8)
+
+
+func _lay_counters(right: float, top: float, upright: bool) -> void:
+	var totals := total_panel.get_child(0) as HBoxContainer
+	totals.size = totals.get_combined_minimum_size()
+	total_panel.size = totals.size
 	var coins := wallet.get_combined_minimum_size()
 	wallet.size = coins
-	var on_title := title_screen.visible and not picking
-	wallet.position = Vector2(total_panel.position.x - 12.0 - coins.x if on_title else SIDE, MARGIN)
+	var gap := 10.0
+	var x := right - totals.size.x - coins.x - gap
+	if upright:
+		x = (root.size.x - totals.size.x - coins.x - gap) * 0.5
+	wallet.position = Vector2(x, top)
+	total_panel.position = Vector2(x + coins.x + gap, top)
 
-	var picker := title_picker.get_combined_minimum_size()
-	var free := Rect2(0, 0, room.x, room.y - 14.0)
-	if not picking:
-		if upright:
-			free = Rect2(0, 0, room.x, title_controls.position.y - 16.0)
-		else:
-			var from := left + width + 20.0
-			free = Rect2(from, 0, room.x - from - SIDE + 20.0, low)
-	title_picker.size = picker
-	title_picker.position = Vector2(free.get_center().x - picker.x * 0.5, free.end.y - picker.y)
-	if is_instance_valid(diorama):
-		var above := title_top.position.y + name_high if upright else MARGIN + 60.0
-		var stage := Rect2(free.position.x, above + 24.0, free.size.x, title_picker.position.y - above - 38.0)
-		if upright:
-			stage = stage.grow_individual(-SIDE, 0, -SIDE, 0)  # for the waving arms
-		diorama.frame(Rect2(root.position + stage.position * root.scale, stage.size * root.scale))
-		# On a high screen the picker follows the animals up.
-		var feet: float = (diorama.screen_rect(Game.shown_character_id()).end.y - root.position.y) / root.scale.y
-		title_picker.position.y = minf(title_picker.position.y, feet + 40.0)
+
+func _title_wallet(on_title: bool) -> void:
+	if not wallet:
+		return
+	_coin_art.visible = on_title
+	var coin := _coin_art.get_parent() as Control
+	coin.self_modulate.a = 0.0 if on_title else 1.0
+	wallet.add_theme_stylebox_override("panel", _wallet_milk if on_title else _wallet_dark)
+	wallet_label.add_theme_color_override("font_color", Art.INK if on_title else Color.WHITE)
+	wallet_label.add_theme_font_size_override("font_size", 26 if on_title else 32)
+	wallet.reset_size()
+
+
+func _lay_plates() -> void:
+	var width := title_controls.size.x
+	var high := title_controls.size.y
+	var play_high := clampf(high * 0.21, 134, 158)
+	var gap := 12.0
+	var cards := [brave_view.title_button, shop_button, album_button, help_button, settings_button, title_map_button]
+	if title_room_button:
+		cards.append(title_room_button)
+	cards = cards.filter(func(button: Button) -> bool: return button.visible)
+	# Six equal cards in two rows of three; with the room button two rows of four places.
+	var columns := 4 if cards.size() > 6 else 3
+	var cell := Vector2((width - gap * (columns - 1)) / columns, 124.0)
+	for button: Button in cards:
+		cell.y = maxf(cell.y, ceilf(float(button.get_meta("touch_area")) / cell.x))
+	var card_high := high - play_high - cell.y * 2 - gap * 3
+	var card_width := width - 196
+	Art.place(_level_card, Rect2(98, 0, card_width, card_high))
+	Art.place(_level_face, Rect2(-98, card_high * 0.28, width, card_high * 0.72))
+	Art.place(_island, Rect2(0, 0, card_width, card_high - 120))
+	Art.place(_level_lines, Rect2(0, card_high - 120, card_width, 120))
+	Art.fit(level_label, level_label.text, card_width - (48 if lock_icon.visible else 10), 30)
+	Art.place(level_label.get_parent(), Rect2(0, 0, card_width, 42))
+	Art.place(_level_lines.get_child(1), Rect2(0, 42, card_width, 36))
+	var paper := best_label.get_parent() as Control
+	Art.fit(best_label, best_label.text, card_width - 42, 23)
+	var paper_width := minf(card_width, best_label.get_minimum_size().x + 50.0)
+	Art.place(paper, Rect2((card_width - paper_width) * 0.5, 76, paper_width, 38))
+	Art.place(best_label, Rect2(0, 0, paper_width, 36))
+	var arrow_y := card_high - 112
+	Art.place(level_prev_button, Rect2(6, arrow_y, 92, 92))
+	Art.place(level_next_button, Rect2(width - 98, arrow_y, 92, 92))
+
+	var play_y := card_high + gap
+	play_button.custom_minimum_size = Vector2(width, play_high)
+	Art.fit(play_button, play_button.text, width - play_high * 1.85, 66)
+	Art.place(play_button, Rect2(0, play_y, width, play_high))
+	var rows := _lay_cards(cards, play_y + play_high + gap, columns, cell, gap)
+	var picker_buttons := [prev_button, coat_button, next_button]
+	ToyBox.link_focus([[level_prev_button, level_next_button], [play_button], rows[0], rows[1], picker_buttons])
+
+
+## The same card for every entry: the picture above, the name below in one size for all. A name
+## that would get too small in one line takes two.
+func _lay_cards(cards: Array, y: float, columns: int, cell: Vector2, gap: float) -> Array:
+	var size := 27
+	var lines := false
+	for button: Button in cards:
+		Art.fit(button, button.text, cell.x - 14, 27)
+		size = mini(size, button.get_theme_font_size("font_size"))
+	if size < MIN_FONT:
+		lines = true
+		size = 25
+		for button: Button in cards:
+			for word: String in button.atr(button.text).split(" "):
+				Art.fit(button, word, cell.x - 14, size)
+				size = button.get_theme_font_size("font_size")
+	var rows: Array = [[], []]
+	for i in cards.size():
+		var button: Button = cards[i]
+		@warning_ignore("integer_division")
+		var row := mini(i / columns, 1)
+		var in_row: int = columns if row == 0 else cards.size() - columns
+		var left := (title_controls.size.x - cell.x * in_row - gap * (in_row - 1)) * 0.5
+		rows[row].append(button)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD if lines else TextServer.AUTOWRAP_OFF
+		button.add_theme_font_size_override("font_size", size)
+		button.add_theme_constant_override("line_spacing", -4)
+		button.add_theme_constant_override("icon_max_width", 56)
+		button.custom_minimum_size = cell
+		Art.place(button, Rect2(left + (i - row * columns) * (cell.x + gap), y + row * (cell.y + gap), cell.x, cell.y))
+		# A wrapped name knows its height only once the card has its width.
+		if lines:
+			button.set_deferred(&"size", cell)
+	return rows
+
+
+func _lay_picker(centre: float, y: float, picking: bool) -> void:
+	var width := 514.0
+	var high := 170.0 if coat_button.visible else 132.0
+	Art.place(title_picker, Rect2(centre - width * 0.5, y, width, high + (106.0 if picking else 0.0)))
+	Art.place(_plank, Rect2(0, 0, width, 90))
+	Art.place(prev_button, Rect2(0, 0, 96, 92))
+	Art.place(next_button, Rect2(width - 96, 0, 96, 92))
+	Art.place(_animal_lines, Rect2(100, 0, width - 200, high))
+	Art.fit(character_label, character_label.text, 212 if character_lock.visible else 236, 34)
+	Art.place(character_label.get_parent(), Rect2(0, 12, width - 200, 60))
+	Art.place(_need_face, Rect2(12, 78, width - 224, 52))
+	_need_face.visible = character_need_row.visible
+	Art.fit(character_need, character_need.text, width - 286, 23)
+	Art.place(character_need_row, Rect2(12, 78, width - 224, 52))
+	Art.fit(coat_button, coat_button.text, 232, 23)
+	coat_button.custom_minimum_size = Vector2(284, 92)
+	Art.place(coat_button, Rect2(15, 78, 284, 92))
+	Art.place(animals_done_button, Rect2((width - 290) * 0.5, high + 10, 290, 96))
+	if picking:
+		ToyBox.link_focus([[prev_button, coat_button, next_button], [animals_done_button]])
+		if coat_button.visible:
+			animals_done_button.focus_neighbor_top = animals_done_button.get_path_to(coat_button)
 
 
 ## Coin and wallet total, top left (title screen and shop).
 func _build_wallet() -> void:
 	wallet_label = _counter(root, CoinIcon.new(), "0")
 	wallet = wallet_label.get_parent().get_parent()
+	_wallet_dark = wallet.get_theme_stylebox("panel")
+	_wallet_milk = Art.plate(Art.MILK, 28)
+	_wallet_milk.content_margin_left = 10
+	_wallet_milk.content_margin_right = 12
+	var coin := wallet_label.get_parent().get_child(0) as Control
+	_coin_art = Art.picture(coin, Art.icon("coin"))
+	_coin_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wallet.position = Vector2(SIDE, MARGIN)
 
 
@@ -1573,10 +1764,7 @@ func _slide_title() -> void:
 	if not _title_seen:
 		_title_seen = true
 		Anim.slide_in(title_top, Vector2(0, -40), 0.4)
-		var place := 0
-		for row: Control in title_controls.get_children():
-			Anim.slide_in(row, Vector2(-50, 0), 0.3, 0.06 + 0.05 * place)
-			place += 1
+		Anim.slide_in(title_controls, Vector2(-40, 0), 0.32, 0.06)
 		Anim.slide_in(title_picker, Vector2(0, 50), 0.35, 0.15)
 		for corner: Control in [total_panel, wallet]:
 			Anim.slide_in(corner, Vector2(0, -40), 0.3, 0.2)
@@ -1666,11 +1854,8 @@ func _wait(button: Button, method: StringName, then: Callable) -> bool:
 		return false
 	_wait_button = button
 	_wait_text = button.text
-	_wait_font = button.get_theme_font_size("font_size")
-	_wait_clip = button.clip_text
-	button.clip_text = true
 	button.text = WAIT_TEXT
-	button.add_theme_font_size_override("font_size", mini(_wait_font, 32 if button == play_button else 24))
+	_lay_plates()
 	var sign_over := WaitSign.new()
 	sign_over.loader = loader
 	button.add_child(sign_over)
@@ -1683,8 +1868,7 @@ func _end_wait() -> void:
 	if _wait_button == null:
 		return
 	_wait_button.text = _wait_text
-	_wait_button.clip_text = _wait_clip
-	_wait_button.add_theme_font_size_override("font_size", _wait_font)
+	_lay_plates()
 	_wait_sign.queue_free()
 	_wait_sign = null
 	_wait_button = null
@@ -1736,6 +1920,8 @@ func _refresh_level() -> void:
 	var open := Game.level_unlocked(id)
 	var record := Game.level_record(id)
 	level_label.text = Game.level_name(id)
+	_island.level_id = id
+	_island.queue_redraw()
 	_fill_stars(title_stars, int(record.stars))
 	total_label.text = "%d/%d" % [Game.total_stars(), Game.max_stars()]
 	_fill_treasures(title_treasures, id)
@@ -1906,9 +2092,14 @@ func show_result(stats: Dictionary) -> void:
 	tween.tween_property(result_panel, "scale", Vector2.ONE, 0.45) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# Focus late, so a jump key still held at the goal does not restart at once.
-	tween.chain().tween_interval(0.5)
-	tween.chain().tween_callback(func() -> void:
-		if _overlay == "":
+	if _result_focus:
+		_result_focus.kill()
+	_result_focus = Anim.tween(self)
+	_result_focus.tween_interval(0.95)
+	_result_focus.tween_callback(func() -> void:
+		# Whoever has been to the map in the meantime keeps the button they came back to.
+		var held := get_viewport().gui_get_focus_owner()
+		if _overlay == "" and result_screen.visible and (held == null or not result_screen.is_ancestor_of(held)):
 			_focus_later(next_level_button if next_level_button.visible else again_button))
 
 
@@ -1944,7 +2135,7 @@ func _on_state_changed(state: int) -> void:
 	match state:
 		Game.State.TITLE:
 			_refresh_level()
-			_focus_later.call_deferred(play_button)
+			_focus_later.call_deferred(level_prev_button if play_button.disabled else play_button)
 			_slide_title()
 		Game.State.PAUSED:
 			_refresh_sound_button()
@@ -1983,8 +2174,6 @@ func _on_character_changed(_id: String) -> void:
 	character_label.text = Game.character_name(id)
 	coat_button.text = Game.coat_label(id)
 	coat_button.visible = missing == 0 and not Game.coat_name(id).is_empty()
-	for button: Button in [prev_button, next_button, animals_done_button]:
-		button.focus_neighbor_top = button.get_path_to(coat_button) if coat_button.visible else NodePath()
 	if _animal_step != 0:
 		_slide_card(_animal_lines, _animal_step)
 	character_lock.visible = missing > 0
@@ -2012,6 +2201,8 @@ func _on_bank_changed(bank: int) -> void:
 		wallet_label.text = text
 		_pop(wallet_label)
 	wallet.reset_size()
+	if title_screen.visible:
+		_lay_title()
 	if shop_screen.visible:
 		wardrobe.refresh()
 

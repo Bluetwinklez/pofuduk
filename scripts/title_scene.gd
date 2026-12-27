@@ -1,11 +1,9 @@
 extends Node3D
-## The picture behind the title: a small floating village and the animals waving, the chosen
-## one in front. Made by main.gd for the title only and freed as soon as play starts; the HUD hides
-## it while the hat shop shows the real player (set_shown). It stands far away from the level, which
-## is not drawn meanwhile, and has its own sun, sky and camera, so it looks the same in every place.
-##
-## The scenery is one mesh made from the models of the village and a few flat-shaded islands. Each
-## animal is the player's own model with the parts that stay still joined together.
+## The picture behind the title: a warm late-afternoon floating village with terraced gardens,
+## thatched cottages, windmill, waterfalls, bridge, fountain, bunting, hot-air balloons, drifting
+## dandelion seeds and the animals waving, the chosen one in front on a star pedestal.
+## Made by main.gd for the title only and freed as soon as play starts; the HUD hides it while
+## the hat shop shows the real player (set_shown).
 
 const Parts := preload("res://scripts/level_parts.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
@@ -13,15 +11,23 @@ const PlayerModel := preload("res://scripts/player_model.gd")
 const Look := preload("res://scripts/look.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Decor := preload("res://scripts/things/hub_decor.gd")
+const Props := preload("res://scripts/title_props.gd")
 
 ## Where it stands: out of sight of every level.
 const FAR_AWAY := Vector3(0, 0, 4000)
 const FOV := 30.0
 const PITCH := deg_to_rad(-7.0)
 ## The place in front, then the others. An animal is at home in one of them, see HOMES.
-const SPOTS: Array[Vector3] = [Vector3(0.05, 0.12, 1.0), Vector3(-1.38, 0, 0.1), Vector3(1.42, 0, 0.1),
-	Vector3(-1.45, 1.0, -1.9), Vector3(0.0, 1.0, -2.1), Vector3(1.5, 1.0, -1.9),
-	Vector3(-0.65, 0, -0.98), Vector3(0.68, 0, -1.01)]
+const SPOTS: Array[Vector3] = [
+	Vector3(0.05, 0.22, 1.0),
+	Vector3(-1.38, 0.0, 0.1),
+	Vector3(1.22, 0.0, 0.1),
+	Vector3(-1.68, 1.0, -1.95),
+	Vector3(0.05, 1.0, -2.15),
+	Vector3(1.48, 1.0, -1.95),
+	Vector3(-0.85, 1.0, -1.80),
+	Vector3(2.60, 0.44, -1.70),
+]
 const HOMES: Array[String] = ["rabbit", "cat", "penguin", "frog", "chick", "fox", "raccoon", "crocodile"]
 ## The chosen animal is this much bigger than the others.
 const FRONT_SIZE := 1.14
@@ -31,21 +37,42 @@ const TALL := 1.36
 ## and the waving arm, which reaches out to the left of the picture.
 const WAVE := 0.26
 const HOP_SECONDS := 0.5
-const GRASS: Array[Color] = [Color(0.50, 0.76, 0.27), Color(0.55, 0.80, 0.30), Color(0.46, 0.72, 0.26)]
-const LIP := Color(0.36, 0.62, 0.22)
-const ROCK: Array[Color] = [Color(0.62, 0.43, 0.33), Color(0.56, 0.38, 0.31), Color(0.68, 0.49, 0.37), Color(0.52, 0.36, 0.32)]
-const SLAB: Array[Color] = [Color(0.88, 0.62, 0.48), Color(0.92, 0.68, 0.53), Color(0.84, 0.57, 0.45)]
-const WOOD := Color(0.62, 0.40, 0.25)
-const WOOD_LIGHT := Color(0.74, 0.50, 0.31)
-const HAZE := Color(0.66, 0.78, 0.98)
-const DEEP := Color(0.52, 0.72, 1.0)
-const WATER := Color(0.45, 0.76, 0.98)
-const MILL := Vector3(1.0, 2.35, -16.5)
-const MILL_SIZE := 0.40
-const FOUNTAIN_FOOT := Vector3(-2.9, 0.45, -7.1)
-const FOUNTAIN_SCALE := 0.34
-## Streaks of the waterfall repeat after this many metres.
+const GRASS: Array[Color] = [Color(0.44, 0.64, 0.27), Color(0.50, 0.69, 0.30), Color(0.37, 0.57, 0.24)]
+const LIP := Color(0.34, 0.53, 0.22)
+const ROCK: Array[Color] = [Color(0.57, 0.39, 0.28), Color(0.51, 0.35, 0.25), Color(0.62, 0.44, 0.32), Color(0.45, 0.31, 0.23)]
+const ROCK_TIP := Color(0.39, 0.26, 0.19)
+const SLAB: Array[Color] = [Color(0.86, 0.66, 0.51), Color(0.90, 0.72, 0.58), Color(0.82, 0.61, 0.48)]
+const HAZE := Color(0.96, 0.85, 0.81)
+const WATER := Color(0.44, 0.82, 0.99)
+const MILL := Vector3(2.35, 2.35, -15.8)
+const MILL_SIZE := 0.35
+const MILL_YAW := -0.28
+const FOUNTAIN_FOOT := Vector3(-2.05, 0.85, -5.35)
+const FOUNTAIN_SCALE := 0.44
+## Streaks of the waterfalls repeat after this many metres.
 const FALL_STEP := 0.9
+
+## [base position, scale, variant] for the distant hot-air balloons.
+const BALLOON_SPOTS: Array[Array] = [
+	[Vector3(1.1, 5.6, -32.0), 0.62, 0],
+	[Vector3(-11.5, 7.2, -40.0), 0.55, 1],
+	[Vector3(-5.0, 4.8, -46.0), 0.42, 2],
+]
+
+## [base position, scale, phase] for the drifting dandelion seeds.
+const SEED_SPOTS: Array[Array] = [
+	[Vector3(-6.2, 3.8, -14.0), 1.05, 0.0],
+	[Vector3(-3.8, 4.8, -18.0), 0.95, 1.3],
+	[Vector3(-0.9, 4.5, -15.5), 0.90, 2.6],
+	[Vector3(1.6, 5.0, -21.0), 1.00, 3.9],
+	[Vector3(4.5, 4.3, -17.0), 0.95, 5.1],
+	[Vector3(6.2, 3.0, -13.0), 0.85, 0.7],
+	[Vector3(-7.6, 1.9, -12.0), 0.90, 2.1],
+	[Vector3(-2.6, 2.7, -11.5), 0.80, 4.4],
+	[Vector3(3.1, 3.2, -13.5), 0.85, 5.8],
+]
+
+static var _land_cache: Dictionary = {}
 
 var camera: Camera3D
 var sun: DirectionalLight3D
@@ -60,12 +87,15 @@ var _environment: Environment
 var _sails: Node3D
 var _streaks: MeshInstance3D
 var _clouds: MeshInstance3D
+var _balloons: Array[MeshInstance3D] = []
+var _seeds: MultiMeshInstance3D
 var _fountain_material: ShaderMaterial
 var _fountain_phase := 0.0
 ## Animal id -> {"from", "to": Vector3, "size_from", "size_to", "t"} of its way to its place.
 var _ways := {}
 var _chosen := ""
 var _rng := RandomNumberGenerator.new()
+var _grass_noise: FastNoiseLite
 
 
 ## `level` is hidden while this is shown, `play_camera` gets the picture back afterwards.
@@ -94,8 +124,8 @@ func _ready() -> void:
 	add_child(camera)
 	var view := get_viewport().get_visible_rect()
 	frame(Rect2(view.size * Vector2(0.5, 0.15), view.size * Vector2(0.46, 0.65)))
-	Game.character_changed.connect(func(_id: String) -> void: _dress(false))
-	Game.hat_changed.connect(func(_id: String) -> void: _dress(false))
+	Game.character_changed.connect(_on_character_changed)
+	Game.hat_changed.connect(_on_hat_changed)
 	Game.settings_changed.connect(_on_settings)
 	_on_settings()
 	set_shown(true)
@@ -104,6 +134,14 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if visible:
 		set_shown(false)
+
+
+func _on_character_changed(_id: String) -> void:
+	_dress(false)
+
+
+func _on_hat_changed(_id: String) -> void:
+	_dress(false)
 
 
 func set_shown(shown: bool) -> void:
@@ -195,19 +233,31 @@ func _project(points: PackedVector3Array) -> Rect2:
 func _build_sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-42, -38, 0)
-	sun.light_color = Color(1.0, 0.95, 0.84)
+	sun.rotation_degrees = Vector3(-36, -42, 0)
+	sun.light_color = Color(1.0, 0.92, 0.82)
 	sun.shadow_enabled = true
 	sun.shadow_normal_bias = 1.6
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 30.0
+	sun.directional_shadow_max_distance = 32.0
 	add_child(sun)
 	var paint := ShaderMaterial.new()
 	paint.shader = Look.SkyShader
-	var style := {"top_color": Color(0.36, 0.63, 0.99), "horizon_color": Color(0.70, 0.84, 1.0), "bottom_color": Color(0.40, 0.67, 1.0),
-		"glow_color": Color(1.0, 0.97, 0.88), "glow_amount": 0.2, "cloud_light": Color(0.96, 0.96, 1.0), "cloud_shade": Color(0.74, 0.80, 0.98),
-		"cloud_amount": 0.0, "sea_amount": 0.0, "sun_disc": 0.0, "clouds": Look.CLOUDS, "sea": Look.CLOUD_SEA,
-		"sun_direction": Vector3(-0.42, 0.34, -0.84).normalized()}
+	var style := {
+		"top_color": Color(0.05, 0.50, 0.97),
+		"horizon_color": Color(0.97, 0.84, 0.78),
+		"bottom_color": Color(0.99, 0.82, 0.71),
+		"glow_color": Color(1.0, 0.86, 0.70),
+		"glow_amount": 0.24,
+		"cloud_light": Color(1.0, 0.99, 0.96),
+		"cloud_shade": Color(0.95, 0.85, 0.88),
+		"cloud_amount": 0.34,
+		"cloud_height": 0.19,
+		"sea_amount": 0.35,
+		"sun_disc": 0.0,
+		"clouds": Look.CLOUDS,
+		"sea": Look.CLOUD_SEA,
+		"sun_direction": Vector3(-0.35, -0.04, -0.94).normalized(),
+	}
 	for key: String in style:
 		paint.set_shader_parameter(key, style[key])
 	_environment = Environment.new()
@@ -216,24 +266,27 @@ func _build_sky() -> void:
 	_environment.sky.sky_material = paint
 	_environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_environment.ambient_light_color = Color(0.92, 0.92, 1.0)
+	_environment.ambient_light_color = Color(0.88, 0.89, 0.96)
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_environment.fog_enabled = true
-	_environment.fog_light_color = Color(0.50, 0.72, 1.0)
-	_environment.fog_density = 0.004
+	_environment.fog_light_color = HAZE
+	_environment.fog_density = 0.0016
 	_environment.fog_sky_affect = 0.0
-	_environment.fog_height = -1.2
-	_environment.fog_height_density = 0.55
+	_environment.fog_height = -8.5
+	_environment.fog_height_density = 0.08
 	_paint = ShaderMaterial.new()
 	for key: String in Look.PLACES.hub.world:
 		_paint.set_shader_parameter(key, Look.PLACES.hub.world[key])
-	# Warmer shade than in the village itself: the rock faces look at the camera and lie in it.
-	_paint.set_shader_parameter("dark_tint", Color(0.97, 0.93, 0.95))
-	_paint.set_shader_parameter("under_tint", Color(0.86, 0.80, 0.88))
+	# Balanced warm late-afternoon tones so grass stays calm and pale surfaces keep shading.
+	_paint.set_shader_parameter("dark_tint", Color(0.95, 0.92, 0.94))
+	_paint.set_shader_parameter("light_tint", Color(1.0, 0.97, 0.89))
+	_paint.set_shader_parameter("under_tint", Color(0.84, 0.77, 0.86))
+	_paint.set_shader_parameter("rim_color", Color(1.0, 0.88, 0.74))
 	_paint.set_shader_parameter("detail", Look.DETAILS.hub)
-	_paint.set_shader_parameter("ground_amount", 0.05)
-	_paint.set_shader_parameter("wall_amount", 0.08)
-	_paint.set_shader_parameter("broad", 0.12)
+	_paint.set_shader_parameter("ground_amount", 0.16)
+	_paint.set_shader_parameter("wall_amount", 0.20)
+	_paint.set_shader_parameter("broad", 0.16)
+	_paint.set_shader_parameter("pale_soft", 0.45)
 
 
 func _on_settings() -> void:
@@ -241,82 +294,204 @@ func _on_settings() -> void:
 	_paint.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
 	_paint.set_shader_parameter("wind_amount", 0.0 if Motion.reduced() else 1.0)
 	_hold_petals.call_deferred()  # after look.gd, which shows them again
-	sun.light_energy = 0.78 * (1.55 if low else 1.0)
+	sun.light_energy = 0.54 * (1.55 if low else 1.0)
 	sun.shadow_enabled = bool(Game.setting("shadows"))
-	_environment.ambient_light_energy = 0.50 * (1.15 if low else 1.0)
+	_environment.ambient_light_energy = 0.40 * (1.15 if low else 1.0)
 
 
 # --- Scenery ------------------------------------------------------------------------------------
 
 func _build_land() -> void:
-	var looks: Array[Array] = []
-	var casts: Array[Array] = []
-	# Where the animals stand: the meadow in front and the step behind it.
-	_land(looks, Vector3(0.5, 0, -0.9), 3.7, 3.1, 1.9, 20)
-	_land(looks, Vector3(1.25, 1.0, -4.0), 3.75, 2.75, 1.1, 18)
-	# The village behind them, on three terraces.
-	_land(looks, Vector3(-1.9, 0.45, -8.2), 4.15, 4.3, 1.8, 20)
-	_land(looks, Vector3(0.6, 1.45, -12.2), 4.9, 3.2, 1.2, 18)
-	_land(looks, Vector3(1.4, 2.35, -16.2), 3.5, 2.5, 1.2, 16)
-	# The islet at the other end of the bridge, and islands far away.
-	_land(looks, Vector3(-8.9, 0.35, -8.4), 1.55, 1.3, 1.1, 14)
-	_far_islands(looks)
+	if _land_cache.is_empty():
+		_cache_land_meshes()
 
-	_mill(looks)
-	_house(looks, Vector3(-4.0, 0.45, -9.3), 0.42, 0.55)
-	_house(looks, Vector3(-1.2, 1.45, -12.4), 0.42, 0.35)
-	_house(looks, Vector3(3.6, 1.45, -12.6), 0.42, -0.3)
+	var scenery := _mesh_node("Scenery", _land_cache["scenery"], _paint)
+	add_child(scenery)
+	var shade := _mesh_node("Shadows", _land_cache["shadows"], null)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shade)
+
 	var basin := Decor.fountain_stone()
 	if basin:
-		looks.append([basin, &"", Parts.at(FOUNTAIN_FOOT, Vector3.ONE * FOUNTAIN_SCALE)])
 		var water := Decor.fountain_water()
 		water.position = FOUNTAIN_FOOT
 		water.scale = Vector3.ONE * FOUNTAIN_SCALE
 		add_child(water)
 		_fountain_material = water.material_override as ShaderMaterial
-	_path(looks)
-	_bridge(looks)
-	for spot: Array in [["tree_round", Vector3(-5.3, 0.45, -8.6), 0.40], ["tree_round", Vector3(-2.7, 0.45, -10.4), 0.52],
-			["tree_fruit", Vector3(-3.0, 1.45, -13.0), 0.38], ["tree_round", Vector3(-0.8, 2.35, -16.0), 0.40], ["tree_pine", Vector3(3.2, 2.35, -16.6), 0.42],
-			["tree_round", Vector3(5.0, 1.45, -12.2), 0.42], ["tree_round", Vector3(-9.5, 0.35, -8.7), 0.36], ["tree_pine", Vector3(-8.5, 0.35, -9.1), 0.26]]:
-		_model(looks, spot[0], spot[1], spot[2], spot[1].x * 2.0)
-	# The big old tree on the right.
-	_model(looks, "tree_round", Vector3(3.45, 1.0, -4.9), 0.82, 0.6)
-	casts.append([Parts.ball(1.3, 8), &"", Parts.at(Vector3(3.45, 3.4, -4.9))])
-	casts.append([Parts.cylinder(0.25, 0.4, 2.6, 6), &"", Parts.at(Vector3(3.45, 2.0, -4.9))])
-	for spot: Array in [["bush", Vector3(-2.55, 0, -0.9), 0.55], ["bush", Vector3(3.55, 0, -0.5), 0.75], ["rock_a", Vector3(2.75, 0, 0.75), 0.34],
-			["rock_b", Vector3(-1.95, 0, -1.35), 0.30], ["rock_b", Vector3(2.75, 1.0, -2.5), 0.36], ["bush", Vector3(-1.95, 1.0, -3.2), 0.5],
-			["bush", Vector3(-3.7, 0.45, -5.6), 0.42], ["rock_a", Vector3(-4.35, 0.45, -5.7), 0.28], ["bush", Vector3(1.9, 1.45, -10.6), 0.5],
-			["hub_flowers", Vector3(-1.95, 0, 0.85), 0.42], ["hub_flowers", Vector3(2.2, 0, 1.25), 0.36], ["hub_flowers", Vector3(0.75, 1.0, -1.75), 0.36],
-			["bush", Vector3(-8.2, 0.35, -7.7), 0.3], ["grass_tuft", Vector3(-0.85, 0, 1.35), 0.5], ["grass_tuft", Vector3(1.2, 0, 1.5), 0.5]]:
-		_model(looks, spot[0], spot[1], spot[2], spot[1].z * 1.7)
-	for i in 3:
-		_model(looks, "fence", Vector3(-5.6 + i * 0.70, 0.45, -7.5 + i * 0.1), 0.36, -0.12)
-	# A round step for the chosen animal, and the shade under all feet, which also stands in for
-	# the real shadows on the lowest quality.
-	var step := Parts.cylinder(0.66, 0.74, 0.12, 14)
-	step.cap_bottom = false
-	looks.append([HubParts.painted(step, Color(0.80, 0.66, 0.54)), &"", Parts.at(SPOTS[0] + Vector3.DOWN * 0.06)])
-	looks.append([_disc(0.55, Color(0.88, 0.74, 0.58)), &"", Parts.at(SPOTS[0] + Vector3.UP * 0.004)])
-	for i in SPOTS.size():
-		looks.append([_disc(0.36, Color(0.70, 0.56, 0.46) if i == 0 else GRASS[2].darkened(0.22)), &"", Parts.at(SPOTS[i] + Vector3.UP * 0.012, Vector3(1.05, 1, 0.8))])
-
-	var scenery := _mesh_node("Scenery", Parts.merge(looks), _paint)
-	add_child(scenery)
-	var shade := _mesh_node("Shadows", Parts.merge(casts), null)
-	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	add_child(shade)
 
 	_sails = Node3D.new()
 	_sails.name = "Sails"
-	_sails.position = MILL + Basis(Vector3.UP, -0.35) * Vector3(0, 5.4, 1.62) * MILL_SIZE
-	_sails.rotation.y = -0.35
+	_sails.position = MILL + Basis(Vector3.UP, MILL_YAW) * Vector3(0, 5.4, 1.62) * MILL_SIZE
+	_sails.rotation.y = MILL_YAW
 	add_child(_sails)
 	var turning := _mesh_node("Look", Parts.model("hub_sails"), _paint)
 	turning.scale = Vector3.ONE * MILL_SIZE * 1.12
 	_sails.add_child(turning)
-	_build_water()
-	_build_clouds()
+
+	var wet := StandardMaterial3D.new()
+	wet.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wet.vertex_color_use_as_albedo = true
+	wet.vertex_color_is_srgb = true
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.cull_mode = BaseMaterial3D.CULL_DISABLED
+	add_child(_mesh_node("Water", _land_cache["water"], wet))
+	_streaks = _mesh_node("Streaks", _land_cache["streaks"], wet)
+	_streaks.sorting_offset = 1.0
+	add_child(_streaks)
+
+	var cloud_mat := _distance_material(Color(1.0, 0.99, 0.97), Color(0.95, 0.84, 0.88), -14.0, -2.0)
+	_clouds = _mesh_node("Clouds", _land_cache["clouds"], cloud_mat)
+	add_child(_clouds)
+
+	_build_balloons()
+	_build_seeds()
+
+
+func _cache_land_meshes() -> void:
+	_grass_noise = FastNoiseLite.new()
+	_grass_noise.seed = 7
+	_grass_noise.frequency = 0.25
+	var looks: Array[Array] = []
+	var casts: Array[Array] = []
+
+	# Front meadow, stepped animal terrace, fountain terrace, waterfall source terrace, village terraces and right bridge bank.
+	_land(looks, Vector3(-0.05, 0.0, -0.85), 2.95, 2.90, 1.9, 22, 0.0, true)
+	_land(looks, Vector3(0.25, 1.0, -3.65), 3.45, 2.45, 1.25, 20)
+	_land(looks, Vector3(-2.15, 0.85, -5.8), 2.15, 2.65, 1.6, 20)
+	_land(looks, Vector3(-4.25, 3.05, -11.4), 2.10, 2.20, 2.2, 16)
+	_land(looks, Vector3(0.8, 1.75, -10.3), 4.8, 3.8, 1.5, 20)
+	_land(looks, Vector3(2.3, 2.35, -15.6), 4.2, 2.4, 1.4, 18)
+	_land(looks, Vector3(5.45, 0.15, -3.2), 2.15, 2.25, 1.6, 18)
+	_far_islands(looks)
+
+	# Stepped stairs between terraces.
+	looks.append([Props.stone_stairs(4, 0.88, 0.85, 1.15), &"", Parts.at(Vector3(-1.95, 0.0, -1.95), Vector3.ONE, Vector3(0, -0.18, 0))])
+	looks.append([Props.stone_stairs(4, 0.92, 0.75, 1.10), &"", Parts.at(Vector3(-0.35, 1.0, -5.85), Vector3.ONE, Vector3(0, -0.05, 0))])
+	looks.append([Props.stone_stairs(3, 0.90, 0.60, 0.95), &"", Parts.at(Vector3(1.75, 1.75, -12.9), Vector3.ONE, Vector3(0, -0.10, 0))])
+
+	# Windmill and thatched cottages.
+	_model(looks, "hub_mill", MILL, MILL_SIZE, MILL_YAW)
+	var cottage := Props.thatched_cottage()
+	for home: Array in [
+		[Vector3(-1.95, 1.75, -9.85), 0.46, 0.35],
+		[Vector3(0.15, 2.35, -14.2), 0.46, 0.22],
+		[Vector3(4.55, 2.35, -14.3), 0.46, -0.25],
+		[Vector3(5.45, 0.15, -4.35), 0.48, -0.58],
+	]:
+		looks.append([cottage, &"", Parts.at(home[0], Vector3.ONE * float(home[1]), Vector3(0, float(home[2]), 0))])
+
+	# Fountain basin on the middle-left terrace.
+	var basin := Decor.fountain_stone()
+	if basin:
+		looks.append([basin, &"", Parts.at(FOUNTAIN_FOOT, Vector3.ONE * FOUNTAIN_SCALE)])
+
+	_path(looks)
+	Props.add_bridge(looks, Vector3(2.05, 0.0, -1.55), Vector3(3.95, 0.15, -2.05), 0.44, 0.88)
+
+	# Wooden fences along the fountain terrace and right cottage bank.
+	var fence := Props.fence_section(3, 1.5)
+	for f: Array in [
+		[Vector3(-3.15, 0.85, -6.1), 0.55],
+		[Vector3(-3.75, 0.85, -5.0), 1.35],
+		[Vector3(4.75, 0.15, -1.6), 0.40],
+	]:
+		looks.append([fence, &"", Parts.at(f[0], Vector3.ONE * 0.85, Vector3(0, float(f[1]), 0))])
+
+	# Full rows of pastel bunting hanging well above the ground.
+	Props.add_bunting(looks, Vector3(-2.75, 0.68, -0.35), Vector3(-1.85, 0.68, 1.15), 0.16, 0.24, 0.70)
+	Props.add_bunting(looks, Vector3(-3.30, 2.45, -8.85), Vector3(-1.40, 2.45, -8.50), 0.26, 0.26, 0.75)
+	Props.add_bunting(looks, Vector3(3.40, 3.05, -10.2), Vector3(5.30, 3.05, -11.4), 0.28, 0.26, 0.78)
+	Props.add_bunting(looks, Vector3(4.25, 0.98, -2.40), Vector3(6.15, 0.98, -3.50), 0.24, 0.26, 0.84)
+
+	# Trees framing the terraces, waterfall and windmill (keeping the waterfall gap clear).
+	for spot: Array in [
+		["tree_round", Vector3(-5.15, 3.05, -11.5), 0.46],
+		["tree_round", Vector3(-2.75, 1.75, -9.60), 0.40],
+		["tree_fruit", Vector3(-3.85, 1.75, -10.8), 0.40],
+		["tree_round", Vector3(-1.25, 1.75, -11.6), 0.42],
+		["tree_pine", Vector3(1.10, 2.35, -15.9), 0.42],
+		["tree_pine", Vector3(3.70, 2.35, -16.0), 0.42],
+		["tree_round", Vector3(5.75, 2.35, -14.8), 0.44],
+		["tree_round", Vector3(6.55, 0.15, -3.5), 0.46],
+		["tree_pine", Vector3(6.45, 0.15, -5.0), 0.34],
+	]:
+		_model(looks, spot[0], spot[1], spot[2], (spot[1] as Vector3).x * 1.9)
+
+	# The large shade tree on the right terrace.
+	_model(looks, "tree_round", Vector3(4.5, 1.75, -9.0), 0.76, 0.6)
+	casts.append([Props.painted(Parts.ball(1.20, 8), Color.WHITE), &"", Parts.at(Vector3(4.5, 3.95, -9.0))])
+	casts.append([Props.painted(Parts.cylinder(0.24, 0.38, 2.3, 6), Color.WHITE), &"", Parts.at(Vector3(4.5, 2.65, -9.0))])
+
+	# Round bushes tucked along edges, stairs, bridge and cottages.
+	var bush_spots: Array[Array] = [
+		[Vector3(-2.35, 0.0, 0.35), 0.52],
+		[Vector3(-2.25, 0.0, -1.15), 0.44],
+		[Vector3(2.15, 0.0, 0.55), 0.44],
+		[Vector3(2.35, 0.0, -0.55), 0.40],
+		[Vector3(-1.55, 0.0, 1.45), 0.42],
+		[Vector3(1.65, 0.0, 1.35), 0.42],
+		[Vector3(2.25, 1.0, -2.55), 0.52],
+		[Vector3(-2.25, 1.0, -3.05), 0.48],
+		[Vector3(-3.30, 0.85, -4.65), 0.50],
+		[Vector3(-1.35, 0.85, -6.55), 0.46],
+		[Vector3(-3.35, 3.05, -10.5), 0.48],
+		[Vector3(1.25, 1.75, -10.4), 0.48],
+		[Vector3(3.35, 1.75, -11.5), 0.52],
+		[Vector3(4.65, 0.15, -3.35), 0.46],
+		[Vector3(6.25, 0.15, -2.45), 0.52],
+		[Vector3(1.15, 2.35, -14.1), 0.46],
+	]
+	for i in bush_spots.size():
+		var entry: Array = bush_spots[i]
+		looks.append([Props.bush(i % 3), &"", Parts.at(entry[0], Vector3.ONE * float(entry[1]), Vector3(0, float(i) * 1.4, 0))])
+
+	# Colourful flower patches and grass tufts around the pedestal, path and terraces.
+	var flower_spots: Array[Array] = [
+		[Vector3(-1.35, 0.0, 1.35), 0.92],
+		[Vector3(-0.75, 0.0, 1.45), 0.85],
+		[Vector3(0.85, 0.0, 1.45), 0.88],
+		[Vector3(1.45, 0.0, 1.15), 0.95],
+		[Vector3(-2.05, 0.0, 0.70), 0.86],
+		[Vector3(1.95, 0.0, 0.70), 0.82],
+		[Vector3(-2.05, 0.0, -0.55), 0.82],
+		[Vector3(1.85, 0.0, -1.15), 0.80],
+		[Vector3(-0.15, 0.0, -0.15), 0.76],
+		[Vector3(0.80, 0.0, -0.15), 0.76],
+		[Vector3(-1.45, 0.85, -4.45), 0.85],
+		[Vector3(-2.85, 0.85, -4.85), 0.88],
+		[Vector3(-0.85, 1.0, -2.95), 0.82],
+		[Vector3(0.85, 1.0, -2.95), 0.82],
+		[Vector3(4.55, 0.15, -2.65), 0.86],
+		[Vector3(5.25, 0.15, -1.75), 0.82],
+		[Vector3(0.45, 1.75, -10.3), 0.86],
+		[Vector3(2.45, 1.75, -10.6), 0.86],
+	]
+	for i in flower_spots.size():
+		var entry: Array = flower_spots[i]
+		looks.append([Props.flower_patch(i % 3), &"", Parts.at(entry[0], Vector3.ONE * float(entry[1]), Vector3(0, float(i) * 2.1, 0))])
+
+	for spot: Array in [
+		["rock_a", Vector3(2.35, 0.0, 0.80), 0.28],
+		["rock_b", Vector3(-1.85, 0.0, -1.35), 0.28],
+		["rock_a", Vector3(-3.35, 0.85, -5.6), 0.28],
+		["grass_tuft", Vector3(-0.95, 0.0, 1.20), 0.50],
+		["grass_tuft", Vector3(1.10, 0.0, 1.25), 0.50],
+	]:
+		_model(looks, spot[0], spot[1], spot[2], (spot[1] as Vector3).z * 1.7)
+
+	# Carved two-stepped grey-beige pedestal with raised golden star under the chosen animal, and soft ground shade under the others.
+	looks.append([Props.pedestal(), &"", Parts.at(Vector3(SPOTS[0].x, 0.0, SPOTS[0].z))])
+	for i in range(1, SPOTS.size()):
+		var shade_col := Color(0.46, 0.30, 0.18) if i == 7 else GRASS[2].darkened(0.22)
+		looks.append([_disc(0.30, shade_col),
+			&"", Parts.at(SPOTS[i] + Vector3.UP * 0.012, Vector3(1.0, 1.0, 0.78))])
+
+	_land_cache["scenery"] = Props.merge(looks)
+	_land_cache["shadows"] = Props.merge(casts)
+	var water_meshes: Array[ArrayMesh] = _build_water_meshes()
+	_land_cache["water"] = water_meshes[0]
+	_land_cache["streaks"] = water_meshes[1]
+	_land_cache["clouds"] = _build_clouds_mesh()
 
 
 func _mesh_node(node_name: String, mesh: Mesh, paint: Material) -> MeshInstance3D:
@@ -334,29 +509,26 @@ func _model(looks: Array[Array], model_name: String, foot: Vector3, size: float,
 		looks.append([mesh, &"", Parts.at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))])
 
 
-func _house(looks: Array[Array], foot: Vector3, size: float, yaw: float) -> void:
-	_model(looks, "meadow_cottage", foot, size, yaw)
-
-
-func _mill(looks: Array[Array]) -> void:
-	_model(looks, "hub_mill", MILL, MILL_SIZE, -0.35)
-
-
-static func _disc(radius: float, color: Color) -> ArrayMesh:
+static func _disc(radius: float, color: Color) -> Array:
 	var points := PackedVector3Array()
 	for i in 14:
 		points.append(Vector3(sin(TAU * i / 14), 0, cos(TAU * i / 14)) * radius)
-	return HubParts._top(points, color)
+	return Props.top(points, color)
 
 
-## A floating piece of land with flat facets: `top` is the middle of its grass, `deep` the size of
-## the rock below. `pale` mixes in haze for what is far away.
-func _land(looks: Array[Array], top: Vector3, rx: float, rz: float, deep: float, sides: int, pale := 0.0) -> void:
+## A floating piece of land: smooth warm grass on top, warm earthy rock below.
+func _land(looks: Array[Array], top: Vector3, rx: float, rz: float, deep: float, sides: int, pale := 0.0, hang_vine := false) -> void:
 	var faces := HubParts.Faces.new()
 	var rings: Array[PackedVector3Array] = []
-	# [share of the radius, height, how uneven]
-	var shape: Array[Vector3] = [Vector3(0.55, 0.0, 0.10), Vector3(1.0, 0.0, 0.05), Vector3(1.015, -0.16 * sqrt(deep), 0.05), Vector3(0.95, -0.20 * sqrt(deep), 0.05),
-		Vector3(0.90, -0.75 * deep, 0.10), Vector3(0.62, -1.7 * deep, 0.16), Vector3(0.16, -2.9 * deep, 0.3)]
+	var shape: Array[Vector3] = [
+		Vector3(0.55, 0.0, 0.10),
+		Vector3(1.0, 0.0, 0.05),
+		Vector3(1.015, -0.16 * sqrt(deep), 0.05),
+		Vector3(0.95, -0.20 * sqrt(deep), 0.05),
+		Vector3(0.90, -0.75 * deep, 0.10),
+		Vector3(0.62, -1.7 * deep, 0.16),
+		Vector3(0.16, -2.9 * deep, 0.3),
+	]
 	var wave := PackedFloat32Array()
 	for i in sides:
 		wave.append(_rng.randf_range(-1.0, 1.0))
@@ -370,22 +542,56 @@ func _land(looks: Array[Array], top: Vector3, rx: float, rz: float, deep: float,
 			ring.append(top + Vector3(sin(angle) * rx * reach, down, cos(angle) * rz * reach))
 		rings.append(ring)
 	var tint := func(color: Color) -> Color: return color.lerp(HAZE, pale)
+	var c_top := _grass_at(top, 0.0, pale)
+	var c_mid := PackedColorArray()
+	var c_rim := PackedColorArray()
+	for i in sides:
+		c_mid.append(_grass_at(rings[0][i], 0.55, pale))
+		c_rim.append(_grass_at(rings[1][i], 1.0, pale))
 	for i in sides:
 		var next := (i + 1) % sides
-		faces.add(PackedVector3Array([top, rings[0][i], rings[0][next]]), Vector3.UP, tint.call(GRASS[0]))
-		faces.add(PackedVector3Array([rings[0][i], rings[1][i], rings[1][next]]), Vector3.UP, tint.call(GRASS[_rng.randi() % 3]))
-		faces.add(PackedVector3Array([rings[0][i], rings[1][next], rings[0][next]]), Vector3.UP, tint.call(GRASS[_rng.randi() % 3]))
+		faces.add(PackedVector3Array([top, rings[0][i], rings[0][next]]), Vector3.UP, GRASS[0],
+			PackedColorArray([c_top, c_mid[i], c_mid[next]]))
+		faces.add(PackedVector3Array([rings[0][i], rings[1][i], rings[1][next]]), Vector3.UP, GRASS[0],
+			PackedColorArray([c_mid[i], c_rim[i], c_rim[next]]))
+		faces.add(PackedVector3Array([rings[0][i], rings[1][next], rings[0][next]]), Vector3.UP, GRASS[0],
+			PackedColorArray([c_mid[i], c_rim[next], c_mid[next]]))
 		for k in range(1, rings.size() - 1):
 			if k == 2:
-				continue  # the underside of the grass
+				continue
 			var color: Color = LIP if k == 1 else ROCK[_rng.randi() % ROCK.size()].darkened(0.05 * (k - 3))
+			if k >= 5 and pale == 0.0:
+				color = color.lerp(ROCK_TIP, 0.55)
 			_facet(faces, top, [rings[k][i], rings[k + 1][i], rings[k][next]], tint.call(color))
 			_facet(faces, top, [rings[k][next], rings[k + 1][i], rings[k + 1][next]], tint.call(color.lightened(0.04) if k == 1 else color.darkened(0.04)))
-	if pale == 0.0:
-		# The rock melts into the blue below.
-		for i in faces.verts.size():
-			faces.colors[i] = faces.colors[i].lerp(DEEP, smoothstep(-1.2, -4.6, faces.verts[i].y))
-	looks.append([HubParts._colored_mesh(faces.verts, faces.normals, _plain(faces.colors), faces.indices), &"", Transform3D.IDENTITY])
+	looks.append([Props.shape(faces.verts, faces.normals, _plain(faces.colors), faces.indices), &"", Transform3D.IDENTITY])
+	if hang_vine:
+		var best := 0
+		var best_dist := INF
+		var wanted := Vector3(-1.35, 0.0, 1.75)
+		for i in sides:
+			var d := rings[1][i].distance_squared_to(wanted)
+			if d < best_dist:
+				best_dist = d
+				best = i
+		var p_top := rings[1][best]
+		var p_bot := rings[4][best].lerp(rings[4][(best + 1) % sides], 0.35)
+		var out := Vector2(p_top.x - top.x, p_top.z - top.z).normalized()
+		var dr := Vector2(p_bot.x - p_top.x, p_bot.z - p_top.z).dot(out)
+		var dy := p_top.y - p_bot.y
+		var cliff_pitch := atan2(-dr, dy)
+		var vine_pitch := atan2(0.23, 0.86)
+		var yaw := atan2(out.x, out.y)
+		var xform := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, clampf(cliff_pitch - vine_pitch, -0.45, 0.45)),
+			p_top + Vector3(out.x, 0.0, out.y) * 0.04 + Vector3.DOWN * 0.02)
+		looks.append([Props.vine_cluster(), &"", xform])
+
+
+func _grass_at(point: Vector3, reach: float, pale: float) -> Color:
+	var patch := _grass_noise.get_noise_2d(point.x, point.z)
+	var col := GRASS[0].lerp(GRASS[1], smoothstep(0.05, 0.35, -patch))
+	col = col.lerp(GRASS[2], smoothstep(0.05, 0.35, patch) * 0.75 + smoothstep(0.75, 1.0, reach) * 0.45)
+	return col.lerp(HAZE, pale)
 
 
 ## Triangle with its own normal, seen from outside of `top`'s axis.
@@ -407,101 +613,191 @@ static func _plain(colors: PackedColorArray) -> PackedColorArray:
 
 func _box(looks: Array[Array], size: Vector3, color: Color, at: Transform3D) -> void:
 	color.a = Parts.MODEL_ALPHA
-	looks.append([HubParts.painted(Parts.box(size), color), &"", at])
+	looks.append([Props.painted(Parts.box(size), color), &"", at])
 
 
-## Small islands in the haze on the left, and mountains on the horizon.
+## Small floating islands gently blending into the horizon haze.
 func _far_islands(looks: Array[Array]) -> void:
-	for one: Array in [[Vector3(-13.5, 1.6, -30), 1.9, 0.35, "tree_round", 0.45], [Vector3(-16.5, -1.6, -20), 2.3, 0.22, "meadow_cottage", 0.40],
-			[Vector3(-8.0, 3.3, -46), 1.8, 0.55, "tree_pine", 0.45], [Vector3(-24.0, 3.2, -44), 2.4, 0.5, "tree_round", 0.6]]:
-		_land(looks, one[0], one[1], one[1] * 0.8, one[1] * 0.62, 12, one[2])
-		var mesh := Parts.model(one[3])
+	var cottage := Props.thatched_cottage()
+	for one: Array in [
+		[Vector3(-12.5, 1.8, -28), 1.9, 0.45, "tree_round", 0.45],
+		[Vector3(-16.5, -1.2, -21), 2.3, 0.35, "cottage", 0.42],
+		[Vector3(-7.2, 3.2, -44), 1.8, 0.58, "tree_pine", 0.44],
+		[Vector3(12.5, 2.2, -36), 2.0, 0.50, "tree_round", 0.45],
+	]:
+		_land(looks, one[0], one[1], float(one[1]) * 0.8, float(one[1]) * 0.62, 12, float(one[2]))
+		var kind: String = one[3]
+		var mesh: Variant = cottage if kind == "cottage" else Parts.model(kind)
 		if mesh:
-			looks.append([HubParts.hazy(mesh, HAZE, one[2]), &"", Parts.at(one[0], Vector3.ONE * float(one[4]), Vector3(0, 0.5, 0))])
-			if one[3] == "meadow_cottage":
-				looks.append([HubParts.hazy(Parts.model("tree_round"), HAZE, one[2]), &"", Parts.at(one[0] + Vector3(-1.4, 0, -0.4), Vector3.ONE * 0.42)])
-	for i in 7:
-		var peak := Parts.cylinder(0.0, 1.0, 1.0, 6)
-		var tone := HAZE.lerp(Color(0.60, 0.68, 0.95), 0.15 + 0.08 * (i % 3))
-		var color := Color(tone, Parts.MODEL_ALPHA)
-		looks.append([HubParts.painted(peak, color), &"", Parts.at(Vector3(-52.0 + i * 13.0, -3.0, -95.0 - 8.0 * (i % 2)), Vector3(15, 6.5 + 3.0 * ((i * 5) % 3), 9), Vector3(0, i * 0.7, 0))])
+			looks.append([Props.hazy(mesh, HAZE, float(one[2])), &"", Parts.at(one[0], Vector3.ONE * float(one[4]), Vector3(0, 0.5, 0))])
+			if kind == "cottage":
+				var tree_mesh := Parts.model("tree_round")
+				if tree_mesh:
+					looks.append([Props.hazy(tree_mesh, HAZE, float(one[2])), &"", Parts.at((one[0] as Vector3) + Vector3(-1.3, 0, -0.4), Vector3.ONE * 0.42)])
 
 
-## Flat slabs from the animals to the fountain and up to the mill, with steps between the terraces.
+## Flat stepping slabs from the pedestal to the stairs, fountain, bridge and cottages.
 func _path(looks: Array[Array]) -> void:
 	var legs: Array[PackedVector3Array] = [
-		PackedVector3Array([Vector3(-1.35, 0.0, 0.9), Vector3(-1.75, 0.0, -0.4), Vector3(-1.95, 0.0, -1.8), Vector3(-2.3, 0.0, -3.0)]),
-		PackedVector3Array([Vector3(-2.5, 0.45, -4.1), Vector3(-2.2, 0.45, -5.5), Vector3(-1.65, 0.45, -6.8), Vector3(-1.5, 0.45, -7.9)]),
-		PackedVector3Array([Vector3(-1.6, 0.45, -7.9), Vector3(-0.6, 0.45, -8.8)]),
-		PackedVector3Array([Vector3(-2.4, 0.45, -5.9), Vector3(-3.9, 0.45, -6.5), Vector3(-4.0, 0.45, -8.1)]),
-		PackedVector3Array([Vector3(-0.1, 1.45, -9.4), Vector3(0.2, 1.45, -10.6), Vector3(0.4, 1.45, -12.4), Vector3(0.8, 1.45, -13.5)])]
+		PackedVector3Array([Vector3(-0.95, 0.0, 0.95), Vector3(-1.55, 0.0, 0.15), Vector3(-1.85, 0.0, -0.85), Vector3(-1.95, 0.0, -1.80)]),
+		PackedVector3Array([Vector3(-2.15, 0.85, -3.35), Vector3(-2.10, 0.85, -4.45)]),
+		PackedVector3Array([Vector3(-1.95, 0.85, -6.00), Vector3(-1.25, 0.85, -6.00)]),
+		PackedVector3Array([Vector3(1.10, 0.0, -0.65), Vector3(1.65, 0.0, -1.15), Vector3(2.05, 0.0, -1.55)]),
+		PackedVector3Array([Vector3(4.00, 0.15, -2.10), Vector3(4.90, 0.15, -3.10)]),
+		PackedVector3Array([Vector3(0.0, 1.75, -7.25), Vector3(0.65, 1.75, -9.20), Vector3(1.35, 1.75, -11.40), Vector3(1.75, 1.75, -12.75)]),
+	]
 	var number := 0
 	for leg in legs:
 		for i in leg.size() - 1:
 			var ahead := leg[i + 1] - leg[i]
 			var count := maxi(roundi(ahead.length() / 0.42), 1)
-			var side := ahead.normalized().cross(Vector3.UP) * 0.36
+			var side := ahead.normalized().cross(Vector3.UP) * 0.34
 			for k in count:
-				var from := leg[i] + ahead * (k / float(count)) + Vector3.UP * 0.02
-				var to := leg[i] + ahead * ((k + 0.93) / count) + Vector3.UP * 0.02
+				var from := leg[i] + ahead * (float(k) / float(count)) + Vector3.UP * 0.02
+				var to := leg[i] + ahead * ((float(k) + 0.90) / float(count)) + Vector3.UP * 0.02
 				var color := Color(SLAB[number % 3], Parts.MODEL_ALPHA)
 				number += 1
-				looks.append([HubParts._top(PackedVector3Array([from + side, to + side, to - side, from - side]), color), &"", Transform3D.IDENTITY])
-	# Steps in front of the higher terraces: [foot, rise, how many, towards].
-	for flight: Array in [[Vector3(-2.35, 0.0, -3.35), 0.45, 3, Vector3(-0.1, 0, -0.27)], [Vector3(-0.45, 0.45, -8.75), 1.0, 5, Vector3(0.08, 0, -0.2)]]:
-		for k: int in flight[2]:
-			var high: float = flight[1] * (k + 1) / float(flight[2])
-			_box(looks, Vector3(0.85, high, 0.34), SLAB[k % 3], Parts.at(flight[0] + flight[3] * k + Vector3.UP * high * 0.5, Vector3.ONE, Vector3(0, 0.2, 0)))
+				looks.append([Props.top(PackedVector3Array([from + side, to + side, to - side, from - side]), color), &"", Transform3D.IDENTITY])
 
 
-## An arched wooden bridge from the village to the islet.
-func _bridge(looks: Array[Array]) -> void:
-	var from := Vector3(-7.75, 0.35, -7.9)
-	var to := Vector3(-5.6, 0.45, -7.6)
-	var turn := atan2(-(to.z - from.z), to.x - from.x)
-	var count := 9
-	for i in count + 1:
-		var t := i / float(count)
-		var spot := from.lerp(to, t) + Vector3.UP * 0.42 * sin(PI * t)
-		var tilt := Basis(Vector3.UP, turn) * Basis(Vector3.BACK, 0.5 * cos(PI * t))
-		_box(looks, Vector3(0.24, 0.07, 0.8), WOOD_LIGHT if i % 2 else WOOD_LIGHT.darkened(0.08), Transform3D(tilt, spot))
-		for side: float in [-0.4, 0.4]:
-			var rail := spot + Basis(Vector3.UP, turn) * Vector3(0, 0, side)
-			_box(looks, Vector3(0.26, 0.07, 0.07), WOOD, Transform3D(tilt, rail + Vector3.UP * 0.36))
-			_box(looks, Vector3(0.26, 0.12, 0.06), WOOD.darkened(0.1), Transform3D(tilt, rail + Vector3.DOWN * 0.08))
-			if i % 3 == 0:
-				_box(looks, Vector3(0.12, 0.55, 0.12), WOOD, Parts.at(rail + Vector3.UP * 0.2, Vector3.ONE, Vector3(0, turn, 0)))
+## Two waterfalls, a tall one left of the fountain and one off the bridge stream. All their edges
+## are soft: the sides and the foot of a sheet of water thin out into the air.
+func _build_water_meshes() -> Array[ArrayMesh]:
+	var sheet := HubParts.Faces.new()
+	var lines := HubParts.Faces.new()
+
+	var main := Transform3D(Basis(Vector3.UP, -0.18), Vector3(-4.15, 3.05, -9.35))
+	_fall(sheet, lines, main, 1.7, 4.8, 9)
+	# The water on its terrace.
+	_soft_strip(sheet, main * Vector3(0, 0.05, -1.8), main * Vector3(0, 0.05, 0.1), main.basis.x * 0.9, WATER.lightened(0.16))
+
+	var stream := Basis(Vector3.UP, -0.22)
+	var middle := Vector3(3.10, -0.01, -2.00)
+	_soft_strip(sheet, middle + stream * Vector3(0, 0, -1.9), middle + stream * Vector3(0, 0, 1.9), stream.x * 0.68, WATER)
+	_fall(sheet, lines, Transform3D(stream, Vector3(3.45, -0.02, -0.32)), 1.05, 3.0, 5)
+
+	var out: Array[ArrayMesh] = [_water_mesh(sheet), _water_mesh(lines)]
+	return out
 
 
-## The waterfall under the bridge: a still sheet and lighter streaks that run down over it.
-func _build_water() -> void:
-	var foot := Vector3(-5.75, 0.36, -7.0)
-	var sheet: Array[Array] = []
-	var turn := -0.35
-	_box(sheet, Vector3(1.0, 5.0, 0.3), WATER, Parts.at(foot + Vector3(0, -2.5, 0), Vector3.ONE, Vector3(0, turn, 0)))
-	_box(sheet, Vector3(1.0, 0.04, 1.6), WATER.lightened(0.15), Parts.at(foot + Vector3(0.25, 0.10, -0.75), Vector3.ONE, Vector3(0, turn, 0)))
-	add_child(_mesh_node("Water", Parts.merge(sheet), _paint))
-	var lines: Array[Array] = []
-	for k in 5:
-		for i in 4:
-			var spot := Vector3(-0.36 + i * 0.24, -FALL_STEP * (k + 0.22 * ((i * 3) % 4)) - 0.35, 0.16)
-			_box(lines, Vector3(0.09, 0.42, 0.02), Color(0.86, 0.95, 1.0), Transform3D(Basis.IDENTITY, spot))
-	_streaks = _mesh_node("Streaks", Parts.merge(lines), _paint)
-	_streaks.position = foot
-	_streaks.rotation.y = turn
-	add_child(_streaks)
+func _water_mesh(faces: HubParts.Faces) -> ArrayMesh:
+	return Props.mesh_of(Props.faces_shape(faces))
 
 
-func _build_clouds() -> void:
-	var puff := Parts.model("cloud")
-	if puff == null:
-		return
+## A flat band of water lying from `from` to `to`, `side` to each hand of its middle.
+func _soft_strip(faces: HubParts.Faces, from: Vector3, to: Vector3, side: Vector3, color: Color) -> void:
+	var clear := Color(color, 0.0)
+	for hand: float in [-1.0, 1.0]:
+		faces.add(PackedVector3Array([from, to, to + side * hand * 0.6, from + side * hand * 0.6]), Vector3.UP, color)
+		faces.add(PackedVector3Array([from + side * hand * 0.6, to + side * hand * 0.6, to + side * hand, from + side * hand]),
+			Vector3.UP, color, PackedColorArray([color, color, clear, clear]))
+
+
+func _fall(sheet: HubParts.Faces, lines: HubParts.Faces, at: Transform3D, width: float, drop: float, streaks: int) -> void:
+	const ACROSS := 8
+	const DOWN := 14
+	var mist := Color(0.93, 0.96, 1.0)
+	var spot := func(u: float, v: float) -> Vector3:
+		var wide := width * (0.92 + 0.30 * v)
+		return at * Vector3((u - 0.5) * wide + 0.05 * sin(v * 11.0 + u * 3.0), -drop * v, 0.16 * sin(PI * u) + 0.10 * v)
+	var tone := func(u: float, v: float) -> Color:
+		var color := WATER.lerp(Color(0.72, 0.93, 1.0), 0.5 + 0.5 * sin(u * 14.0 + v * 2.2))
+		color = color.lerp(mist, maxf(1.0 - v * 9.0, smoothstep(0.35, 0.85, v)))
+		color.a = smoothstep(0.0, 0.3, minf(u, 1.0 - u)) * (1.0 - smoothstep(0.55, 1.0, v))
+		return color
+	for k in DOWN:
+		for i in ACROSS:
+			var u := Vector2(float(i), float(i + 1)) / ACROSS
+			var v := Vector2(float(k), float(k + 1)) / DOWN
+			sheet.add(PackedVector3Array([spot.call(u.x, v.x), spot.call(u.y, v.x), spot.call(u.y, v.y), spot.call(u.x, v.y)]),
+				at.basis.z, Color.WHITE, PackedColorArray([tone.call(u.x, v.x), tone.call(u.y, v.x), tone.call(u.y, v.y), tone.call(u.x, v.y)]))
+	# Foam on the lip and mist where the water is lost.
+	for i in 5:
+		var x := (float(i) / 4.0 - 0.5) * width * 0.75
+		_puff(sheet, at * Vector3(x, -0.03, 0.24), at.basis, Vector2(0.26, 0.13), Color(1, 1, 1, 0.8))
+		_puff(sheet, at * Vector3(x * 1.3, -drop * (0.80 + 0.05 * float(i % 2)), 0.36), at.basis, Vector2(0.55, 0.42), Color(mist, 0.65))
+	# Short faint glints, which run down.
+	for k in int(drop / FALL_STEP) - 1:
+		for i in streaks:
+			if (i + k * 3) % 3 == 0:
+				continue
+			var u := 0.2 + 0.6 * fposmod(float(i) * 0.381 + float(k) * 0.17, 1.0)
+			var v := (float(k) + fposmod(float(i) * 0.618, 1.0)) * FALL_STEP / drop
+			var glint := Color(1, 1, 1, 0.7 * (1.0 - smoothstep(0.35, 0.75, v)))
+			_puff(lines, (spot.call(u, v) as Vector3) + at.basis.z * 0.03, at.basis, Vector2(0.045, 0.30), glint)
+
+
+## A soft spot facing the front: full in the middle, nothing at its rim.
+func _puff(faces: HubParts.Faces, centre: Vector3, basis: Basis, radius: Vector2, color: Color) -> void:
+	var clear := Color(color, 0.0)
+	for i in 10:
+		var a := TAU * i / 10.0
+		var b := TAU * (i + 1) / 10.0
+		faces.add(PackedVector3Array([centre, centre + basis.x * cos(a) * radius.x + basis.y * sin(a) * radius.y,
+			centre + basis.x * cos(b) * radius.x + basis.y * sin(b) * radius.y]), basis.z, color,
+			PackedColorArray([color, clear, clear]))
+
+
+func _build_clouds_mesh() -> ArrayMesh:
+	var cloud_a := Props.soft_cloud(0)
+	var cloud_b := Props.soft_cloud(1)
 	var pieces: Array[Array] = []
-	for one: Array in [[Vector3(-14.5, -2.6, -17), 1.5], [Vector3(-9.0, -3.2, -13), 1.3], [Vector3(-20, 3.0, -34), 2.0], [Vector3(7.5, 6.8, -26), 1.5],
-			[Vector3(-5.5, 4.6, -34), 1.6], [Vector3(-12.0, -3.6, -11), 1.1]]:
-		pieces.append([puff, &"", Parts.at(one[0], Vector3.ONE * float(one[1]), Vector3(0, one[0].x, 0))])
-	_clouds = _mesh_node("Clouds", Parts.merge(pieces), _paint)
-	add_child(_clouds)
+	for one: Array in [
+		[Vector3(-8.2, -3.1, -9.0), 0.95, 0],
+		[Vector3(-11.8, -2.9, -14.5), 1.20, 1],
+		[Vector3(-15.5, -2.0, -21.0), 1.45, 0],
+		[Vector3(7.2, -3.1, -4.5), 1.15, 1],
+		[Vector3(11.0, -2.6, -11.0), 1.45, 0],
+		[Vector3(15.0, -1.6, -18.5), 1.80, 1],
+		[Vector3(-17.5, 4.8, -35.0), 1.75, 0],
+		[Vector3(-5.0, 6.8, -42.0), 1.45, 1],
+		[Vector3(11.5, 6.4, -32.0), 1.65, 0],
+		[Vector3(5.5, 7.6, -40.0), 1.35, 1],
+	]:
+		var mesh := cloud_a if int(one[2]) == 0 else cloud_b
+		pieces.append([mesh, &"", Parts.at(one[0], Vector3.ONE * float(one[1]), Vector3(0, (one[0] as Vector3).x * 0.08, 0))])
+	return Props.merge(pieces)
+
+
+func _build_balloons() -> void:
+	var mat := _distance_material(Color(1.0, 0.98, 0.95), Color(0.88, 0.81, 0.90), -12.0, 4.0)
+	for i in BALLOON_SPOTS.size():
+		var spot: Array = BALLOON_SPOTS[i]
+		var node := _mesh_node("Balloon%d" % i, Props.balloon(int(spot[2])), mat)
+		node.position = spot[0]
+		node.scale = Vector3.ONE * float(spot[1])
+		add_child(node)
+		_balloons.append(node)
+
+
+func _build_seeds() -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = Props.dandelion_seed()
+	multi.instance_count = SEED_SPOTS.size()
+	for i in SEED_SPOTS.size():
+		var entry: Array = SEED_SPOTS[i]
+		multi.set_instance_transform(i, Parts.at(entry[0], Vector3.ONE * float(entry[1]), Vector3(0.15, float(entry[2]), 0.12)))
+	_seeds = MultiMeshInstance3D.new()
+	_seeds.name = "DandelionSeeds"
+	_seeds.multimesh = multi
+	_seeds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_seeds)
+
+
+func _distance_material(light_tint: Color, shade_tint: Color, haze_low: float, haze_high: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = Look.DistanceShader
+	mat.set_shader_parameter("light_tint", light_tint)
+	mat.set_shader_parameter("shade_tint", shade_tint)
+	mat.set_shader_parameter("haze", HAZE)
+	# Point toward the upper-front sun direction so clouds and balloons keep round volume.
+	var sun_dir := (sun.basis.z + Vector3(0.0, 0.25, 0.10)).normalized() if sun else Vector3(-0.35, 0.72, 0.60).normalized()
+	mat.set_shader_parameter("sun_direction", sun_dir)
+	mat.set_shader_parameter("haze_own", false)
+	mat.set_shader_parameter("haze_low", haze_low)
+	mat.set_shader_parameter("haze_high", haze_high)
+	return mat
 
 
 # --- Animals ------------------------------------------------------------------------------------
@@ -574,13 +870,37 @@ func _animal(id: String, wear: Dictionary, alternate: bool) -> Node3D:
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001  # goes on when another level is chosen
+	var calm := Motion.reduced()
 	var pace := Motion.turn()
 	_sails.rotation.z = -time * 0.6 * pace
-	_streaks.position.y = 0.36 - (0.0 if Motion.reduced() else fposmod(time * 1.5, FALL_STEP))
+	_streaks.position.y = 0.0 if calm else -fposmod(time * 1.5, FALL_STEP)
 	if _clouds:
-		_clouds.position.x = 0.9 * sin(time * 0.05 * pace)
-	if _fountain_material and not Motion.reduced():
+		_clouds.position.x = 0.0 if calm else 0.9 * sin(time * 0.05 * pace)
+	if _fountain_material and not calm:
 		_fountain_phase = Decor.advance_fountain(_fountain_material, _fountain_phase, delta, 1.0)
+	for i in _balloons.size():
+		var spot: Array = BALLOON_SPOTS[i]
+		var base: Vector3 = spot[0]
+		if calm:
+			_balloons[i].position = base
+			_balloons[i].rotation = Vector3.ZERO
+		else:
+			_balloons[i].position = base + Vector3(0.55 * sin(time * 0.14 + float(i) * 1.7), 0.35 * sin(time * 0.28 + float(i) * 2.3), 0.0)
+			_balloons[i].rotation = Vector3(0.0, 0.12 * sin(time * 0.20 + float(i)), 0.04 * sin(time * 0.35 + float(i)))
+	if _seeds and _seeds.multimesh:
+		var multi := _seeds.multimesh
+		for i in SEED_SPOTS.size():
+			var entry: Array = SEED_SPOTS[i]
+			var base: Vector3 = entry[0]
+			var scale_s: float = float(entry[1])
+			var phase: float = float(entry[2])
+			if calm:
+				multi.set_instance_transform(i, Parts.at(base, Vector3.ONE * scale_s, Vector3(0.15, phase, 0.12)))
+			else:
+				var drift := fposmod(time * 0.28 + phase, 6.0) - 3.0
+				var pos := base + Vector3(drift * 0.85, 0.32 * sin(time * 0.7 + phase) + drift * 0.14, 0.25 * cos(time * 0.4 + phase))
+				var rot := Vector3(0.18 * sin(time * 0.9 + phase), phase + time * 0.25, 0.22 * cos(time * 0.8 + phase))
+				multi.set_instance_transform(i, Parts.at(pos, Vector3.ONE * scale_s, rot))
 	_pose(delta)
 
 

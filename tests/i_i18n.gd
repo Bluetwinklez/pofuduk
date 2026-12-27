@@ -194,7 +194,16 @@ func _open(hub: bool) -> CanvasLayer:
 func _game() -> void:
 	print("[title and level]")
 	var hud: CanvasLayer = await _open(false)
-	await _switch(hud, "title", {"Oyna": "Play", "Çayır Adaları": "Meadow Islands", "Civciv": "Chick", "En iyi: 01:40  •  Gümüş": "Best: 01:40  •  Silver"})
+	await _switch(hud, "title", {"Oyna": "Play", "Çayır Adaları": "Meadow Islands", "Civciv": "Chick", "En iyi: 01:40  •  Gümüş": "Best: 01:40  •  Silver",
+			"Gardırop": "Outfits", "Albüm": "Album", "Nasıl oynanır?": "How to play", "Ayarlar": "Settings", "Harita": "Map"})
+	_check(hud._title_name.text == "Pofuduk" and hud._title_name.is_visible_in_tree(), "the name is live text")
+	for name: String in ["Pofuk", "Pofuduklarım"]:
+		hud._title_name.text = name
+		hud._lay_title()
+		await _frames(2)
+		_check(hud._title_name.get_minimum_size().x <= hud.title_top.size.x * 0.81, "the emblem fits " + name)
+	hud._title_name.text = "Pofuduk"
+	hud._lay_title()
 	Game.set_character("penguin")
 	await _switch(hud, "title, locked animal", {"Kilitli": "Locked", "Penguen": "Penguin", "4 hazine daha": "4 more to find"})
 	Game.set_character("chick")
@@ -385,6 +394,8 @@ func _room(hud: CanvasLayer) -> Array[String]:
 	for node in _visible_texts(hud):
 		if node is Button and node.get_combined_minimum_size().x > node.custom_minimum_size.x + 0.5:
 			out.append("too wide: %s (%.0f in %.0f)" % [_shown(node), node.get_combined_minimum_size().x, node.custom_minimum_size.x])
+		if node is Button and hud.title_screen.is_ancestor_of(node) and (node.clip_text or node.get_minimum_size().y > node.size.y + 0.5):
+			out.append("title button clipped: " + _shown(node))
 		if node is Label and (node.get_minimum_size().x > node.size.x + 0.5 or node.get_visible_line_count() < node.get_line_count()):
 			out.append("cut: " + _shown(node))
 		if node is Label and node.autowrap_mode != TextServer.AUTOWRAP_OFF and node.get_line_count() * node.get_line_height() > node.size.y + 0.5:

@@ -2,10 +2,7 @@ extends RefCounted
 ## Small choices on the title and on the gate card. Nothing is added to the world.
 
 const Brave := preload("res://scripts/brave.gd")
-const TITLE_WIDE := 192.0
-## "Oyna" alone, and with the brave button beside it.
-const PLAY_WIDE := 440.0
-const PLAY_SHARED := 268.0
+const Art := preload("res://scripts/ui/menu_art.gd")
 
 var title_button: Button
 var gate_button: Button
@@ -17,12 +14,9 @@ func _init(hud: CanvasLayer) -> void:
 
 
 func add_title(row: Control) -> void:
-	title_button = _hud._button(row, "Cesur mod", Vector2(TITLE_WIDE, 124), func() -> void:
+	title_button = _hud._button(row, "Cesur mod", Vector2(192, 124), func() -> void:
 		_start(Game.LEVELS[_hud._level_shown].id, title_button))
-	title_button.add_theme_font_size_override("font_size", 24)
-	# The icon over the words, a star once it is done.
-	title_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	Art.milk(title_button, "brave")
 
 
 func add_gate(column: Control) -> void:
@@ -33,7 +27,6 @@ func add_gate(column: Control) -> void:
 
 func refresh_title(id: String) -> void:
 	_refresh(title_button, id)
-	_hud.play_button.custom_minimum_size.x = PLAY_SHARED if title_button.visible else PLAY_WIDE
 	title_button.disabled = not Game.character_free(Game.shown_character_id())
 
 
@@ -46,8 +39,10 @@ func _refresh(button: Button, id: String) -> void:
 	var done: bool = Brave.record(id).done
 	button.text = "Cesur tamam" if done else "Cesur mod"
 	# A star marks what is done already, so it shows without reading.
-	if done or button == title_button:
-		_hud._set_icon(button, &"star" if done else &"heart", 40 if button == title_button else 26)
+	if button == title_button:
+		button.icon = Art.icon("star" if done else "brave")
+	elif done:
+		_hud._set_icon(button, &"star", 26)
 	else:
 		button.icon = null
 

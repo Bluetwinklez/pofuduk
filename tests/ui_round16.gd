@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(probe)
 	await _frames()
 	_contrast()
+	await _title_inputs(probe)
 	await _map_inputs(probe)
 	await _sizes()
 	await _result_sequence()
@@ -39,12 +40,37 @@ func _ready() -> void:
 	get_tree().quit(mini(_fails, 1))
 
 
+func _title_inputs(probe: ProbeHud) -> void:
+	await _screen(SCREENS[1])
+	var buttons: Array[Button] = []
+	for button: Button in probe.title_screen.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and not button.disabled:
+			buttons.append(button)
+	var current: Button = probe.play_button
+	for i in buttons.size():
+		_check(current in buttons, "title focus reaches each action exactly once")
+		buttons.erase(current)
+		current = current.get_node_or_null(current.focus_next) as Button
+		if not current:
+			_check(false, "title focus link is missing")
+			break
+	_check(current == probe.play_button and buttons.is_empty(), "title focus wraps")
+	probe.title_map_button.grab_focus()
+	await _pad(JOY_BUTTON_A)
+	_check(probe.world_map.screen.visible, "gamepad opens the map from the title")
+	await _key(KEY_ESCAPE)
+	_check(probe.title_map_button.has_focus(), "title restores gamepad focus")
+
+
 func _map_inputs(probe: ProbeHud) -> void:
 	await _screen(SCREENS[1])
 	await _tap(probe.title_map_button)
 	var map = probe.world_map
 	_check(map.screen.visible and not probe.title_screen.visible, "map opens by touch")
 	_check(map.cards.size() == Game.LEVELS.size(), "each level has a card")
+	for i in Game.LEVELS.size():
+		_check(map._arts[i].level_id == Game.LEVELS[i].id and map._arts[i].Art.ISLANDS == probe._island.Art.ISLANDS,
+				"map and title share the island portraits")
 	var first: Button = map.first_button()
 	_check(first.has_focus(), "the selected level receives focus")
 	await _key(KEY_RIGHT)
@@ -72,11 +98,13 @@ func _pad(code: JoyButton) -> void:
 
 
 func _sizes() -> void:
-	for i: int in [0, 1, 3]:
+	for i: int in [0, 1, 2, 3, 4]:
 		await _screen(SCREENS[i])
 		for lang: String in ["tr", "en"]:
 			Game.save.language = lang
 			Game.apply_language()
+			await _frames(3)
+			_check_layout(_hud.title_screen, "title " + lang)
 			_hud._open_overlay("map")
 			await _frames(4)
 			_check(_hud.atr("Dünya haritası") == ("Dünya haritası" if lang == "tr" else "World map"), "map translation " + lang)
@@ -101,9 +129,16 @@ func _check_layout(panel: Control, name: String) -> void:
 	var insets: Vector4 = Native.safe_insets(view)
 	var safe := Rect2(insets.x, insets.y, view.x - insets.x - insets.z, view.y - insets.y - insets.w)
 	var transform := get_viewport().get_final_transform()
-	_check(safe.grow(0.5).encloses(panel.get_global_rect()), "%s inside safe area" % name)
+	var sections := [panel]
+	if panel == _hud.title_screen:
+		sections = [_hud.title_top, _hud.title_controls, _hud.title_picker, _hud.total_panel, _hud.wallet]
+	for section: Control in sections:
+		_check(safe.grow(0.5).encloses(section.get_global_rect()), "%s inside safe area" % name)
 	for button: Button in panel.find_children("*", "Button", true, false):
 		if button.is_visible_in_tree():
+			_check(safe.grow(0.5).encloses(button.get_global_rect()), "%s safe target %s" % [name, button.text])
+			if button.has_meta("touch_area"):
+				_check(button.size.x * button.size.y + 0.5 >= float(button.get_meta("touch_area")), "title tap area " + button.text)
 			var pixels := transform * button.get_global_rect()
 			_check(minf(pixels.size.x, pixels.size.y) >= 44.0, "%s target %s" % [name, button.text])
 
@@ -142,6 +177,12 @@ func _contrast() -> void:
 				surface = surface.blend(Color(1, 1, 1, style.shine * 0.4))
 			_check(_ratio(text, surface) >= 4.5 and _ratio(text, style.face) >= 4.5, "%s %s contrast" % [kind, pair[0]])
 	_check(_ratio(ToyBox.PAPER_INK, ToyBox.PAPER) >= 4.5, "cream card text contrast")
+	for button: Button in [_hud.shop_button, _hud.settings_button, _hud.help_button, _hud.album_button,
+			_hud.title_map_button, _hud.brave_view.title_button]:
+		for state: String in ["normal", "hover", "pressed", "disabled"]:
+			var style: StyleBox = button.get_theme_stylebox(state)
+			var ink: Color = button.get_theme_color("font_color" if state == "normal" else "font_" + state + "_color")
+			_check(_ratio(ink, style.bg_color) >= 4.5, "title contrast " + state)
 	var disabled: StyleBox = theme.get_stylebox("disabled", "Button")
 	var disabled_color: Color = disabled.face
 	for i in 3:

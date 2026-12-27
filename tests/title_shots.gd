@@ -2,7 +2,7 @@ extends Node
 ## Pictures of the title in every screen shape and language, and what they cost. Needs a window:
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/title_shots.tscn -- <folder> [all|quick|bare|animals|menus|toast]
 
-const SIZES: Array[Vector2i] = [Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1334, 750), Vector2i(932, 430)]
+const SIZES: Array[Vector2i] = [Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1334, 750), Vector2i(932, 430), Vector2i(390, 844)]
 
 var _folder := ""
 
@@ -10,11 +10,13 @@ var _folder := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var args := OS.get_cmdline_user_args()
-	_folder = args[0]
+	_folder = args[0] if not args.is_empty() else ProjectSettings.globalize_path("res://build/s")
 	var what := args[1] if args.size() > 1 else "all"
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var saved := Game.save.duplicate(true)
 	Game.device_locale = "tr"
+	Game.in_hub = false
+	Game.skip_title = false
 	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick", "muted": true, "level": "meadow", "language": "tr"}, true)
 	Game.save.levels = {"meadow": {"best_time": 83.0, "best_friends": 3, "medal": 2, "done": true, "stars": 3, "treasures": 7},
 			"snow": {"best_time": 0.0, "stars": 1, "treasures": 2}}
@@ -49,12 +51,24 @@ func _ready() -> void:
 		_:
 			for size in (SIZES.slice(0, 1) if what == "quick" else SIZES):
 				get_window().size = size
+				await get_tree().process_frame
 				for language: String in (["tr"] if what == "quick" else ["tr", "en"]):
 					Game.save.language = language
 					Game.apply_language()
 					await _shot("%dx%d_%s" % [size.x, size.y, language])
+					if what == "all":
+						var inset := Vector4(47, 0, 47, 21) if size.x > size.y else Vector4(0, 47, 0, 34)
+						if size == Vector2i(1024, 768):
+							inset = Vector4(0, 24, 0, 20)
+						var safe := Rect2(inset.x, inset.y, size.x - inset.x - inset.z, size.y - inset.y - inset.w)
+						Native.safe_area_source = func() -> Array: return [safe, Vector2(size)]
+						hud._fit_root()
+						await _shot("%dx%d_%s_safe" % [size.x, size.y, language])
+						Native.safe_area_source = Callable()
+						hud._fit_root()
 	Game.save = saved
 	Game._save()
+	Game.apply_language()
 	Game.apply_settings()
 	get_tree().quit()
 
