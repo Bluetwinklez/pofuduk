@@ -3,6 +3,13 @@ extends "res://scripts/level_parts.gd"
 ## below, paved paths, ramps for the stone balls, walls, doorways and the Sculta props desert_*.
 ## Everything of a section becomes one vertex-coloured mesh plus one simple shadow stand-in.
 
+const LandKit := preload("res://scripts/levels/land_kit.gd")
+const DesertStyle := preload("res://scripts/levels/world_style.gd")
+const DESERT_NEW := {
+	"land": true, "trail": true, "market": true, "plants": true,
+	"ruins": true, "temple": true, "far": true, "machines": true, "banners": true,
+}
+
 const SAND := Color(0.92, 0.70, 0.42)
 const SAND_LIGHT := Color(0.96, 0.78, 0.50)
 const SAND_DEEP := Color(0.83, 0.59, 0.37)
@@ -32,6 +39,7 @@ const MOUTH_SIZE := 1.1
 static var _lamp: Mesh
 ## Models in red stone, by kind.
 static var _red := {}
+static var _desert_banner: ArrayMesh
 
 ## Plain version of the section for far away: cliffs, tops and the shadow stand-ins in one colour.
 var _far_pieces: Array[Array] = []
@@ -147,15 +155,162 @@ func island(top: Vector3, rx: float, rz: float, foot := -20.0) -> void:
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	_add_shape(shape, top)
-	_look(_sand_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
-	var cliff := _cliff(top, edge, foot)
-	_look(cliff, &"", Transform3D.IDENTITY)
-	_far_pieces.append([cliff, &"", Transform3D.IDENTITY])
 	var hull := PackedVector3Array()
 	for spot in edge:
 		hull.append(Vector3(spot.x, 0, spot.y))
-	_far_pieces.append([_fan(hull, SAND), &"", at(top)])
+	if DESERT_NEW.land:
+		var style: Dictionary = DesertStyle.ROWS.desert
+		var ground: Color = style.ground
+		var sand := LandKit.Facets.new()
+		var sand_colors := PackedColorArray([ground])
+		var cap := PackedVector3Array([Vector3.ZERO])
+		var triangles := PackedInt32Array()
+		var shade: Color = style.ground_shade
+		for spot in edge:
+			var wave := sin(spot.x * 0.41 + spot.y * 0.22 + top.x * 0.10 + top.z * 0.21)
+			cap.append(Vector3(spot.x, 0, spot.y) * 0.52)
+			sand_colors.append(ground.lerp(shade, 0.13 + 0.12 * wave))
+		cap.append_array(hull)
+		for i in hull.size():
+			sand_colors.append(ground)
+			var here := 1 + i
+			var next := 1 + (i + 1) % hull.size()
+			var outer := hull.size()
+			triangles.append_array(PackedInt32Array([
+				0, next, here, here, next + outer, here + outer, here, next, next + outer,
+			]))
+		sand.patch(cap, sand_colors, triangles)
+		_look(sand.mesh(), &"", at(top))
+		_look(_desert_cliff(top, edge, foot, style), &"", Transform3D.IDENTITY)
+		# The distant proxy keeps the same edge and uses half as many samples.
+		var outline_far := PackedVector2Array()
+		for i in range(0, edge.size(), 2):
+			outline_far.append(edge[i])
+		_far_pieces.append([_desert_cliff(top, outline_far, foot, style, true), &"", Transform3D.IDENTITY])
+		_far_pieces.append([_fan(hull, ground), &"", at(top)])
+	else:
+		_look(_sand_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
+		var cliff := _cliff(top, edge, foot)
+		_look(cliff, &"", Transform3D.IDENTITY)
+		_far_pieces.append([cliff, &"", Transform3D.IDENTITY])
+		_far_pieces.append([_fan(hull, SAND), &"", at(top)])
 	_cast(cylinder(0.94, 0.88, 1.9, SIDES), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
+
+
+## Natural rock with soft level bands; the far copy keeps only one of them.
+static func _desert_cliff(top: Vector3, edge: PackedVector2Array, foot: float, style: Dictionary, far := false) -> ArrayMesh:
+	var deep := maxf(top.y - foot + 2.0, 12.8)
+	var high: Color = style.rock
+	var low: Color = style.rock_base
+	var seam: Color = style.stratum
+	var rings: Array[Vector3] = [
+		Vector3(0, 0, 0), Vector3(0.24, 0, 0), Vector3(0.66, -0.12, 0.07), Vector3(2.0, 0.0, 0.11),
+		Vector3(2.2, 0.20, 0.13), Vector3(3.15, 0.18, 0.13), Vector3(3.4, -0.12, 0.14),
+		Vector3(5.3, -0.02, 0.15), Vector3(5.55, 0.22, 0.15), Vector3(6.6, 0.18, 0.15),
+		Vector3(6.9, -0.10, 0.14), Vector3(deep, -0.58, 0.35),
+	]
+	var tones: Array[Color] = [style.lip, style.lip, high.darkened(0.06), high.darkened(0.04), seam, seam,
+		low.lightened(0.06), high.darkened(0.08), seam.darkened(0.04), seam.darkened(0.08), low, DUNE_LOW]
+	if far:
+		rings = [rings[0], rings[1], rings[2], rings[3], rings[4], rings[5], rings[6], rings[11]]
+		tones = [tones[0], tones[1], tones[2], tones[3], tones[4], tones[5], tones[6], tones[11]]
+	return desert_layers(top, edge, rings, tones)
+
+
+## Indexed rings with shared normals. Depth is downward, spread is radial in metres.
+static func desert_layers(top: Vector3, edge: PackedVector2Array, rings: Array[Vector3], tones: Array[Color], roof := false) -> ArrayMesh:
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var order := PackedInt32Array()
+	var count := edge.size()
+	for row in rings.size():
+		var profile := rings[row]
+		for i in count:
+			var shore := edge[i]
+			var slope := shore.normalized()
+			var wave := sin(TAU * float(i) / count * 5.0 + top.x * 0.3)
+			var offset := shore + slope * (profile.y + profile.z * wave)
+			points.append(top + Vector3(offset.x, -profile.x + profile.z * wave * 0.8, offset.y))
+			colors.append(Color(tones[row].lerp(tones[row].darkened(0.10), wave * 0.5 + 0.5), MODEL_ALPHA))
+			if row == 0:
+				continue
+			var a := (row - 1) * count + i
+			var b := (row - 1) * count + (i + 1) % count
+			order.append_array(PackedInt32Array([a, b, b + count, a, b + count, a + count]))
+	var facets := LandKit.Facets.new()
+	facets.patch(points, colors, order)
+	if roof:
+		# A flat top with corners of its own, so that the rim stays a crisp edge.
+		var flat := PackedInt32Array()
+		for i in range(1, count - 1):
+			flat.append_array(PackedInt32Array([0, i + 1, i]))
+		facets.patch(points.slice(0, count), colors.slice(0, count), flat)
+	return facets.mesh()
+
+
+## Eight flat side faces and two caps, with the original box extents.
+static func _desert_chamfer(size: Vector3, tint: Color, cut: float) -> ArrayMesh:
+	var u := size.x * 0.5
+	var v := size.z * 0.5
+	var bevel := minf(cut, minf(u, v) * 0.49)
+	var edge := PackedVector2Array([
+		Vector2(-u + bevel, v), Vector2(u - bevel, v), Vector2(u, v - bevel),
+		Vector2(u, -v + bevel), Vector2(u - bevel, -v), Vector2(-u + bevel, -v),
+		Vector2(-u, -v + bevel), Vector2(-u, v - bevel),
+	])
+	var facets := LandKit.Facets.new()
+	var top := PackedVector3Array()
+	var bottom := PackedVector3Array()
+	for point in edge:
+		top.append(Vector3(point.x, size.y * 0.5, point.y))
+		bottom.append(Vector3(point.x, -size.y * 0.5, point.y))
+	for i in edge.size():
+		var n := (i + 1) % edge.size()
+		var colors := PackedColorArray([tint, tint, tint.darkened(0.08), tint.darkened(0.08)])
+		facets.patch(PackedVector3Array([top[i], top[n], bottom[n], bottom[i]]),
+			colors, PackedInt32Array([0, 1, 2, 0, 2, 3]))
+	for i in range(1, edge.size() - 1):
+		facets.triangle(top[0], top[i + 1], top[i], tint, tint, tint)
+		facets.triangle(bottom[0], bottom[i], bottom[i + 1], tint, tint, tint)
+	return facets.mesh()
+
+
+func desert_block(foot: Vector3, size: Vector3, tower := false, yaw := 0.0) -> void:
+	var center := foot + Vector3.UP * size.y * 0.5
+	var turn := Basis(Vector3.UP, yaw)
+	solid_box(center, size)
+	(_body.get_child(-1) as Node3D).rotation.y = yaw
+	var cap := minf(0.26, size.y * 0.18)
+	var rim := minf(0.12, size.x * 0.07)
+	# The shadow stand-in stays inside the drawn faces, or they shade themselves in fine stripes.
+	_cast(box(size - Vector3(rim + 0.12, 0.12, rim + 0.12)), Transform3D(turn, center))
+	var watch: ArrayMesh = model("wc2_desert_tower") if tower else null
+	if watch != null:
+		_look(watch, &"", Transform3D(turn, foot))
+		return
+	var body_size := Vector3(size.x - rim, size.y - cap, size.z - rim)
+	_look(_desert_chamfer(body_size, STONE, 0.12), &"", Transform3D(turn, center - Vector3.UP * cap * 0.5))
+	_look(_desert_chamfer(Vector3(size.x, cap, size.z), Color("ffd59e"), 0.16),
+		&"", Transform3D(turn, foot + Vector3.UP * (size.y - cap * 0.5)))
+	paint(box(Vector3(size.x - rim * 0.65, cap * 0.60, size.z - rim * 0.65)),
+		Color(BLUE, MODEL_ALPHA), Transform3D(turn, foot + Vector3.UP * (size.y - cap * 2.0)))
+
+
+## Hand-clipped flat runs at jumps, ball lanes and pressure stones.
+func desert_trail(top: Vector3, stones: Array, forward: Vector3) -> void:
+	var style: Dictionary = DesertStyle.ROWS.desert.duplicate()
+	# Raised stones for this level only; the shared row stays flush, as in the meadow.
+	style.raised_path = true
+	var previous := Vector3.ZERO
+	for i in stones.size():
+		var mark: Vector2 = stones[i]
+		var center := Vector3(mark.x, top.y, mark.y)
+		var direction := forward if i == 0 else (center - previous).normalized()
+		previous = center
+		style.seed = int(DesertStyle.ROWS.desert.seed) + 19 * i + roundi(top.z)
+		var step := direction * (1.26 if i % 2 == 0 else -1.26)
+		var line := PackedVector3Array([center - step, center + step])
+		_look(LandKit.path_stones(line, style), &"", Transform3D.IDENTITY)
 
 
 ## Banded cliff below a table: [depth, how far out, colour]; the last bands widen into the sand.
@@ -302,18 +457,36 @@ func lane(from: Vector3, to: Vector3, block_at_end: bool) -> void:
 	var turn := way_basis(from, to)
 	var length := from.distance_to(to)
 	var mid := (from + to) * 0.5
-	paint(box(Vector3(LANE_WIDTH, 0.06, length)), LANE, Transform3D(turn, mid + turn.y * 0.012))
-	for side: float in [-1.0, 1.0]:
-		paint(box(Vector3(0.16, 0.10, length)), LANE_EDGE, Transform3D(turn, mid + turn.x * side * LANE_WIDTH * 0.5 + turn.y * 0.02))
-	# Light arrow heads in the groove show which way the balls come.
-	for i in int(length / 3.0):
-		var spot := from - turn.z * (1.7 + i * 3.0) + turn.y * 0.05
-		paint(cylinder(0.0, 0.55, 0.03, 3), SAND_DEEP, Transform3D(turn * Basis(Vector3.UP, PI), spot))
+	if DESERT_NEW.machines:
+		var ink := LandKit.Facets.new()
+		var stop := length - (0.0 if block_at_end else 0.32)
+		for side: float in [-1.0, 1.0]:
+			var edge := Vector3(side * (LANE_WIDTH * 0.5 - 0.09), 0.012, 0)
+			_desert_line(ink, edge, edge - Vector3.BACK * stop, 0.10, Color("edab66"))
+		for i in int(length / 3.0):
+			var spot := Vector3(0, 0.012, -1.7 - i * 3.0)
+			for side: float in [-1.0, 1.0]:
+				_desert_line(ink, spot + Vector3(side * 0.48, 0, 0.31), spot, 0.15, Color("f8c481"))
+		paint(box(Vector3(LANE_WIDTH, 0.04, stop)), Color(Color("90503f"), MODEL_ALPHA),
+			Transform3D(turn, from - turn.z * stop * 0.5 - turn.y * 0.015))
+		_look(ink.mesh(), &"", Transform3D(turn, from))
+	else:
+		paint(box(Vector3(LANE_WIDTH, 0.06, length)), LANE, Transform3D(turn, mid + turn.y * 0.012))
+		for side: float in [-1.0, 1.0]:
+			paint(box(Vector3(0.16, 0.10, length)), LANE_EDGE, Transform3D(turn, mid + turn.x * side * LANE_WIDTH * 0.5 + turn.y * 0.02))
+		for i in int(length / 3.0):
+			var spot := from - turn.z * (1.7 + i * 3.0) + turn.y * 0.05
+			paint(cylinder(0.0, 0.55, 0.03, 3), SAND_DEEP, Transform3D(turn * Basis(Vector3.UP, PI), spot))
 	var flat := Vector3(turn.z.x, 0, turn.z.z).normalized()
 	var yaw := atan2(-flat.x, -flat.z)
 	var house := from + flat * 0.95 * MOUTH_SIZE
 	house.y = from.y
-	prop("desert_spout", at(house, Vector3.ONE * MOUTH_SIZE, Vector3(0, yaw, 0)))
+	var mouth: ArrayMesh = model("wc2_desert_spout") if DESERT_NEW.machines else null
+	var place := at(house, Vector3.ONE * MOUTH_SIZE, Vector3(0, yaw, 0))
+	if mouth != null:
+		_look(mouth, &"", place)
+	else:
+		prop("desert_spout", place)
 	# Two side walls and a roof: the inside stays free for the ball, the roof can be stood on.
 	for part: Array in [[Vector3(-1.29, 1.3, 0), Vector3(0.4, 2.6, 2.1)], [Vector3(1.29, 1.3, 0), Vector3(0.4, 2.6, 2.1)], [Vector3(0, 1.3, -0.9), Vector3(2.6, 2.6, 0.3)], [Vector3(0, 2.75, 0), Vector3(3.2, 0.5, 2.3)]]:
 		solid_box(house + Basis(Vector3.UP, yaw) * (part[0] as Vector3), part[1])
@@ -362,6 +535,13 @@ func door_wall(foot: Vector3, left: float, right: float) -> void:
 		var long: float = half[1] - 2.0
 		var middle := foot + Vector3.RIGHT * side * (2.0 + long * 0.5)
 		stone(middle + Vector3.DOWN * 0.3, Vector3(long, WALL_HEIGHT + 0.3, 1.0), STONE)
+		if DESERT_NEW.ruins:
+			_look(_desert_chamfer(Vector3(long, 0.24, 1.08), Color("ffd6a0"), 0.11), &"",
+				at(middle + Vector3.UP * (WALL_HEIGHT - 0.12)))
+			paint(box(Vector3(long, 0.27, 1.04)), Color(BLUE, MODEL_ALPHA), at(middle + Vector3.UP * 3.32))
+			# Its inner face and band must not lie in the plane where the wall ends, or they flicker.
+			_desert_column(at(foot + Vector3.RIGHT * side * 2.47), WALL_HEIGHT)
+			continue
 		paint(box(Vector3(long, 0.5, 1.12)), STONE_LOW, at(middle + Vector3.UP * 0.25))
 		paint(box(Vector3(long, 0.3, 1.1)), BLUE, at(middle + Vector3.UP * 3.3))
 		# Set-in stones and broken battlements of different heights.
@@ -373,9 +553,17 @@ func door_wall(foot: Vector3, left: float, right: float) -> void:
 			paint(box(Vector3(0.95, high, 1.0)), STONE_LIGHT, at(Vector3(x, foot.y + WALL_HEIGHT + high * 0.5, foot.z)))
 		paint(box(Vector3(0.7, WALL_HEIGHT + 0.5, 1.2)), STONE_LIGHT, at(foot + Vector3(side * 2.4, WALL_HEIGHT * 0.5 + 0.25, 0)))
 	solid_box(foot + Vector3.UP * (WALL_HEIGHT + 0.25), Vector3(5.6, 0.5, 1.1))
-	paint(box(Vector3(5.8, 0.7, 1.3)), STONE_LIGHT, at(foot + Vector3.UP * (WALL_HEIGHT + 0.35)))
-	_cast(box(Vector3(5.6, 0.5, 1.1)), at(foot + Vector3.UP * (WALL_HEIGHT + 0.35)))
-	paint(cylinder(0.62, 0.62, 1.44, 10), Color(1.0, 0.76, 0.20), at(foot + Vector3.UP * (WALL_HEIGHT + 0.55), Vector3.ONE, Vector3(PI / 2, 0, 0)))
+	if DESERT_NEW.ruins:
+		var beam := at(foot + Vector3.UP * (WALL_HEIGHT + 0.25))
+		_look(_desert_chamfer(Vector3(5.60, 0.50, 1.10), Color("f6c28b"), 0.14), &"", beam)
+		_cast(box(Vector3(5.6, 0.5, 1.1)), beam)
+		for side: float in [-1.0, 1.0]:
+			var mark := beam.origin + Vector3(0, 0, side * 0.551)
+			paint(cylinder(0.24, 0.22, 0.055, 10), Color(1.0, 0.76, 0.20, MODEL_ALPHA), at(mark, Vector3.ONE, Vector3(PI / 2, 0, 0)))
+	else:
+		paint(box(Vector3(5.8, 0.7, 1.3)), STONE_LIGHT, at(foot + Vector3.UP * (WALL_HEIGHT + 0.35)))
+		_cast(box(Vector3(5.6, 0.5, 1.1)), at(foot + Vector3.UP * (WALL_HEIGHT + 0.35)))
+		paint(cylinder(0.62, 0.62, 1.44, 10), Color(1.0, 0.76, 0.20), at(foot + Vector3.UP * (WALL_HEIGHT + 0.55), Vector3.ONE, Vector3(PI / 2, 0, 0)))
 
 
 ## Shallow pond with a rim of stones; the player can walk through it.
@@ -390,6 +578,19 @@ func pond(center: Vector3, rx: float, rz: float) -> void:
 
 ## Mesh of a rising slab (rising_slab.gd): plates with golden edges, the top at y = 0.
 static func slab_mesh(size: Vector3) -> ArrayMesh:
+	if DESERT_NEW.machines:
+		var deck := _desert_chamfer(size, Color(Color("e5a876"), MODEL_ALPHA), 0.09)
+		var ink := LandKit.Facets.new()
+		for side: float in [-1.0, 1.0]:
+			var corner := Vector3(side * (size.x * 0.5 - 0.18), 0.008, size.z * 0.5 - 0.08)
+			_desert_line(ink, corner, Vector3(corner.x, corner.y, -corner.z), 0.22, Color("ffcb40"))
+		var rows := maxi(1, floori(size.z / 1.8))
+		for i in rows:
+			var at_z := size.z * (0.5 - float(i + 1) / (rows + 1))
+			for side: float in [-1.0, 1.0]:
+				_desert_line(ink, Vector3(side * 0.50, 0.008, at_z + 0.32),
+					Vector3(0, 0.008, at_z), 0.15, Color("fff0b2"))
+		return merge([[deck, &"", at(Vector3.DOWN * size.y * 0.5)], [ink.mesh(), &"", Transform3D.IDENTITY]])
 	var pieces: Array[Array] = [
 		[painted(box(Vector3(size.x - 0.2, size.y - 0.2, size.z - 0.2)), STONE_LOW), &"", at(Vector3.DOWN * (size.y * 0.5 + 0.08))],
 	]
@@ -414,6 +615,11 @@ func ruin_wall(from: Vector3, to: Vector3, high: float) -> void:
 		var foot := from + ahead * (i + 0.5)
 		stone(foot + Vector3.DOWN * 0.1, Vector3(ahead.length() + 0.02, tall + 0.1, 0.7), STONE if i % 2 else STONE.darkened(0.05), yaw)
 		var place := at(foot, Vector3.ONE, Vector3(0, yaw, 0))
+		if DESERT_NEW.ruins:
+			if tall > high * 0.66:
+				_look(_desert_chamfer(Vector3(ahead.length(), 0.19, 0.74), Color("f5c891"), 0.08),
+					&"", place * at(Vector3.UP * (tall - 0.095)))
+			continue
 		paint(box(Vector3(ahead.length() + 0.06, 0.36, 0.86)), STONE_LOW, place * at(Vector3.UP * 0.18))
 		if tall > high * 0.8:
 			paint(box(Vector3(ahead.length() + 0.1, 0.22, 0.88)), STONE_LIGHT, place * at(Vector3.UP * (tall - 0.05)))
@@ -450,6 +656,18 @@ func waterfall(from: Vector3, lip: Vector3, bottom: Vector3, width: float) -> vo
 
 ## Cracked sandstone plate for crumble_plate.gd, the top at y = 0.
 static func cracked_mesh(size: float) -> ArrayMesh:
+	if DESERT_NEW.machines:
+		var slab := _desert_chamfer(Vector3(size, 0.45, size), Color(Color("d98257"), MODEL_ALPHA), 0.10)
+		var ink := LandKit.Facets.new()
+		var split := PackedVector2Array([Vector2(-0.49, 0.25), Vector2(-0.19, 0.14),
+			Vector2(-0.23, -0.01), Vector2(0.05, 0.05), Vector2(0.17, -0.16), Vector2(0.49, -0.22)])
+		for i in range(1, split.size()):
+			var a := Vector3(split[i - 1].x * size, 0.008, split[i - 1].y * size)
+			var b := Vector3(split[i].x * size, 0.008, split[i].y * size)
+			_desert_line(ink, a, b, 0.095, Color("773f3d"))
+		_desert_line(ink, Vector3(-0.19 * size, 0.008, 0.14 * size), Vector3(-0.02 * size, 0.008, 0.48 * size), 0.065, Color("773f3d"))
+		_desert_line(ink, Vector3(0.17 * size, 0.008, -0.16 * size), Vector3(0.06 * size, 0.008, -0.48 * size), 0.065, Color("773f3d"))
+		return merge([[slab, &"", at(Vector3.DOWN * 0.225)], [ink.mesh(), &"", Transform3D.IDENTITY]])
 	var pieces: Array[Array] = []
 	# Five stones with dark gaps between them: anybody can see that this will not hold.
 	for part: Array in [[-0.27, -0.24, 0.42, 0.48, 0.0], [0.22, -0.29, 0.50, 0.38, 0.03], [0.28, 0.17, 0.38, 0.48, -0.03], [-0.14, 0.27, 0.42, 0.42, 0.02], [-0.40, 0.18, 0.14, 0.34, 0.0]]:
@@ -457,6 +675,13 @@ static func cracked_mesh(size: float) -> ArrayMesh:
 		pieces.append([painted(box(wide), STONE_LIGHT if part[4] > 0.0 else Color(0.97, 0.80, 0.52)), &"", at(Vector3(part[0] * size, -0.17 - absf(part[4]) * 0.6, part[1] * size), Vector3.ONE, Vector3(0, part[4] * 2.0, 0))])
 	pieces.append([painted(cylinder(size * 0.62, size * 0.36, 0.35, 4), Color(0.48, 0.25, 0.24)), &"", at(Vector3.DOWN * 0.36, Vector3.ONE, Vector3(0, PI / 4, 0))])
 	return merge(pieces)
+
+
+static func _desert_line(out: LandKit.Facets, from: Vector3, to: Vector3, width: float, color: Color) -> void:
+	var side := (to - from).cross(Vector3.UP).normalized() * width * 0.5
+	var tint := Color(color, MODEL_ALPHA)
+	out.triangle(from - side, to + side, from + side, tint, tint, tint)
+	out.triangle(from - side, to - side, to + side, tint, tint, tint)
 
 
 # --- Props --------------------------------------------------------------------------------------
@@ -497,14 +722,34 @@ func agave(foot: Vector3, size: float, color: Color) -> void:
 ## A desert_* model with collision and a plain shadow stand-in, by kind.
 func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 	var place := at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))
-	_look(_ruddy(kind) if kind in ["column", "stub", "arch"] else model("desert_" + kind), &"", place)
+	var visual: Mesh = null
+	if (DESERT_NEW.market and kind in ["stall", "house", "pot"]) or (DESERT_NEW.plants and kind in ["palm", "cactus"]):
+		visual = model("wc2_desert_" + kind)
+	elif DESERT_NEW.ruins and kind == "arch":
+		visual = model("wc2_desert_arch")
+	elif DESERT_NEW.ruins and kind in ["column", "stub"]:
+		var height := 4.0 if kind == "column" else 1.6
+		_desert_column(place, height)
+	elif DESERT_NEW.banners and kind == "banner":
+		visual = _desert_cloth()
+	if visual != null:
+		_look(visual, &"", place)
+	elif not (DESERT_NEW.ruins and kind in ["column", "stub"]):
+		_look(_ruddy(kind) if kind in ["column", "stub", "arch"] else model("desert_" + kind), &"", place)
 	match kind:
 		"palm":
 			solid_box(foot + Vector3.UP * 1.5 * size, Vector3(0.45, 3.0 * size, 0.45))
-			_cast(cylinder(0.14, 0.2, 3.4, 5), place * at(Vector3(0.3, 1.7, 0), Vector3.ONE, Vector3(0, 0, -0.18)))
-			for i in 7:
-				var angle := TAU * i / 7.0
-				_cast(box(Vector3(1.5, 0.06, 0.45)), place * at(Vector3(0.7 + cos(angle) * 0.85, 3.42, -sin(angle) * 0.85), Vector3.ONE, Vector3(0, angle, 0)))
+			if DESERT_NEW.plants and visual != null:
+				_cast(cylinder(0.17, 0.21, 3.3, 5), place * at(Vector3(0.19, 1.65, 0), Vector3.ONE, Vector3(0, 0, -0.13)))
+				for i in 6:
+					var angle := TAU * i / 6.0 + 0.2
+					_cast(box(Vector3(0.48, 0.09, 1.07)),
+						place * at(Vector3(0.41 + sin(angle) * 0.73, 3.43, cos(angle) * 0.73), Vector3.ONE, Vector3(0, angle, 0)))
+			else:
+				_cast(cylinder(0.14, 0.2, 3.4, 5), place * at(Vector3(0.3, 1.7, 0), Vector3.ONE, Vector3(0, 0, -0.18)))
+				for i in 7:
+					var angle := TAU * i / 7.0
+					_cast(box(Vector3(1.5, 0.06, 0.45)), place * at(Vector3(0.7 + cos(angle) * 0.85, 3.42, -sin(angle) * 0.85), Vector3.ONE, Vector3(0, angle, 0)))
 		"cactus":
 			solid_prism(foot + Vector3.UP * 1.7 * size, 0.36 * size, 0.36 * size, 1.7 * size)
 			_cast(cylinder(0.24, 0.28, 1.6, 6), place * at(Vector3.UP * 0.8))
@@ -525,7 +770,8 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 				solid_box(place * Vector3(side * 3.15, 2.0, 0), Vector3(1.1, 4.0, 1.1) * size)
 				(_body.get_child(-1) as Node3D).rotation.y = yaw
 				_cast(box(Vector3(1.0, 4.0, 1.0)), place * at(Vector3(side * 3.15, 2.0, 0)))
-			_cast(box(Vector3(7.6, 0.7, 1.1)), place * at(Vector3.UP * 4.45))
+			if not DESERT_NEW.ruins or visual == null:
+				_cast(box(Vector3(7.6, 0.7, 1.1)), place * at(Vector3.UP * 4.45))
 		"pot":
 			solid_box(foot + Vector3.UP * 0.4 * size, Vector3(0.7, 0.8, 0.7) * size)
 			_cast(cylinder(0.3, 0.26, 0.7, 6), place * at(Vector3.UP * 0.4))
@@ -556,3 +802,27 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
 			_cast(cylinder(1.65, 1.65, 0.5, 10), place * at(Vector3.UP * 4.6, Vector3.ONE, Vector3(PI / 2, 0, 0)))
 			_cast(box(Vector3(5.2, 0.55, 1.6)), place * at(Vector3.UP * 0.3))
+
+
+func _desert_column(place: Transform3D, height: float) -> void:
+	_look(_desert_chamfer(Vector3(1, height, 1), STONE, 0.14), &"", place * at(Vector3.UP * height * 0.5))
+	_look(_desert_chamfer(Vector3(1.06, 0.30, 1.06), Color("f6c58d"), 0.13),
+		&"", place * at(Vector3.UP * (height - 0.15)))
+	_look(_desert_chamfer(Vector3(1.04, 0.22, 1.04), Color(BLUE, MODEL_ALPHA), 0.12),
+		&"", place * at(Vector3.UP * (height * 0.62)))
+	_look(_desert_chamfer(Vector3(1.08, 0.24, 1.08), STONE_LOW, 0.13),
+		&"", place * at(Vector3.UP * 0.12))
+
+
+static func _desert_cloth() -> ArrayMesh:
+	if _desert_banner == null:
+		var source := model("desert_banner")
+		var data := source.surface_get_arrays(0)
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = data[Mesh.ARRAY_COLOR].duplicate()
+		for i in points.size():
+			var point := points[i]
+			if point.x > 0.1 and point.y >= 1.30 and point.y <= 3.301:
+				colors[i].a = lerpf(0.50, 0.97, clampf((point.y - 1.35) / 1.95, 0.0, 1.0))
+		_desert_banner = _colored_mesh(points, data[Mesh.ARRAY_NORMAL], colors, data[Mesh.ARRAY_INDEX])
+	return _desert_banner
