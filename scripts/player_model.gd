@@ -328,7 +328,10 @@ static func _lid_mesh(look: StringName, face: Dictionary, pivot: Vector3) -> Arr
 		var white := look == &"surprise"
 		part.ball(at, Vector3(size * 1.12, size * 1.34, depth * 2.0), Color.WHITE if white else face.lid, turn.get_euler(), 14)
 		if white:
-			part.ball(at + turn * Vector3(0, size * 0.02, -depth), Vector3(size * 0.32, size * 0.37, size * 0.13),
+			# A dark ring, so wide eyes also show on the white and pale animals.
+			part.ball(at + turn * Vector3(0, 0, depth * 0.25), Vector3(size * 1.36, size * 1.6, depth * 1.4),
+					INK_LINE, turn.get_euler(), 10)
+			part.ball(at + turn * Vector3(0, size * 0.02, -depth), Vector3(size * 0.42, size * 0.48, size * 0.15),
 					INK_LINE, turn.get_euler(), 8)
 			continue
 		var line: Array[Vector2] = []
@@ -336,7 +339,7 @@ static func _lid_mesh(look: StringName, face: Dictionary, pivot: Vector3) -> Arr
 			&"effort":
 				line = [Vector2(-0.37 * side, -0.23), Vector2(0, 0.02), Vector2(0.40 * side, 0.28)]
 			&"dizzy":
-				var width := size * 0.15
+				var width := size * 0.22
 				for tilt: float in [-0.73, 0.73]:
 					part.ball(at + turn * Vector3(0, 0, -depth * 0.93),
 							Vector3(width, size * 0.94, size * 0.23), INK_LINE,
@@ -349,7 +352,8 @@ static func _lid_mesh(look: StringName, face: Dictionary, pivot: Vector3) -> Arr
 		if look == &"hurt":  # more points, to follow the round lid
 			line = [line[0], line[0].lerp(line[1], 0.5), line[1], line[1].lerp(line[2], 0.5), line[2]]
 		var out := size * (0.04 if look in [&"hurt", &"effort", &"wink"] else 0.0)
-		var ink := size * (0.17 if look in [&"effort", &"wink"] else 0.11)
+		# Thick enough to read on a phone, where an eye is a few pixels across.
+		var ink := size * (0.24 if look in [&"effort", &"wink"] else 0.18)
 		for i in line.size() - 1:
 			var ends: Array[Vector3] = []
 			for point: Vector2 in [line[i], line[i + 1]]:

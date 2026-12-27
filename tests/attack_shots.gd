@@ -52,6 +52,7 @@ func _make_stage() -> void:
 	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_camera = Camera3D.new()
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_view.add_child(_camera)
 	_camera.make_current()
 	var env := WorldEnvironment.new()
@@ -108,6 +109,7 @@ func _attacks(id: String, folder: String) -> void:
 				_player._move_time = time
 				var progress := (time - PlayerScript.SLAM_LIFT_AT) / PlayerScript.SLAM_HOP_TIME
 				_player.position.y = AttackPose.hop_height(progress) if hit == 3 else 0.0
+				_player._visual.transform = Transform3D.IDENTITY
 				_player._animate_attack_pose()
 				await _tile(sheet, ATTACK_TILE, Vector2i(moment, angle * 3 + hit - 1))
 	_save(sheet, folder.path_join("attack_%s.png" % id))
@@ -118,6 +120,7 @@ func _faces(folder: String) -> void:
 	names.append_array(PlayerModel.LOOKS)
 	var sheet := Image.create(names.size() * FACE_TILE.x, Game.CHARACTERS.size() * FACE_TILE.y, false, Image.FORMAT_RGB8)
 	_camera.fov = 43.0
+	_player._visual.transform = Transform3D.IDENTITY
 	_player.position = Vector3.ZERO
 	_player._spin.rotation = Vector3.ZERO
 	for row in Game.CHARACTERS.size():

@@ -676,7 +676,11 @@ func _update_attack(wish: Vector3, delta: float) -> void:
 	if hit < 3 and _move_time > 0.12:
 		_steer(wish * RUN_SPEED * 0.4, GROUND_DECEL, GROUND_DECEL, delta)
 	elif hit == 3 and _move_time > window.x:
+		# Brakes against what carries the body: on a moving floor the hop comes down where it began.
+		var carried := Vector3.ZERO if is_on_floor() else _carry
+		velocity -= carried
 		_steer(Vector3.ZERO, 0.0, GROUND_DECEL, delta)
+		velocity += carried
 
 	if _move_time >= window.x and _move_time <= window.y:
 		match hit:
@@ -710,6 +714,9 @@ func _update_attack(wish: Vector3, delta: float) -> void:
 
 func _land_slam() -> void:
 	_slam_landed = true
+	# The hop took the floor's motion into the air; the floor gives it again from here on.
+	velocity.x -= _carry.x
+	velocity.z -= _carry.z
 	_squash = -0.24
 	_kick_squash(-0.55)
 	Sfx.play(&"pound", 1.28, -6.0)
@@ -723,7 +730,9 @@ func _land_slam() -> void:
 func _guard_attack_edge(delta: float) -> void:
 	if not _grounded and not _slam_hopping:
 		return
-	var flat := _flat(velocity)
+	# In the air the hop also carries the floor's own motion, which is never braked.
+	var carried := Vector3.ZERO if is_on_floor() else _carry
+	var flat := _flat(velocity) - carried
 	if flat.length_squared() < 0.0001:
 		return
 	var origin := global_position
@@ -734,8 +743,8 @@ func _guard_attack_edge(delta: float) -> void:
 	if _attack_support(origin + step + margin):
 		return
 	var share := 0.5 if _attack_support(origin + step * 0.5 + margin) else 0.0
-	velocity.x *= share
-	velocity.z *= share
+	velocity.x = carried.x + flat.x * share
+	velocity.z = carried.z + flat.z * share
 
 
 func _attack_support(point: Vector3) -> bool:
@@ -872,7 +881,7 @@ func _strike(kind: StringName, center: Vector3, radius: float) -> void:
 		var boss_hit: bool = other.has_method(&"is_vulnerable") and other.is_vulnerable()
 		if boss_hit and not slam:
 			Fx.hit_stop(self, HURT_STOP)
-		var alive := slam and other.get(&"defeated") == false
+		var alive: bool = slam and other.get(&"defeated") == false
 		other.call(&"hit", self, kind)
 		if slam and is_instance_valid(other) and ((alive and other.get(&"defeated") == true)
 				or (boss_hit and other.has_method(&"is_fighting") and not other.is_fighting())):
@@ -884,7 +893,9 @@ func _strike(kind: StringName, center: Vector3, radius: float) -> void:
 func _after_move(wish: Vector3, fall_speed: float) -> void:
 	_wall_sliding = false
 	if is_on_floor():
-		if move == Move.ATTACK and attack_hit == 3 and _slam_hopping:
+		# Only a landing ends the hop: the lift tick can still touch the floor, and the edge
+		# brake must stay on in the air.
+		if move == Move.ATTACK and attack_hit == 3 and _slam_hopping and velocity.y <= 0.0:
 			_slam_hopping = false
 			if _move_time >= ATTACK_WINDOWS[2].x:
 				_land_slam()
@@ -1150,6 +1161,7 @@ func _rebuild_model(id: String) -> void:
 		_spin.remove_child(_model)
 		_model.queue_free()
 	_model = PlayerModel.build(id, Game.hat_id(), Game.acc_id()) as ModelFace
+	_model.bake_looks()
 	_model.position.y = -HEIGHT * 0.5
 	_spin.add_child(_model)
 	_rest.clear()
@@ -1399,6 +1411,9 @@ func _animate_attack_pose() -> void:
 	if hit == 2:
 		turn.y += AttackPose.spin(u, calm)
 	_spin.rotation = turn
+	# From the feet; _animate_shape() writes the whole transform again in the next tick.
+	_visual.basis = Basis.from_scale(AttackPose.size(hit, u, calm)) * _visual.basis
+	var grown := Basis.from_scale(Vector3.ONE * AttackPose.growth(hit, u))
 	_pose("Head", Vector3.ZERO, AttackPose.sample(channels, "Head", hit, u) * turn_share)
 	_pose("FootL", AttackPose.sample(channels, "FootLAt", hit, u), AttackPose.sample(channels, "FootL", hit, u) * turn_share)
 	_pose("FootR", AttackPose.sample(channels, "FootRAt", hit, u), AttackPose.sample(channels, "FootR", hit, u) * turn_share)
@@ -1410,6 +1425,8 @@ func _animate_attack_pose() -> void:
 		var basis := limb.pose()
 		if channels.has(part):
 			basis = Basis.from_euler(AttackPose.sample(channels, part, hit, u) * turn_share * maxf(limb.room, 0.45))
+			if part != "Tail":  # a grown tail would sweep the ground
+				basis *= grown
 		if limb.on_head:
 			limb.node.transform = head.transform * Transform3D(basis, limb.at - _rest.Head.at)
 		else:

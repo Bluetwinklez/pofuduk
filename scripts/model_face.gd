@@ -78,6 +78,13 @@ func set_mood(new_mood: StringName, seconds := 0.0) -> void:
 	_show_current()
 
 
+## Bakes every look now: a few milliseconds each, which would stutter in the middle of play.
+func bake_looks() -> void:
+	for look in look_names:
+		if not looks.has(look):
+			looks[look] = make_look.call(look)
+
+
 func set_effort(active: bool) -> void:
 	if _effort == active:
 		return

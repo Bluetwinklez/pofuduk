@@ -5,6 +5,7 @@ const PlayerModel := preload("res://scripts/player_model.gd")
 const AttackPose := preload("res://scripts/things/attack_pose.gd")
 const Ghost := preload("res://scripts/things/ghost.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Enemy := preload("res://scripts/things/enemy.gd")
 
 class Target extends Area3D:
 	var hits := 0
@@ -37,6 +38,8 @@ func _ready() -> void:
 	await _cancels()
 	await _edge()
 	await _ranges()
+	await _beetles()
+	await _moving_floor()
 	_faces()
 	_poses()
 	Game.reset_run()
@@ -104,7 +107,7 @@ func _cancels() -> void:
 	await _until_hit(2)
 	await _press("attack")
 	await _until_hit(3)
-	await _ticks(19)
+	await _ticks(18)
 	await _press("roll")
 	_check(_p.attack_hit == 3, "roll cannot interrupt the slam hit window")
 	await _ticks(5)
@@ -171,6 +174,66 @@ func _ranges() -> void:
 		far.free()
 
 
+## Real beetles: the chain from 1.2 m, and a beetle met during the slam before its hit window.
+func _beetles() -> void:
+	_p.set_physics_process(true)  # _ranges() drives it by hand
+	for spiky in [false, true]:
+		var kind: String = "spiky" if spiky else "plain"
+		await _place(Vector3.ZERO)
+		var hearts: int = Game.hearts
+		var beetle := await _beetle(Vector3(0, 0, -1.2), spiky)
+		for hit in 3:
+			await _press("attack")
+			await _ticks(8)
+		await _ticks(40)
+		_check(_gone(beetle) and Game.hearts == hearts, "three presses into a %s beetle at 1.2 m defeat it, no heart lost" % kind)
+
+		await _place(Vector3.ZERO)
+		hearts = Game.hearts
+		_p._start_attack(Vector3.ZERO, 3)
+		beetle = await _beetle(Vector3(0, 0, -1.2), spiky)
+		await _ticks(40)
+		_check(_gone(beetle) and Game.hearts == hearts, "the slam meets a %s beetle unharmed before its window" % kind)
+
+
+func _beetle(at: Vector3, spiky: bool) -> Enemy:
+	var beetle := Enemy.new()
+	beetle.setup(at, at + Vector3.RIGHT * 3.0, spiky)
+	add_child(beetle)
+	await _ticks(1)  # its first step sets its home; place() is for a running beetle
+	beetle.place(at, 0.0)
+	return beetle
+
+
+func _gone(beetle: Variant) -> bool:
+	return not is_instance_valid(beetle) or beetle.defeated
+
+
+## The hop of hit three keeps the floor's own motion: without it the floor leaves from under.
+func _moving_floor() -> void:
+	var raft := AnimatableBody3D.new()
+	raft.collision_layer = Game.WORLD
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(4, 1, 4)
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	raft.add_child(node)
+	raft.position = Vector3(60, -0.5, 0)
+	add_child(raft)
+	await _place(Vector3(61.9, 0, 0))  # at the leading rim, where the edge brake looks
+	for i in 20:
+		raft.position.x += 4.0 / 60.0
+		await _ticks(1)
+	var was := _p.position.x - raft.position.x
+	_p._start_attack(Vector3.RIGHT, 3)  # over the rim: the brake takes the lunge, not the ride
+	for i in 45:
+		raft.position.x += 4.0 / 60.0
+		await _ticks(1)
+	var drift := _p.position.x - raft.position.x - was
+	_check(_p.is_on_floor() and absf(drift) < 0.2, "slam lands where it began on a moving floor (%.2f m off)" % drift)
+	raft.queue_free()
+
+
 func _faces() -> void:
 	_p._model.set_mood(&"")
 	_p.notice_beetle()
@@ -180,6 +243,7 @@ func _faces() -> void:
 	Game.checkpoint_reached.emit(Transform3D.IDENTITY)
 	_check(_p._model.mood == &"happy", "checkpoint shows happy")
 	_p._model.set_mood(&"")
+	_p._on_coins_changed(0)  # the beetles above dropped coins
 	for count in range(1, 5):
 		_p._on_coins_changed(count)
 	_check(_p._model.mood == &"", "four quick coins leave the face alone")
@@ -241,10 +305,12 @@ func _until_hit(hit: int) -> void:
 		await _ticks(1)
 
 
+## A pressed action is seen by the player in the following physics step.
 func _press(action: StringName) -> void:
 	Input.action_press(action)
 	await _ticks(1)
 	Input.action_release(action)
+	await _ticks(1)
 
 
 func _ticks(count: int) -> void:
