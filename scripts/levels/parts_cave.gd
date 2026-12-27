@@ -1,18 +1,27 @@
 extends "res://scripts/level_parts.gd"
-## Cave meshes use the shared rock material and a separate batch for steady vertex-colour glow.
+## Cave meshes use the shared rock material, irregular rock shelves, faceted paths, and a vertex-colour glow batch.
 
 const CaveKit := preload("res://scripts/levels/land_kit.gd")
+const CaveStyle := preload("res://scripts/levels/world_style.gd")
+const CaveDecor := preload("res://scripts/levels/cave_decor.gd")
 const CaveGlow := preload("res://shaders/night_lights.gdshader")
-const WaterShader := preload("res://shaders/fountain.gdshader")
+
 const CYAN := Color("67efef")
-const VIOLET := Color("b29aff")
+const VIOLET := Color("ae82ff")
 const AMBER := Color("ffd184")
-const ROCK := Color("41466c")
-const FLOOR := Color("8b9bc4")
-const RIM := Color("c5daeb")
+const ROCK := Color("4b4179")
+const FLOOR := Color("ab939f")
+const RIM := Color("9b8bb8")
+const FLOOR_LIGHT := Color("b6a0ab")
+const FLOOR_SHADE := Color("9a8494")
+const PATH_COLOR := Color("d8c8cc")
+const MOSS_PATCH := Color("55883a")
+const KERB_TOP := Color("a998ca")
+const KERB_SIDE := Color("76679d")
 
 static var _cave_glow: ShaderMaterial
 var _glowing: Array[Array] = []
+var _glow_sources: Array[Array] = []
 
 
 static func glow() -> ShaderMaterial:
@@ -42,7 +51,18 @@ static func lit_mesh(pieces: Array[Array]) -> ArrayMesh:
 	return mesh
 
 
+static func crystal(foot: Vector3, radius: float, height: float, color: Color, lean: Vector3) -> ArrayMesh:
+	return CaveDecor.crystal_mesh(foot, radius, height, color, lean)
+
+
+static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Color) -> Array[Array]:
+	return CaveDecor.cap_pieces(top, radius, height_m, color)
+
+
 func cave_finish() -> void:
+	if not _pieces.is_empty() and not _glow_sources.is_empty():
+		var painted := CaveDecor.paint_glow_pools(merge(_pieces), _glow_sources)
+		_pieces = [[painted, &"", Transform3D.IDENTITY]]
 	finish()
 	if not _glowing.is_empty():
 		var lights := MeshInstance3D.new()
@@ -50,143 +70,380 @@ func cave_finish() -> void:
 		lights.mesh = lit_mesh(_glowing)
 		lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(lights)
+	_glow_sources.clear()
 
 
-func shelf(top: Vector3, size: Vector2, depth: float, bridge: bool) -> void:
-	var wide := Vector3(size.x, 0.36, size.y)
-	solid_box(top - Vector3.UP * (depth * 0.5), Vector3(size.x, depth, size.y))
-	_look(tint(box(wide), RIM), &"", at(top - Vector3.UP * 0.18))
-	_look(tint(box(Vector3(size.x, depth - 0.32, size.y) * Vector3(0.97, 1, 0.97)), ROCK),
-		&"", at(top - Vector3.UP * (depth * 0.5 + 0.16)))
-	_look(tint(box(wide - Vector3(0.4, 0.35, 0.4)), FLOOR), &"", at(top + Vector3.UP * 0.008))
-	# Inlaid edge studs read the depth of the bridge without fencing in the camera.
-	var along_x := size.x > size.y
+func shelf(top: Vector3, size: Vector2, depth: float, bridge: bool, extra := {}) -> void:
+	if bridge:
+		solid_box(top - Vector3.UP * (depth * 0.5), Vector3(size.x, depth, size.y))
+		_build_bridge(top, size, depth, extra)
+		return
+	var cuts: Array = extra.get("cuts", [2.6, 2.6, 2.6, 2.6])
+	var keep_inside: PackedVector2Array = extra.get("keep_inside", PackedVector2Array())
+	var straight_edges: Array = extra.get("straight_edges", [])
+	var path_points: PackedVector2Array = extra.get("path", PackedVector2Array())
+	var rim := _make_shelf_rim(top, size, cuts, keep_inside, straight_edges)
+	_add_convex_prism(rim, top, depth)
+
+	var style: Dictionary = CaveStyle.ROWS["cave"].duplicate()
+	style.seed = int(style.seed) + roundi(top.x * 13.0 - top.z * 17.0)
+	var upper_depth := minf(1.8, depth * 0.35)
+	style.depth = Vector2(upper_depth, maxf(1.1, depth - upper_depth))
+	var cliff_mesh := CaveKit.cliff(rim, top.y, style)
+	if cliff_mesh.get_surface_count() > 0:
+		_look(cliff_mesh, &"", Transform3D.IDENTITY)
+	else:
+		_look(_fallback_cliff(rim, top.y, depth), &"", Transform3D.IDENTITY)
+	_look(CaveKit.lip(rim, top.y, style), &"", Transform3D.IDENTITY)
+	if size.x >= 14.0:
+		CaveDecor.pier(_pieces, top - Vector3.UP * (depth * 0.6), minf(size.x, size.y) * 0.17)
+	var glow_hints: PackedVector2Array = extra.get("glow_hints", PackedVector2Array())
+	_look(_shelf_top(rim, top.y, path_points, glow_hints, int(style.seed)), &"", Transform3D.IDENTITY)
+	if not extra.get("no_moss", false):
+		CaveDecor.moss_and_leaves(_pieces, rim, top.y, path_points, keep_inside, int(style.seed) + 91)
+
+
+func _make_shelf_rim(top: Vector3, size: Vector2, cuts: Array, keep_inside: PackedVector2Array, straight_edges: Array) -> PackedVector2Array:
+	var cx := top.x
+	var cz := top.z
+	var hx := size.x * 0.5
+	var hz := size.y * 0.5
+	# Corners in order: NW (-,-), NE (+,-), SE (+,+), SW (-,+)
+	var signs: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+	var safe_cuts := PackedFloat32Array()
+	for ci in 4:
+		var c: float = clampf(float(cuts[ci]), 0.0, minf(hx, hz) * 0.45)
+		var sx := signs[ci].x
+		var sz := signs[ci].y
+		for p in keep_inside:
+			var lx := sx * (p.x - cx)
+			var lz := sz * (p.y - cz)
+			var excess := lx + lz - (hx + hz - 1.35)
+			if excess > 0.0:
+				c = minf(c, maxf(0.0, hx + hz - lx - lz - 1.35))
+		safe_cuts.append(c)
+
+	var pts := PackedVector2Array()
+	# NW
+	var nw := safe_cuts[0]
+	pts.append(Vector2(cx - hx, cz - hz + nw))
+	if nw > 0.15:
+		pts.append(Vector2(cx - hx + nw * 0.92, cz - hz))
+	# North edge (0)
+	if not (0 in straight_edges) and size.x > 14.0:
+		pts.append(Vector2(cx + 0.8, cz - hz - 0.05))
+	# NE
+	var ne := safe_cuts[1]
+	if ne > 0.15:
+		pts.append(Vector2(cx + hx - ne * 1.05, cz - hz))
+	pts.append(Vector2(cx + hx, cz - hz + ne * 0.92))
+	# East edge (1)
+	if not (1 in straight_edges) and size.y > 14.0:
+		pts.append(Vector2(cx + hx + 0.05, cz + 0.6))
+	# SE
+	var se := safe_cuts[2]
+	pts.append(Vector2(cx + hx, cz + hz - se))
+	if se > 0.15:
+		pts.append(Vector2(cx + hx - se * 0.95, cz + hz))
+	# South edge (2)
+	if not (2 in straight_edges) and size.x > 14.0:
+		pts.append(Vector2(cx - 0.7, cz + hz + 0.05))
+	# SW
+	var sw := safe_cuts[3]
+	if sw > 0.15:
+		pts.append(Vector2(cx - hx + sw * 1.04, cz + hz))
+	pts.append(Vector2(cx - hx, cz + hz - sw * 0.90))
+	# West edge (3)
+	if not (3 in straight_edges) and size.y > 14.0:
+		pts.append(Vector2(cx - hx - 0.05, cz - 0.6))
+
+	var hull := Geometry2D.convex_hull(pts)
+	if hull.size() > 3 and hull[0].is_equal_approx(hull[-1]):
+		hull.resize(hull.size() - 1)
+	return hull
+
+
+func _add_convex_prism(rim: PackedVector2Array, top: Vector3, depth: float) -> void:
+	var points := PackedVector3Array()
+	for p in rim:
+		var rel := Vector3(p.x - top.x, 0.0, p.y - top.z)
+		points.append(rel)
+		points.append(rel + Vector3.DOWN * depth)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_add_shape(shape, top)
+
+
+func _fallback_cliff(rim: PackedVector2Array, y: float, depth: float) -> ArrayMesh:
+	var faces := CaveKit.Facets.new()
+	var n := rim.size()
+	for i in n:
+		var next := (i + 1) % n
+		var a := Vector3(rim[i].x, y, rim[i].y)
+		var b := Vector3(rim[next].x, y, rim[next].y)
+		var c := Vector3(rim[next].x, y - depth, rim[next].y)
+		var d := Vector3(rim[i].x, y - depth, rim[i].y)
+		faces.triangle(a, d, c, ROCK, ROCK.darkened(0.35), ROCK.darkened(0.35))
+		faces.triangle(a, c, b, ROCK, ROCK.darkened(0.35), ROCK)
+	return faces.mesh()
+
+
+func _shelf_top(rim: PackedVector2Array, y: float, path_points: PackedVector2Array, glow_hints: PackedVector2Array, seed_val: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var pts := PackedVector2Array()
+	for i in rim.size():
+		var a := rim[i]
+		var b := rim[(i + 1) % rim.size()]
+		var seg := a.distance_to(b)
+		var steps := maxi(1, roundi(seg / 3.8))
+		for k in steps:
+			pts.append(a.lerp(b, float(k) / float(steps)))
+
+	var bounds := Rect2(rim[0], Vector2.ZERO)
+	for p in rim:
+		bounds = bounds.expand(p)
+
+	var step := 3.6
+	var cols := maxi(2, floori(bounds.size.x / step))
+	var rows := maxi(2, floori(bounds.size.y / step))
+	for ix in range(1, cols):
+		for iz in range(1, rows):
+			var jx := rng.randf_range(-0.85, 0.85)
+			var jz := rng.randf_range(-0.85, 0.85)
+			var cand := Vector2(
+				bounds.position.x + bounds.size.x * (float(ix) / float(cols)) + jx,
+				bounds.position.y + bounds.size.y * (float(iz) / float(rows)) + jz
+			)
+			if _rim_clearance(cand, rim) > 0.9:
+				pts.append(cand)
+
+	for gh in glow_hints:
+		if _rim_clearance(gh, rim) > 0.7:
+			pts.append(gh)
+
+	var net := Geometry2D.triangulate_delaunay(pts)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in range(0, net.size(), 3):
+		var a2 := pts[net[i]]
+		var b2 := pts[net[i + 1]]
+		var c2 := pts[net[i + 2]]
+		var turn := (b2 - a2).cross(c2 - a2)
+		if absf(turn) < 0.01:
+			continue
+		var mid := (a2 + b2 + c2) / 3.0
+		if not Geometry2D.is_point_in_polygon(mid, rim):
+			continue
+		var tri_col := _facet_floor_color(mid, rim, path_points, rng)
+		var va := Vector3(a2.x, y, a2.y)
+		var vb := Vector3(b2.x, y, b2.y)
+		var vc := Vector3(c2.x, y, c2.y)
+		var base_idx := verts.size()
+		if turn > 0.0:
+			verts.append_array(PackedVector3Array([va, vb, vc]))
+		else:
+			verts.append_array(PackedVector3Array([va, vc, vb]))
+		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
+		colors.append_array(PackedColorArray([tri_col, tri_col, tri_col]))
+		indices.append_array(PackedInt32Array([base_idx, base_idx + 1, base_idx + 2]))
+	return _colored_mesh(verts, normals, colors, indices)
+
+
+func _facet_floor_color(mid: Vector2, rim: PackedVector2Array, path_points: PackedVector2Array, rng: RandomNumberGenerator) -> Color:
+	var shade := rng.randf_range(-0.045, 0.045)
+	var base := FLOOR_LIGHT.lerp(FLOOR, 0.5) if shade > 0.0 else FLOOR.lerp(FLOOR_SHADE, 0.65)
+	base = base.lightened(absf(shade) * 0.8) if shade > 0.0 else base.darkened(absf(shade) * 0.8)
+	var edge_dist := _rim_clearance(mid, rim)
+	var path_dist := _polyline_distance(mid, path_points)
+	if path_points.size() >= 2:
+		var path_w := 1.0 - smoothstep(1.3, 3.1, path_dist)
+		var path_tone := PATH_COLOR.lightened(0.03) if shade > 0.0 else PATH_COLOR.darkened(0.025)
+		base = base.lerp(path_tone, path_w * 0.92)
+	if edge_dist < 2.2 and path_dist > 3.2:
+		var moss_noise := sin(mid.x * 0.42 + mid.y * 0.31) + cos(mid.y * 0.53 - mid.x * 0.27)
+		if moss_noise > -0.05:
+			var moss_w := (1.0 - smoothstep(0.5, 2.2, edge_dist)) * smoothstep(-0.05, 0.7, moss_noise)
+			base = base.lerp(MOSS_PATCH, moss_w * 0.92)
+	base.a = 1.0
+	return base
+
+
+static func _rim_clearance(point: Vector2, rim: PackedVector2Array) -> float:
+	if not Geometry2D.is_point_in_polygon(point, rim):
+		return -1.0
+	var best := INF
+	for i in rim.size():
+		var near := Geometry2D.get_closest_point_to_segment(point, rim[i], rim[(i + 1) % rim.size()])
+		best = minf(best, near.distance_to(point))
+	return best
+
+
+static func _polyline_distance(point: Vector2, line: PackedVector2Array) -> float:
+	if line.size() < 2:
+		return INF
+	var best := INF
+	for i in range(1, line.size()):
+		var near := Geometry2D.get_closest_point_to_segment(point, line[i - 1], line[i])
+		best = minf(best, near.distance_to(point))
+	return best
+
+
+func _build_bridge(top: Vector3, size: Vector2, depth: float, extra: Dictionary) -> void:
+	var along_x: bool = extra.get("along_x", size.x > size.y)
 	var length_m := size.x if along_x else size.y
 	var width_m := size.y if along_x else size.x
 	var along := Vector3.RIGHT if along_x else Vector3.BACK
 	var across := Vector3.BACK if along_x else Vector3.RIGHT
-	for i in maxi(2, floori(length_m / 3.0)):
-		var length_at := -length_m * 0.5 + 1.2 + float(i) * 2.9
-		for side: float in [-1.0, 1.0]:
-			var p := top + along * length_at + across * (width_m * 0.5 - 0.44) * side
-			_glowing.append([tint(box(Vector3(0.25, 0.04, 0.25)), CYAN if bridge else VIOLET), &"", at(p)])
-		if bridge:
-			var seam_size := Vector3(0.08, 0.022, width_m - 0.8) if along_x else Vector3(width_m - 0.8, 0.022, 0.08)
-			_look(tint(box(seam_size), ROCK.lightened(0.16)), &"", at(top + along * length_at + Vector3.UP * 0.012))
-
-
-static func crystal(foot: Vector3, radius: float, height: float, color: Color, lean: Vector3) -> ArrayMesh:
 	var faces := CaveKit.Facets.new()
-	var shoulder := foot + Vector3.UP * height * 0.72 + lean * 0.66
-	var tip := foot + Vector3.UP * height + lean
-	for i in 6:
-		var angle := TAU * i / 6.0
-		var next := TAU * (i + 1) / 6.0
-		var a := Vector3(cos(angle), 0, sin(angle)) * radius
-		var b := Vector3(cos(next), 0, sin(next)) * radius
-		var shade := color.darkened(0.12 * (i % 4))
-		var low := shade.darkened(0.30)
-		var pale := shade.lerp(Color.WHITE, 0.62)
-		faces.triangle(foot + a * 0.62, foot + b * 0.62, shoulder + b, low, low, shade)
-		faces.triangle(foot + a * 0.62, shoulder + b, shoulder + a, low, shade, shade)
-		faces.triangle(shoulder + a, shoulder + b, tip, shade, shade, pale)
-	return faces.mesh()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = roundi(top.x * 19.0 + top.z * 31.0) + 501
+
+	# Faceted bridge deck
+	var segs := maxi(3, roundi(length_m / 2.2))
+	var step_l := length_m / float(segs)
+	for i in segs:
+		var l0 := -length_m * 0.5 + float(i) * step_l
+		var l1 := l0 + step_l
+		var p00 := top + along * l0 - across * (width_m * 0.5)
+		var p01 := top + along * l0 + across * (width_m * 0.5)
+		var p10 := top + along * l1 - across * (width_m * 0.5)
+		var p11 := top + along * l1 + across * (width_m * 0.5)
+		var mid0 := top + along * ((l0 + l1) * 0.5) + across * rng.randf_range(-0.35, 0.35)
+		var c0 := PATH_COLOR.lightened(0.02) if i % 2 == 0 else PATH_COLOR.darkened(0.03)
+		var c1 := FLOOR.lightened(0.03) if i % 2 == 0 else FLOOR.darkened(0.04)
+		c0.a = 1.0
+		c1.a = 1.0
+		if along_x:
+			faces.triangle(p00, p10, mid0, c0, c0, c0)
+			faces.triangle(p10, p11, mid0, c1, c1, c0)
+			faces.triangle(p11, p01, mid0, c0, c0, c0)
+			faces.triangle(p01, p00, mid0, c1, c1, c0)
+		else:
+			faces.triangle(p00, mid0, p10, c0, c0, c0)
+			faces.triangle(p10, mid0, p11, c1, c0, c1)
+			faces.triangle(p11, mid0, p01, c0, c0, c0)
+			faces.triangle(p01, mid0, p00, c1, c0, c1)
+
+	# Low rounded kerb stones on both sides, outside walking width, <= 0.30 m high
+	var kerb_count := maxi(2, roundi(length_m / 1.85))
+	var k_step := length_m / float(kerb_count)
+	for side: float in [-1.0, 1.0]:
+		var out := across * side
+		for i in kerb_count:
+			var c_along := -length_m * 0.5 + (float(i) + 0.5) * k_step
+			var half_k := k_step * 0.43
+			var h_top := rng.randf_range(0.18, 0.28)
+			var w_in := width_m * 0.5 + 0.01
+			var w_out := width_m * 0.5 + 0.40
+			var k_center := top + along * c_along + out * ((w_in + w_out) * 0.5)
+			var stone_c := KERB_TOP.lightened(0.04) if i % 2 == 0 else KERB_TOP.darkened(0.05)
+			stone_c.a = MODEL_ALPHA
+			var side_c := Color(KERB_SIDE, MODEL_ALPHA)
+			_add_kerb_stone(faces, k_center, along, out, half_k, (w_out - w_in) * 0.5, h_top, 0.52, stone_c, side_c)
+
+	# Arched rock underside
+	var arches := 3 if length_m > 22.0 else 1
+	var arch_span := length_m / float(arches)
+	for a_idx in arches:
+		var l_start := -length_m * 0.5 + float(a_idx) * arch_span
+		var l_end := l_start + arch_span
+		_add_bridge_arch(faces, top, along, across, l_start, l_end, width_m, depth, length_m > 9.0)
+
+	_look(faces.mesh(), &"", Transform3D.IDENTITY)
+
+
+func _add_kerb_stone(faces: CaveKit.Facets, center: Vector3, along: Vector3, out: Vector3, hl: float, hw: float, h_up: float, h_down: float, c_top: Color, c_side: Color) -> void:
+	var a_min := along * (-hl * 0.78)
+	var a_max := along * (hl * 0.78)
+	var o_in := out * (-hw * 0.85)
+	var o_out := out * (hw * 0.85)
+	var t0 := center + a_min + o_in + Vector3.UP * h_up
+	var t1 := center + a_max + o_in + Vector3.UP * h_up
+	var t2 := center + a_max + o_out + Vector3.UP * (h_up * 0.72)
+	var t3 := center + a_min + o_out + Vector3.UP * (h_up * 0.72)
+	var b0 := center + along * (-hl) - out * hw - Vector3.UP * h_down
+	var b1 := center + along * hl - out * hw - Vector3.UP * h_down
+	var b2 := center + along * hl + out * hw - Vector3.UP * h_down
+	var b3 := center + along * (-hl) + out * hw - Vector3.UP * h_down
+	# Flip winding if (along x out).y > 0 so normals always face outward
+	var flip := along.cross(out).y > 0.0
+	_quad_orient(faces, t0, t1, t2, t3, c_top, flip)
+	_quad_orient(faces, t3, t2, b2, b3, c_side, flip)
+	_quad_orient(faces, t1, t0, b0, b1, c_side, flip)
+	_quad_orient(faces, t0, t3, b3, b0, c_side, flip)
+	_quad_orient(faces, t2, t1, b1, b2, c_side, flip)
+
+
+func _add_bridge_arch(faces: CaveKit.Facets, top: Vector3, along: Vector3, across: Vector3, l0: float, l1: float, width_m: float, depth: float, deep_piers: bool) -> void:
+	const SEG := 6
+	var hw := width_m * 0.49
+	var flip := along.cross(across).y > 0.0
+	var rock_hi := Color(ROCK, 1.0)
+	var rock_lo := Color(Color("28244d"), 1.0)
+	var pier_drop := depth + (3.4 if deep_piers else 0.8)
+	var crown_drop := 0.65 if deep_piers else 0.95
+	for i in SEG:
+		var t0 := float(i) / float(SEG)
+		var t1 := float(i + 1) / float(SEG)
+		var la := lerpf(l0, l1, t0)
+		var lb := lerpf(l0, l1, t1)
+		var arch_a := pow(absf(t0 * 2.0 - 1.0), 1.8)
+		var arch_b := pow(absf(t1 * 2.0 - 1.0), 1.8)
+		var ya := lerpf(crown_drop, pier_drop, arch_a)
+		var yb := lerpf(crown_drop, pier_drop, arch_b)
+		var top_al := top + along * la - across * hw
+		var top_ar := top + along * la + across * hw
+		var top_bl := top + along * lb - across * hw
+		var top_br := top + along * lb + across * hw
+		var bot_al := top_al + Vector3.DOWN * ya + across * (hw * 0.14)
+		var bot_ar := top_ar + Vector3.DOWN * ya - across * (hw * 0.14)
+		var bot_bl := top_bl + Vector3.DOWN * yb + across * (hw * 0.14)
+		var bot_br := top_br + Vector3.DOWN * yb - across * (hw * 0.14)
+		var c0 := rock_hi.lerp(rock_lo, arch_a * 0.65)
+		var c1 := rock_hi.lerp(rock_lo, arch_b * 0.65)
+		_quad_orient(faces, top_bl, top_al, bot_al, bot_bl, c0, flip)
+		_quad_orient(faces, top_ar, top_br, bot_br, bot_ar, c0, flip)
+		_quad_orient(faces, bot_al, bot_ar, bot_br, bot_bl, rock_lo, flip)
+
+
+func _quad_orient(faces: CaveKit.Facets, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, flip: bool) -> void:
+	if flip:
+		faces.triangle(a, d, c, col, col, col)
+		faces.triangle(a, c, b, col, col, col)
+	else:
+		faces.triangle(a, b, c, col, col, col)
+		faces.triangle(a, c, d, col, col, col)
 
 
 func cluster(foot: Vector3, size: float, color: Color) -> void:
-	for i in 5:
-		var direction := Vector3(cos(i * 2.4), 0, sin(i * 2.4))
-		var height_m := size * (1.0 if i == 0 else 0.30 + 0.12 * i)
-		var base := foot if i == 0 else foot + direction * size * 0.22
-		_glowing.append([crystal(base, height_m * 0.19, height_m, color, direction * height_m * 0.23), &"", Transform3D.IDENTITY])
+	var seed_val := roundi(foot.x * 17.0 + foot.z * 31.0 + size * 7.0)
+	CaveDecor.cluster_pieces(_glowing, _glow_sources, foot, size, color, seed_val, 6, maxf(4.5, size * 2.1), 0.44)
 
 
 func mushroom(foot: Vector3, size: float, color: Color) -> void:
-	var stem := tint(cylinder(size * 0.14, size * 0.24, size * 0.88, 7), Color("8786ac"))
-	_look(stem, &"", at(foot + Vector3.UP * size * 0.44))
-	_glowing.append_array(cap_pieces(foot + Vector3.UP * size * 1.12, size * 0.59, size * 0.34, color))
+	CaveDecor.add_single_mushroom(_glowing, foot, size, color)
+	_glow_sources.append([foot + Vector3.UP * (size * 0.4), color, maxf(4.5, size * 1.8), 0.38])
 
 
-static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Color) -> Array[Array]:
-	var lower := tint(cylinder(radius, radius * 0.46, height_m * 0.38, 12), color.darkened(0.26))
-	var crown := tint(cylinder(radius * 0.44, radius, height_m * 0.62, 12), color)
-	var pieces: Array[Array] = [
-		[lower, &"", at(top - Vector3.UP * height_m * 0.81)],
-		[crown, &"", at(top - Vector3.UP * height_m * 0.31)],
-	]
-	for i in 6:
-		var a := TAU * i / 6.0
-		var p := top + Vector3(cos(a) * radius * 0.29, 0.012, sin(a) * radius * 0.29)
-		pieces.append([tint(cylinder(radius * 0.062, radius * 0.062, 0.02, 5), color.lerp(Color.WHITE, 0.78)), &"", at(p)])
-	return pieces
+func mushroom_group(foot: Vector3, size: float, color: Color, small_count := 3) -> void:
+	var seed_val := roundi(foot.x * 23.0 + foot.z * 41.0 + size * 11.0)
+	CaveDecor.mushroom_group(_glowing, _glow_sources, foot, size, color, seed_val, small_count, true)
+
+
+func crystal_ring_gate(center: Vector3, yaw: float) -> void:
+	CaveDecor.crystal_ring_gate(_pieces, _glowing, _glow_sources, center, yaw)
+
+
+func geode_lining(center: Vector3, size: Vector2) -> void:
+	CaveDecor.geode_lining(_pieces, _glowing, _glow_sources, center, size)
 
 
 func cavern_shell() -> void:
-	# The angled walls stand beyond the walkable shelves. Ceiling tips stop at y = 15.
-	var rim := PackedVector2Array([Vector2(-26, 24), Vector2(22, 26), Vector2(68, 25),
-		Vector2(104, 15), Vector2(108, -35), Vector2(108, -86), Vector2(109, -133),
-		Vector2(91, -157), Vector2(44, -158), Vector2(-4, -158), Vector2(-24, -132),
-		Vector2(-26, -82), Vector2(-27, -32)])
-	var faces := CaveKit.Facets.new()
-	var roof := Vector3(41, 32, -63)
-	var base := Color("373753")
-	for i in rim.size():
-		var j := (i + 1) % rim.size()
-		var a := Vector3(rim[i].x, -17, rim[i].y)
-		var b := Vector3(rim[j].x, -17, rim[j].y)
-		var c := Vector3(rim[j].x, 15.0 + 2.5 * (j % 3), rim[j].y)
-		var d := Vector3(rim[i].x, 15.0 + 2.5 * (i % 3), rim[i].y)
-		var middle := (a + b + c + d) * 0.25 + Vector3(-2, 0, 0)
-		var shade := Color("565280").darkened(0.07 * (i % 4))
-		faces.triangle(a, b, middle, base, base, shade)
-		faces.triangle(b, c, middle, base, base, shade)
-		faces.triangle(c, d, middle, base, base, shade)
-		faces.triangle(d, a, middle, base, base, shade)
-		faces.triangle(d, c, roof, base, base, Color("4c4d74"))
-	_look(faces.mesh(), &"", Transform3D.IDENTITY)
-	# Deep ground is only scenery. Falling still uses the normal checkpoint rules.
-	_look(tint(box(Vector3(133, 0.5, 177)), Color("46446d")), &"", at(Vector3(41, -15, -66)))
+	CaveDecor.cavern_shell(_pieces, _glowing)
 
 
 func waterfall() -> ShaderMaterial:
-	var pool := tint(cylinder(13.0, 13.0, 0.22, 24), Color("416d9d"))
-	_glowing.append([pool, &"", at(Vector3(19.0, -7.2, -86), Vector3(1.0, 1, 1.08))])
-	# The fountain shader already has a falling-water section. The basin below stays vertex-painted.
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 9:
-		var x := 12.0 + i * 0.73
-		var a := Vector3(x, 11.0 + (i % 3) * 0.3, -96.5)
-		var b := a + Vector3.RIGHT * 0.85
-		var d := Vector3(x, -7.0, -94.2)
-		var c := d + Vector3.RIGHT * 0.92
-		var vertices: Array[Vector3] = [a, b, c, a, c, d]
-		var phase := float(i % 3) * 0.11
-		var uv: Array[Vector2] = [Vector2(0.07, phase), Vector2(0.93, phase), Vector2(0.93, 1.34),
-			Vector2(0.07, phase), Vector2(0.93, 1.34), Vector2(0.07, 1.34)]
-		for j in vertices.size():
-			surface.set_color(Color.RED)
-			surface.set_uv(uv[j])
-			surface.add_vertex(vertices[j])
-	surface.generate_normals()
-	var paint := ShaderMaterial.new()
-	paint.shader = WaterShader
-	paint.set_shader_parameter("wavelength", 0.32)
-	var curtain := MeshInstance3D.new()
-	curtain.name = "WaterCurtain"
-	curtain.mesh = surface.commit()
-	curtain.material_override = paint
-	curtain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_root.add_child(curtain)
-	for i in 4:
-		var r := 1.0 + i * 1.28
-		var ripple := CaveKit.Facets.new()
-		for side in 16:
-			var a := Vector3(cos(TAU * side / 16.0), 0, sin(TAU * side / 16.0))
-			var b := Vector3(cos(TAU * (side + 1) / 16.0), 0, sin(TAU * (side + 1) / 16.0))
-			var p := Vector3(15.1, -7.07, -93.6)
-			var c := CYAN.darkened(0.18 + i * 0.09)
-			ripple.triangle(p + a * r, p + b * r, p + b * (r - 0.10), c, c, c)
-			ripple.triangle(p + a * r, p + b * (r - 0.10), p + a * (r - 0.10), c, c, c)
-		_glowing.append([ripple.mesh(), &"", Transform3D.IDENTITY])
-	return paint
+	return CaveDecor.waterfall(_root, _pieces, _glowing)

@@ -153,18 +153,23 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	env.sky = Sky.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("4b496f")
+	env.background_color = Color("232550")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("d1d7ff")
-	env.ambient_light_energy = 0.84
+	env.ambient_light_color = Color("b4bbf0")
+	env.ambient_light_energy = 0.78
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.fog_enabled = true
+	env.fog_light_color = Color("2b2f64")
+	env.fog_density = 0.0072
+	env.fog_height = -6.0
+	env.fog_height_density = 0.022
 	world.environment = env
 	add_child(world)
 	# The same scene fill as the other levels. All local colour is baked into the meshes.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, -23, 0)
-	sun.light_color = Color("dbebff")
-	sun.light_energy = 0.47
+	sun.light_color = Color("efe6ff")
+	sun.light_energy = 0.52
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.add_to_group("sun")
@@ -175,30 +180,183 @@ func _build_sections() -> void:
 	var shell := Parts.new(self, "Cavern")
 	shell.cavern_shell()
 	_water_paint = shell.waterfall()
-	shell.cluster(landmark_position + Vector3.DOWN * 10.0 + Vector3.LEFT * 12, 12.0, Parts.CYAN)
-	shell.cluster(Vector3(21, 0, -40.5), 5.8, Parts.VIOLET)
-	shell.cluster(Vector3(23, 0, -41.6), 4.2, Parts.CYAN)
 	shell.cave_finish()
+
+	var all_keep := _gather_gameplay_points()
 	for i in SHELVES.size():
 		var row: Array = SHELVES[i]
 		var top: Vector3 = row[0]
 		var size: Vector2 = row[1]
+		var is_bridge: bool = row[3]
 		var parts := Parts.new(self, "Shelf%d" % i)
-		parts.shelf(top, size, row[2], row[3])
-		if not row[3] and i != 12:
-			for side: float in [-1.0, 1.0]:
-				var edge := side * (size.x * 0.5 - 2.1)
-				var color: Color = [Parts.CYAN, Parts.VIOLET, Parts.AMBER][posmod(i + int(side), 3)]
-				parts.mushroom(top + Vector3(edge, 0, size.y * 0.30), 3.5 + (i % 3) * 0.55, color)
-				parts.mushroom(top + Vector3(edge * 0.91, 0, -size.y * 0.28), 2.65, color)
-				parts.cluster(top + Vector3(edge * 0.89, 0, -size.y * 0.39), 2.24, color)
-		if i == 3:
-			parts.cluster(OVERLOOK + Vector3(2.2, 0, 0), 1.1, Parts.CYAN)
-		if i == 12:
-			parts.cluster(HIDDEN_ROOM + Vector3(-5, 0, 2.5), 4.2, Parts.VIOLET)
-			parts.cluster(HIDDEN_ROOM + Vector3(5.4, 0, -3.8), 3.2, Parts.AMBER)
-			parts.mushroom(HIDDEN_ROOM + Vector3(5.0, 0, 4.8), 3.3, Parts.CYAN)
+		var extra := _shelf_extra(i, top, size, is_bridge, all_keep)
+		parts.shelf(top, size, row[2], is_bridge, extra)
+		if not is_bridge:
+			_decorate_shelf(parts, i, top, size)
 		parts.cave_finish()
+
+
+func _gather_gameplay_points() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for p: Vector3 in [SPAWN, GOAL, GATE, OVERLOOK, HIDDEN_ROOM]:
+		pts.append(Vector2(p.x, p.z))
+	for p: Vector3 in TREASURES:
+		pts.append(Vector2(p.x, p.z))
+	for p: Vector3 in CAGES:
+		pts.append(Vector2(p.x, p.z))
+	for row: Array in CHECKPOINTS:
+		var p: Vector3 = row[0]
+		pts.append(Vector2(p.x, p.z))
+	for row: Array in ENEMIES:
+		var a: Vector3 = row[0]
+		var b: Vector3 = row[1]
+		pts.append(Vector2(a.x, a.z))
+		pts.append(Vector2(b.x, b.z))
+	for row: Array in RESONATORS:
+		var p: Vector3 = row[0]
+		pts.append(Vector2(p.x, p.z))
+	for row: Array in CAPS:
+		var a: Vector3 = row[0]
+		var b: Vector3 = row[1]
+		pts.append(Vector2(a.x, a.z))
+		pts.append(Vector2(b.x, b.z))
+	for row: Array in COIN_LINES:
+		var a: Vector3 = row[0]
+		var b: Vector3 = row[1]
+		pts.append(Vector2(a.x, a.z))
+		pts.append(Vector2(b.x, b.z))
+	for stop: Array in main_path():
+		var p: Vector3 = stop[0]
+		pts.append(Vector2(p.x, p.z))
+	var ch_list := preload("res://scripts/things/challenge_list.gd").of("cave")
+	for entry: Dictionary in ch_list:
+		var post: Vector3 = entry["post"]
+		var face: Vector3 = entry["face"]
+		pts.append(Vector2(post.x, post.z))
+		pts.append(Vector2(face.x, face.z))
+		var marks: Array = entry["marks"]
+		for m: Vector3 in marks:
+			pts.append(Vector2(m.x, m.z))
+	return pts
+
+
+func _shelf_extra(index: int, top: Vector3, size: Vector2, is_bridge: bool, all_keep: PackedVector2Array) -> Dictionary:
+	if is_bridge:
+		return {"along_x": index != 1}
+	var keep_inside := PackedVector2Array()
+	var hx := size.x * 0.5 + 0.5
+	var hz := size.y * 0.5 + 0.5
+	for p in all_keep:
+		if absf(p.x - top.x) <= hx and absf(p.y - top.z) <= hz:
+			keep_inside.append(p)
+	var cuts: Array = [3.2, 3.2, 3.2, 3.2]
+	var straight_edges: Array = []
+	var path := PackedVector2Array()
+	var glow_hints := PackedVector2Array()
+	match index:
+		0:
+			cuts = [2.8, 2.8, 2.8, 2.8]
+			straight_edges = [0]
+			path = PackedVector2Array([Vector2(0, 11.5), Vector2(-1.2, 6.0), Vector2(1.4, 0.5), Vector2(0.4, -6.5), Vector2(0, -13.0)])
+			glow_hints = PackedVector2Array([Vector2(-8.8, -4.5), Vector2(9.0, 3.0), Vector2(-8.4, -9.8)])
+		2:
+			cuts = [3.4, 3.0, 2.2, 3.4]
+			straight_edges = [0, 1, 2]
+			path = PackedVector2Array([Vector2(0, -25), Vector2(1.5, -31), Vector2(4.0, -37), Vector2(1.8, -44), Vector2(0, -51.5), Vector2(0, -55)])
+			glow_hints = PackedVector2Array([Vector2(-13.2, -28.5), Vector2(-13.4, -50.5), Vector2(13.2, -52.5), Vector2(7.5, -27.5)])
+		3:
+			cuts = [3.2, 3.2, 2.6, 3.2]
+			straight_edges = [1, 2]
+			path = PackedVector2Array([Vector2(0, -65), Vector2(-1.5, -72), Vector2(2.5, -79), Vector2(14, -80)])
+			glow_hints = PackedVector2Array([Vector2(-13.2, -68.0), Vector2(-13.2, -89.0), Vector2(-5.5, -67.5), Vector2(13.4, -91.8)])
+		4:
+			cuts = [3.4, 3.4, 3.4, 3.4]
+			straight_edges = [1, 3]
+			path = PackedVector2Array([Vector2(24, -80), Vector2(28, -80), Vector2(35, -77.5), Vector2(43, -81), Vector2(51, -80)])
+			glow_hints = PackedVector2Array([Vector2(24.2, -68.5), Vector2(47.5, -68.5), Vector2(24.5, -91.8), Vector2(48.0, -91.5)])
+		7:
+			cuts = [3.4, 3.4, 3.4, 3.4]
+			straight_edges = [0, 3]
+			path = PackedVector2Array([Vector2(65, -80), Vector2(73, -79.5), Vector2(80, -82), Vector2(80, -91), Vector2(80, -96)])
+			glow_hints = PackedVector2Array([Vector2(68.5, -67.5), Vector2(68.6, -93.0), Vector2(91.8, -67.5), Vector2(91.8, -93.0)])
+		8:
+			cuts = [3.2, 3.2, 2.6, 3.2]
+			straight_edges = [2, 3]
+			path = PackedVector2Array([Vector2(80, -111), Vector2(80, -116), Vector2(78, -124), Vector2(71, -127.5), Vector2(64, -127)])
+			glow_hints = PackedVector2Array([Vector2(67.5, -114.5), Vector2(92.5, -114.5), Vector2(67.5, -137.5), Vector2(82.5, -137.5)])
+		10:
+			cuts = [3.4, 3.4, 3.4, 3.4]
+			straight_edges = [1]
+			path = PackedVector2Array([Vector2(29, -127), Vector2(24, -127), Vector2(18, -128.5), Vector2(13, -129.5), Vector2(10, -131)])
+			glow_hints = PackedVector2Array([Vector2(7.6, -132.6), Vector2(0.5, -115.5), Vector2(25.5, -115.5), Vector2(25.0, -138.0)])
+		12:
+			cuts = [1.8, 1.8, 1.8, 0.5]
+			straight_edges = [3]
+			path = PackedVector2Array([Vector2(20, -49), Vector2(24.5, -47), Vector2(28, -45), Vector2(31, -43)])
+			glow_hints = PackedVector2Array([Vector2(28, -50), Vector2(34, -45), Vector2(28, -40)])
+	return {
+		"cuts": cuts,
+		"keep_inside": keep_inside,
+		"straight_edges": straight_edges,
+		"path": path,
+		"glow_hints": glow_hints,
+		"no_moss": index == 12,
+	}
+
+
+func _decorate_shelf(parts: Parts, index: int, top: Vector3, size: Vector2) -> void:
+	match index:
+		0:
+			# First glade: warm welcoming mushrooms and small violet/cyan crystals
+			parts.mushroom_group(Vector3(-8.8, top.y, -4.5), 3.1, Parts.CYAN, 3)
+			parts.mushroom_group(Vector3(9.0, top.y, 3.0), 2.9, Parts.AMBER, 2)
+			parts.cluster(Vector3(-8.4, top.y, -9.8), 2.6, Parts.VIOLET)
+			parts.cluster(Vector3(-9.5, top.y, 3.5), 1.9, Parts.CYAN)
+		2:
+			# Echo hall: tall dramatic crystal spires
+			parts.cluster(Vector3(-13.2, top.y, -28.5), 5.2, Parts.VIOLET)
+			parts.cluster(Vector3(-13.4, top.y, -50.5), 5.8, Parts.VIOLET)
+			parts.cluster(Vector3(13.2, top.y, -52.5), 4.6, Parts.CYAN)
+			parts.cluster(Vector3(7.5, top.y, -27.5), 4.2, Parts.VIOLET)
+			parts.mushroom_group(Vector3(-6.5, top.y, -51.8), 2.7, Parts.VIOLET, 2)
+			parts.mushroom_group(Vector3(12.6, top.y, -43.5), 2.5, Parts.CYAN, 2)
+		3:
+			# Mushroom garden & waterfall overlook
+			parts.mushroom_group(Vector3(-13.2, top.y, -68.0), 3.8, Parts.CYAN, 3)
+			parts.mushroom_group(Vector3(-13.2, top.y, -89.0), 3.5, Parts.AMBER, 3)
+			parts.mushroom_group(Vector3(-5.5, top.y, -67.5), 3.1, Parts.VIOLET, 2)
+			parts.mushroom_group(Vector3(13.0, top.y, -68.5), 3.3, Parts.AMBER, 2)
+			parts.cluster(Vector3(-13.5, top.y, -83.5), 3.0, Parts.VIOLET)
+			parts.cluster(OVERLOOK + Vector3(2.4, 0.0, -0.8), 1.5, Parts.CYAN)
+		4:
+			# Cavern crossing
+			parts.mushroom_group(Vector3(24.2, top.y, -68.5), 3.4, Parts.VIOLET, 2)
+			parts.mushroom_group(Vector3(47.5, top.y, -68.5), 3.2, Parts.CYAN, 2)
+			parts.cluster(Vector3(24.5, top.y, -91.8), 3.6, Parts.VIOLET)
+			parts.cluster(Vector3(48.0, top.y, -91.5), 3.0, Parts.AMBER)
+		7:
+			# Chasm with columns
+			parts.cluster(Vector3(68.5, top.y, -67.5), 4.4, Parts.VIOLET)
+			parts.cluster(Vector3(68.6, top.y, -93.0), 3.8, Parts.CYAN)
+			parts.mushroom_group(Vector3(91.8, top.y, -67.5), 3.3, Parts.AMBER, 3)
+			parts.cluster(Vector3(91.8, top.y, -93.0), 3.6, Parts.VIOLET)
+		8:
+			# Crystal terrace
+			parts.cluster(Vector3(67.5, top.y, -114.5), 4.4, Parts.AMBER)
+			parts.cluster(Vector3(92.5, top.y, -114.5), 5.0, Parts.VIOLET)
+			parts.mushroom_group(Vector3(67.5, top.y, -137.5), 3.2, Parts.CYAN, 2)
+			parts.cluster(Vector3(82.5, top.y, -137.5), 4.2, Parts.VIOLET)
+		10:
+			# Crystal ring gate behind the goal
+			parts.crystal_ring_gate(GOAL + Vector3(-2.4, 0.0, -1.6), deg_to_rad(65.0))
+			parts.cluster(Vector3(0.5, top.y, -115.5), 4.2, Parts.VIOLET)
+			parts.mushroom_group(Vector3(25.5, top.y, -115.5), 3.1, Parts.AMBER, 2)
+			parts.mushroom_group(Vector3(25.0, top.y, -138.0), 3.3, Parts.CYAN, 3)
+			parts.cluster(Vector3(0.5, top.y, -139.0), 3.6, Parts.CYAN)
+		12:
+			# Glittering geode room
+			parts.geode_lining(HIDDEN_ROOM, size)
+			parts.mushroom_group(HIDDEN_ROOM + Vector3(4.5, 0.0, -3.5), 2.3, Parts.CYAN, 2)
 
 
 func _build_mechanics() -> void:

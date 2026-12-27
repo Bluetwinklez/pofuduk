@@ -92,6 +92,15 @@ const ROWS := {
 		"gate_post": Color("e9a657"), "gate_door": Color("21b6a4"),
 	},
 	"cave": {
+		"seed": 1507, "ground": Color("ab939f"), "ground_shade": Color("948090"), "lip": Color("9b8bb8"),
+		"lip_shade": Color("5f548c"), "rock": Color("4b4179"), "rock_base": Color("252248"),
+		"path": Color("d8c8cc"), "wood": Color("8e7db0"), "accent": Color("67efef"),
+		"crest_tint": Color("7d6fb5"), "horizon": Color("2a2e62"),
+		"depth": Vector2(1.8, 4.2), "wedges": 4, "kerb_model": 0, "stone_density": 0.9,
+		"lip_width": 0.10, "lip_drop": 0.05, "lip_face": 0.17, "lip_sag": 0.14, "lip_hem_inset": 0.06,
+		"cliff_tris_per_metre": 5.2, "cliff_lip_shadow": 0.24, "wedge_share": 0.35,
+		"boulder_step": 4.8, "boulder_crown": Color("6c5fa0"),
+		"kerb_color": Color("9d8dc0"),
 		"gate_post": Color("a9b4dc"), "gate_door": Color("8a76ba"),
 	},
 	"hub": {
