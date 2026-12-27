@@ -235,6 +235,8 @@ func _desired_theme_id() -> StringName:
 	var entry := Game.level_entry()
 	var id: String = str(entry.get("id", "meadow"))
 	var key := StringName(id)
+	if key == &"cave":
+		return &"lantern"
 	return key if _themes.has(key) else &"meadow"
 
 

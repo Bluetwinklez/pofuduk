@@ -34,10 +34,11 @@ const FOUNTAIN_SPLASH_INTERVAL: float = 0.37
 const FOUNTAIN_SPLASH_REACH: float = 12.0
 const DISTANCE_DETAIL: float = 17.0
 const DETAIL_HYSTERESIS: float = 1.0
-const GATE_REACH := 13.0
-## Angle between two gates, and the widest arc all of them may take. Up to six gates fit.
+const GATE_REACH := 15.0
+## Angle between two gates, and the widest arc all of them may take. All gates stand on the north
+## side: the arrival, its camera and the way to the islet need the south.
 const GATE_STEP := 30.0
-const GATE_ARC := 144.0
+const GATE_ARC := 150.0
 ## Houses: angle, distance.
 const HOUSES: Array[Vector2] = [Vector2(131, 14.6), Vector2(157, 14.8), Vector2(202, 14.8), Vector2(229, 14.6)]
 ## Far enough round and out that neither stands before the outer gates, from the arrival or from the
@@ -68,6 +69,7 @@ const FRIEND_SPOTS: Array[Array] = [
 	[Vector3(3.9, 0, -7.3), Vector3(8.9, 0, 3.8), Vector3(8.5, 0, 6.2)],
 	[Vector3(6.9, 0, -4.6), Vector3(-5.5, 0, -0.9), Vector3(-5.3, 0, 1.5)],
 	[Vector3(8.2, 0, -0.9), Vector3(5.2, 0, 0.2), Vector3(4.9, 0, 2.6)],
+	[Vector3(-4.8, 0, 10.0), Vector3(6.7, 0, 7.0), Vector3(5.9, 0, 9.8)],
 ]
 ## Lives here from the start, close to where the player arrives.
 const HOST_SPOT := Vector3(2.3, 0, 4.5)
@@ -89,7 +91,7 @@ const FLOWERS: Array[Vector2] = [Vector2(-2.3, 7.5), Vector2(2.2, 6.9), Vector2(
 ## Middle of the hedge along the edge, and how much of a side of the island one piece takes.
 const HEDGE_REACH := 18.5
 ## Monuments stand beside the gates, away from the middle: metres to the side and to the front.
-const MONUMENT := Vector2(2.75, 3.0)
+const MONUMENT := Vector2(2.75, 4.2)
 ## The windmill island far away: angle, distance, size.
 const FAR_MILL := Vector3(16.8, 95.0, 0.82)
 ## Extra strings of bunting for a finished village, between two POLES each.

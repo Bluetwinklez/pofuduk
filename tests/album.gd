@@ -114,8 +114,9 @@ func _list() -> void:
 	print("[what is in it]")
 	var ids := {}
 	var words: Array[String] = []
-	for page in Album.PAGES:
-		_check(page.stickers.size() == 5, "%s: five stickers" % page.name)
+	for i in Album.PAGES.size():
+		var page: Dictionary = Album.PAGES[i]
+		_check(page.stickers.size() == (6 if i == 1 else 5), "%s: expected sticker count" % page.name)
 		words.append(page.name)
 	for sticker in Album.all():
 		ids[sticker.id] = true
@@ -124,9 +125,10 @@ func _list() -> void:
 	for one: Dictionary in Album.wear("hat") + Album.wear("acc"):
 		words.append(one.name)
 		_check(Game.HATS.all(func(hat: Dictionary) -> bool: return hat.id != one.id) and Game.ACCS.all(func(acc: Dictionary) -> bool: return acc.id != one.id), "%s is not sold" % one.id)
-	_check(ids.size() == 30, "%d stickers, each once" % ids.size())
+	_check(ids.size() == 31, "%d stickers, each once" % ids.size())
 	var missing := words.filter(func(word: String) -> bool: return not I18n.EN.has(word))
 	_check(missing.is_empty(), "every text has its English one %s" % [missing])
+	_check(Album.earns(["snow", "forest", "desert", "sky", "lantern"], "dance", "sit"), "the old album still grants the same dance")
 	var given: Array = Album.PAGES.map(func(page: Dictionary) -> Array: return page.reward)
 	for dance in Dances.LIST:
 		_check(dance.free != (["dance", dance.id] in given), "%s: free or in the album" % dance.id)
@@ -136,7 +138,7 @@ func _list() -> void:
 	var total := 0
 	for level in Game.LEVELS:
 		total += Challenges.of(level.id).size()
-	_check(Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
+	_check(total == 15 and Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
 			and Album.entry("animals").need == Game.CHARACTERS.size() and Album.entry("friends_6").need == Game.LEVELS.size()
 			and Album.entry("village_20").need == Game.goals.VILLAGE_COINS, "the highest numbers can be reached")
 
@@ -171,7 +173,7 @@ func _old_saves() -> void:
 		_check(Game.save.album is Dictionary and album.won().is_empty() and Game.bank() == 12, "file with %s" % text)
 	_everything()
 	album.check(true)
-	_check(album.won().size() == 28, "all but photo and dance from the save: %d" % album.won().size())
+	_check(album.won().size() == 29, "all but photo and dance from the save: %d" % album.won().size())
 	_fresh()
 
 
@@ -236,7 +238,7 @@ func _rewards() -> void:
 	Game.album.check(true)
 	Game.album.win("photo")
 	Game.album.win("dance")
-	_check(Game.album.won().size() == 30, "a full album")
+	_check(Game.album.won().size() == 31, "a full album")
 	Game.set_hat("nest")
 	Game.set_acc("medal")
 	_check(Game.hat_id() == "nest" and Game.acc_id() == "medal", "worn")
@@ -266,6 +268,12 @@ func _pages() -> void:
 	_check(view.page == 5, "to the last page")
 	view.next_button.pressed.emit()
 	_check(view.page == 0, "and round again")
+	view.next_button.pressed.emit()
+	_check(view.stickers[5].visible and view._arts[5].id == "cave", "sixth travel sticker is reachable")
+	view.choose(5)
+	_check("Kristal Mağara" in view._task.text, "cave sticker has its own task")
+	view.prev_button.pressed.emit()
+	_check(not view.stickers[5].visible, "shorter pages keep five buttons")
 	view.choose(4)
 	_check("İpucu" in view._task.text and view._names[4].text == "Sürpriz", "a hidden one shows a hint: %s" % view._task.text)
 	var long: Array[String] = []

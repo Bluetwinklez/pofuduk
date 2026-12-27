@@ -1,5 +1,5 @@
 extends RefCounted
-## The pages of the sticker album (scripts/album.gd): five stickers, what the pressed one asks for,
+## The pages of the sticker album (scripts/album.gd): stickers, what the pressed one asks for,
 ## and what the full page gives. Opened from the title and from the pause menu.
 
 const Album := preload("res://scripts/album.gd")
@@ -8,7 +8,7 @@ const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const DanceIcon := preload("res://scripts/ui/dance_icon.gd")
 const StickerArt := preload("res://scripts/ui/sticker_art.gd")
 
-const ACROSS := 5
+const SLOTS := 6
 const CELL := Vector2(162, 190)
 const ART := 136.0
 
@@ -48,9 +48,9 @@ func build(hud: CanvasLayer) -> void:
 	_count = hud._label(lines, "", 23, hud.CREAM)
 	next_button = hud._arrow_button(head, 1, Vector2(96, 84), func() -> void: turn(1))
 	_grid = hud._grid(_column, 8, 8)
-	_grid.columns = ACROSS
+	_grid.columns = 5
 	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for i in ACROSS:
+	for i in SLOTS:
 		var button: Button = hud._button(_grid, "", CELL, choose.bind(i))
 		var art := StickerArt.new()
 		button.add_child(art)
@@ -82,11 +82,11 @@ func build(hud: CanvasLayer) -> void:
 	hud._set_icon(photos_button, &"picture", 36)
 
 
-## All five beside each other, or three and two on a high and narrow screen.
+## A single row in landscape and up to three stickers per row in portrait.
 func lay_out(upright: bool) -> void:
 	var wide := 640.0 if upright else 850.0
 	_column.custom_minimum_size.x = wide
-	_grid.columns = 3 if upright else ACROSS
+	_grid.columns = 3 if upright else Album.PAGES[page].stickers.size()
 	_task.custom_minimum_size = Vector2(wide - 20.0, 72)
 
 
@@ -114,7 +114,20 @@ func _fill() -> void:
 	var won: Array[String] = Game.album.won()
 	_name.text = entry.name
 	_count.text = Game.tr("Sayfa %d/%d  •  Çıkartma %d/%d") % [page + 1, Album.PAGES.size(), won.size(), Album.all().size()]
-	for i in ACROSS:
+	var count: int = entry.stickers.size()
+	if _grid.columns != 3:
+		_grid.columns = count
+	var cell := Vector2(134, CELL.y) if count == SLOTS else CELL
+	var art_size := minf(ART, cell.x - 12.0)
+	for i in SLOTS:
+		stickers[i].visible = i < count
+		if i >= count:
+			continue
+		stickers[i].custom_minimum_size = cell
+		_arts[i].position.x = (cell.x - art_size) * 0.5
+		_arts[i].size = Vector2.ONE * art_size
+		_names[i].size.x = cell.x - 8.0
+		_names[i].add_theme_font_size_override("font_size", 18 if count == SLOTS else 21)
 		var sticker: Dictionary = entry.stickers[i]
 		_arts[i].id = sticker.id
 		_arts[i].won = sticker.id in won
@@ -145,7 +158,7 @@ func _fill_task() -> void:
 		_task.text = "%s: %s" % [Game.tr(sticker.name), text]
 		if need > 1:
 			_task.text += "  (%d/%d)" % [Game.album.progress(sticker), need]
-	for i in ACROSS:
+	for i in Album.PAGES[page].stickers.size():
 		stickers[i].theme_type_variation = &"Primary" if i == chosen else &""
 		_names[i].add_theme_color_override("font_color", _hud.INK if i == chosen else Color.WHITE)
 

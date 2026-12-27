@@ -18,6 +18,7 @@ const DETAILS := {
 	"hub": preload("res://textures/detail_village.png") if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["land"] else preload("res://textures/detail_hub.png"),
 	"sky": preload("res://textures/detail_sky.png"),
 	"lantern": preload("res://textures/detail_lantern.png"),
+	"cave": preload("res://textures/detail_lantern.png"),
 }
 ## The sky swings this far (degrees) to each side in one period (seconds): drifting clouds.
 const DRIFT := 9.0
@@ -110,6 +111,19 @@ const PLACES := {
 		"ambient": [Color(0.80, 0.82, 1.0), 0.72],
 		"fog": [Color(0.36, 0.34, 0.64), 0.0028],
 		"haze": [-6.0, 0.012],
+	},
+	"cave": {
+		"world": {"broad": 0.20, "pale_soft": 0.42, "ground_amount": 0.14, "detail_strength": 0.27,
+			"wall_amount": 0.28, "ground_size": 5.0, "wall_size": 8.0, "leafy": 0.0,
+			"dark_tint": Color("d7dcff"), "light_tint": Color("f0fcff"),
+			"under_tint": Color("9ea4dc"), "rim_color": Color("bad6ff")},
+		"sky": {"top_color": Color("4b496f"), "horizon_color": Color("4b496f"),
+			"bottom_color": Color("4b496f"), "cloud_amount": 0.0, "sea_amount": 0.0},
+		"fill": 0.62,
+		"sun": [Color("dbebff"), 0.47],
+		"ambient": [Color("d1d7ff"), 0.84],
+		"fog": [Color("55577d"), 0.0042],
+		"haze": [-8.0, 0.014],
 	},
 	"hub": {
 		"world": ({"broad": 0.24, "pale_soft": 0.45, "ground_amount": 0.24, "detail_strength": 0.35,

@@ -82,6 +82,9 @@ const ROWS := {
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
 		"gate_post": Color("A6A0C5"), "gate_door": Color("BD9C87"),
 	},
+	"cave": {
+		"gate_post": Color("a9b4dc"), "gate_door": Color("8a76ba"),
+	},
 	"hub": {
 		"seed": 15727, "ground": Color("83b74b"), "ground_shade": Color("709d47"), "lip": Color("86b64e"),
 		"rock": Color("b2a08e"), "rock_base": Color("97898a"), "path": Color("d5aa75"), "wood": Color("8a5a3c"),

@@ -67,6 +67,14 @@ const LIST := {
 			"post": Vector3(8.6, 5, -41.6), "face": Vector3(6, 5, -44), "times": [8.0, 16.0, 50.0],
 			"marks": [Vector3(15.2, 5.2, -44), Vector3(18.4, 8.4, -45), Vector3(21.4, 6.4, -46), Vector3(24.6, 9.6, -45), Vector3(27.6, 7.6, -44), Vector3(31.0, 10.6, -44), Vector3(35.4, 9.0, -44)]},
 	],
+	"cave": [
+		{"id": "crystal_circuit", "name": "Kristal turu", "goal": "Yıldızları sırayla topla", "look": "star", "order": true,
+			"post": Vector3(7.6, 0, 6.4), "face": Vector3(7.6, 0, 9.4), "times": [7.7, 16.0, 42.0],
+			"marks": [Vector3(3, 0, 7), Vector3(-2, 0, 10), Vector3(-6.5, 0, 6), Vector3(-3, 0, 0), Vector3(2, 0, 2), Vector3(7, 0, 0), Vector3(8, 0, 8), Vector3(3, 0, 7)]},
+		{"id": "cave_loop", "name": "Mağara çemberi", "goal": "Yıldızları sırayla topla", "look": "ring", "order": true,
+			"post": Vector3(-8, 1, -90), "face": Vector3(-8, 1, -88), "times": [7.1, 15.0, 42.0],
+			"marks": [Vector3(-5, 1, -87), Vector3(0, 1, -90), Vector3(6, 1, -89), Vector3(11, 1, -87), Vector3(9, 1, -83), Vector3(3, 1, -83), Vector3(-2, 1, -85), Vector3(-8, 1, -87)]},
+	],
 	"lantern": [
 		{"id": "switch", "name": "Yak söndür", "goal": "Fenere vurup yıldızı uyandır", "look": "star", "order": true,
 			"post": Vector3(5.4, 0, -2.4), "face": Vector3(3, 0, 2), "times": [8.5, 18.0, 50.0],

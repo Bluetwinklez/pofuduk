@@ -13,6 +13,8 @@ const ROUTE_FIELDS := {
 	"ball_lane": ["from", "to", "speed", "period", "phase", "bursts"],
 	"boss": ["center", "arena_radius"],
 	"lantern_field": ["lit", "platforms", "lanterns"],
+	"cave_resonator": ["duration", "steps"],
+	"cave_cap": ["landing"],
 	"checkpoint": ["order"],
 	"cage": ["friend_index"],
 	"treasure": ["index", "ghost"],

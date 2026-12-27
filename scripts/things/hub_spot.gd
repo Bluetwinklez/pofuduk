@@ -6,6 +6,7 @@ extends Area3D
 signal chosen
 
 const Parts := preload("res://scripts/level_parts.gd")
+const LandKit := preload("res://scripts/levels/land_kit.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const RADIUS := 1.35
 const HOLD := 0.8
@@ -47,9 +48,28 @@ func _ready() -> void:
 static func add_ring(parts: HubParts, center: Vector3, tint: Color) -> void:
 	if HubParts.VILLAGE_NEW["rings"]:
 		# Low inlaid enamel, with a fine edge and the same activation studs.
-		parts.paint(Parts.cylinder(RADIUS + 0.20, RADIUS + 0.20, 0.025, 16), Color("fff0d0"), Parts.at(center + Vector3.UP * 0.032))
-		parts.paint(Parts.cylinder(RADIUS - 0.02, RADIUS - 0.02, 0.025, 16), tint.darkened(0.26), Parts.at(center + Vector3.UP * 0.048))
-		parts.paint(Parts.cylinder(RADIUS - 0.24, RADIUS - 0.24, 0.025, 16), tint.lerp(Color("fff0d0"), 0.36), Parts.at(center + Vector3.UP * 0.065))
+		var faces := LandKit.Facets.new()
+		var top := center + Vector3.UP * 0.065
+		var edge := Color("fff0d0")
+		var band := tint.darkened(0.26)
+		var enamel := tint.lerp(edge, 0.36)
+		for i in 16:
+			var first := TAU * i / 16.0
+			var last := TAU * (i + 1) / 16.0
+			var a := Vector3(cos(first), 0, sin(first))
+			var b := Vector3(cos(last), 0, sin(last))
+			var a_outer := top + a * (RADIUS + 0.20)
+			var b_outer := top + b * (RADIUS + 0.20)
+			var a_middle := top + a * (RADIUS - 0.02)
+			var b_middle := top + b * (RADIUS - 0.02)
+			var a_inner := top + a * (RADIUS - 0.24)
+			var b_inner := top + b * (RADIUS - 0.24)
+			faces.triangle(a_outer, b_outer, b_middle, edge, edge, edge)
+			faces.triangle(a_outer, b_middle, a_middle, edge, edge, edge)
+			faces.triangle(a_middle, b_middle, b_inner, band, band, band)
+			faces.triangle(a_middle, b_inner, a_inner, band, band, band)
+			faces.triangle(a_inner, b_inner, top, enamel, enamel, enamel)
+		parts._look(faces.mesh(), &"", Transform3D.IDENTITY)
 		return
 	parts.paint(Parts.cylinder(RADIUS + 0.24, RADIUS + 0.24, 0.03, RIM_SIDES), Color(1.0, 0.97, 0.90), Parts.at(center + Vector3.UP * 0.035))
 	parts.paint(Parts.cylinder(RADIUS + 0.08, RADIUS + 0.08, 0.03, RIM_SIDES), tint.darkened(0.45), Parts.at(center + Vector3.UP * 0.05))

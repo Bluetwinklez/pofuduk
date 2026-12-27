@@ -152,6 +152,11 @@ func _ready() -> void:
 			seen_streams.append(wav)
 			prev_stream = wav
 
+	Game.save.level = "cave"
+	await get_tree().process_frame
+	_check(Sfx._desired_theme_id() == &"lantern" and Sfx.music_stream == prev_stream,
+		"the cave keeps the quiet theme already playing")
+
 	# 4. Switching place twice in a row leaves at most one music player playing.
 	Game.in_hub = false
 	Game.save.level = "snow"

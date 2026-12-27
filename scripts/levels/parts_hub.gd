@@ -105,6 +105,30 @@ static func flat_disc(center: Vector2, radius: float, color: Color, z: float, si
 	return face(points, colors, z)
 
 
+## Small progress marks are read from the front, so their silhouette needs only a flat face.
+static func progress_mark(acorn: bool, color: Color) -> ArrayMesh:
+	var faces := Faces.new()
+	if acorn:
+		var body := PackedVector3Array([Vector3(-0.35, 0.1, 0), Vector3(-0.28, -0.26, 0),
+			Vector3(0, -0.49, 0), Vector3(0.28, -0.26, 0), Vector3(0.35, 0.1, 0)])
+		var cap := PackedVector3Array([Vector3(-0.44, 0.08, 0.01), Vector3(0.44, 0.08, 0.01),
+			Vector3(0.38, 0.26, 0.01), Vector3(0.19, 0.38, 0.01), Vector3(-0.19, 0.38, 0.01), Vector3(-0.38, 0.26, 0.01)])
+		var stem := PackedVector3Array([Vector3(-0.075, 0.34, 0.01), Vector3(0.05, 0.34, 0.01),
+			Vector3(0.12, 0.50, 0.01), Vector3(-0.02, 0.52, 0.01)])
+		faces.add(body, Vector3.BACK, color)
+		faces.add(cap, Vector3.BACK, color.darkened(0.23))
+		faces.add(stem, Vector3.BACK, color.darkened(0.23))
+	else:
+		for i in 10:
+			var from := PI * 0.5 + TAU * i / 10.0
+			var to := PI * 0.5 + TAU * (i + 1) / 10.0
+			var a := Vector3(cos(from), sin(from), 0) * (0.52 if i % 2 == 0 else 0.25)
+			var b := Vector3(cos(to), sin(to), 0) * (0.25 if i % 2 == 0 else 0.52)
+			faces.add(PackedVector3Array([Vector3.ZERO, a, b]), Vector3.BACK,
+				color.lightened(0.21) if i % 2 == 0 else color)
+	return _colored_mesh(faces.verts, faces.normals, faces.colors, faces.indices)
+
+
 ## Yaw that turns the front (+Z) of something at `pos` to the point `goal`.
 static func yaw_to(pos: Vector3, goal: Vector3) -> float:
 	return atan2(goal.x - pos.x, goal.z - pos.z)
