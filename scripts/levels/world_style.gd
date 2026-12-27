@@ -33,10 +33,12 @@ const ROWS := {
 		"crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
 	},
 	"desert": {
-		"seed": 1504, "ground": Color("f2c078"), "ground_shade": Color("dfab70"), "lip": Color("f8d399"),
-		"rock": Color("e08e5a"), "rock_base": Color("b9623f"), "path": Color("f5d6a6"), "wood": Color("a06d4c"),
+		"seed": 1504, "ground": Color("f5bf76"), "ground_shade": Color("e9aa65"), "lip": Color("fbd395"),
+		"rock": Color("d9966c"), "rock_base": Color("b5725a"), "stratum": Color("f0c08e"),
+		"path": Color("ce825d"), "wood": Color("a06d4c"),
 		"accent": Color("ffc933"), "crest_tint": Color("d6a27a"), "horizon": Color("ac8fa6"),
-		"depth": Vector2(1.9, 4.9), "wedges": 6, "kerb_model": 2, "stone_density": 0.84,
+		"depth": Vector2(1.9, 4.9), "wedges": 6, "kerb_model": 2, "stone_density": 1.0,
+		"path_stone": Color("cc805f"), "path_slab": Vector2(1.45, 2.05), "path_relief": 0.047,
 		"crest": Vector3(1.05, 0.72, 0.43), "far_motif": &"sun",
 	},
 	"sky": {
