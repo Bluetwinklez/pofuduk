@@ -811,13 +811,15 @@ void fragment() {
 	float run = fract(UV.y * 1.1 - TIME * speed + fract(sin(lane * 78.2) * 91.3));
 	float streak = smoothstep(0.2, 0.75, run) * (1.0 - smoothstep(0.75, 1.0, run)) * pow(sin(fract(across) * 3.1416), 1.5);
 	vec3 color = mix(vec3(0.36, 0.76, 0.93), vec3(0.95, 1.0, 1.0), streak * 0.8);
-	color = mix(color, vec3(0.97, 1.0, 1.0), 1.0 - smoothstep(0.02, 0.07, min(UV.x, 1.0 - UV.x)));
+	// Ragged, fading sides: a hard straight edge read as a glass pane.
+	float side = min(UV.x, 1.0 - UV.x) + 0.03 * sin(UV.y * 23.0 - TIME * 5.0 + step(0.5, UV.x) * 2.0);
+	color = mix(color, vec3(0.97, 1.0, 1.0), 1.0 - smoothstep(0.05, 0.17, side));
 	color = mix(color, vec3(0.97, 1.0, 1.0), smoothstep(0.82, 1.0, UV.y + 0.06 * sin(UV.x * 30.0 + TIME * 6.0)));
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));
 	}
 	ALBEDO = color;
-	ALPHA = cover;
+	ALPHA = cover * smoothstep(0.0, 0.14, side);
 }"
 
 
