@@ -36,19 +36,23 @@ var _flow: Flow
 
 class Pet extends Control:
 	const COATS: Array[Color] = [Color("ffce52"), Color("a6a9ec"), Color("fac2d7"),
-		Color("87ce62"), Color("ffa35d"), Color("8dbfe5")]
+		Color("87ce62"), Color("ffa35d"), Color("8dbfe5"), Color("a99b91"), Color("9bce52")]
 	const INK := Color("222d51")
 	var animal := -1
 	var host := false
 
 	func _draw() -> void:
-		if animal < 0 or animal >= COATS.size():
+		if animal < 0:
 			draw_circle(size * 0.5, 18, Color("40578a"), true, -1.0, true)
 			return
 		var at := size * 0.5 + Vector2(0, 4)
-		var coat: Color = COATS[animal]
+		var appearance := Names.known_appearance(animal)
+		var species := Names.animal_index(appearance)
+		var coat: Color = COATS[species]
+		if appearance >= Names.FIRST_COAT:
+			coat = Client.Ghost.COAT_TINTS[Names.animal_id(appearance)]
 		for sign_x: float in [-1.0, 1.0]:
-			match animal:
+			match species:
 				1, 4:
 					draw_colored_polygon(PackedVector2Array([
 						at + Vector2(sign_x * 3, -9), at + Vector2(sign_x * 18, -23),
@@ -56,14 +60,28 @@ class Pet extends Control:
 				2:
 					draw_line(at + Vector2(sign_x * 9, -7), at + Vector2(sign_x * 10, -24), coat, 10, true)
 					draw_circle(at + Vector2(sign_x * 10, -24), 5, coat, true, -1.0, true)
-				3:
+				6:
+					draw_circle(at + Vector2(sign_x * 14, -13), 7, coat, true, -1.0, true)
+				3, 7:
 					draw_circle(at + Vector2(sign_x * 12, -12), 9, coat, true, -1.0, true)
 		draw_circle(at, 19, coat, true, -1.0, true)
-		if animal == 5 or animal == 4:
+		if species == 5 or species == 4:
 			draw_circle(at + Vector2(0, 4), 13, Color("fff4d4"), true, -1.0, true)
+		if species == 7:
+			draw_rect(Rect2(at + Vector2(-16, 1), Vector2(32, 14)), coat)
+			draw_line(at + Vector2(-14, 9), at + Vector2(14, 9), INK, 2.0)
 		for sign_x: float in [-1.0, 1.0]:
-			draw_circle(at + Vector2(sign_x * 8, -3), 2.8, INK, true, -1.0, true)
-		if animal == 0 or animal == 5:
+			var eye := at + Vector2(sign_x * 8, -3)
+			if species == 6:
+				draw_circle(eye, 8, INK, true, -1.0, true)
+				draw_circle(eye, 3, Color.WHITE, true, -1.0, true)
+			else:
+				draw_circle(eye, 2.8, INK, true, -1.0, true)
+		if species == 7:
+			for x: int in [-8, 8]:
+				draw_colored_polygon(PackedVector2Array([at + Vector2(x - 3, 9),
+					at + Vector2(x + 3, 9), at + Vector2(x, 14)]), Color.WHITE)
+		elif species == 0 or species == 5:
 			draw_colored_polygon(PackedVector2Array([
 				at + Vector2(-6, 3), at + Vector2(6, 3), at + Vector2(0, 11)]), Color("e48136"))
 		else:
@@ -296,11 +314,11 @@ func refresh() -> void:
 		var row: PackedInt32Array = roster.get(i, PackedInt32Array())
 		var filled := not row.is_empty()
 		var picture: Pet = seat_pictures[i]
-		picture.animal = row[2] if filled else -1
+		picture.animal = Names.known_appearance(row[2]) if filled else -1
 		picture.host = filled and i == _client.room.host
 		picture.queue_redraw()
 		var label: Label = seat_labels[i]
-		label.text = Names.display(row[1], row[2], label.tr) if filled else tr("Boş yer")
+		label.text = Names.display(row[1], picture.animal, label.tr) if filled else tr("Boş yer")
 		if filled and (row[8] == 0 or (i == _client.room.you and _client.state != Client.State.IN_ROOM)):
 			label.text += " · " + tr("Bağlanıyor…")
 	_link_focus()

@@ -7,6 +7,8 @@ const Enemy := preload("res://scripts/things/enemy.gd")
 const Loot := preload("res://scripts/things/coin_loot.gd")
 const Treasure := preload("res://scripts/things/treasure.gd")
 const Goal := preload("res://scripts/things/goal.gd")
+const CaveGoal := preload("res://scripts/things/cave_goal.gd")
+const ForestBoss := preload("res://scripts/things/boss.gd")
 const Budget := preload("res://scripts/net/room_budget.gd")
 const Views := preload("res://tests/q_budget.gd")
 const HubViews := preload("res://tests/h_hub_shot.gd")
@@ -43,7 +45,12 @@ func _run() -> void:
 
 func _run_cases() -> void:
 	_check(Game.SAVE_PATH.begins_with("user://pofuduk_save_test"), "test save path")
-	_check(Budget.LIMITS == Views.BUDGETS, "room limits match q_budget")
+	var expected := Views.BUDGETS.duplicate()
+	if not expected.has("palm"):
+		expected["palm"] = [100000, 60000, 80]
+	_check(Budget.LIMITS == expected, "room limits match q_budget and the planned palm level")
+	for entry: Dictionary in Game.LEVELS:
+		_check(Budget.LIMITS.has(entry.id), "room budget exists for " + entry.id)
 	if OS.get_cmdline_user_args().has("--save-suffix=14"):
 		_check(Game.SAVE_PATH.ends_with("_14.json"), "debug save suffix is used")
 	Game.SAVE_PATH = "user://pofuduk_save_test_rooms_%d.json" % OS.get_process_id()
@@ -88,9 +95,21 @@ func _run_cases() -> void:
 	host.create_room("hub")
 	if not _check(await _wait(host.is_host), "peer creates a room"):
 		return
+	Game.set_character("cat")
+	Game.save.coats = {"cat": true}
 	Game.room_flow.enter(host.room.code)
 	if not _check(await _wait(func() -> bool: return _loaded("hub") and not Game.net.is_host()), "game joins by code"):
 		return
+	var slot: int = Game.net.room.you
+	_check(await _wait(func() -> bool: return host.room.roster().get(slot, PackedInt32Array()).size() == 9),
+		"host sees the joining player")
+	if not _check(host.room.roster().has(slot) and host.room.roster()[slot][2] == 9, "entry sends the alternate coat"):
+		return
+	Game.toggle_coat("cat")
+	_check(await _wait(func() -> bool: return host.room.roster()[slot][2] == 1), "coat change reaches host")
+	Game.set_character("raccoon")
+	_check(await _wait(func() -> bool: return host.room.roster()[slot][2] == 6), "animal change reaches host")
+	Game.set_character("chick")
 	var code: String = host.room.code
 	for i: int in [1, 2]:
 		var peer := _add_peer(i)
@@ -102,10 +121,21 @@ func _run_cases() -> void:
 	set_process(true)
 	await _check_place("hub")
 	await _check_reconnect()
+	var world := _world()
+	if not _check(world.guests.has(host.room.you), "host model prepared after reconnect"):
+		return
+	var previous: Mesh = world.guests[host.room.you].mesh
+	host.update_appearance(8)
+	_check(await _wait(func() -> bool: return world.guests.has(host.room.you) and \
+		world.guests[host.room.you].mesh != previous and world._profiles[host.room.you][2] == 8),
+		"guest is rebuilt in place with a new coat")
+	host.update_appearance(0)
 	for entry: Dictionary in Game.LEVELS:
 		if not await _travel(host, entry.id):
 			return
 		await _check_place(entry.id)
+		if entry.id == "cave":
+			await _check_cave_goal()
 	if not await _travel(host, "meadow"):
 		return
 	await _check_stomps(host)
@@ -209,6 +239,35 @@ func _check_place(place: String) -> void:
 	body.set_physics_process(true)
 
 
+func _check_cave_goal() -> void:
+	var body: CharacterBody3D = Game.player
+	var goal := CaveGoal.new()
+	goal.position = Vector3(0, 50, 0)
+	add_child(goal)
+	body.set_physics_process(false)
+	Game.set_paused(true)
+	body.global_position = goal.global_position
+	await _frames(3)
+	_check(goal.overlaps_body(body) and goal._paused_entry, "cave remembers a paused entry")
+	Game.set_paused(false)
+	await _frames(2)
+	_check(Game.is_playing(), "cave still requires rescued friends")
+	body.global_position += Vector3.RIGHT * 10.0
+	await _frames(3)
+	Game.friends_rescued = Game.friends_needed
+	Game.set_paused(true)
+	body.global_position = goal.global_position
+	await _frames(3)
+	Game.set_paused(false)
+	await _frames(2)
+	_check(Game.state == Game.State.WON, "cave finishes on resume with the required friends")
+	goal.free()
+	Game._set_state(Game.State.PLAYING)
+	body.global_position = Game.checkpoint.origin
+	body.reset_physics_interpolation()
+	body.set_physics_process(true)
+
+
 func _check_reconnect() -> void:
 	var world := _world()
 	var hud: CanvasLayer = _main().get_node("Hud")
@@ -264,8 +323,12 @@ func _check_stomps(host: Net) -> void:
 	_check(await _wait(func() -> bool: return Game.bank() == int(saved.bank) + 1), "loot goes to own wallet")
 	Game._save()
 	var written: Variant = Game._read_save(Game.SAVE_PATH)
+	# A file has only floats: compare with what the same levels look like after a file.
+	var levels: Variant = JSON.parse_string(JSON.stringify(saved.levels))
+	if written is Dictionary and written.levels != levels:
+		print("levels written ", written.levels, " expected ", levels)
 	_check(written is Dictionary and written.level == "snow" and int(written.bank) == Game.bank() \
-		and written.levels == saved.levels, "only own earned progress is written, travel is transient")
+		and written.levels == levels, "only own earned progress is written, travel is transient")
 	await _frames(30)
 	_check(own.defeated and own.collision_layer == 0 and _loot_count(world.level) <= loot_before + 1 \
 		and Game.bank() == int(saved.bank) + 1, "a double hit gives one reward and no stuck beetle")
@@ -380,6 +443,23 @@ func _check_late_join() -> void:
 	_check(Game.player.global_position.distance_to(Game.checkpoint.origin) < 0.5, "late guest starts at first checkpoint")
 	if not await _travel(host, "forest", false):
 		return
+	var world := _world()
+	var leaving: Net = _peers[2]
+	var slot := leaving.room.you
+	if _check(await _wait(func() -> bool: return world.guests.has(slot)), "guest present for forest fight"):
+		var guest: Node3D = world.guests[slot]
+		var boss := world.level.get_node("Boss") as ForestBoss
+		boss.set_physics_process(false)
+		boss._enter(ForestBoss.State.INTRO)
+		boss._enter(ForestBoss.State.DIZZY)
+		boss.hit(Game.player, &"dive")
+		leaving.leave_room()
+		_check(await _wait(func() -> bool: return not is_instance_valid(guest) and not world.guests.has(slot)),
+			"departing guest is freed during the fight")
+		_check(boss.hits == 1 and boss.is_fighting() and world.level.get_node("Exit").closed,
+			"departure preserves the local fight and exit")
+		boss.reset()
+		boss.set_physics_process(true)
 	Game.set_paused(true)
 	var hud: CanvasLayer = _main().get_node("Hud")
 	hud.pause_menu_button.pressed.emit()

@@ -90,6 +90,8 @@ func _test_control() -> void:
 	_check(not _decode(roster).is_empty(), "last alternate colour is accepted in the roster")
 	row[2] += 1
 	_check(_decode(roster).is_empty(), "an unknown appearance is rejected")
+	var compatible := Codec.decode_control(Codec.encode_control(roster), true)
+	_check(not compatible.is_empty() and compatible.p[0][2] == 0, "live roster uses a known animal for future appearances")
 	row[2] = 5
 	for wrong: Variant in ["19", true, -1, 20, 0.5, null]:
 		row[1] = wrong

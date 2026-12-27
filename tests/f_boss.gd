@@ -37,12 +37,24 @@ func _ready() -> void:
 	Game.start_level()
 	_check_warnings()
 	await _start_fight()
+	Game.room_active = true
+	Game.set_paused(true)
+	var age: float = _boss._age
+	await _ticks(3)
+	_check(_boss._age == age, "forest fight waits during a room pause")
+	Game.set_paused(false)
+	Game.room_active = false
 	await _wrong_moment()
 	await _contact()
 	await _hazards()
 	await _walls()
 	await _death()
 	await _win()
+	Game.room_active = true
+	_boss.hit(_p, &"dive")
+	await _ticks(3)
+	_check(_boss.hits == Boss.HEALTH and not _level.get_node("Exit").closed, "room win stays local and final")
+	Game.room_active = false
 	Game.save = saved
 	Game._save()
 	print("RESULT boss: ", "ok" if _fails == 0 else "%d FAILED" % _fails)

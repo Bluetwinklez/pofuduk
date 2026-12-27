@@ -72,6 +72,7 @@ const ALLOWED_KEYS = {
   hello: new Set(['t', 'proto', 'build', 'adj', 'animal', 'wear', 'trail', 'n']),
   create: new Set(['t', 'n', 'place', 'adj', 'animal', 'wear', 'trail']),
   join: new Set(['t', 'n', 'code', 'key', 'adj', 'animal', 'wear', 'trail']),
+  appearance: new Set(['t', 'n', 'animal']),
   place: new Set(['t', 'n', 'place']),
   leave: new Set(['t', 'n']),
   emote: new Set(['t', 'n', 'id']),
@@ -742,6 +743,19 @@ function handleLeave(client, msg) {
   sendJson(client, { t: 'leave', ok: true });
 }
 
+function handleAppearance(client, msg) {
+  const room = rooms.get(client.roomCode);
+  const seat = room?.seats[client.slot];
+  if (!seat || seat.client !== client) return sendError(client, 'not_in_room');
+  if (!hasOnlyKeys(msg, ALLOWED_KEYS.appearance) || !isIntIn(msg.animal, 0, MAX_ANIMAL)) {
+    return sendError(client, 'bad_message');
+  }
+  if (seat.profile.animal === msg.animal) return;
+  seat.profile.animal = msg.animal;
+  client.profile.animal = msg.animal;
+  broadcastJson(room, buildRoomPayload(room), null);
+}
+
 function handleEmote(client, msg) {
   if (client.roomCode === null) return sendError(client, 'not_in_room');
   if (!hasOnlyKeys(msg, ALLOWED_KEYS.emote)) return sendError(client, 'bad_message');
@@ -812,6 +826,7 @@ function handleTextMessage(client, payload) {
     case 'hello': handleHello(client, msg); break;
     case 'create': handleCreate(client, msg); break;
     case 'join': handleJoin(client, msg); break;
+    case 'appearance': handleAppearance(client, msg); break;
     case 'place': handlePlace(client, msg); break;
     case 'leave': handleLeave(client, msg); break;
     case 'emote': handleEmote(client, msg); break;

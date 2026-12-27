@@ -54,7 +54,7 @@ func _run() -> void:
 	Game.room_active = false
 	Game.save = saved
 	Game.apply_language()
-	print("RESULT room_ui: %s" % ("ok" if _fails == 0 else "%d FAIL" % _fails))
+	print("RESULT room_ui: %s" % ("ok" if _fails == 0 else "%d errors" % _fails))
 	get_tree().quit(int(_fails > 0))
 
 
@@ -99,6 +99,12 @@ func _pages(context: String) -> void:
 		and _room.place_chooser.visible, context + " host crown and place chooser")
 	_check(_room.seat_labels[2].text.contains(_room.tr("Bağlanıyor…")), context + " held seat status")
 	_roster(1)
+	for appearance: int in range(6, Codec.MAX_APPEARANCE + 1):
+		_net.room._roster[1][2] = appearance
+		_room.refresh()
+		await get_tree().process_frame
+		_check(_room.seat_pictures[1].animal == appearance and not _room.seat_labels[1].text.is_empty(),
+			context + " seat appearance %d" % appearance)
 	await _page(Room.Page.ROOM, context + " guest")
 	_check(not _room.place_chooser.visible and _room.invite.text == Codec.CODE_CHARS.left(4), context + " guest sees code")
 	_hud.close_overlay()

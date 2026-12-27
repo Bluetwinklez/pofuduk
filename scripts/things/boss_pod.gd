@@ -31,6 +31,8 @@ func progress() -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if not Game.is_playing():
+		return
 	_age += delta
 	var time := _age - wait
 	if time < WARN:

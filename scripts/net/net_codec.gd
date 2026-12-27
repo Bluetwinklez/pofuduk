@@ -18,7 +18,7 @@ const MIN_COORD := -32768.0 / UNITS
 const MAX_COORD := 32767.0 / UNITS
 const CUT := 128
 
-const REQUESTS := ["hello", "create", "join", "place", "leave", "emote", "stomp",
+const REQUESTS := ["hello", "create", "join", "place", "leave", "emote", "stomp", "appearance",
 	"state", "beetles", "unknown"]
 const ERRORS := ["bad_message", "bad_type", "no_hello", "not_in_room", "already_in_room",
 	"not_host", "create_rate_limit", "bad_code", "room_not_found", "version_mismatch",
@@ -78,7 +78,7 @@ static func encode_control(message: Dictionary) -> PackedByteArray:
 	return bytes if bytes.size() <= MAX_BYTES else PackedByteArray()
 
 
-static func decode_control(bytes: PackedByteArray) -> Dictionary:
+static func decode_control(bytes: PackedByteArray, allow_future_appearance := false) -> Dictionary:
 	if bytes.is_empty() or bytes.size() > MAX_BYTES:
 		return {}
 	# All legal field values are ASCII. Reject malformed UTF-8 before asking the engine to decode it.
@@ -101,7 +101,7 @@ static func decode_control(bytes: PackedByteArray) -> Dictionary:
 					and integer(msg.get("proto"), 1, MAX_NUMBER) and valid_build(msg.get("build")):
 				return {"t": kind, "proto": int(msg.proto), "build": msg.build}
 		"room":
-			return _decode_room(msg)
+			return _decode_room(msg, allow_future_appearance)
 		"place":
 			if _only(msg, ["t", "place", "pc", "from"]) and valid_place(msg.get("place")) \
 					and integer(msg.get("pc"), 0, 255) and integer(msg.get("from"), 0, 3):
@@ -139,7 +139,7 @@ static func _host_slot(value: Variant) -> int:
 	return -1 if value == null else int(value)
 
 
-static func _decode_room(msg: Dictionary) -> Dictionary:
+static func _decode_room(msg: Dictionary, allow_future_appearance: bool) -> Dictionary:
 	if not _only(msg, ["t", "code", "place", "host", "pc", "p", "you", "key"]):
 		return {}
 	if not valid_code(msg.get("code")) or not valid_place(msg.get("place")) \
@@ -154,6 +154,9 @@ static func _decode_room(msg: Dictionary) -> Dictionary:
 			return {}
 		var fields := PackedInt32Array()
 		for i: int in ROSTER_MAX.size():
+			if i == 2 and allow_future_appearance and integer(row[i], MAX_APPEARANCE + 1, MAX_NUMBER):
+				fields.append(Names.known_appearance(int(row[i])))
+				continue
 			if not integer(row[i], 0, ROSTER_MAX[i]):
 				return {}
 			fields.append(int(row[i]))

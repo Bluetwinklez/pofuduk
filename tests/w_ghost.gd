@@ -39,6 +39,7 @@ func _ready() -> void:
 		await _test_run()
 		await _test_not_better()
 		await _test_room_best()
+		await _test_arena_ghost()
 		await _test_pause_and_speed()
 		await _test_respawn_and_help()
 		await _test_nowhere_else()
@@ -335,6 +336,58 @@ func _test_room_best() -> void:
 	await _start()
 	_check(is_equal_approx(Game.save.best_time, room_time) and _ghost._shown and _ghost._best.time < solo and
 		_ghost._best.time > room_time, "a faster solo run replaces the ghost while the room record stands")
+
+
+func _test_arena_ghost() -> void:
+	var saved := Game.save.duplicate(true)
+	for level: String in ["snow", "sky"]:
+		Game.save.level = level
+		Game.save.levels[level] = {"best_time": 1.0, "done": true}
+		Game.save.character = "cat"
+		Game.save.coats = {"cat": true}
+		var path := Ghost.path_of(level)
+		await _start()
+		await _frames(3)
+		Game.toggle_coat("cat")
+		Game.set_character("fox")
+		Game.time = 12.0
+		Game.complete_level()
+		var recorded := Ghost.read_file(path)
+		_check(recorded.get("animal") == "cat" and recorded.get("alternate") == true and \
+			Game.level_record(level).best_time == 1.0, level + " records the starting coat on its own route")
+		_ghost.forget()
+		await _start()
+		await _frames(3)
+		_check(_ghost._shown and _ghost._mesh_coat, level + " replays the recorded coat")
+		Game.time = 15.0
+		Game.complete_level()
+		_check(Ghost.read_file(path) == recorded, level + " ignores a slower arena run")
+		Game.brave = true
+		await _start()
+		_check(not _ghost._shown and not _ghost._recording, level + " hides the ghost in brave mode")
+		Game.time = 4.0
+		Game.complete_level()
+		Game.brave = false
+		Game.room_active = true
+		await _start()
+		_check(not _ghost._shown and not _ghost._recording, level + " hides the ghost in a room")
+		Game.time = 3.0
+		Game.complete_level()
+		Game.room_active = false
+		_check(Ghost.read_file(path) == recorded, level + " room and brave runs preserve the arena file")
+		await _start()
+		_ghost._suspend_run()
+		Game.time = 2.0
+		Game.complete_level()
+		_check(Ghost.read_file(path) == recorded, level + " interrupted run leaves the arena file intact")
+		await _start()
+		Game.time = 7.0
+		Game.complete_level()
+		_check(Ghost.read_file(path).get("time") == 7.0, level + " faster solo run replaces the arena file")
+		Ghost._remove(path)
+	await _leave()
+	Game.save = saved
+	_ghost.forget()
 
 
 func _best_run(seconds: float, during := Callable()) -> void:

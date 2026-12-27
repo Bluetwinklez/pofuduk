@@ -28,6 +28,10 @@ static func display(adj: int, animal: int, translate: Callable = Callable()) -> 
 	return first + " " + last
 
 
+static func known_appearance(appearance: int) -> int:
+	return appearance if appearance >= 0 and appearance <= MAX_APPEARANCE else 0
+
+
 static func animal_id(animal: int) -> String:
 	var species := animal_index(animal)
 	return ANIMAL_IDS[species] if species >= 0 else ""

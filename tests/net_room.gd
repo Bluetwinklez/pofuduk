@@ -129,6 +129,9 @@ class StandIn:
 				reply["key"] = _key(slot)
 				pipes[slot].control(reply)
 				_announce(slot)
+			"appearance":
+				profiles[slot][2] = msg.animal
+				_announce()
 			"place":
 				if slot == host:
 					place = msg.place
@@ -242,6 +245,11 @@ func _connect_clients() -> void:
 	var roster := _b.room.roster()
 	_check(_b.room.you == 1 and _b.room.host == 0 and _a.room.remote_online(1) and
 		roster.get(0) == PackedInt32Array([0, 19, 5, 38, 9, 10, 13, 6, 1]), "both clients see the roster")
+	_a.update_appearance(13)
+	_step()
+	_check(_b.room.roster()[0][2] == 13 and _b.room.pc == 0, "coat change reaches the guest without travel")
+	_a.update_appearance(5)
+	_step()
 	_b.emote_received.connect(func(slot: int, id: int) -> void: _events.append(Vector3i(slot, id, -1)))
 	_a.stomp_received.connect(func(slot: int, id: int, pc: int) -> void: _events.append(Vector3i(slot, id, pc)))
 
@@ -542,6 +550,20 @@ func _test_remote() -> void:
 			view.present({"place": Vector3.ZERO, "yaw": 1.0, "pose": pose, "speed": 7.0,
 				"rise": 1.0, "opacity": 1.0, "snap_ms": pose}, 0.016, false)
 			_check(view.visible and view.global_transform.is_finite(), "visible finite pose")
+	for species: int in range(6):
+		view.set_appearance(species)
+		var natural: ArrayMesh = view.mesh
+		view.set_appearance(species + 8)
+		var coated: ArrayMesh = view.mesh
+		_check(natural != coated and natural.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != \
+			coated.surface_get_arrays(0)[Mesh.ARRAY_COLOR], "alternate coat has distinct cached colours")
+	view.set_appearance(0)
+	var chick: ArrayMesh = view.mesh
+	_check(view.set_appearance(99) and view.mesh == chick, "unknown appearance uses the chick")
+	for species: int in [6, 7]:
+		view.set_appearance(species, {"head": "cap", "back": "cape"})
+		_check(view.triangle_cost() in range(1, Remote.MAX_TRIANGLES + 1) and view.mesh.get_surface_count() == 1,
+			"dressed guest fits in one draw")
 	var outfit := ArrayMesh.new()
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

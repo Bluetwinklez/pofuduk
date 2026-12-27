@@ -334,12 +334,14 @@ func _enter(next: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not Game.is_playing():
+		return
 	_age += delta
 	var player := Game.player as CharacterBody3D
 	if player == null or not is_instance_valid(player) or state == State.BEATEN:
 		return
 	if state == State.WAIT:
-		if Game.is_playing() and _flat_to(player).length() < arena_radius - 1.0 and absf(player.global_position.y - center.y) < 4.0:
+		if _flat_to(player).length() < arena_radius - 1.0 and absf(player.global_position.y - center.y) < 4.0:
 			_enter(State.INTRO)
 	else:
 		_run(player, delta)

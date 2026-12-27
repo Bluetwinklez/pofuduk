@@ -104,6 +104,7 @@ var _build := BUILD
 var _proto := PROTOCOL
 var _profile: Dictionary = {}
 var _profile_override := false
+var _sent_appearance := -1
 var _seat_key := ""
 var _pending: Dictionary = {}
 var _pending_n := -1
@@ -182,6 +183,11 @@ func set_profile(adj: int, animal: int, wear: PackedInt32Array, trail: int) -> b
 	_profile = {"adj": adj, "animal": animal, "wear": Array(wear), "trail": trail}
 	_profile_override = true
 	return true
+
+
+func update_appearance(animal: int) -> void:
+	if Codec.integer(animal, 0, Codec.MAX_APPEARANCE):
+		_profile.animal = animal
 
 
 func create_room(place: String) -> bool:
@@ -291,6 +297,7 @@ func _send_entry() -> void:
 		return
 	var msg := _pending.duplicate()
 	msg.merge(_profile)
+	_sent_appearance = _profile.animal
 	_pending_n = _control(msg)
 	if _pending_n < 0:
 		_disconnected(-1)
@@ -345,7 +352,7 @@ func tick(now_ms: int) -> void:
 		if bytes.size() > Codec.MAX_BYTES:
 			continue
 		if packet.text:
-			var msg := Codec.decode_control(bytes)
+			var msg := Codec.decode_control(bytes, true)
 			if not msg.is_empty():
 				_receive_control(msg)
 		elif state == State.IN_ROOM:
@@ -375,6 +382,11 @@ func _send_room_updates() -> void:
 	if _probe_ms < 0 and now - _heard_ms >= PROBE_MS:
 		_probe_ms = now
 		_hello()
+	if _profile.animal != _sent_appearance:
+		if _control({"t": "appearance", "animal": _profile.animal}) < 0:
+			_disconnected(-1)
+			return
+		_sent_appearance = _profile.animal
 	if not _local.is_empty() and now >= _next_player:
 		_send_player()
 	if is_host() and now >= _next_beetles and not _local_beetles.is_empty():

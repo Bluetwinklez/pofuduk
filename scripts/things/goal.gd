@@ -70,6 +70,10 @@ func _on_body_entered(body: Node3D) -> void:
 	if not Game.is_playing():
 		_paused_entry = Game.room_active and Game.state == Game.State.PAUSED and body == Game.player
 		return
+	_finish()
+
+
+func _finish() -> void:
 	Sfx.play(&"win")
 	Haptics.tap(&"goal")
 	Fx.goal(self, global_position + Vector3.UP * 1.5)

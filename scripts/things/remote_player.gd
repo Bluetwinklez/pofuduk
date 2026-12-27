@@ -31,12 +31,9 @@ func _init() -> void:
 
 
 ## Optional locally baked outfit geometry is in animal coordinates, including its fit.
-## Returns false if it had to fall back to the plain animal.
+## Returns false if an extra mesh did not fit. Unknown appearances use the chick.
 ## A four-slot dictionary uses the same fitted visuals as a local ghost.
 func set_appearance(animal: int, outfit: Variant = null) -> bool:
-	var id := Names.animal_id(animal)
-	if id.is_empty():
-		return false
 	var wear: Dictionary = outfit if outfit is Dictionary else {}
 	while not prepare_step(animal, wear):
 		pass
@@ -56,8 +53,10 @@ func set_appearance(animal: int, outfit: Variant = null) -> bool:
 ## One slice of the work for a new outfit, so that no frame has all of it: first the pieces of
 ## the animal, then one try of the simplification per call. True when the mesh is there.
 func prepare_step(animal: int, wear: Dictionary) -> bool:
+	animal = Names.known_appearance(animal)
 	var id := Names.animal_id(animal)
-	var key := id
+	var alternate := animal >= Names.FIRST_COAT
+	var key := str(animal)
 	for slot: String in Game.WEAR_SLOTS:
 		key += "|" + str(wear.get(slot, ""))
 	if not _outfits.has(key):
@@ -67,10 +66,10 @@ func prepare_step(animal: int, wear: Dictionary) -> bool:
 			_warmed += 1
 			var piece := str(wear.get(slot, ""))
 			if slot.is_empty() or not piece.is_empty():
-				PlayerModel.build(id, {} if slot.is_empty() else {slot: piece}, "", false, false).free()
+				PlayerModel.build(id, {} if slot.is_empty() else {slot: piece}, "", false, false, alternate).free()
 				return false
 		if _parts.is_empty():
-			_parts = Ghost._parts_of(id, wear, true)
+			_parts = Ghost._parts_of(id, wear, true, alternate)
 			_cell = Ghost.CELLS.get(id, 0.14)
 			return false
 		var made: Array = Ghost._simplified(_parts, _cell)

@@ -68,6 +68,7 @@ var _material := ShaderMaterial.new()
 var _strength := 0.0
 # The run that is recorded. _clock is the level clock of the last frame.
 var _recording := false
+var _solo_run := false
 var _clock := 0.0
 var _origin := Vector3.ZERO
 var _data := PackedByteArray()
@@ -108,10 +109,10 @@ func _on_state_changed(state: int) -> void:
 
 
 func _begin() -> void:
-	_recording = false
-	_shown = false
+	_suspend_run()
 	if Game.room_active or Game.brave or Game.in_hub or not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
 		return
+	_solo_run = true
 	# Only the real player has moves to record.
 	_recording = "move" in Game.player
 	_recorded_wear = Game.worn()
@@ -132,16 +133,21 @@ func _begin() -> void:
 	_shown = _find_best(Game.level_id())
 
 
+func _suspend_run() -> void:
+	_solo_run = false
+	_recording = false
+	_shown = false
+	visible = false
+
+
 func _process(_delta: float) -> void:
-	if Game.room_active:
-		_recording = false
-		_shown = false
-		visible = false
+	if Game.room_active or Game.brave or Game.in_hub:
+		_suspend_run()
 		return
-	if not Game.brave and Game.state == Game.State.PAUSED and visible and Game.setting("ghost") and is_instance_valid(Game.player):
+	if Game.state == Game.State.PAUSED and visible and Game.setting("ghost") and is_instance_valid(Game.player):
 		return  # it stands still, like everything else
 	# While a level restarts, the old player is out of the tree for a moment.
-	var playing: bool = Game.is_playing() and not Game.brave and not Game.in_hub and is_instance_valid(Game.player) and Game.player.is_inside_tree()
+	var playing: bool = Game.is_playing() and is_instance_valid(Game.player) and Game.player.is_inside_tree()
 	if not playing:
 		visible = false
 		return
@@ -205,16 +211,25 @@ static func _pose_of(player: Node3D) -> int:
 
 func _on_level_completed(stats: Dictionary) -> void:
 	var level: String = Game.level_id()
-	if Game.room_active or stats.get("brave", false):
+	if not _solo_run or Game.room_active or Game.brave or stats.get("brave", false):
+		_suspend_run()
 		return
+	_solo_run = false
 	if level in BOSS_ROUTES:
-		if not _recording or (_best_level == level and not _best.is_empty() and _best.time <= float(stats.time)):
+		# The arena file is the clock for this route, even when an older route was faster.
+		if not _recording or (_find_best(level) and _best.time <= float(stats.time)):
+			_recording = false
 			return
-	elif not stats.get("new_ghost", stats.new_best):
+	elif not stats.get("new_ghost", stats.get("new_best", false)):
+		_recording = false
 		return
-	if _recording and is_instance_valid(Game.player):
+	if _recording and is_instance_valid(Game.player) and Game.player.is_inside_tree():
 		var place: Transform3D = Game.player.global_transform
 		_add_sample(place.origin, place.basis.get_euler().y, _pose_of(Game.player))
+	else:
+		_recording = false
+	if level in BOSS_ROUTES and not _recording:
+		return
 	_best = {}
 	_best_level = level
 	if _recording and _count(_data) >= 2:
@@ -243,9 +258,7 @@ static func path_of(level: String) -> String:
 ## Removes the recordings of all levels. For Game.erase_save_files().
 func erase_files() -> void:
 	forget()
-	_shown = false
-	_recording = false
-	visible = false
+	_suspend_run()
 	var start: String = path_of("").trim_suffix(".bin")
 	for file in DirAccess.get_files_at(start.get_base_dir()):
 		if file.begins_with(start.get_file()):
@@ -513,9 +526,9 @@ static func mesh_of(animal: String, wear: Dictionary = {}, colored_limit: int = 
 
 
 ## The pieces of a dressed animal as plain arrays, the input of _simplified().
-static func _parts_of(animal: String, wear: Dictionary, colored: bool) -> Array[Array]:
+static func _parts_of(animal: String, wear: Dictionary, colored: bool, alternate := false) -> Array[Array]:
 	var dressed: bool = wear.values().any(func(id: Variant) -> bool: return id is String and not id.is_empty())
-	var model: Node3D = PlayerModel.build(animal, wear, "", false, false)
+	var model: Node3D = PlayerModel.build(animal, wear, "", false, false, alternate)
 	var parts: Array[Array] = []
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if part.mesh == null or part.name == &"Lids" or (dressed and not part.visible):

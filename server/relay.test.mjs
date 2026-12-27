@@ -210,6 +210,23 @@ test('create, join and roster', async (t) => {
   assert.deepEqual(seen.p[1], [1, 0, 5, 0, 0, 0, 0, 0, 1]);
 });
 
+test('appearance changes only the sender and preserves the place', async (t) => {
+  const r = await relay(t);
+  const a = await client(t, r);
+  const b = await client(t, r);
+  const made = await a.ask({ t: 'create', place: 'cave', animal: 6 });
+  await b.ask({ t: 'join', code: made.code, animal: 1, wear: [1, 2, 3, 4] });
+  await a.next();
+  assert.deepEqual(await b.ask({ t: 'appearance', animal: 14 }), errorOf('bad_message', 'appearance'));
+  assert.deepEqual(await b.ask({ t: 'appearance', animal: 9, s: 0 }), errorOf('bad_message', 'appearance'));
+  const changed = await b.ask({ t: 'appearance', animal: 9 });
+  assert.deepEqual(await a.next(), changed);
+  assert.equal(changed.pc, 0);
+  assert.equal(changed.place, 'cave');
+  assert.equal(changed.key, undefined);
+  assert.deepEqual(changed.p, [[0, 0, 6, 0, 0, 0, 0, 0, 1], [1, 0, 9, 1, 2, 3, 4, 0, 1]]);
+});
+
 test('wrong code, full room, version mismatch, wrong state', async (t) => {
   const r = await relay(t, { maxConnPerAddr: 20, maxJoinPerMin: 50 });
   const { code, clients } = await makeRoom(t, r, 3);

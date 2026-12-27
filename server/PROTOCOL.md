@@ -216,6 +216,12 @@ Each entry in `p` is a compact 9-element integer array to keep even a full 4-pla
 | `7` | `trail` | int `0..63` (`0` = none) |
 | `8` | `online` | `1` (connected) or `0` (disconnected, seat held) |
 
+### 4.4a `appearance`
+
+A seated client may send `{"t":"appearance","animal":9}` with an optional request number.
+The relay validates the index as for join, updates only that seat and broadcasts a public
+room snapshot to everyone on change. The place counter and other profile fields stay intact.
+
 ### 4.5 `place`
 
 **Client -> Server** (host only):

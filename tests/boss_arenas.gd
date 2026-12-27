@@ -55,6 +55,17 @@ func _ready() -> void:
 	_check(not Prize.has("sky"), "a brave win leaves the normal prize available")
 	await _visit("sky", SkyLevel, SkyLevel.Arena.PORCH)
 	await _win(SkyBoss.State.TIRED, true)
+	Game.save.bosses = {}
+	Game.room_active = true
+	await _visit("snow", SnowLevel, SnowLevel.Arena.PORCH)
+	await _win(SnowBoss.State.DIZZY, true)
+	await _visit("snow", SnowLevel, SnowLevel.Arena.PORCH)
+	await _win(SnowBoss.State.DIZZY, false)
+	await _visit("sky", SkyLevel, SkyLevel.Arena.PORCH)
+	await _win(SkyBoss.State.TIRED, true)
+	await _visit("sky", SkyLevel, SkyLevel.Arena.PORCH)
+	await _win(SkyBoss.State.TIRED, false)
+	Game.room_active = false
 	_check(Code.validate({"bosses": Game.save.bosses}).get("bosses") == Game.save.bosses, "portable progress preserves both rewards")
 	_check(Code.validate({"bank": 12}).get("bosses") == {}, "portable progress predating bosses still loads")
 	var ghost := Ghost.new()
@@ -176,6 +187,16 @@ func _check_dodge(attack: Callable, ground: Vector3) -> void:
 func _win(vulnerable: int, pays: bool) -> void:
 	_boss.reset()
 	var bank: int = Game.bank()
+	if Game.room_active:
+		var guest := preload("res://scripts/things/remote_player.gd").new()
+		_level.add_child(guest)
+		guest.global_position = _boss.center
+		_boss._enter(vulnerable)
+		_p.position = _boss.global_position + Vector3.UP * 0.5  # the cloud is only hit from above
+		_boss.hit(_p, &"dive")
+		guest.free()
+		_check(_boss.hits == 1 and not _level.get_node(^"GoalLock").opened, "guest leaving keeps local fight and lock")
+		_boss.reset()
 	for i in BossBase.HEALTH:
 		_boss._enter(vulnerable)
 		_p.position = _boss.global_position + Vector3.UP * 0.5

@@ -28,10 +28,21 @@ func _ready() -> void:
 	client.state_changed.connect(_state_changed)
 	client.place_changed.connect(_place_changed)
 	client.error_received.connect(_error)
+	Game.character_changed.connect(_character_changed)
+
+
+func _appearance() -> int:
+	var id: String = Game.character_id()
+	return Names.appearance_of(id, Game.has_coat(id))
+
+
+func _character_changed(_id: String) -> void:
+	if Game.room_active or client.state in [NetClient.State.CONNECTING, NetClient.State.HANDSHAKE, NetClient.State.ENTERING]:
+		client.update_appearance(_appearance())
 
 
 func enter(code: String = "") -> bool:
-	var animal := Names.ANIMAL_IDS.find(Game.character_id())
+	var animal := _appearance()
 	var wear := PackedInt32Array()
 	for slot: String in Game.WEAR_SLOTS:
 		wear.append(Game.wear_number(slot, Game.wear_id(slot)))
@@ -71,6 +82,7 @@ func leave() -> void:
 func _state_changed(next: int) -> void:
 	Game.room_active = not client.room.code.is_empty() and next != NetClient.State.LEAVING
 	if next == NetClient.State.IN_ROOM:
+		Game.ghost._suspend_run()
 		Game.brave = false
 		get_tree().paused = false
 		_set_status("")

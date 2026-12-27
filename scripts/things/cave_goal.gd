@@ -23,8 +23,8 @@ func _process(_delta: float) -> void:
 	pass
 
 
-func _on_body_entered(_body: Node3D) -> void:
-	if Game.is_playing() and Game.friends_rescued >= Game.friends_needed:
+func _finish() -> void:
+	if Game.friends_rescued >= Game.friends_needed:
 		Sfx.play(&"win")
 		Haptics.tap(&"goal")
 		Game.complete_level()
