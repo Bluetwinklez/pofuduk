@@ -62,10 +62,14 @@ func clear() -> void:
 	_beetles.clear()
 
 
+static func supports_place(name: String) -> bool:
+	return Codec.valid_place(name) and (name == Game.HUB.id or Game._level_exists(name))
+
+
 ## Control dictionaries entering this class have been checked by the codec.
 func accept_roster(msg: Dictionary, slot: int, new_seat: bool) -> bool:
 	var next: Dictionary[int, PackedInt32Array] = msg.p
-	if not next.has(slot) or next[slot][8] != 1:
+	if not supports_place(msg.place) or not next.has(slot) or next[slot][8] != 1:
 		return false
 	if not new_seat and (msg.code != code or msg.pc != pc or msg.place != place or slot != you):
 		return false
@@ -85,9 +89,13 @@ func accept_roster(msg: Dictionary, slot: int, new_seat: bool) -> bool:
 	return true
 
 
+func next_place(msg: Dictionary) -> bool:
+	return msg["from"] == host and _roster.has(host) and _roster[host][8] == 1 \
+		and msg.pc == ((pc + 1) & 255)
+
+
 func accept_place(msg: Dictionary) -> bool:
-	if msg["from"] != host or not _roster.has(host) or _roster[host][8] != 1 \
-			or msg.pc != ((pc + 1) & 255):
+	if not next_place(msg) or not supports_place(msg.place):
 		return false
 	place = msg.place
 	pc = msg.pc
@@ -133,6 +141,18 @@ func _accept_player(sample: Dictionary) -> void:
 	track.samples.append(sample)
 	if track.samples.size() > MAX_SAMPLES:
 		track.samples.pop_front()
+
+
+## Use the newest raw contact, ahead of the rendering buffer. Never infer a fall across a cut.
+func contact_sample(slot: int) -> Dictionary:
+	var track: Track = _tracks.get(slot)
+	if not remote_online(slot) or track == null or track.samples.is_empty() or clock_ms - track.arrival > 250:
+		return {}
+	var last: Dictionary = track.samples[-1]
+	var previous: Dictionary = last
+	if track.samples.size() > 1:
+		previous = track.samples[-2]
+	return _view(previous, last, 1.0, 1.0, track.cut_at)
 
 
 ## A new dictionary each call: place, yaw, pose, speed, rise, opacity and a snap marker.

@@ -70,7 +70,7 @@ async function connect(t, r) {
     },
     closeCode: () => closed.next('close'),
     async hello(extra) {
-      const reply = await c.ask({ t: 'hello', proto: 1, build: '15.0.0', ...extra });
+      const reply = await c.ask({ t: 'hello', proto: 2, build: '15.0.0', ...extra });
       assert.equal(reply.ok, true);
       return c;
     },
@@ -222,13 +222,33 @@ test('wrong code, full room, version mismatch, wrong state', async (t) => {
   assert.deepEqual(await late.ask({ t: 'join', code, key: null }), errorOf('bad_key', 'join'));
   const old = await client(t, r, { build: '14.9.0' });
   assert.deepEqual(await old.ask({ t: 'join', code }), errorOf('version_mismatch', 'join'));
-  await old.hello({ build: '15.0.0', proto: 2 });
+  await old.hello({ build: '15.0.0', proto: 1 });
   assert.deepEqual(await old.ask({ t: 'join', code }), errorOf('version_mismatch', 'join'));
   const silent = await connect(t, r);
   assert.deepEqual(await silent.ask({ t: 'create', place: 'hub' }), errorOf('no_hello', 'create'));
   assert.deepEqual(await late.ask({ t: 'leave' }), errorOf('not_in_room', 'leave'));
   assert.deepEqual(await late.ask(playerState(0, 1)), errorOf('not_in_room', 'state'));
   assert.deepEqual(await clients[0].ask({ t: 'create', place: 'hub' }), errorOf('already_in_room', 'create'));
+});
+
+test('same-place restart rejects old requests and decisions, then allows a new defeat', async (t) => {
+  const r = await relay(t);
+  const { clients: [host, guest] } = await makeRoom(t, r);
+  const hit = { t: 'stomp', id: 3, place: 'hub', pc: 0 };
+  host.send({ ...hit, winner: 0 });
+  assert.deepEqual(await guest.next(), { ...hit, s: 0, winner: 0 });
+  host.send({ t: 'place', place: 'hub' });
+  for (const player of [host, guest]) assert.equal((await player.next()).pc, 1);
+  guest.send({ ...hit, id: 4 });
+  host.send({ ...hit, id: 4, winner: 0 });
+  await guest.nothingPending();
+  await host.nothingPending();
+  await guest.nothingPending();
+  const current = { ...hit, pc: 1 };
+  guest.send(current);
+  assert.deepEqual(await host.next(), { ...current, s: 1 });
+  host.send({ ...current, winner: 1 });
+  assert.deepEqual(await guest.next(), { ...current, s: 0, winner: 1 });
 });
 
 test('state, beetles, emote, stomp and place', async (t) => {
@@ -249,10 +269,18 @@ test('state, beetles, emote, stomp and place', async (t) => {
   b.send({ t: 'emote', id: 3 });
   assert.deepEqual(await a.next(), { t: 'emote', s: 1, id: 3 });
   assert.deepEqual(await c.next(), { t: 'emote', s: 1, id: 3 });
-  c.send({ t: 'stomp', id: 5, place: 'hub' });
-  assert.deepEqual(await a.next(), { t: 'stomp', s: 2, id: 5, place: 'hub' });
-  assert.deepEqual(await b.next(), { t: 'stomp', s: 2, id: 5, place: 'hub' });
-  c.send({ t: 'stomp', id: 5, place: 'snow' }); // stale
+  const request = { t: 'stomp', id: 5, place: 'hub', pc: 0 };
+  c.send(request);
+  assert.deepEqual(await a.next(), { ...request, s: 2 });
+  await b.nothingPending();
+  assert.deepEqual(await c.ask({ ...request, winner: 2 }), errorOf('not_host', 'stomp'));
+  const decision = { ...request, winner: 2 };
+  a.send(decision);
+  for (const guest of [b, c]) assert.deepEqual(await guest.next(), { ...decision, s: 0 });
+  a.send({ ...decision, winner: 0 }); // already decided
+  await a.nothingPending();
+  await b.nothingPending();
+  c.send({ ...request, id: 6, place: 'snow' }); // stale
   await c.nothingPending();
   await a.nothingPending();
 
@@ -272,7 +300,10 @@ test('state, beetles, emote, stomp and place', async (t) => {
   for (const [bad, re] of [
     [{ t: 'emote', id: 8 }, 'emote'],
     [{ t: 'emote', id: 1, s: 0 }, 'emote'],
-    [{ t: 'stomp', id: 256 }, 'stomp'],
+    [{ ...request, id: 256 }, 'stomp'],
+    [{ t: 'stomp', id: 1, place: 'hub' }, 'stomp'],
+    [{ ...request, pc: 256 }, 'stomp'],
+    [{ ...request, pc: 0.5 }, 'stomp'],
     [{ t: 'stomp', id: 1, s: 0 }, 'stomp'],
     [Buffer.from([1, 0, 0]), 'state'],
     [Buffer.from([2, 1]), 'beetles'],

@@ -54,6 +54,7 @@ var _rig: Node3D
 var _picture: TitleScene
 var _hud: HudScript
 var _perf: Node
+var _room_world: Node
 ## What is still to do, in order, and how many of these must be done before anything is played.
 var _steps: Array[Callable] = []
 var _needed := 0
@@ -130,6 +131,7 @@ func _ready() -> void:
 	if not title:
 		Game.start_level()
 		_rig.call(&"play_intro", _level)
+	_attach_room_world(Game.HUB.id if village else Game.level_id())
 	Game.boot_main_end(title)
 
 
@@ -209,6 +211,7 @@ func _stage_world() -> void:
 	# Hides the village and takes the screen back from the new camera.
 	_picture.set_shown(_picture.visible)
 	_hud.world_ready()
+	_attach_room_world(Game.HUB.id)
 	_puff()
 	Game.apply_settings()
 
@@ -436,6 +439,19 @@ func _prepare_saved_level() -> void:
 	_add_extras(_level, _hud)
 	Game.apply_settings()
 	_perf.refresh_world_warm_up()
+	_attach_room_world(Game.level_id())
+
+
+func _attach_room_world(place: String) -> void:
+	if Game.room_flow == null or not is_instance_valid(_player):
+		return
+	if is_instance_valid(_room_world):
+		_room_world.free()
+	Game.room_flow.world_ready(place)
+	_room_world = load("res://scripts/net/room_world.gd").new()
+	_room_world.level = _level
+	_room_world.player = _player
+	add_child(_room_world)
 
 
 ## The screen parts of the challenges and the compass. After the HUD, so they see a touch first.

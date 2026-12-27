@@ -142,7 +142,7 @@ static func validate(data: Variant) -> Dictionary:
 	var treasures := 0
 	for id: String in out.levels:
 		var one: Variant = out.levels[id]
-		if not _keys(one, ["best_time", "best_friends", "medal", "done", "stars", "treasures"]):
+		if not _keys(one, ["best_time", "ghost_time", "best_friends", "medal", "done", "stars", "treasures"]):
 			return {}
 		if not one.get("done", false) is bool or not _number(one.get("best_time", 0), 0, MAX_TIME):
 			return {}
@@ -154,6 +154,11 @@ static func validate(data: Variant) -> Dictionary:
 				one[key] = int(one[key])
 		if one.has("best_time"):
 			one.best_time = float(one.best_time)
+		if one.has("ghost_time"):
+			if not _number(one.ghost_time, 0.0, MAX_TIME) \
+					or (one.ghost_time != 0 and one.ghost_time < one.get("best_time", 0.0)):
+				return {}
+			one.ghost_time = float(one.ghost_time)
 		var bits := int(one.get("treasures", 0))
 		treasures += (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1)
 	for entry in Game.LEVELS:

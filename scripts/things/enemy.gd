@@ -36,6 +36,10 @@ const GRAVITY := 25.0
 const ACTIVE_DISTANCE := 45.0
 
 enum State { WALK, PAUSE, NOTICE }
+const ROOM_DEFEATED := 1
+const ROOM_NOTICING := 2
+const ROOM_HOP := 4
+const ROOM_MOVING := 8
 
 static var _meshes := {}
 
@@ -66,6 +70,14 @@ var _pause := 0.0
 var _walk := 0.0
 var _look: MeshInstance3D
 var _touching: Node3D
+var room_stomp: Callable
+var _room_puppet := false
+var _room_target := Vector3.ZERO
+var _room_move := false
+var _room_positioned := false
+var _room_local_defeat := false
+var _prediction_until := 0
+var _room_hop_flag := false
 
 
 ## Call before adding to the tree.
@@ -148,12 +160,15 @@ static func beetle_mesh(with_spikes: bool) -> ArrayMesh:
 
 
 func _physics_process(delta: float) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
 	if is_instance_valid(_touching):
 		_check_touch(_touching)
 		if defeated:
 			return
+	if _room_puppet:
+		_move_puppet(delta)
+		return
 	if is_instance_valid(Game.player) and Game.player.global_position.distance_squared_to(global_position) > ACTIVE_DISTANCE * ACTIVE_DISTANCE:
 		return
 	_patrol(delta)
@@ -310,10 +325,11 @@ func _start_hop(seconds: float, height: float) -> void:
 ## Looks only: waddle while walking, breathing and looking round while resting, a hop now and then.
 func _animate(delta: float, speed: float) -> void:
 	_walk += delta * speed * 6.5
-	_next_hop -= delta
-	if _next_hop <= 0.0:
-		_next_hop = _rng.randf_range(4.0, 7.0)
-		_start_hop(PLAY_HOP, 0.22)
+	if not _room_puppet:
+		_next_hop -= delta
+		if _next_hop <= 0.0:
+			_next_hop = _rng.randf_range(4.0, 7.0)
+			_start_hop(PLAY_HOP, 0.22)
 	var moving := speed > 0.0
 	var calm := 0.4 if Calm.reduced() else 1.0
 	var blend := 1.0 - exp(-10.0 * delta)
@@ -359,20 +375,20 @@ func _on_touch_exited(body: Node3D) -> void:
 
 ## Checked on entry and on every tick while the player stays inside the zone.
 func _check_touch(player: Node3D) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
 	var from_above: bool = player.velocity.y < -0.5 and player.global_position.y > global_position.y + HEIGHT * 0.5
 	if player.is_pounding():
 		# On a spiky beetle the landing shockwave does the work.
 		if not spiky:
-			player.bounce()
 			_defeat()
+			player.bounce()
 	elif player.is_rolling() or player.get(&"attack_hit") == 3:
 		# The third hit hops: a touch before it lands must not hurt the one who strikes.
 		_defeat()
 	elif from_above and not spiky:
-		player.bounce()
 		_defeat()
+		player.bounce()
 	else:
 		player.take_hit(global_position)
 
@@ -382,8 +398,18 @@ func hit(from: Node3D, kind: StringName) -> void:
 
 
 func _defeat(slam := false) -> void:
-	if defeated:
+	if defeated or _prediction_until > 0:
 		return
+	var keep := bool(room_stomp.call()) if room_stomp.is_valid() else false
+	if keep and not Game.net.is_host():
+		# Give immediate feedback while the host checks the contact. No loot yet.
+		_prediction_until = Time.get_ticks_msec() + 1250
+		collision_layer = 0
+		_look.hide()
+		Sfx.play(&"enemy")
+		Fx.defeat(self, global_position + Vector3.UP * 0.4)
+		return
+	_room_local_defeat = keep
 	defeated = true
 	_touching = null
 	_look.rotation = Vector3.ZERO
@@ -400,4 +426,125 @@ func _defeat(slam := false) -> void:
 	tween.tween_property(_look, "scale", Vector3(1.4, 0.15, 1.4), 0.1)
 	tween.tween_interval(0.2)
 	tween.tween_property(_look, "scale", Vector3.ONE * 0.05, 0.12)
-	tween.tween_callback(queue_free)
+	tween.tween_callback(_finish_defeat if keep else queue_free)
+
+
+func _finish_defeat() -> void:
+	if _room_local_defeat:
+		_look.hide()
+	else:
+		queue_free()
+
+
+func room_record(id: int) -> Dictionary:
+	var flags := ROOM_DEFEATED if defeated else 0
+	if not defeated:
+		if state == State.NOTICE:
+			flags |= ROOM_NOTICING
+		if _hop > 0.0:
+			flags |= ROOM_HOP
+		if Vector2(velocity.x, velocity.z).length_squared() > 0.05:
+			flags |= ROOM_MOVING
+	return {"id": id, "state": flags, "xz": Vector2(global_position.x, global_position.z)}
+
+
+func apply_room_record(record: Dictionary) -> void:
+	_room_puppet = true
+	if _prediction_until > 0 and Time.get_ticks_msec() >= _prediction_until:
+		_cancel_prediction()
+	if record.is_empty() or defeated:
+		return
+	var flags: int = record.state
+	if flags & ROOM_DEFEATED:
+		room_defeat()
+		return
+	var xz: Vector2 = record.xz
+	var target := Vector3(xz.x, global_position.y, xz.y)
+	if not _room_positioned or target != Vector3(_room_target.x, global_position.y, _room_target.z):
+		var ray := PhysicsRayQueryParameters3D.create(
+			Vector3(xz.x, _high() + 2.0, xz.y), Vector3(xz.x, _low() - 2.0, xz.y), Game.WORLD)
+		var floor_hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not floor_hit.is_empty():
+			target.y = (floor_hit.position as Vector3).y
+		_room_target = target
+		if not _room_positioned:
+			global_position = target
+			reset_physics_interpolation()
+			_room_positioned = true
+	_room_move = bool(flags & ROOM_MOVING)
+	state = State.NOTICE if flags & ROOM_NOTICING else (State.WALK if _room_move else State.PAUSE)
+	var hopping := bool(flags & ROOM_HOP)
+	if hopping and not _room_hop_flag:
+		_start_hop(PLAY_HOP, 0.22)
+	_room_hop_flag = hopping
+
+
+func _move_puppet(delta: float) -> void:
+	if not _room_positioned:
+		return
+	var to := _room_target - global_position
+	global_position = global_position.lerp(_room_target, 1.0 - exp(-12.0 * delta))
+	if to.length_squared() > 0.0025:
+		_face(to, delta)
+	_clock += delta
+	_animate(delta, ROAM_SPEED if _room_move else 0.0)
+
+
+func take_room_authority(record: Dictionary) -> void:
+	_cancel_prediction()
+	if not record.is_empty() and not _room_positioned:
+		apply_room_record(record)
+	if _room_puppet and not defeated:
+		var at := global_position
+		var last_state := state
+		_start()
+		place(at, rotation.y, last_state)
+	_room_puppet = false
+	_room_positioned = false
+
+
+func room_defeat() -> void:
+	_prediction_until = 0
+	if defeated:
+		return
+	defeated = true
+	_touching = null
+	collision_layer = 0
+	_look.hide()
+
+
+func confirm_room_defeat(reward: bool) -> void:
+	room_defeat()
+	if reward and not _room_local_defeat:
+		_room_local_defeat = true
+		CoinLoot.drop(get_parent(), global_position + Vector3.UP * 0.6, 1)
+
+
+func _cancel_prediction() -> void:
+	if _prediction_until > 0:
+		_prediction_until = 0
+		collision_layer = Game.ENEMY
+		_look.show()
+
+
+func suspend_room_beetle() -> void:
+	if _room_puppet:
+		take_room_authority({})
+
+
+func leave_room_beetle(owned_defeat: bool) -> void:
+	_cancel_prediction()
+	room_stomp = Callable()
+	_room_puppet = false
+	_room_positioned = false
+	if owned_defeat:
+		_room_local_defeat = false
+		queue_free()
+		return
+	if defeated:
+		defeated = false
+		collision_layer = Game.ENEMY
+		_look.show()
+	if not _started:
+		_start()
+	place(global_position, rotation.y)

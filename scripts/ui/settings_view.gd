@@ -43,6 +43,7 @@ var actions: Dictionary = {}
 var _hud: CanvasLayer
 var _more: Control  ## arrow at the lower edge while there is more below
 var _note_key := ""
+var _room_name: Button
 
 
 func build(hud: CanvasLayer, column: VBoxContainer) -> void:
@@ -160,7 +161,21 @@ func explain(key: String) -> void:
 	note.text = Rows.NOTES[key]
 
 
+func _add_room_group(grid: GridContainer) -> void:
+	var title: Label = _hud._heading(grid, "Birlikte", 30)
+	title.custom_minimum_size = ROW
+	_room_name = _hud._button(grid, "", ROW, Game.reroll_room_name)
+	_room_name.add_theme_font_size_override("font_size", 25)
+	_room_name.icon = Atlas.piece(&"restart")
+	_room_name.add_theme_constant_override("icon_max_width", 34)
+	_room_name.focus_entered.connect(explain.bind("room_name"))
+	_room_name.button_down.connect(explain.bind("room_name"))
+
+
 func _row(grid: GridContainer, key: String) -> void:
+	if key == "room_name":
+		_add_room_group(grid)
+		return
 	var row: Control
 	if Rows.TOGGLES.has(key):
 		row = _switch(grid, key)
@@ -287,6 +302,8 @@ func _centre(tab: Button) -> void:
 
 ## Every control shows the value of its setting.
 func refresh() -> void:
+	if is_instance_valid(_room_name):
+		_room_name.text = _room_name.tr("Yeni ad: %s") % Game.room_display_name()
 	for tab in tabs:
 		_centre(tab)
 	for key: String in bars:

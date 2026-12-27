@@ -34,6 +34,7 @@ var _look: MeshInstance3D
 var _sparkles: CPUParticles3D
 var _hum: AudioStreamPlayer
 var _taken := false
+var _paused_entry := false
 var _age := 0.0
 
 static var _hum_stream: AudioStreamWAV
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_hum.stream = _hum_sound()
 	add_child(_hum)
 	body_entered.connect(_on_body_entered)
+	Game.state_changed.connect(_on_state_changed)
 
 
 func _process(delta: float) -> void:
@@ -104,7 +106,18 @@ func _notice() -> void:
 		_hum.playing = heard
 
 
-func _on_body_entered(_body: Node3D) -> void:
+func _on_state_changed(state: int) -> void:
+	if not _paused_entry or state == Game.State.PAUSED:
+		return
+	_paused_entry = false
+	if state == Game.State.PLAYING and is_instance_valid(Game.player) and overlaps_body(Game.player):
+		_on_body_entered(Game.player)
+
+
+func _on_body_entered(body: Node3D) -> void:
+	if Game.room_active and Game.state == Game.State.PAUSED and body == Game.player:
+		_paused_entry = true
+		return
 	if _taken or not Game.is_playing() or not Game.collect_treasure(index):
 		return
 	_taken = true

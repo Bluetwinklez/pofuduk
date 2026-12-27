@@ -7,7 +7,7 @@ const Names := preload("res://scripts/net/net_names.gd")
 const Ghost := preload("res://scripts/things/ghost.gd")
 
 const DEFAULT_RELAY := ""
-const PROTOCOL := 1
+const PROTOCOL := 2
 const BUILD := "15.0.0"
 const PLAYER_MS := 100
 const BEETLES_MS := 250
@@ -149,11 +149,11 @@ func configure(address: String, build: String = BUILD, transport: Transport = nu
 	_address = address
 	_build = build
 	_proto = proto
-	if _profile.is_empty():
-		var pick := Names.roll()
-		_profile = {"adj": pick.x, "animal": pick.y, "wear": [0, 0, 0, 0], "trail": 0}
 	var usable := (address.begins_with("ws://") or address.begins_with("wss://")) \
 		and Codec.valid_build(build) and Codec.integer(proto, 1, Codec.MAX_NUMBER)
+	if usable and _profile.is_empty():
+		var pick := Names.roll()
+		_profile = {"adj": pick.x, "animal": pick.y, "wear": [0, 0, 0, 0], "trail": 0}
 	_set_state(State.IDLE if usable else State.OFF)
 
 
@@ -162,6 +162,7 @@ func _ready() -> void:
 	room.advance(Time.get_ticks_msec())
 	if _transport == null:
 		configure(relay_address())
+	set_process(state != State.OFF and state != State.IDLE)
 
 
 func _process(_delta: float) -> void:
@@ -184,7 +185,7 @@ func set_profile(adj: int, animal: int, wear: PackedInt32Array, trail: int) -> b
 
 
 func create_room(place: String) -> bool:
-	return Codec.valid_place(place) and _enter({"t": "create", "place": place})
+	return Room.supports_place(place) and _enter({"t": "create", "place": place})
 
 
 func join_room(input_code: String) -> bool:
@@ -197,16 +198,27 @@ func is_host() -> bool:
 
 
 func change_place(place: String) -> bool:
-	return is_host() and Codec.valid_place(place) and _control({"t": "place", "place": place}) >= 0
+	return is_host() and Room.supports_place(place) and _control({"t": "place", "place": place}) >= 0
 
 
 func send_emote(id: int) -> bool:
 	return state == State.IN_ROOM and Codec.integer(id, 0, 7) and _control({"t": "emote", "id": id}) >= 0
 
 
-func send_stomp(id: int, loaded_pc: int) -> bool:
-	return state == State.IN_ROOM and loaded_pc == room.pc and Codec.integer(id, 0, 255) \
-		and _control({"t": "stomp", "id": id, "place": room.place}) >= 0
+func send_stomp(id: int, loaded_pc: int, winner := -1) -> bool:
+	if state != State.IN_ROOM or loaded_pc != room.pc or not Codec.integer(id, 0, 255):
+		return false
+	var msg := {"t": "stomp", "id": id, "place": room.place, "pc": loaded_pc}
+	if is_host():
+		if winner != -1 and not room.remote_online(winner):
+			return false
+		msg["winner"] = room.you if winner == -1 else winner
+	elif winner != -1:
+		return false
+	elif not _local.is_empty():
+		# Send the contact pose first, even between periodic player updates.
+		_send_player()
+	return _control(msg) >= 0
 
 
 func leave_room() -> void:
@@ -364,17 +376,21 @@ func _send_room_updates() -> void:
 		_probe_ms = now
 		_hello()
 	if not _local.is_empty() and now >= _next_player:
-		_next_player = now + PLAYER_MS
-		var bytes := Codec.encode_player(room.you, room.pc, _local.pose, _cut, _local.place, _local.yaw, _seq)
-		if _send(bytes, false):
-			_seq = (_seq + 1) & 65535
-			_cut = false
+		_send_player()
 	if is_host() and now >= _next_beetles and not _local_beetles.is_empty():
 		_next_beetles = now + BEETLES_MS
 		_send(_local_beetles, false)
 	if now - _last_send >= KEEPALIVE_MS:
 		# A repeated hello is permitted in a room and leaves the current roster alone.
 		_hello()
+
+
+func _send_player() -> void:
+	_next_player = room.clock_ms + PLAYER_MS
+	var bytes := Codec.encode_player(room.you, room.pc, _local.pose, _cut, _local.place, _local.yaw, _seq)
+	if _send(bytes, false):
+		_seq = (_seq + 1) & 65535
+		_cut = false
 
 
 func _receive_control(msg: Dictionary) -> void:
@@ -388,6 +404,9 @@ func _receive_control(msg: Dictionary) -> void:
 			# The preceding room snapshot already applied this announcement atomically.
 			pass
 		"place":
+			if state == State.IN_ROOM and room.next_place(msg) and not Room.supports_place(msg.place):
+				_unsupported_place()
+				return
 			if state == State.IN_ROOM and room.accept_place(msg):
 				_clear_local()
 				place_changed.emit(room.place, room.pc, msg["from"])
@@ -395,8 +414,12 @@ func _receive_control(msg: Dictionary) -> void:
 			if state == State.IN_ROOM and room.remote_online(msg.s):
 				emote_received.emit(msg.s, msg.id)
 		"stomp":
-			if state == State.IN_ROOM and msg.place == room.place and room.remote_online(msg.s):
-				stomp_received.emit(msg.s, msg.id, room.pc)
+			if state != State.IN_ROOM or msg.place != room.place or msg.pc != room.pc or not room.remote_online(msg.s):
+				return
+			if is_host() and not msg.has("winner"):
+				stomp_received.emit(msg.s, msg.id, msg.pc)
+			elif msg.s == room.host and msg.has("winner"):
+				stomp_received.emit(msg.winner, msg.id, msg.pc)
 		"leave":
 			if state == State.LEAVING:
 				_forget()
@@ -404,6 +427,11 @@ func _receive_control(msg: Dictionary) -> void:
 				roster_changed.emit()
 		"error":
 			_receive_error(msg)
+
+
+func _unsupported_place() -> void:
+	leave_room()
+	error_received.emit("unsupported_place", "", -1)
 
 
 func _receive_room(msg: Dictionary) -> void:
@@ -420,6 +448,9 @@ func _receive_room(msg: Dictionary) -> void:
 		if _pending.t == "create" and (msg.you != 0 or msg.host != 0 or msg.pc != 0 or msg.place != _pending.place):
 			return
 		if not first_seat and (msg.you != room.you or msg.key != _seat_key):
+			return
+		if not Room.supports_place(msg.place):
+			_unsupported_place()
 			return
 		if not room.accept_roster(msg, msg.you, true):
 			return
@@ -522,4 +553,5 @@ func _end_with_error(code: String, request: String, number: int) -> void:
 func _set_state(next: State) -> void:
 	if state != next:
 		state = next
+		set_process(state != State.OFF and state != State.IDLE)
 		state_changed.emit(state)

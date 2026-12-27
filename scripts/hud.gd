@@ -197,6 +197,10 @@ var _pause_rows: Array[Control] = []  ## the column, the first row, the last one
 ## Goals and treasures of the level; not shown in the village.
 var pause_level_info: Control
 var _pause_leave: Control
+var room_view: Control
+var title_room_button: Button
+var pause_room_button: Button
+var pause_room_leave: Button
 var pause_hub_button: Button
 var pause_menu_button: Button
 var resume_button: Button
@@ -392,6 +396,8 @@ func _ready() -> void:
 	photo_page.build(self)
 	album_view = AlbumView.new()
 	album_view.build(self)
+	if Game.room_flow != null:
+		_build_rooms()
 	_build_wallet()
 	flash = _full(EdgeFlash.new(), root)
 	flash.modulate.a = 0.0
@@ -509,6 +515,8 @@ func _fit_root() -> void:
 	_place_gate_card.call_deferred()
 	_lay_title()
 	_place_toast()
+	if is_instance_valid(room_view):
+		room_view._lay_signs()
 
 
 # --- building --------------------------------------------------------------
@@ -916,6 +924,14 @@ func _build_title() -> void:
 		button.add_theme_font_size_override("font_size", 28)
 	_set_icon(shop_button, &"hat", 42)
 	_set_icon(settings_button, &"gear", 42)
+	if Game.room_flow != null:
+		for button: Button in [shop_button, settings_button]:
+			button.custom_minimum_size.x = 172
+			button.add_theme_font_size_override("font_size", 24)
+			button.add_theme_constant_override("icon_max_width", 29)
+		title_room_button = _button(title_play_row, "Birlikte", Vector2(176, 84), _open_room)
+		title_room_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_room_button.add_theme_font_size_override("font_size", 24)
 	var last := _row(title_controls, 12)
 	help_button = _button(last, "Nasıl oynanır?", Vector2(264, 72), func() -> void: _open_overlay("help"))
 	album_button = _button(last, "Albüm", Vector2(164, 72), func() -> void: _open_overlay("album"))
@@ -1165,7 +1181,14 @@ func _build_pause() -> void:
 		_set_icon(pair[0], pair[1], 34)
 	for button: Button in [pause_settings_button, pause_help_button, sound_button, photo_button, pause_album_button]:
 		button.add_theme_font_size_override("font_size", 25)
-	pause_menu_button = _button(column, "Ana menü", Vector2(718, 86),
+	var menu_row: Control = column
+	var menu_width := 718.0
+	if Game.room_flow != null:
+		menu_row = _row(column, 12)
+		menu_width = 226.0
+		pause_room_button = _button(menu_row, "Birlikte", Vector2(226, 86), _open_room)
+		pause_room_leave = _button(menu_row, "Odadan çık", Vector2(226, 86), _leave_room)
+	pause_menu_button = _button(menu_row, "Ana menü", Vector2(menu_width, 86),
 			func() -> void: _change_level(Game.level_id(), false))
 	# The village has no goals and nothing to restart; its way out is the title screen.
 	_pause_leave = leave
@@ -1233,6 +1256,60 @@ func _shake_when_locked(button: Button) -> void:
 
 # --- menus -----------------------------------------------------------------
 
+func _build_rooms() -> void:
+	room_view = load("res://scripts/ui/room_view.gd").new()
+	add_child(room_view)
+	room_view.build(self)
+	Game.net.state_changed.connect(_room_menu_changed)
+	Game.net.roster_changed.connect(_room_menu_changed)
+	Game.room_flow.room_arrived.connect(_open_arrived_room)
+	Game.room_flow.follow_changed.connect(_room_follow_card)
+
+
+func _room_menu_changed(_next: int = -1) -> void:
+	pause_room_leave.visible = Game.room_active
+	pause_menu_button.visible = Game.in_hub or Game.room_active
+	pause_heading.text = "Birlikte" if Game.room_active else (Game.HUB.name if Game.in_hub else "Duraklatıldı")
+	var can_travel: bool = not Game.room_active or Game.net.is_host()
+	restart_button.visible = can_travel
+	pause_hub_button.visible = can_travel
+	photo_button.visible = not Game.room_active
+	if Game.state == Game.State.WON:
+		result_hub_button.visible = can_travel
+		again_button.visible = can_travel
+		next_level_button.visible = can_travel and Game.next_level_id() != "" and Game.level_unlocked(Game.next_level_id())
+	_room_follow_card()
+
+
+func _room_follow_card() -> void:
+	var following: bool = Game.room_flow.follow_until > 0 and Game.net.state == Game.net.State.IN_ROOM
+	if following and Game.state == Game.State.PAUSED:
+		Game.set_paused(false)
+	elif following and Game.state == Game.State.TITLE and Game.in_hub:
+		Game.close_hub_menu()
+	elif Game.state == Game.State.WON:
+		result_screen.visible = not following
+		room_view.allow_signs(following)
+
+
+func _open_arrived_room() -> void:
+	Game.set_paused(true)
+	_open_room()
+
+
+func _open_room() -> void:
+	_cancel_wait()
+	_overlay = "room"
+	room_view.open()
+	Sfx.play(&"ui_open")
+	_show_screens()
+
+
+func _leave_room() -> void:
+	Game.room_flow.leave()
+	_focus_later.call_deferred(pause_room_button)
+
+
 func _open_shop() -> void:
 	if not _wait(shop_button, &"wait_for_world", _open_shop):
 		_open_overlay("shop")
@@ -1249,6 +1326,8 @@ func _open_overlay(overlay: String) -> void:
 		Game.cancel_preview()
 	elif overlay == "settings":
 		settings_view.turn_to(0, false)
+		if Game.room_flow != null:
+			settings_view.refresh()
 	elif overlay == "album":
 		album_view.open()
 	_show_screens()
@@ -1303,6 +1382,8 @@ func open_photos(from: String, number := 0) -> void:
 
 
 func close_overlay() -> void:
+	if _overlay == "room" and room_view.page == room_view.Page.WAIT:
+		room_view._cancel()
 	if photo_view.busy or (_overlay == "photos" and photo_page.step_back()):
 		return
 	var from := _overlay
@@ -1334,6 +1415,8 @@ func close_overlay() -> void:
 		_focus_later.call_deferred(pause_album_button if Game.state == Game.State.PAUSED else album_button)
 	elif from == "help":
 		_focus_later.call_deferred(pause_help_button if Game.state == Game.State.PAUSED else help_button)
+	elif from == "room":
+		_focus_later.call_deferred(pause_room_button if Game.state == Game.State.PAUSED else title_room_button)
 
 
 func _show_screens() -> void:
@@ -1345,10 +1428,14 @@ func _show_screens() -> void:
 	animals_heading.visible = picking
 	animals_done_button.visible = picking
 	shop_screen.visible = _overlay == "shop"
-	_show_dialogs({pause_screen: state == Game.State.PAUSED and _overlay == "",
+	var dialogs := {pause_screen: state == Game.State.PAUSED and _overlay == "",
 			settings_screen: _overlay == "settings", help_screen: _overlay == "help",
 			confirm_card.screen: _overlay == "confirm", save_code_view.screen: _overlay == "save_code",
-			photo_page.screen: _overlay == "photos", album_view.screen: _overlay == "album"})
+			photo_page.screen: _overlay == "photos", album_view.screen: _overlay == "album"}
+	if is_instance_valid(room_view):
+		dialogs[room_view.screen] = _overlay == "room"
+		room_view.allow_signs(state == Game.State.PLAYING and _overlay == "")
+	_show_dialogs(dialogs)
 	place_view.set_open(_overlay == "place")
 	photo_view.set_open(_overlay == "photo" or (_overlay == "photos" and _photos_from == "photo"))
 	photo_view.set_covered(_overlay == "photos")
@@ -1466,6 +1553,10 @@ func _step_level(step: int) -> void:
 
 func _change_level(id: String, start: bool) -> void:
 	if not _leaving:
+		if not start and (Game.room_active or not Game.room_place.is_empty()):
+			_leaving = true
+			Game.return_to_title()
+			return
 		_leaving = Game.set_level(id, start)
 
 
@@ -1527,6 +1618,9 @@ func _cancel_wait() -> void:
 
 
 func _go_to_village() -> void:
+	if Game.room_active:
+		Game.room_flow.choose(Game.HUB.id)
+		return
 	# A play that went another way (a test, a save code) leaves no wait behind.
 	if Game.state != Game.State.TITLE:
 		_end_wait()
@@ -1629,6 +1723,8 @@ func _retranslate() -> void:
 	settings_view.refresh()
 	pause_treasure_label.text = _treasure_text()
 	_fill_result_texts()
+	if is_instance_valid(room_view):
+		room_view.refresh()
 	if _gate_shown != "":
 		show_gate(_gate_shown)
 
@@ -1705,6 +1801,8 @@ func show_result(stats: Dictionary) -> void:
 	result_hub_button.custom_minimum_size.x = 298.0 if next_level_button.visible else 640.0
 	top_bar.visible = false
 	result_screen.visible = true
+	if is_instance_valid(room_view):
+		_room_menu_changed()
 	result_screen.modulate.a = 0.0
 	result_panel.pivot_offset = result_panel.get_combined_minimum_size() * 0.5
 	result_panel.scale = Vector2.ONE if Motion.reduced() else Vector2(0.6, 0.6)
@@ -1738,6 +1836,8 @@ func _on_state_changed(state: int) -> void:
 	_pause_leave.visible = not Game.in_hub
 	pause_menu_button.visible = Game.in_hub
 	pause_heading.text = Game.HUB.name if Game.in_hub else "Duraklatıldı"
+	if is_instance_valid(room_view):
+		_room_menu_changed()
 	_place_toast()
 	_show_screens()
 	top_bar.visible = state == Game.State.PLAYING or state == Game.State.PAUSED
@@ -1929,7 +2029,6 @@ func _update_toast(delta: float) -> void:
 
 
 ## Focus for keyboard and gamepad; skipped if the HUD left the tree in the meantime (a restart).
-## Untyped on purpose: the button may be freed while the deferred call waits in the queue.
 func _focus_later(button: Variant) -> void:
-	if is_instance_valid(button) and button.is_inside_tree() and button.is_visible_in_tree():
+	if is_instance_valid(button) and button is Control and button.is_inside_tree() and button.is_visible_in_tree():
 		button.grab_focus()

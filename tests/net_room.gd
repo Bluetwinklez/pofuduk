@@ -4,6 +4,9 @@ const Net := preload("res://scripts/net/net.gd")
 const Codec := preload("res://scripts/net/net_codec.gd")
 const Remote := preload("res://scripts/things/remote_player.gd")
 const Ghost := preload("res://scripts/things/ghost.gd")
+const World := preload("res://scripts/net/room_world.gd")
+const Enemy := preload("res://scripts/things/enemy.gd")
+const Flow := preload("res://scripts/net/room_flow.gd")
 
 const CODE := "BCDF"
 
@@ -135,8 +138,13 @@ class StandIn:
 			"emote":
 				_broadcast({"t": "emote", "s": slot, "id": msg.id}, slot)
 			"stomp":
-				if msg.place == place:
-					_broadcast({"t": "stomp", "s": slot, "id": msg.id, "place": place}, slot)
+				if msg.place == place and msg.pc == pc:
+					var event := {"t": "stomp", "s": slot, "id": msg.id, "place": place, "pc": pc}
+					if slot == host:
+						event["winner"] = msg.winner
+						_broadcast(event, slot)
+					else:
+						pipes[host].control(event)
 			"leave":
 				seated[slot] = false
 				online[slot] = false
@@ -190,9 +198,11 @@ func _ready() -> void:
 	_connect_clients()
 	_test_playback()
 	_test_room_events()
+	_test_authority()
 	_test_reconnect()
 	_test_bunched_and_half_open()
 	_test_leave_while_entering()
+	_test_unknown_place()
 	_test_expiry_and_timeout()
 	_test_remote()
 	_a.free()
@@ -279,11 +289,18 @@ func _test_room_events() -> void:
 	_step(250)
 	_check(_events.has(Vector3i(0, 3, -1)) and _events.has(Vector3i(1, 7, 0)), "emote and stomp forwarded")
 	_check(_b.room.beetles().get(7) == records[0], "guest retains a beetle for takeover")
+	_events.clear()
 	_a.change_place("hub")
 	_step()
 	_check(_a.room.pc == 1 and _b.room.pc == 1 and _b.room.sample_player(0).is_empty() and
 		_b.room.beetles().is_empty() and not _a.submit_player(0, Vector3.ZERO, 0.0, 0) and
 		not _b.send_stomp(7, 0), "same-place reload invalidates old data")
+	_relay.pipes[0].control({"t": "stomp", "s": 1, "id": 7, "pc": 0, "place": "hub"})
+	_relay.pipes[1].control({"t": "stomp", "s": 0, "id": 7, "pc": 0, "place": "hub", "winner": 1})
+	_relay.pipes[1].control({"t": "stomp", "s": 0, "id": 7, "pc": 1, "place": "hub"})
+	_b.stomp_received.connect(func(slot: int, id: int, pc: int) -> void: _events.append(Vector3i(slot, id, pc)))
+	_step()
+	_check(_events.is_empty(), "old counter and unconfirmed guest events ignored")
 	_step(750)
 	_check(_relay.keepalives >= 2, "room sends while loading and standing")
 	# Exercise wrapping counter and sequence without waiting for 65536 player updates.
@@ -303,6 +320,48 @@ func _test_room_events() -> void:
 	# A place change suspends silence elections but not loss-of-connection grace.
 	_step(3100, false)
 	_check(_b.room.host == 0, "host loading allowance")
+
+
+func _test_authority() -> void:
+	var world := World.new()
+	world.client = _a
+	world.flow = Flow.new()
+	world.flow.loaded_pc = _a.room.pc
+	world.flow.scene_place = _a.room.place
+	var enemy := Enemy.new()
+	add_child(enemy)
+	world.beetles[9] = enemy
+	_a.stomp_received.connect(world._stomp)
+	var pc := _a.room.pc
+	for point: Vector3 in [Vector3(50, 0, 0), Vector3.ZERO]:
+		var pose := Ghost.Pose.STRIKE if point.x > 0 else Ghost.Pose.GROUND
+		_b.submit_player(pc, point, 0, pose)
+		_b.send_stomp(9, pc)
+		_step()
+		_check(not enemy.defeated, "host rejects distant attacks and idle contacts")
+	_b.submit_player(pc, Vector3.UP * 1.6, 0, Ghost.Pose.AIR)
+	_step(100)
+	_b.submit_player(pc, Vector3.UP * 0.8, 0, Ghost.Pose.AIR)
+	_step(100)
+	var contact := _a.room.contact_sample(1)
+	var rising := contact.duplicate()
+	rising["rise"] = 4.0
+	_check(not World.can_hit(rising, enemy), "an upward jump is not a stomp")
+	enemy.spiky = true
+	_check(not World.can_hit(contact, enemy), "spikes block a falling stomp")
+	enemy.spiky = false
+	_check(World.can_hit(contact, enemy), "fresh descending sample reaches the beetle")
+	_a.room.advance(_ms + 251)
+	_check(_a.room.contact_sample(1).is_empty(), "old pose expires")
+	_step(251)
+	_events.clear()
+	_b.submit_player(pc, Vector3.RIGHT * 1.6, 0, Ghost.Pose.ROLL)
+	_b.send_stomp(9, pc)
+	_step()
+	_check(enemy.defeated and _events.has(Vector3i(1, 9, pc)), "host confirms a nearby roll for the guest")
+	world.flow.free()
+	world.free()
+	enemy.free()
 
 
 func _test_reconnect() -> void:
@@ -417,6 +476,37 @@ func _test_leave_while_entering() -> void:
 		client.tick(0)
 		_check(client.state == (Net.State.LOBBY if seated else Net.State.IDLE) and client.room.you == -1 and
 			errors.is_empty(), "a cancelled entry ends quietly")
+		client.free()
+
+
+func _test_unknown_place() -> void:
+	_check(Flow.message_for("unsupported_place", true) == "Bu yer bu oyunda yok.", "unsupported place message")
+	for joining: bool in [true, false]:
+		var client := Net.new()
+		var pipe := Pipe.new()
+		var errors: Array[String] = []
+		var places: Array[String] = []
+		client.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors.append(code))
+		client.place_changed.connect(func(place: String, _pc: int, _from: int) -> void: places.append(place))
+		client.configure("ws://loopback", Net.BUILD, pipe)
+		_check(not client.create_room("unknown"), "unknown local place rejected")
+		client.join_room(CODE)
+		client.tick(0)
+		pipe.control({"t": "hello", "ok": true, "proto": Net.PROTOCOL, "build": Net.BUILD})
+		client.tick(0)
+		pipe.control({"t": "room", "code": CODE, "place": "unknown" if joining else "hub", "pc": 0,
+			"host": 0, "p": [[0, 0, 0, 0, 0, 0, 0, 0, 1]], "you": 0, "key": "0".repeat(16)})
+		client.tick(0)
+		if not joining:
+			_check(not client.change_place("unknown"), "unknown outgoing travel rejected")
+			pipe.control({"t": "place", "place": "unknown", "pc": 1, "from": 0})
+			client.tick(0)
+		_check(client.state == Net.State.LEAVING and errors == ["unsupported_place"] and
+			not places.has("unknown") and client.room.pc == (-1 if joining else 0) and
+			client.room.place == ("" if joining else "hub"), "unsupported place leaves before changing the room")
+		pipe.control({"t": "leave", "ok": true})
+		client.tick(0)
+		_check(client.state == Net.State.LOBBY and client.room.code.is_empty(), "unsupported seat released")
 		client.free()
 
 

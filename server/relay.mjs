@@ -75,7 +75,7 @@ const ALLOWED_KEYS = {
   place: new Set(['t', 'n', 'place']),
   leave: new Set(['t', 'n']),
   emote: new Set(['t', 'n', 'id']),
-  stomp: new Set(['t', 'n', 'id', 'place']),
+  stomp: new Set(['t', 'n', 'id', 'place', 'pc', 'winner']),
 };
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -590,6 +590,7 @@ function handleCreate(client, msg) {
     build: client.build,
     host: 0,
     pc: 0,
+    defeated: new Set(),
     quietUntil: 0, // until then a connected host is not judged by its silence
     createdAt: now,
     expiresAt: now + cfg.roomMaxLifeMs,
@@ -729,6 +730,7 @@ function handlePlace(client, msg) {
   }
   room.place = msg.place;
   room.pc = (room.pc + 1) & 0xff;
+  room.defeated.clear();
   room.quietUntil = Date.now() + cfg.hostLoadMs;
   broadcastJson(room, { t: 'place', place: room.place, pc: room.pc, from: client.slot }, null);
 }
@@ -755,13 +757,22 @@ function handleStomp(client, msg) {
   if (!isIntIn(msg.id, 0, MAX_STOMP_ID)) return sendError(client, 'bad_message');
   const room = rooms.get(client.roomCode);
   if (!room) return sendError(client, 'not_in_room');
-  if (Object.hasOwn(msg, 'place')) {
-    if (typeof msg.place !== 'string' || !RE_PLACE.test(msg.place)) {
-      return sendError(client, 'bad_message');
-    }
-    if (msg.place !== room.place) return;
+  if (!isIntIn(msg.pc, 0, 255) || typeof msg.place !== 'string' || !RE_PLACE.test(msg.place)) {
+    return sendError(client, 'bad_message');
   }
-  broadcastJson(room, { t: 'stomp', s: client.slot, id: msg.id, place: room.place }, client);
+  if (msg.place !== room.place || msg.pc !== room.pc || room.defeated.has(msg.id)) return;
+  const event = { t: 'stomp', s: client.slot, id: msg.id, place: room.place, pc: room.pc };
+  if (client.slot !== room.host) {
+    if (Object.hasOwn(msg, 'winner')) return sendError(client, 'not_host');
+    const host = room.seats[room.host]?.client;
+    if (host) sendJson(host, event);
+    return;
+  }
+  if (!isIntIn(msg.winner, 0, 3) || !room.seats[msg.winner]?.client) {
+    return sendError(client, 'bad_message');
+  }
+  room.defeated.add(msg.id);
+  broadcastJson(room, { ...event, winner: msg.winner }, client);
 }
 
 function handleTextMessage(client, payload) {

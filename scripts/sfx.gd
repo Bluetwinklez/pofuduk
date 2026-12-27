@@ -219,7 +219,7 @@ func _connect_game() -> void:
 
 
 func _on_state_changed(state: int) -> void:
-	music_player.stream_paused = state == Game.State.PAUSED
+	music_player.stream_paused = state == Game.State.PAUSED and not Game.room_active
 	if state == Game.State.PLAYING:
 		music_wanted = true
 	_sync_theme()
