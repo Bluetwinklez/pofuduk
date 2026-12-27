@@ -83,7 +83,7 @@ func _ready() -> void:
 		parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
 	var plate := Parts.model("hub_sign")
 	if plate:
-		parts._look(plate, &"", _on_sign() * Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
+		parts.portal_board(plate, _on_sign() * Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
 	for side: float in [-2.2, 2.2]:
 		# The village arches are too narrow to carry the sign: its posts reach the ground, outside the
 		# arch and inside the solid at the side.

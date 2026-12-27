@@ -42,7 +42,13 @@ def wall(size, columns=3, rows=4, seed=3149):
 
 def moss(size):
     y, x = np.mgrid[0:size, 0:size] * (2 * np.pi / size)
-    return 0.5 + 0.20 * np.sin(x + 2 * y + 0.6 * np.cos(y)) + 0.15 * np.cos(2 * x - y)
+    # Periodic brush shapes with broad soft edges and a little variation inside each patch.
+    u = x + 0.43 * np.sin(y - 0.7)
+    v = y + 0.37 * np.cos(x + 0.4)
+    shapes = 0.55 * np.cos(u + v) + 0.32 * np.sin(2 * u - v) + 0.13 * np.cos(u - 2 * v)
+    patches = smooth(-0.65, 0.68, shapes)
+    grain = np.cos(3 * u + v + 0.32 * np.sin(v))
+    return 0.19 + 0.62 * patches + 0.027 * grain
 
 
 if __name__ == "__main__":

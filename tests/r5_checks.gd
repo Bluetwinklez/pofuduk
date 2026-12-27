@@ -8,6 +8,9 @@ func _ticks(n: int) -> void:
 func _disk_bank() -> int:
 	return int(JSON.parse_string(FileAccess.get_file_as_string(Game.SAVE_PATH)).bank)
 
+var crossed := true
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
@@ -55,8 +58,10 @@ func _ready() -> void:
 		await _ticks(30)
 		print("bridge dive from z=", start, ": player ", p.global_position, " done=", stone.done)
 		await _ticks(12 * 60)
+		crossed = crossed and level.slabs[0].is_open and stone.done
 		print("  after 12 s: bridge open=", level.slabs[0].is_open, " done=", stone.done, " checkpoint z=", Game.checkpoint.origin.z)
 	get_tree().paused = false
 	Game.save = saved
 	Game._save()
-	get_tree().quit(0)
+	print("RESULT r5_checks: ", "ok" if crossed else "1 FAILED")
+	get_tree().quit(0 if crossed else 1)

@@ -50,6 +50,36 @@ const DISTANT_BANDS: Array[Array] = [
 
 const CLOUD_LOW := Color(0.72, 0.62, 0.86)
 
+## Offsets from each court centre, in metres. Flowers, inlaid stars, tower grass, then an
+## optional rim sample for a cloud pair under the coping. The shelf and perch are kept clear.
+const SKY_COURT_DECOR := {
+	"start": [
+		[Vector2(-4.6, 5.3), Vector2(4.7, 6), Vector2(5.4, -2.4), Vector2(-5.2, -3.7)],
+		[Vector2(-3.8, -0.1), Vector2(3.6, 1.2)], [Vector2(-7.1, -6), Vector2(7, -6)], 7],
+	"terrace": [
+		[Vector2(4.2, 2.4), Vector2(-4.2, 3.6), Vector2(-4.8, -2.4)],
+		[Vector2(3.1, -0.4), Vector2(-3.1, -1.7)], [Vector2(-5.9, -3.5)], 28],
+	"garden": [
+		[Vector2(-4.3, 3), Vector2(4, 3.4), Vector2(5.5, -2.9), Vector2(1.3, -5)],
+		[Vector2(-2.8, 1.8), Vector2(6.5, 2.6)], [Vector2(-4.55, -4.1)], 31],
+	"bailey": [
+		[Vector2(-4.6, 3.7), Vector2(4.3, 5.7), Vector2(-3, -6.6)],
+		[Vector2(-4.4, 2.3), Vector2(3.3, 0.8)], [Vector2(-7.3, -5.9), Vector2(7.3, -5.9)], 24],
+	"millyard": [
+		[Vector2(-4, 3.3), Vector2(4.3, 4.8), Vector2(-4, -4.5)],
+		[Vector2(3.4, 2.5), Vector2(3.4, -3.5)], [Vector2(5.9, 5.4)], -1],
+	"yard": [
+		[Vector2(-3.3, 2.05), Vector2(4.4, 2.25), Vector2(-4.2, -4), Vector2(4.25, -3.8)],
+		[Vector2(-3, -0.2), Vector2(3.35, -2.5)], [Vector2(-4.75, -2.4)], 29],
+	"bell": [
+		[Vector2(3.7, 3.2), Vector2(3, -1.2)], [Vector2(2.4, 1.25)], [Vector2(4.65, -2.6)], -1],
+	"top": [
+		[Vector2(-9, 10.4), Vector2(9, 10.4), Vector2(-10.5, 5.4), Vector2(10.5, 4),
+			Vector2(-13.2, -5), Vector2(10.5, -2.5)],
+		[Vector2(-5.2, 11), Vector2(5.2, 11), Vector2(8.7, -2.8)],
+		[Vector2(-12.4, 12.4), Vector2(12.4, 12.4)], 6],
+}
+
 ## The row of the place with the shapes of its islands: rounded rocks that run to a point, coping
 ## flush with the edge and raised paving.
 static func _sky_style() -> Dictionary:
@@ -61,6 +91,8 @@ static func _sky_style() -> Dictionary:
 ## What the far stand-in of the next shadow shape is painted with.
 var _tone := WALL
 var _tones: Array[Color] = []
+## Approach to raised pads, projected onto the court for colour only.
+var sky_pad_approaches: Array[PackedVector3Array] = []
 static var _banner: Mesh
 static var _watch_towers: Dictionary = {}
 static var _planter_hedge: Mesh
@@ -115,13 +147,18 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 		for spot in edge:
 			rim.append(spot + Vector2(top.x, top.z))
 		var cliff := LandKit.cliff(rim, top.y, SKY_STYLE)
-		_look(cliff if cliff.get_surface_count() > 0 else _keel(top, edge, BANDS), &"", Transform3D.IDENTITY)
-		_look(LandKit.kerbs(rim, top.y, SKY_STYLE), &"", Transform3D.IDENTITY)
+		var coping := LandKit.kerbs(rim, top.y, SKY_STYLE)
+		var rounded := cliff.get_surface_count() > 0
+		_look(cliff if rounded else _keel(top, edge, BANDS), &"", Transform3D.IDENTITY)
+		_look(coping, &"", Transform3D.IDENTITY)
 		_look(_court_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
+		_far_pieces.append([cliff if rounded else _keel(top, edge, DISTANT_BANDS), &"", Transform3D.IDENTITY])
+		if rounded:
+			_far_pieces.append([coping, &"", Transform3D.IDENTITY])
 	else:
 		_look(_sand_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
 		_look(_keel(top, edge, BANDS), &"", Transform3D.IDENTITY)
-	_far_pieces.append([_keel(top, edge, DISTANT_BANDS if SKY_NEW["land"] else FAR_BANDS), &"", Transform3D.IDENTITY])
+		_far_pieces.append([_keel(top, edge, FAR_BANDS), &"", Transform3D.IDENTITY])
 	_far_pieces.append([_fan(hull, SKY_STYLE.ground if SKY_NEW["land"] else COURT), &"", at(top)])
 	_tone = CLIFF_HIGH
 	_cast(cylinder(0.94, 0.88, 1.9, SIDES), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
@@ -157,20 +194,22 @@ func _cloud_foot(top: Vector3, rx: float, rz: float) -> void:
 
 
 func _court_cap(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) -> ArrayMesh:
-	var rings := clampi(ceili(maxf(rx, rz) / 3.8), 2, 5)
-	var noise := FastNoiseLite.new()
-	noise.seed = 1505
-	noise.frequency = 0.19
-	var legs := _court_legs(top, rx, rz)
+	var rings := clampi(ceili(maxf(rx, rz) / 3.8), 2, 5) + 1
+	var wear_width := minf(1.8 / minf(rx, rz), 0.33)
+	var legs: Array[PackedVector3Array] = []
+	for leg: PackedVector3Array in route + sky_pad_approaches:
+		if absf(leg[0].y - top.y) <= 0.1 and absf(leg[1].y - top.y) <= 1.2:
+			legs.append(leg)
 	var points := PackedVector3Array([top])
-	var colors := PackedColorArray([_court_color(top, noise, legs)])
+	var colors := PackedColorArray([_court_color(top, 0.0, legs)])
 	var indices := PackedInt32Array()
 	for ring in range(1, rings + 1):
-		var share := ring / float(rings)
+		var share := (1.0 - wear_width) * ring / float(rings - 1) if ring < rings else 1.0
+		var wear := smoothstep(1.0 - wear_width, 1.0, share)
 		for offset in edge:
 			var spot := top + Vector3(offset.x, 0, offset.y) * share
 			points.append(spot)
-			colors.append(_court_color(spot, noise, legs))
+			colors.append(_court_color(spot, wear, legs))
 	for i in EDGE:
 		var next := (i + 1) % EDGE
 		indices.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
@@ -194,17 +233,120 @@ func _court_legs(top: Vector3, rx: float, rz: float) -> Array[PackedVector3Array
 	return legs
 
 
-static func _court_color(spot: Vector3, noise: FastNoiseLite, legs: Array[PackedVector3Array]) -> Color:
-	var ground: Color = SKY_STYLE.ground
-	var patch := noise.get_noise_2d(spot.x, spot.z)
-	ground = ground.lerp(SKY_STYLE.ground_shade, smoothstep(-0.18, 0.44, patch) * 0.75)
+static func _court_color(spot: Vector3, wear: float, legs: Array[PackedVector3Array]) -> Color:
+	var ground := Color("b6a0d9").lerp(Color("9880bd"), wear)
 	var here := Vector2(spot.x, spot.z)
 	var nearest := INF
 	for leg in legs:
 		var a := Vector2(leg[0].x, leg[0].z)
 		var b := Vector2(leg[1].x, leg[1].z)
 		nearest = minf(nearest, here.distance_to(Geometry2D.get_closest_point_to_segment(here, a, b)))
-	return ground.lerp(SKY_STYLE.path, (1.0 - smoothstep(0.6, 2.75, nearest)) * 0.72)
+	var wash := 1.0 - smoothstep(0.75, 3.25, nearest)
+	# The shared shader interpolates the detail mask from the vertices. Keep the route quiet under coins.
+	return Color(ground.lerp(Color("e4b2bb"), wash * lerpf(0.87, 0.55, wear)), MODEL_ALPHA if wash > 0.72 else 1.0)
+
+
+func sky_decorate_court(key: String, top: Vector3, rx: float, rz: float) -> void:
+	if not SKY_NEW["land"] or not SKY_COURT_DECOR.has(key):
+		return
+	var decor: Array = SKY_COURT_DECOR[key]
+	var out := Shapes.Facets.new()
+	var flower_colors := PackedColorArray([Color("f4cf76").srgb_to_linear(),
+		Color("fff2e4").srgb_to_linear(), Color("ea8b9d").srgb_to_linear()])
+	var turn := top.x + top.z
+	for offset: Vector2 in decor[0]:
+		var foot := top + Vector3(offset.x, 0, offset.y)
+		_sky_court_leaves(out, foot, turn, 1.0)
+		for i in flower_colors.size():
+			var along := Vector3(sin(turn + i * TAU / 3.0), 0, cos(turn + i * TAU / 3.0))
+			var bloom := foot + along * (0.23 + 0.075 * i) + Vector3.UP * (0.18 + 0.045 * i)
+			_sky_court_bloom(out, bloom, foot.y, flower_colors[i], turn + i, 0.135 + 0.02 * i)
+		turn += 2.4
+	for offset: Vector2 in decor[1]:
+		_sky_court_star(out, top + Vector3(offset.x, 0, offset.y), turn)
+		turn += 1.2
+	for offset: Vector2 in decor[2]:
+		var foot := top + Vector3(offset.x, 0, offset.y)
+		_sky_court_leaves(out, foot, turn, 0.9)
+		_sky_court_leaves(out, foot + Vector3(0.24, 0, 0.10), turn + 1.4, 0.68)
+	# As with baked linear GLB colours, the section shader expects sRGB vertex input.
+	for i in out.colors.size():
+		out.colors[i] = Color(out.colors[i].linear_to_srgb(), MODEL_ALPHA)
+	_look(_colored_mesh(out.verts, out.normals, out.colors, PackedInt32Array(range(out.verts.size()))),
+		&"", Transform3D.IDENTITY)
+	var rim_sample: int = decor[3]
+	if rim_sample >= 0:
+		var edge := outline(top, rx, rz)
+		var offset := Vector3(edge[rim_sample].x, 0, edge[rim_sample].y)
+		var along := Vector3.UP.cross(offset.normalized())
+		var puff := _sky_court_cloud()
+		for i in 2:
+			var foot := top + offset - offset.normalized() * 0.74 + along * (i * 1.13)
+			foot.y -= 1.38 + 0.22 * i
+			_look(puff, &"", at(foot, Vector3(0.94, 0.56, 0.91) * (1.0 - 0.23 * i)))
+
+
+static func _sky_court_cloud() -> ArrayMesh:
+	var arrays := ball(1.0, 6).surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors := PackedColorArray()
+	var low := CLOUD_SHADE.srgb_to_linear()
+	var high := CLOUD_WHITE.srgb_to_linear()
+	for point in points:
+		var tone := low.lerp(high, point.y * 0.5 + 0.5)
+		colors.append(Color(tone.linear_to_srgb(), MODEL_ALPHA))
+	return _colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+
+
+static func _sky_court_leaves(out: Shapes.Facets, foot: Vector3, turn: float, size: float) -> void:
+	var root := Color("648d70").srgb_to_linear()
+	var tip := Color("a9c67a").srgb_to_linear()
+	for i in 5:
+		var angle := turn + i * 2.4
+		var along := Vector3(sin(angle), 0, cos(angle)) * size
+		var wide := Vector3.UP.cross(along) * 0.075
+		var start := foot + along * (0.035 * i)
+		var bend := start + along * 0.10 + Vector3.UP * (0.12 * size)
+		var end := start + along * (0.20 + i * 0.02) + Vector3.UP * ((0.23 - 0.024 * i) * size)
+		out.tri(start - wide, start + wide, bend, Vector3.UP, root, root, root.lerp(tip, 0.5))
+		out.tri(start - wide, bend, end, Vector3.UP, root, tip, tip)
+
+
+static func _sky_court_bloom(out: Shapes.Facets, center: Vector3, floor_y: float, petal: Color, turn: float, radius: float) -> void:
+	var pollen := Color("dca457").srgb_to_linear()
+	var rim := PackedVector3Array()
+	var heart := PackedVector3Array()
+	for i in 10:
+		var angle := turn + TAU * i / 10.0
+		var ray := Vector3(sin(angle), 0, cos(angle))
+		rim.append(center + ray * radius * (1.0 if i % 2 == 0 else 0.57) + Vector3.UP * 0.024)
+		heart.append(center + ray * radius * 0.26)
+	for i in 10:
+		var next := (i + 1) % 10
+		out.quad(heart[i], rim[i], rim[next], heart[next], Vector3.UP, petal)
+		out.tri(center, heart[i], heart[next], Vector3.UP, pollen, pollen, pollen)
+	# Two crossed ribbons keep the little flowers attached to the bed in low views.
+	var soil := Vector3(center.x, floor_y, center.z)
+	var leaf := Color("789568").srgb_to_linear()
+	for side: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		out.quad(soil - side * 0.022, soil + side * 0.022, center + side * 0.014,
+			center - side * 0.014, side.cross(Vector3.UP), leaf)
+		out.quad(soil + side * 0.022, soil - side * 0.022, center - side * 0.014,
+			center + side * 0.014, Vector3.UP.cross(side), leaf)
+
+
+static func _sky_court_star(out: Shapes.Facets, foot: Vector3, turn: float) -> void:
+	var stone := Color("c9b1dc").srgb_to_linear()
+	var inlay := Color("ead2dc").srgb_to_linear()
+	var base := foot + Vector3.UP * 0.012
+	var crest := foot + Vector3.UP * 0.021
+	for i in 10:
+		var angle := turn + TAU * i / 10.0
+		var from := Vector3(sin(angle), 0, cos(angle))
+		var to := Vector3(sin(angle + TAU / 10.0), 0, cos(angle + TAU / 10.0))
+		out.tri(base, base + from * 0.56, base + to * 0.56, Vector3.UP, stone, stone, stone)
+		var outer := 0.44 if i % 2 == 0 else 0.20
+		out.tri(crest, crest + from * outer, crest + to * (0.64 - outer), Vector3.UP, inlay, inlay, inlay)
 
 
 ## Underside of an island: a rim of set stones, then rock that runs to a point.
@@ -304,9 +446,11 @@ static func _slab(facets: Shapes.Facets, middle: Vector3, side: Vector3, ahead: 
 ## Climbable tower block with battlement bands. The top is flat.
 func keep_block(foot: Vector3, size: Vector3) -> void:
 	if SKY_NEW["court"]:
-		stone(foot, size, Color(LILAC, MODEL_ALPHA))
+		stone(foot, size, Color(Color("d7bde0"), MODEL_ALPHA))
 		paint(box(Vector3(size.x + 0.08, 0.36, size.z + 0.08)), Color(CREAM, MODEL_ALPHA), at(foot + Vector3.UP * (size.y - 0.18)))
 		paint(box(Vector3(size.x + 0.06, 0.35, size.z + 0.06)), Color(CREAM.darkened(0.10), MODEL_ALPHA), at(foot + Vector3.UP * 0.175))
+		paint(box(Vector3(size.x + 0.035, 0.14, size.z + 0.035)), Color(Color("dd9aaa"), MODEL_ALPHA),
+			at(foot + Vector3.UP * (size.y - 0.57)))
 		for side in 2:
 			var turn := Basis(Vector3.UP, side * PI * 0.5)
 			var depth := size.z if side == 0 else size.x
@@ -393,20 +537,36 @@ func mill_tower(hub: Vector3, top_y: float) -> void:
 ## The playable roof is one cream disc. Gold below it picks out the landing edge.
 static func _mill_drum(height: float) -> ArrayMesh:
 	var pieces: Array[Array] = [
-		[shaded(cylinder(2.1, 2.1, height, 16), Color("bc9ac8"), Color("e6c9da")), &"", at(Vector3.DOWN * height * 0.5)],
+		[_sky_mill_masonry(height), &"", at(Vector3.DOWN * height * 0.5)],
 		[far_shaft(2.16, 2.13, 0.27, 16, Color(CREAM, MODEL_ALPHA)), &"", at(Vector3.DOWN * 0.135)],
 		[far_shaft(2.13, 2.10, 0.18, 16, Color(CREAM.darkened(0.1), MODEL_ALPHA), false), &"", at(Vector3.DOWN * 0.36)],
 	]
 	# A thin inlay marks the deck without a raised railing.
 	pieces.append([far_shaft(1.62, 1.62, 0.02, 14, Color(CREAM, MODEL_ALPHA)), &"", at(Vector3.DOWN * 0.008)])
 	# The collar runs behind the sails and reads as tower masonry in a close side view.
-	pieces.append([far_shaft(2.12, 2.12, 0.24, 16, Color(CREAM.darkened(0.13), MODEL_ALPHA), false), &"",
+	pieces.append([far_shaft(2.12, 2.12, 0.24, 16, Color(Color("edb1b0"), MODEL_ALPHA), false), &"",
 		at(Vector3.DOWN * 1.63)])
 	var window := _arch_slit(2.124, 0.22, 0.86, 2.1)
 	for side in 2:
 		pieces.append([window, &"", at(Vector3.DOWN * (height * 0.36 + side * height * 0.18),
 			Vector3.ONE, Vector3(0, PI * 0.38 * side, 0))])
 	return merge(pieces)
+
+
+static func _sky_mill_masonry(height: float) -> ArrayMesh:
+	var arrays := cylinder(2.1, 2.1, height, 16).surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors := PackedColorArray()
+	var low := Color("bc9ac8").srgb_to_linear()
+	var high := Color("e6c9da").srgb_to_linear()
+	var fill := Color("f5dce8").srgb_to_linear()
+	for i in points.size():
+		# The east face borders the wheel lane and lies in shade in the last approach.
+		var side_fill := smoothstep(-0.1, 0.90, normals[i].x) * 0.68
+		var tone := low.lerp(high, points[i].y / height + 0.5).lerp(fill, side_fill)
+		colors.append(Color(tone.linear_to_srgb(), MODEL_ALPHA))
+	return _colored_mesh(points, normals, colors, arrays[Mesh.ARRAY_INDEX])
 
 
 # --- Moving things ------------------------------------------------------------------------------
@@ -588,9 +748,11 @@ static func _watch_tower(coral: bool) -> Mesh:
 	if _watch_towers.has(coral):
 		return _watch_towers[coral]
 	var roof := Color("ca617c") if coral else Color("5083c5")
+	var band := Color("e7a2b1") if coral else Color("ffe6cc")
 	var pieces: Array[Array] = [
 		[shaded(cylinder(1.05, 1.05, 4.0, 16), Color("cbb0d6"), Color("ead7e2")), &"", at(Vector3.UP * 2.0)],
 		[far_shaft(1.057, 1.14, 0.29, 16, Color(LILAC, MODEL_ALPHA), false), &"", at(Vector3.UP * 0.145)],
+		[far_shaft(1.073, 1.08, 0.16, 16, Color(band, MODEL_ALPHA), false), &"", at(Vector3.UP * 3.50)],
 		[far_shaft(1.16, 1.06, 0.21, 16, Color(CREAM, MODEL_ALPHA), false), &"", at(Vector3.UP * 3.895)],
 		[far_shaft(1.24, 1.18, 0.13, 16, Color(roof.darkened(0.12), MODEL_ALPHA), false), &"", at(Vector3.UP * 4.036)],
 		[far_shaft(0.06, 1.24, 1.58, 16, Color(roof, MODEL_ALPHA), false), &"", at(Vector3.UP * 4.89)],
@@ -603,20 +765,29 @@ static func _watch_tower(coral: bool) -> Mesh:
 
 
 static func _arch_slit(front: float, half: float, rise: float, radius := 0.0) -> ArrayMesh:
-	var points := PackedVector3Array([Vector3(-half, 0, front), Vector3(half, 0, front)])
-	for i in 7:
-		var angle := PI * i / 6.0
-		points.append(Vector3(cos(angle) * half, rise + sin(angle) * half, front))
+	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var order := PackedInt32Array()
-	for i in points.size():
-		if radius > 0.0:
-			points[i].z -= radius - sqrt(radius * radius - points[i].x * points[i].x)
-		normals.append(Vector3.BACK)
-		colors.append(Color(Color("896791"), MODEL_ALPHA))
-	for i in range(1, points.size() - 1):
-		order.append_array(PackedInt32Array([0, i + 1, i]))
+	for layer in 2:
+		var border := layer == 0
+		var width := half if border else half * 0.72
+		var base := 0.0 if border else width * 0.42
+		var depth := front + 0.008 * layer
+		var arch := PackedVector3Array([Vector3(-width, base, depth), Vector3(width, base, depth)])
+		for i in 7:
+			var angle := PI * i / 6.0
+			arch.append(Vector3(cos(angle) * width, rise + sin(angle) * width, depth))
+		var first := points.size()
+		for point in arch:
+			if radius > 0.0:
+				point.z -= radius - sqrt(radius * radius - point.x * point.x)
+			points.append(point)
+			normals.append(Vector3.BACK)
+			var tint := Color("967184") if border else Color("e8a76d").lerp(Color("ffdfa3"), point.y / (rise + half))
+			colors.append(Color(tint, MODEL_ALPHA))
+		for i in range(1, arch.size() - 1):
+			order.append_array(PackedInt32Array([first, first + i + 1, first + i]))
 	return _colored_mesh(points, normals, colors, order)
 
 

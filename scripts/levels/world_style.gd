@@ -8,7 +8,7 @@ const VILLAGE_NEW := {
 }
 
 const V2 := {
-	"meadow": true, "snow": false, "forest": false, "desert": false,
+	"meadow": true, "snow": true, "forest": false, "desert": false,
 	"sky": true, "lantern": true, "hub": VILLAGE_NEW["land"],
 }
 
@@ -30,19 +30,26 @@ const ROWS := {
 		"gate_post": Color.WHITE, "gate_door": Color.WHITE,
 	},
 	"snow": {
-		"seed": 1502, "ground": Color("f4f8ff"), "ground_shade": Color("bfd3f2"), "lip": Color("fcfdff"),
-		"rock": Color("6fd3f0"), "rock_base": Color("3ba7db"), "path": Color("d3e3f5"), "wood": Color("8a5a3c"),
+		"seed": 1502, "ground": Color("e4e8ef"), "ground_shade": Color("b0caee"), "lip": Color("e4ecfa"),
+		"rock": Color("6fd3f0"), "rock_base": Color("3395d8"), "path": Color("d3e3f5"), "wood": Color("8a5a3c"),
 		"accent": Color("e5484d"), "crest_tint": Color("b5e9fa"), "horizon": Color("9bb8d2"),
-		"depth": Vector2(1.25, 4.6), "wedges": 6, "kerb_model": 1, "stone_density": 0.78,
+		"depth": Vector2(1.25, 4.6), "wedges": 6, "kerb_model": 1, "stone_density": 0.90,
+		"lip_width": 0.32, "lip_drop": 0.08, "lip_face": 0.22, "lip_sag": 0.20, "lip_shade": Color("9cc0ea"),
+		"cliff_tris_per_metre": 5.35, "cliff_lip_shadow": 0.28, "wedge_share": 0.58,
+		"boulder_step": 5.2, "boulder_crown": Color("d8f4ff"),
+		"kerb_step": 3.8, "kerb_tint": Color("d8f3ff"), "kerb_height": Vector2(0.08, 0.22),
+		"kerb_drop": Vector2(0.24, 0.38), "kerb_wide": Vector2(0.34, 0.48),
+		"path_stone": Color("9ab8de"), "path_slab": Vector2(0.82, 1.45), "path_relief": 0.055,
 		"crest": Vector3(0.85, 0.48, 0.06), "far_motif": &"star",
 		"gate_post": Color("D5E1EF"), "gate_door": Color("B8C8D7"),
 	},
 	"forest": {
-		"seed": 1503, "ground": Color("2fa58a"), "ground_shade": Color("1e7f78"), "lip": Color("7fc89f"),
-		"rock": Color("6b4a7a"), "rock_base": Color("3d345a"), "path": Color("b8734f"), "wood": Color("99694f"),
-		"accent": Color("7cf5d0"), "crest_tint": Color("b770a8"), "horizon": Color("79769f"),
-		"depth": Vector2(1.65, 5.2), "wedges": 8, "kerb_model": 0, "stone_density": 0.9,
-		"crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
+		"seed": 1503, "ground": Color("639e67"), "ground_shade": Color("43836a"), "lip": Color("64a881"),
+		"rock": Color("885980"), "rock_base": Color("654562"), "path": Color("d5b49b"), "wood": Color("9a644c"),
+		"soil": Color("ac765a"), "accent": Color("7cf5d0"),
+		"lip_width": 0.21, "lip_tongues": Vector2(0.18, 0.44), "depth": Vector2(1.65, 5.2),
+		"wedges": 8, "kerb_model": 0, "stone_density": 0.9, "crest_tint": Color("b770a8"),
+		"horizon": Color("79769f"), "crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
 		"gate_post": Color("A695B2"), "gate_door": Color("B49A80"),
 	},
 	"desert": {
