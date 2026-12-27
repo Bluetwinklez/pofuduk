@@ -2,9 +2,13 @@
 # Runs every headless test one after another and writes a summary.
 cd "$(dirname "$0")/.."
 out=build/all_tests.log; : > $out
-for t in m_boot m_game m_start m_restart a_moves a_camera a_world b_level b_things b_run c_ui c_menus c_main l_snow_level l_snow_run f_forest_level f_forest_run f_boss f_forest_main t_meadow t_snow t_forest t_menus d_desert_level d_desert_run d_desert_treasure d_desert_main h_hub_level h_hub_flow h_hub_leak n_model p_fallback l_snow_main s_audio e_fx k_look u_ui r5_checks e2_feel e2_roofs g_sky_level g_sky_run g_sky_treasure g_sky_main w_perf n_fit x_native y_haptics y_comfort y_motion z_goals z_hub_progress i_i18n s_save r_touch r_camera r_jump web_safe_units r_motion r_motion_run x_blobs x_silhouette v_boss_warn v_idle r_camera_view w_ghost o_lantern_level o_lantern_run o_lantern_switch o_lantern_treasure o_hub_full n_animals z_village y_propeller title_layout ui_anim ui_settings challenge_probe challenge_rules challenge_bots compass brave save_code dance photo album r_dive boot_time net_codec net_room net_live e_roam open_all live_world a_attack s_baked boot_staged world_kit world_collision wardrobe; do
+for t in m_boot m_game m_start m_restart a_moves a_camera a_world b_level b_things b_run c_ui c_menus c_main l_snow_level l_snow_run f_forest_level f_forest_run f_boss f_forest_main t_meadow t_snow t_forest t_menus d_desert_level d_desert_run d_desert_treasure d_desert_main h_hub_level h_hub_flow h_hub_leak n_model p_fallback l_snow_main s_audio e_fx k_look u_ui r5_checks e2_feel e2_roofs g_sky_level g_sky_run g_sky_treasure g_sky_main w_perf n_fit x_native y_haptics y_comfort y_motion z_goals z_hub_progress i_i18n s_save r_touch r_camera r_jump web_safe_units r_motion r_motion_run x_blobs x_silhouette v_boss_warn v_idle r_camera_view w_ghost o_lantern_level o_lantern_run o_lantern_switch o_lantern_treasure o_hub_full n_animals z_village y_propeller title_layout ui_anim ui_settings challenge_probe challenge_rules challenge_bots compass brave save_code dance photo album r_dive boot_time net_codec net_room net_live open_all live_world a_attack s_baked boot_staged world_kit world_collision wardrobe; do
   echo "=== $t" >> $out
-  bash tools_g.sh --headless --fixed-fps 60 --quit-after 30000 res://tests/$t.tscn > build/t_$t.log 2>&1
+  # net_live waits for a real server, so it must not run faster than the clock.
+  pace="--fixed-fps 60"; [ $t = net_live ] && pace="--max-fps 60"
+  bash tools_g.sh --headless $pace --quit-after 200000 res://tests/$t.tscn > build/t_$t.log 2>&1
+  # A run that was cut off prints no verdict: that is a failure, not a pass.
+  grep -a -q "^RESULT\|ALL OK\|^boot ok\|done, failures: " build/t_$t.log || echo "FAIL $t: no verdict, the run was cut off" >> build/t_$t.log
   grep -c "SCRIPT ERROR\|^ERROR\|FAIL" build/t_$t.log | sed 's/^/errors+fails: /' >> $out
   grep -v "^ok\|^  ok\|^$" build/t_$t.log | tail -4 >> $out
 done
@@ -14,5 +18,12 @@ for place in course meadow snow forest desert sky lantern hub; do
   bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/r_camera_wall.tscn -- only=$place > build/t_r_camera_wall_$place.log 2>&1
   grep -c "SCRIPT ERROR\|^ERROR\|FAIL" build/t_r_camera_wall_$place.log | sed 's/^/errors+fails: /' >> $out
   grep -v "^ok\|^  ok\|^$" build/t_r_camera_wall_$place.log | tail -4 >> $out
+done
+for place in meadow snow forest desert sky lantern; do
+  echo "=== e_roam $place" >> $out
+  bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/e_roam.tscn -- $place > build/t_e_roam_$place.log 2>&1
+  grep -a -q "^RESULT" build/t_e_roam_$place.log || echo "FAIL e_roam $place: no verdict, the run was cut off" >> build/t_e_roam_$place.log
+  grep -c "SCRIPT ERROR\|^ERROR\|FAIL" build/t_e_roam_$place.log | sed 's/^/errors+fails: /' >> $out
+  grep -v "^ok\|^  ok\|^$" build/t_e_roam_$place.log | tail -4 >> $out
 done
 echo "=== DONE" >> $out
