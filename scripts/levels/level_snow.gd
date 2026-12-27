@@ -16,6 +16,7 @@ const EnemyScript := preload("res://scripts/things/enemy.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
 const ChallengesScript := preload("res://scripts/things/challenges.gd")
+const ChallengeList := preload("res://scripts/things/challenge_list.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
@@ -321,13 +322,15 @@ func _kill_height(pos: Vector3) -> float:
 
 ## Each section is one merged mesh, so what is behind the camera is not drawn.
 func _build_sections() -> void:
-	_section("Start", ["start", "shelf", "floe"], [0, 1])
-	_section("Camp", ["camp", "bed", "ridge"], [])
-	_section("Perch", ["perch", "cliff", "cliff_foot"], [])
-	_section("Needle", ["needle", "islet"], [])
-	_section("High", ["high", "ledge"], [2, 3])
-	_section("Gate", ["gate"], [])
-	_section("Peak", ["peak"], [])
+	var legs := _route()
+	var openings := _kerb_openings(legs)
+	_section("Start", ["start", "shelf", "floe"], [0, 1], legs, openings)
+	_section("Camp", ["camp", "bed", "ridge"], [], legs, openings)
+	_section("Perch", ["perch", "cliff", "cliff_foot"], [], legs, openings)
+	_section("Needle", ["needle", "islet"], [], legs, openings)
+	_section("High", ["high", "ledge"], [2, 3], legs, openings)
+	_section("Gate", ["gate"], [], legs, openings)
+	_section("Peak", ["peak"], [], legs, openings)
 
 
 ## The way on foot, drawn as trodden snow, and small paths to the doors.
@@ -344,13 +347,13 @@ func _route() -> Array[PackedVector3Array]:
 	return legs
 
 
-func _section(section_name: String, islands: Array, slabs: Array) -> void:
+func _section(section_name: String, islands: Array, slabs: Array, legs: Array[PackedVector3Array], openings: Array[PackedVector3Array]) -> void:
 	var parts := SnowParts.new(self, "Snow" + section_name)
-	var legs := _route()
 	for key: String in islands:
-		parts.land(ISLANDS[key], legs)
+		parts.land(ISLANDS[key], legs, key, openings, POND)
 		_dress(parts, key)
-		parts.edge_blocks(_edge_blocks(key))
+		if not SnowParts.SNOW_NEW["stones"]:
+			parts.edge_blocks(_edge_blocks(key))
 	for index: int in slabs:
 		parts.ice_slab(ICE_SLABS[index][0], ICE_SLABS[index][1])
 	match section_name:
@@ -368,6 +371,38 @@ func _section(section_name: String, islands: Array, slabs: Array) -> void:
 			for wall in SHAFT:
 				parts.block(wall[0], wall[1])
 	parts.finish()
+
+
+func _kerb_openings(legs: Array[PackedVector3Array]) -> Array[PackedVector3Array]:
+	var openings := legs.duplicate()
+	for slab: Array in ICE_SLABS:
+		var center: Vector3 = slab[0]
+		var size: Vector3 = slab[1]
+		var span := Vector3(size.x * 0.5 + 1.5, 0.0, 0.0) if size.x > size.z else Vector3(0.0, 0.0, size.z * 0.5 + 1.5)
+		openings.append(PackedVector3Array([center - span, center + span]))
+	for plate: Vector3 in PLATES:
+		openings.append(PackedVector3Array([plate]))
+	for wind: Array in WINDS:
+		openings.append(PackedVector3Array([wind[0]]))
+	openings.append(PackedVector3Array([Vector3(-6.4, 1, -22.9), ISLAND_TOP.floe, Vector3(-22.4, 1.8, -38.5)]))
+	openings.append(PackedVector3Array([Vector3(-35.2, 14, -91), ISLAND_TOP.islet, ISLAND_TOP.needle]))
+	openings.append(PackedVector3Array([Vector3(-48, 4.2, -77), TREASURES[0]]))
+	openings.append(PackedVector3Array([Vector3(-17, 17, -97.5), TREASURES[2]]))
+	openings.append(PackedVector3Array([Vector3(21, 23.4, -132.5), climb_step(0)]))
+	openings.append(PackedVector3Array([Vector3(29.5, 23.4, -150.6), Vector3(34.1, 23.4, -150.6)]))
+	openings.append(PackedVector3Array([GATE, GOAL, POUND_ROCK[0], IGLOO[0]]))
+	for list: Array in [CAGES, CHECKPOINTS, PINES, ROCKS, SNOWMEN, CABINS, CRYSTALS, ARCHES]:
+		for entry: Array in list:
+			openings.append(PackedVector3Array([entry[0]]))
+	for entry: Array in PROPS:
+		openings.append(PackedVector3Array([entry[1]]))
+	for spot: Vector3 in CRATES:
+		openings.append(PackedVector3Array([spot]))
+	for entry: Dictionary in ChallengeList.of("snow"):
+		openings.append(PackedVector3Array([entry.post]))
+		for spot: Vector3 in entry.get("marks", entry.get("drops", [])):
+			openings.append(PackedVector3Array([spot]))
+	return openings
 
 
 ## Everything that stands on this land.
@@ -473,12 +508,27 @@ func _build_climb(parts: SnowParts) -> void:
 func _build_star() -> void:
 	var star := MeshInstance3D.new()
 	star.name = "Star"
-	var shape := Parts.model("hub_star")
-	star.mesh = shape.duplicate() if shape else Parts.ball(0.5, 8)
-	star.mesh.surface_set_material(0, _unshaded(Color(1.0, 0.86, 0.35)))
-	star.position = SUMMIT + Vector3.UP * 10.5
-	var bounds := star.mesh.get_aabb()
-	star.scale = Vector3.ONE * 3.4 / maxf(bounds.size.y, 0.1)
+	if SnowParts.SNOW_NEW["beacon"] and Parts.model("snow_beacon_wds") != null:
+		# Four unshaded gold glints spin around the beacon's star core for long-range clarity.
+		var glint := Parts.cylinder(0.0, 0.6, 3.6, 4)
+		var rays: Array[Array] = []
+		for i in 4:
+			var angle := i * PI * 0.5
+			var dir := Vector3(cos(angle), 0.0, sin(angle))
+			rays.append([glint, &"", Transform3D(Basis(Quaternion(Vector3.UP, dir)), dir * 3.2)])
+		star.mesh = Parts.merge(rays)
+		# Gold that the haze does not wash out: this is the goal, seen from far away.
+		var gold := _unshaded(Color(1.0, 0.82, 0.22))
+		gold.disable_fog = true
+		star.mesh.surface_set_material(0, gold)
+		star.position = SUMMIT + Vector3(-1.4, -1.8 + 12.95 * 1.15, -6.2)
+	else:
+		var shape := Parts.model("hub_star")
+		star.mesh = shape.duplicate() if shape else Parts.ball(0.5, 8)
+		star.mesh.surface_set_material(0, _unshaded(Color(1.0, 0.86, 0.35)))
+		star.position = SUMMIT + Vector3.UP * 10.5
+		var bounds := star.mesh.get_aabb()
+		star.scale = Vector3.ONE * 3.4 / maxf(bounds.size.y, 0.1)
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(star)
 	_star = star
@@ -663,15 +713,23 @@ func _scatter_snow() -> void:
 				_scatter_one(key, one, mounds)
 			for i in int(area * 0.05):
 				_scatter_one(key, one, crystals)
-	var mound := SnowParts.merge([[Parts.ball(0.5, 7), &"snow_shade", Parts.at(Vector3.ZERO, Vector3(1.3, 0.28, 1.0))]])
+	var mound := SnowParts.merge([[Parts.ball(0.48, 5 if SnowParts.SNOW_NEW["land"] else 7), &"snow_shade", Parts.at(Vector3.ZERO, Vector3(1.3, 0.28, 1.0))]])
 	_multimesh("Mounds", mound, mounds)
-	var shard := Parts.cylinder(0.0, 0.1, 0.55, 5)
-	var crystal := SnowParts.merge([
-		[shard, &"ice", Parts.at(Vector3(0, 0.22, 0))],
-		[shard, &"icicle", Parts.at(Vector3(0.12, 0.15, 0.03), Vector3.ONE * 0.7, Vector3(0, 0, -0.5))],
-		[shard, &"ice", Parts.at(Vector3(-0.1, 0.14, -0.06), Vector3.ONE * 0.65, Vector3(0.3, 0, 0.5))],
-	])
-	_multimesh("Crystals", crystal, crystals)
+	if SnowParts.SNOW_NEW["crystals"]:
+		var shard := Parts.cylinder(0.0, 0.10, 0.52, 4)
+		var crystal := SnowParts.merge([
+			[shard, &"ice", Parts.at(Vector3(0, 0.22, 0))],
+			[shard, &"icicle", Parts.at(Vector3(0.11, 0.15, 0.03), Vector3.ONE * 0.72, Vector3(0, 0, -0.5))],
+		])
+		_multimesh("Crystals", crystal, crystals)
+	else:
+		var shard := Parts.cylinder(0.0, 0.1, 0.55, 5)
+		var crystal := SnowParts.merge([
+			[shard, &"ice", Parts.at(Vector3(0, 0.22, 0))],
+			[shard, &"icicle", Parts.at(Vector3(0.12, 0.15, 0.03), Vector3.ONE * 0.7, Vector3(0, 0, -0.5))],
+			[shard, &"ice", Parts.at(Vector3(-0.1, 0.14, -0.06), Vector3.ONE * 0.65, Vector3(0.3, 0, 0.5))],
+		])
+		_multimesh("Crystals", crystal, crystals)
 
 
 func _scatter_one(key: String, one: Array, out: Array[Transform3D]) -> void:
@@ -711,6 +769,7 @@ func _unshaded(color: Color, from_vertices := false) -> StandardMaterial3D:
 
 ## A sea of clouds far below and a few flat ones around, never on the path.
 func _build_clouds() -> void:
+	var cloud := _cloud_mesh() if SnowParts.SNOW_NEW["far"] else null
 	var puffs: Array[Transform3D] = []
 	for i in 30:
 		var below := i < 20
@@ -721,14 +780,60 @@ func _build_clouds() -> void:
 		var size := _rng.randf_range(5, 11)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.2, _rng.randf_range(-0.1, 0.15) * size, _rng.randf_range(-0.4, 0.4) * size)
-			puffs.append(Parts.at(pos + offset, Vector3(1.5, 0.45, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 10)
-	ball.material = _unshaded(Color(0.97, 0.96, 1.0))
-	_multimesh("Clouds", ball, puffs)
+			if cloud == null:
+				puffs.append(Parts.at(pos + offset, Vector3(1.5, 0.45, 1.0) * size * (1.0 if k == 1 else 0.7)))
+			elif k == 1 and i < 24:
+				puffs.append(Parts.at(pos + offset, Vector3(1.15, 0.80, 1.0) * size, Vector3(0, sin(i * 2.3) * 0.5, 0)))
+	if cloud == null:
+		var ball := Parts.ball(1.0, 10)
+		ball.material = _unshaded(Color(0.97, 0.96, 1.0))
+		_multimesh("Clouds", ball, puffs)
+	else:
+		_multimesh("Clouds", cloud, puffs)
 
 
-## Snow-capped ranges on the horizon: massifs of several peaks, large ones far, small ones near.
+func _cloud_mesh() -> ArrayMesh:
+	var source := Parts.model("cloud")
+	if source == null:
+		return null
+	var arrays := source.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var light := clampf(0.55 + normals[i].y * 0.35 + points[i].y * 0.35, 0.0, 1.0)
+		colors[i] = Color(0.84, 0.91, 0.99).lerp(Color(1.0, 1.0, 1.0), light)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _unshaded(Color.WHITE, true))
+	return mesh
+
+
+## Pale ice mountains with smooth silhouettes and three far snow shelves with pines.
 func _build_backdrop() -> void:
+	if SnowParts.SNOW_NEW["far"]:
+		var pieces: Array[Array] = []
+		var mountain := _mountain_mesh()
+		for i in 14:
+			var angle := TAU * i / 14.0 + _rng.randf_range(-0.10, 0.10)
+			var out := Vector3(sin(angle), 0, cos(angle)) * (190.0 if i % 3 == 0 else 248.0)
+			var height := _rng.randf_range(44.0, 62.0) if i % 3 == 0 else _rng.randf_range(76.0, 114.0)
+			var spot := Vector3(-13, -48, -75) + out
+			pieces.append([mountain, &"", Parts.at(spot, Vector3(height * _rng.randf_range(0.55, 0.78), height, height * 0.56), Vector3(0, _rng.randf() * TAU, 0))])
+		for shelf: Array in [
+			[Vector3(5.0, 3.0, -66.0), 7.5, 0.4, 0.12],
+			[Vector3(-72.0, 6.0, -122.0), 10.0, -0.8, 0.20],
+			[Vector3(56.0, 15.0, -135.0), 9.5, 1.1, 0.20],
+		]:
+			pieces.append_array(SnowParts.far_shelf_pieces(shelf[0], shelf[1], shelf[2], shelf[3]))
+		var node := MeshInstance3D.new()
+		node.name = "Backdrop"
+		node.mesh = Parts.merge(pieces)
+		node.mesh.surface_set_material(0, _unshaded(Color.WHITE, true))
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		return
 	var places: Array[Transform3D] = []
 	for i in 15:
 		var angle := TAU * i / 15.0 + _rng.randf_range(-0.12, 0.12)
@@ -746,6 +851,31 @@ func _build_backdrop() -> void:
 	var massif := SnowParts.merge(pieces)
 	massif.surface_set_material(0, _unshaded(Color(1.0, 1.0, 1.0), true))
 	_multimesh("Backdrop", massif, places)
+
+
+func _mountain_mesh() -> ArrayMesh:
+	var pieces: Array[Array] = []
+	var lower := Parts.cylinder(0.56, 1.0, 0.52, 6)
+	lower.cap_top = false
+	lower.cap_bottom = false
+	var upper := Parts.cylinder(0.14, 0.56, 0.48, 6)
+	upper.cap_bottom = false
+	for peak: Array in [[0.0, 0.0, 1.0, 1.05], [0.82, 0.22, 0.68, 0.76], [-0.72, -0.25, 0.54, 0.68]]:
+		var spot := Vector3(peak[0], 0.0, peak[1])
+		var tall: float = peak[2]
+		var wide: float = peak[3]
+		var turn := Vector3(0.0, peak[0] * 2.4, 0.0)
+		pieces.append([lower, &"far_rock", Parts.at(spot + Vector3.UP * 0.26 * tall, Vector3(wide, tall, wide), turn)])
+		pieces.append([upper, &"far_snow", Parts.at(spot + Vector3.UP * 0.76 * tall, Vector3(wide, tall, wide), turn)])
+	var raw := SnowParts.merge(pieces)
+	var arrays := raw.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals := Parts.soft_normals(verts, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX], 110.0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var h := clampf(verts[i].y, 0.0, 1.0)
+		colors[i] = Color(0.32, 0.52, 0.86).lerp(Color(0.84, 0.92, 1.0), smoothstep(0.28, 0.88, h))
+	return Parts._colored_mesh(verts, normals, colors, arrays[Mesh.ARRAY_INDEX])
 
 
 ## Light snowfall that follows the player.
