@@ -198,6 +198,7 @@ var _near_wide := 0.0  ## 0..1, wider opening close to the animal
 var _cut := true  ## the next picture goes straight to its place
 var _crowded_time := 0.0
 var _drawn: Array[MeshInstance3D] = []  ## the level's scenery, collected when first needed
+var _drawn_of := 0  ## instance id of that level: the saved level can replace it under this rig
 var _solids := {}  ## Mesh -> TriangleMesh
 var _under := DISTANCE * 2.0  ## most arm the scenery overhead allows
 var _turn := 0.0  ## radians/s of the view
@@ -567,10 +568,13 @@ func _under_scenery(feet: Vector3, pivot: Vector3, back: Vector3, arm: float) ->
 	if eye.y <= floor_y or back.y <= 0.1:
 		return DISTANCE * 2.0
 	var from := head.lerp(eye, clampf((floor_y - head.y) / (eye.y - head.y), 0.0, 1.0))
-	if _drawn.is_empty():
-		var level := get_parent().get_node_or_null(^"Level")
-		if level == null:
-			return DISTANCE * 2.0
+	var level := get_parent().get_node_or_null(^"Level")
+	if level == null:
+		return DISTANCE * 2.0
+	if level.get_instance_id() != _drawn_of:
+		_drawn_of = level.get_instance_id()
+		_drawn.clear()
+		_solids.clear()
 		for node: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
 			if node.mesh and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 				_drawn.append(node)
