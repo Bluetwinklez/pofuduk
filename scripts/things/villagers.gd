@@ -57,6 +57,8 @@ var _folk: Array[Dictionary] = []
 ## Each {level, node, multi, size, meshes}.
 var _groups: Array[Dictionary] = []
 var _paws: MultiMesh
+var _smile: MeshInstance3D
+var _smile_animal := ""
 var _time := 0.0
 var _line_time := 0.0
 var _joined := 0.0  ## how long somebody has danced along
@@ -101,6 +103,8 @@ func _ready() -> void:
 	_paws.instance_count = _folk.size() * 2
 	_paws.visible_instance_count = 0
 	_node("Paws", _paws)
+	_smile = PlayerModel.make_lids()
+	add_child(_smile)
 	_dress()
 	bubble = BubbleScript.new()
 	bubble.name = "Bubble"
@@ -184,6 +188,7 @@ func _process(delta: float) -> void:
 	var here := Game.player.global_position if is_instance_valid(Game.player) else Vector3.INF
 	var nearest := _nearest(here)
 	_speak(nearest, delta)
+	_smile.hide()
 	var waving := 0
 	var together := false
 	for i in _folk.size():
@@ -193,6 +198,8 @@ func _process(delta: float) -> void:
 		var greets := i == nearest or joins
 		var place := _sit(one, i) if one.habit == Habit.SIT else _stand(one, i, greets, here, delta)
 		_groups[one.group].multi.set_instance_transform(one.slot, place)
+		if i == nearest and Game.is_playing():
+			_greeting_face(one.group, place)
 		if joins:
 			waving = _dance_along(one, i, place, waving, delta)
 			continue
@@ -208,6 +215,19 @@ func _process(delta: float) -> void:
 	_paws.visible_instance_count = waving
 	_count_dance(together, delta)
 	_choose_meshes()
+
+
+## Only the villager greeting the player needs a face mesh.
+func _greeting_face(group_index: int, place: Transform3D) -> void:
+	var group: Dictionary = _groups[group_index]
+	var eye := get_viewport().get_camera_3d()
+	if eye and eye.global_position.distance_squared_to(to_global(place.origin)) > FAR * FAR:
+		return
+	if _smile_animal != group.animal:
+		_smile_animal = group.animal
+		_smile.mesh = PlayerModel.greeting_mesh(_smile_animal)
+	_smile.transform = place
+	_smile.show()
 
 
 ## Both paws up and swinging, or clapping before the chest. Returns the number of paws so far.
