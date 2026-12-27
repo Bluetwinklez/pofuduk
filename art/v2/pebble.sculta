@@ -1,0 +1,2 @@
+
+stone = icosphere(1,subdiv=0) | rot(7,11,29) | mat("grey",color=(0.67,0.65,0.68))

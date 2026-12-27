@@ -1,0 +1,5 @@
+
+def _rim(r) = [(r*cos(i*pi/3),r*sin(i*pi/3)) for i in range(6)]
+base = loft([(0,_rim(0.60)),(0.14,_rim(0.52)),(0.31,_rim(0.31))]) | mat("stone",color=(0.65,0.62,0.70))
+pole = cone(0.092,0.074,2.50,segs=5,z0=0.27) | mat("ivory",color=(0.96,0.92,0.88))
+finial = icosphere(0.188,subdiv=0) | move(0,0,2.84) | mat("gold",color=(1.0,0.74,0.08))
