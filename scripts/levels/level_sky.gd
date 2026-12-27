@@ -21,6 +21,7 @@ const EnemyScript := preload("res://scripts/things/enemy.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
 const GoalScript := preload("res://scripts/things/goal.gd")
+const Arena := preload("res://scripts/levels/arena_sky.gd")
 const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
 const PlateScript := preload("res://scripts/things/crumble_plate.gd")
@@ -40,8 +41,8 @@ const MACHINE_RANGE := 70.0
 const PLANT_RANGE := 34.0
 ## Sections farther away than this are drawn as plain shapes.
 const FULL_RANGE := 72.0
-## Gold, silver, bronze in seconds, from the time of the test bot (tests/g_sky_run.gd).
-const MEDAL_TIMES: Array[float] = [95.0, 170.0, 290.0]
+## Gold, silver, bronze in seconds, including the detour to the storm court.
+const MEDAL_TIMES: Array[float] = [150.0, 235.0, 375.0]
 
 const SPAWN := Vector3(0, 0, 8)
 ## Courts that are built as one section (see _build_sections).
@@ -189,7 +190,10 @@ static func main_path() -> Array[Array]:
 		[Vector3(20.6, 10.5, -78), "walk"], [Vector3(8.4, 10.5, -78), "walk"], [Vector3(0, 10.5, -78.4), "walk"], [Vector3(0, 10.5, -85), "walk"],
 		[PADS[5][0], "pad", 5], [PADS[6][0], "pad", 6], [Vector3(0, 13, -104.8), "fly"],
 		[Vector3(0, 13, -108), "walk"], [Vector3(0, 13, -113.8), "walk"], [Vector3(0, 15, -146.4), "wheel", [1, 2]],
-		[Vector3(0, 15, -156), "walk"], [GOAL, "walk"],
+		[Vector3(0, 15, -156), "walk"], [Arena.BEND, "walk"], [Arena.SIDE, "walk"],
+		[Arena.BEFORE, "walk"], [Arena.PORCH, "walk"],
+		[Arena.ENTRY, "boss"], [Arena.PORCH, "walk"], [Arena.BEFORE, "walk"],
+		[Arena.SIDE, "walk"], [Arena.BEND, "walk"], [GOAL, "walk"],
 	]
 
 
@@ -205,6 +209,7 @@ static func sea_height(x: float, z: float) -> float:
 # --- Building -----------------------------------------------------------------------------------
 
 var landmark_position: Vector3 = CASTLE + Vector3.UP * 16.0  ## the level intro looks here
+var boss: Node3D
 var pads: Array[Node3D] = []
 var wheels: Array[Node3D] = []
 var _coins := PackedVector3Array()
@@ -269,6 +274,7 @@ func _collect_grounds() -> void:
 	_grounds.append_array(WHEELS)
 	_grounds.append_array(PLATES)
 	_grounds.append(RAMPART[0])
+	_grounds.append(Arena.CENTER)
 
 
 ## The checkpoint can lie lower than the place of the fall: allow its height at once.
@@ -307,8 +313,12 @@ func _build_sections() -> void:
 
 func _section(keys: Array) -> void:
 	var parts := SkyParts.new(self, "Sky" + String(keys[0]).capitalize())
+	parts.compact_court_lod = true
 	var path := main_path()
 	for i in range(1, path.size()):
+		if path[i][1] == "boss":
+			parts.route.append(PackedVector3Array([Arena.BEND, GOAL]))
+			break
 		if path[i][1] == "walk":
 			parts.route.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
 		elif path[i][1] == "pad" and path[i - 1][1] == "walk":
@@ -394,6 +404,7 @@ func _build_things() -> void:
 		_put(hint, "Hint%d" % i, HINTS[i][0])
 	_put(GateScript.new(), "Gate", GATE, GATE_YAW)
 	_put(GoalScript.new(), "Goal", GOAL)
+	boss = Arena.build(self, get_node(^"Goal") as Area3D, CHECKPOINTS.size())
 	for i in TREASURES.size():
 		var treasure := TreasureScript.new()
 		treasure.index = i
@@ -665,6 +676,7 @@ func _way_distance(pos: Vector3) -> float:
 		nearest = minf(nearest, Vector2(top.x - pos.x, top.z - pos.z).length() - maxf(ISLANDS[key][1], ISLANDS[key][2]))
 	for entry: Vector3 in [PADS[1][0], PADS[3][0], PADS[6][0], WHEELS[0], WHEELS[1], WHEELS[2], RAMPART[0]]:
 		nearest = minf(nearest, Vector2(entry.x - pos.x, entry.z - pos.z).length() - 6.0)
+	nearest = minf(nearest, Vector2(Arena.CENTER.x - pos.x, Arena.CENTER.z - pos.z).length() - Arena.RADIUS)
 	return nearest
 
 

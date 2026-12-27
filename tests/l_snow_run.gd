@@ -4,6 +4,7 @@ extends Node3D
 
 const LevelScript := preload("res://scripts/levels/level_snow.gd")
 const PlayerScript := preload("res://scripts/player.gd")
+const BossBot := preload("res://tests/boss_bot.gd")
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
 const ISLET_WIND_DIVE_Y := 15.4
 ## The dive is pressed this far from the middle of the column, on the way to the islet.
@@ -176,6 +177,8 @@ func _main_run() -> void:
 		var stop: Array = path[index]
 		if stop[1] == "wind":
 			ok = await _fly(stop[2], stop[0])
+		elif stop[1] == "boss":
+			ok = await BossBot.snow(self, _level.boss)
 		else:
 			ok = await _go(stop[0])
 		index += 1

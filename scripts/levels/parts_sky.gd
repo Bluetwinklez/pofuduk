@@ -93,6 +93,8 @@ var _tone := WALL
 var _tones: Array[Color] = []
 ## Approach to raised pads, projected onto the court for colour only.
 var sky_pad_approaches: Array[PackedVector3Array] = []
+## Keep the distant cliffs cheap when the castle and its storm court share a view.
+var compact_court_lod := false
 static var _banner: Mesh
 static var _watch_towers: Dictionary = {}
 static var _planter_hedge: Mesh
@@ -152,8 +154,11 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 		_look(cliff if rounded else _keel(top, edge, BANDS), &"", Transform3D.IDENTITY)
 		_look(coping, &"", Transform3D.IDENTITY)
 		_look(_court_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
-		_far_pieces.append([cliff if rounded else _keel(top, edge, DISTANT_BANDS), &"", Transform3D.IDENTITY])
-		if rounded:
+		if compact_court_lod:
+			_far_pieces.append([_keel(top, edge, DISTANT_BANDS), &"", Transform3D.IDENTITY])
+		else:
+			_far_pieces.append([cliff if rounded else _keel(top, edge, DISTANT_BANDS), &"", Transform3D.IDENTITY])
+		if rounded and not compact_court_lod:
 			_far_pieces.append([coping, &"", Transform3D.IDENTITY])
 	else:
 		_look(_sand_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)

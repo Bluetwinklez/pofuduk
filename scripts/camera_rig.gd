@@ -363,7 +363,7 @@ func _use_hint(delta: float) -> void:
 	var boss: Node3D = level.get_node_or_null(^"Boss") if level else null
 	if boss and boss.has_method(&"is_fighting") and boss.is_fighting():
 		_boss = boss
-		hint = BOSS_HINT
+		hint = boss.get_meta(&"boss_camera", BOSS_HINT)
 	else:
 		hint = _hint_at(target.global_position)
 	_far = lerpf(_far, float(hint.get("distance", 0.0)), 1.0 - exp(-HINT_RATE * delta))
