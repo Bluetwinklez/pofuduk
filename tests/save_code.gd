@@ -31,7 +31,7 @@ func _run() -> void:
 	_sample.hats = ["cap"]
 	_sample.hat = "cap"
 	_sample.accs = [Game.ACCS[1].id]
-	_sample.acc = Game.ACCS[1].id
+	_sample.neck = Game.ACCS[1].id
 	_sample.levels = {"meadow": {"done": true, "best_time": 98.5, "best_friends": 5, "medal": 2, "stars": 7, "treasures": 7}}
 	_sample.brave = {"meadow": {"done": true, "best_time": 110.25}}
 	_sample.challenges = {"meadow": {Code.Challenges.of("meadow")[0].id: 10.5}}
@@ -117,7 +117,7 @@ func _bad_codes() -> void:
 func _types() -> void:
 	for pair: Array in [["foreign", 1], ["music", 0.5], ["progress_backup", {}], ["bank", -1], ["bank", 1.5],
 			["bank", Code.MAX_BANK + 1], ["bank", true], ["bank", "5"], ["best_time", -1], ["best_friends", 101],
-			["character", "dragon"], ["character", "penguin"], ["level", "moon"], ["hat", "wizard"], ["hats", ["moon"]],
+			["character", "dragon"], ["character", "penguin"], ["level", "moon"], ["hat", "wizard"],
 			["hats", ["cap", "cap"]], ["accs", [2]], ["hub_party", 1], ["hub_coins", 1048576], ["levels", []],
 			["levels", {"moon": {}}], ["levels", {"meadow": {"done": "yes"}}],
 			["levels", {"meadow": {"stars": 8}}], ["levels", {"meadow": {"treasures": -1}}],
@@ -131,6 +131,9 @@ func _types() -> void:
 		var data := _sample.duplicate(true)
 		data[pair[0]] = pair[1]
 		_reject(Code.pack(data), "strict key/type/range/list: " + str(pair[0]))
+	var unknown := _sample.duplicate(true)
+	unknown.hats = ["cap", "moon"]
+	_check(Code.decode(Code.pack(unknown)).get("hats") == ["cap"], "an unknown bought id is dropped")
 	for number: float in [NAN, INF, -INF]:
 		var data := _sample.duplicate(true)
 		data.bank = number
@@ -272,7 +275,7 @@ func _game_saves() -> void:
 	Game.set_character("penguin")
 	Game.set_hat("nest")
 	Game.set_acc("medal")
-	_check(Game.album.won().size() == Album.all().size() and Game.save.hat == "nest" and Game.save.acc == "medal"
+	_check(Game.album.won().size() == Album.all().size() and Game.save.hat == "nest" and Game.save.neck == "medal"
 			and not Game.save.hats.has("nest") and Game.save.character == "penguin" and Game.save.brave.size() == 6,
 			"everything is reached and the earned things are worn")
 	_exports("finished")
@@ -287,9 +290,9 @@ func _album() -> void:
 	_reject(Code.pack(data), "earned hat with a page that is not full")
 	data.album = {"won": page}
 	_check(not Code.decode(Code.pack(data)).is_empty(), "earned hat with its full page")
-	data.acc = "medal"
+	data.neck = "medal"
 	_reject(Code.pack(data), "earned medal without its page")
-	data.acc = ""
+	data.neck = ""
 	data.hats = ["nest"]
 	_reject(Code.pack(data), "an earned hat is never in the bought ones")
 	data.hats = []

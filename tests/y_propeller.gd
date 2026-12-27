@@ -21,7 +21,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "reduce_motion": false, "character": "cat", "hat": "propeller", "hats": ["cap", "propeller"], "acc": ""}, true)
+	Game.save.merge({"quality": 1, "reduce_motion": false, "character": "cat", "hat": "propeller", "hats": ["cap", "propeller"], "face": "", "neck": "", "back": ""}, true)
 	Game.reset_run()
 	Game.kill_y = -50.0
 	var ground := StaticBody3D.new()

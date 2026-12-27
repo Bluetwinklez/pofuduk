@@ -25,7 +25,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var part := args[1] if args.size() > 1 else ""
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "muted": true, "hat": "", "acc": "", "character": "cat"}, true)
+	Game.save.merge({"quality": 1, "muted": true, "hat": "", "face": "", "neck": "", "back": "", "character": "cat"}, true)
 	Game.reset_run()
 	_build_stage()
 	if part in ["", "faces"]:
@@ -99,7 +99,9 @@ func _moves() -> void:
 	Game.start_level()
 	for title: String in SETS:
 		for i in 6:
-			Game.save.merge({"character": _ids[i], "hat": SETS[title][0], "acc": SETS[title][1]}, true)
+			Game.save.merge({"character": _ids[i], "hat": SETS[title][0]}, true)
+			for slot: String in Game.BODY_WEAR_ORDER:
+				Game.save[slot] = SETS[title][1] if Game.wear_slot(SETS[title][1]) == slot else ""
 			_players[i]._rebuild_model(_ids[i])
 		var tiles: Array[Image] = []
 		# From the left side (the animals run to -X), from behind and above, and from the front.

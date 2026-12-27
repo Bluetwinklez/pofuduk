@@ -20,13 +20,16 @@ const MAX_SAMPLES := 15 * 60 * RATE
 ## The file: MAGIC, VERSION, RATE, number of samples (u16), time of the run (f64), the animal's id
 ## (ANIMAL_BYTES), first place (3 x f32), MD5 of everything after itself and before itself; then per
 ## sample x, y, z from the first place (s16, in UNITS per metre), facing (u8) and pose (u8).
+## Version 2 adds four outfit bytes between the first place and the checksum.
 const MAGIC := 0x4F484750  # "PGHO"
-const VERSION := 1
+const VERSION := 2
+const PLAIN_VERSION := 1
+const WEAR_BYTES := 4
 const ANIMAL_BYTES := 16
 const HEAD_BYTES := 44
 const HASH_BYTES := 16
 const SAMPLE_BYTES := 8
-const MAX_BYTES := HEAD_BYTES + HASH_BYTES + MAX_SAMPLES * SAMPLE_BYTES
+const MAX_BYTES := HEAD_BYTES + WEAR_BYTES + HASH_BYTES + MAX_SAMPLES * SAMPLE_BYTES
 const UNITS := 64.0
 
 enum Pose { GROUND, AIR, ROLL, FLAT, POUND, HANG, STRIKE, HURT }
@@ -71,6 +74,8 @@ var _best_level := ""
 var _shown := false
 var _pitch := 0.0
 var _stride := 0.0
+var _recorded_wear: Dictionary = {}
+var _mesh_wear: Dictionary = {}
 var _size := 1.0
 
 
@@ -100,6 +105,7 @@ func _begin() -> void:
 		return
 	# Only the real player has moves to record.
 	_recording = "move" in Game.player
+	_recorded_wear = Game.worn()
 	_clock = 0.0
 	_data = PackedByteArray()
 	_jumped = false
@@ -191,7 +197,8 @@ func _on_level_completed(stats: Dictionary) -> void:
 	_best = {}
 	_best_level = level
 	if _recording and _count(_data) >= 2:
-		_best = {"animal": Game.character_id(), "time": float(stats.time), "origin": _origin, "data": _data}
+		_best = {"animal": Game.character_id(), "time": float(stats.time), "origin": _origin, "data": _data,
+			"wear": _recorded_wear}
 	_recording = false
 	if not keep_files:
 		return
@@ -270,9 +277,14 @@ static func read_file(path: String) -> Dictionary:
 static func pack(run: Dictionary) -> PackedByteArray:
 	var data: PackedByteArray = run.data
 	var head := PackedByteArray()
-	head.resize(HEAD_BYTES)
+	var wear: Dictionary = run.get("wear", {})
+	head.resize(HEAD_BYTES if wear.is_empty() else HEAD_BYTES + WEAR_BYTES)
 	head.encode_u32(0, MAGIC)
-	head[4] = VERSION
+	head[4] = PLAIN_VERSION if wear.is_empty() else VERSION
+	if not wear.is_empty():
+		for i: int in Game.WEAR_SLOTS.size():
+			var slot: String = Game.WEAR_SLOTS[i]
+			head[HEAD_BYTES + i] = Game.wear_number(slot, wear.get(slot, ""))
 	head[5] = RATE
 	head.encode_u16(6, _count(data))
 	head.encode_double(8, run.time)
@@ -285,20 +297,31 @@ static func pack(run: Dictionary) -> PackedByteArray:
 
 
 static func unpack(bytes: PackedByteArray) -> Dictionary:
-	var start := HEAD_BYTES + HASH_BYTES
-	if bytes.size() < start or bytes.size() > MAX_BYTES or bytes.decode_u32(0) != MAGIC \
-			or bytes[4] != VERSION or bytes[5] != RATE:
+	if bytes.size() < HEAD_BYTES + HASH_BYTES or bytes.size() > MAX_BYTES or bytes.decode_u32(0) != MAGIC \
+			or bytes[4] not in [PLAIN_VERSION, VERSION] or bytes[5] != RATE:
 		return {}
-	var data := bytes.slice(start)
-	var head := bytes.slice(0, HEAD_BYTES)
+	var head_size: int = HEAD_BYTES if bytes[4] == PLAIN_VERSION else HEAD_BYTES + WEAR_BYTES
+	var start: int = head_size + HASH_BYTES
+	if bytes.size() < start:
+		return {}
+	var data: PackedByteArray = bytes.slice(start)
+	var head: PackedByteArray = bytes.slice(0, head_size)
 	if data.size() != bytes.decode_u16(6) * SAMPLE_BYTES or _count(data) < 2 \
-			or _checksum(head + data) != bytes.slice(HEAD_BYTES, start):
+			or _checksum(head + data) != bytes.slice(head_size, start):
 		return {}
 	var origin := Vector3(bytes.decode_float(32), bytes.decode_float(36), bytes.decode_float(40))
-	var time := bytes.decode_double(8)
+	var time: float = bytes.decode_double(8)
 	if not origin.is_finite() or not is_finite(time):
 		return {}
-	return {"animal": bytes.slice(16, 16 + ANIMAL_BYTES).get_string_from_ascii(), "time": time, "origin": origin, "data": data}
+	var run: Dictionary = {"animal": bytes.slice(16, 16 + ANIMAL_BYTES).get_string_from_ascii(),
+		"time": time, "origin": origin, "data": data}
+	if bytes[4] == VERSION:
+		var wear: Dictionary = {}
+		for i: int in Game.WEAR_SLOTS.size():
+			var slot: String = Game.WEAR_SLOTS[i]
+			wear[slot] = Game.wear_from_number(slot, head[HEAD_BYTES + i])
+		run["wear"] = wear
+	return run
 
 
 static func _checksum(bytes: PackedByteArray) -> PackedByteArray:
@@ -395,9 +418,11 @@ func _show(passed: float) -> void:
 	else:
 		_pitch = lerp_angle(_pitch, pitch, follow)
 	_size = lerpf(_size, size, follow)
-	if mesh == null or get_meta(&"animal", "") != _best.animal:
-		mesh = mesh_of(_best.animal)
+	var wear: Dictionary = _best.get("wear", {})
+	if mesh == null or get_meta(&"animal", "") != _best.animal or _mesh_wear != wear:
+		mesh = mesh_of(_best.animal, wear)
 		set_meta(&"animal", _best.animal)
+		_mesh_wear = wear
 	# Turned about its middle; the feet are at the recorded place when it stands.
 	var turn := Basis(Vector3.UP, now.yaw) * Basis(Vector3.RIGHT, _pitch) * Basis.from_scale(Vector3.ONE * _size)
 	var middle := Vector3.UP * HEIGHT * 0.5
@@ -419,34 +444,40 @@ func _show(passed: float) -> void:
 # --- Mesh ---
 
 ## A copy of the animal with few triangles, one surface: points close together become one.
-static func mesh_of(animal: String) -> ArrayMesh:
-	if not _meshes.has(animal):
-		var model: Node3D = PlayerModel.build(animal)
-		# Points, corners of the triangles as numbers of points, and share of the cell; one entry per part.
-		var parts: Array[Array] = []
-		for node in model.get_children():
-			var part := node as MeshInstance3D
-			if part == null or part.mesh == null or part.name == &"Lids":
-				continue
-			for surface in part.mesh.get_surface_count():
-				var arrays := part.mesh.surface_get_arrays(surface)
-				var points: PackedVector3Array = part.transform * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-				var order := PackedInt32Array()
-				if arrays[Mesh.ARRAY_INDEX] != null:
-					order = arrays[Mesh.ARRAY_INDEX]
-				if order.is_empty():
-					order = PackedInt32Array(range(points.size()))
-				parts.append([points, order, EAR_CELL if part.name.begins_with("Ear") else 1.0])
-		model.free()
-		var cell: float = CELLS.get(animal, 0.14)
-		var made := _simplified(parts, cell)
-		while made[Mesh.ARRAY_INDEX].size() > MAX_TRIANGLES * 3:
-			cell *= 1.08
-			made = _simplified(parts, cell)
-		var simple := ArrayMesh.new()
-		simple.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+static func mesh_of(animal: String, wear: Dictionary = {}) -> ArrayMesh:
+	var dressed: bool = wear.values().any(func(id: Variant) -> bool: return id is String and not id.is_empty())
+	if not dressed and _meshes.has(animal):
+		return _meshes[animal]
+	var model: Node3D = PlayerModel.build(animal, wear, "", false, false)
+	var parts: Array[Array] = []
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null or part.name == &"Lids" or (dressed and not part.visible):
+			continue
+		var fit: Transform3D = part.transform
+		if part.get_parent() != model:
+			var parent: Node3D = part.get_parent()
+			fit = parent.transform * fit
+		var share: float = EAR_CELL if part.name.begins_with("Ear") or part.name in [&"Hat", &"Blades", &"Acc", &"NeckWear"] else 1.0
+		for surface: int in part.mesh.get_surface_count():
+			var arrays: Array = part.mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = fit * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			var order := PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				order = arrays[Mesh.ARRAY_INDEX]
+			if order.is_empty():
+				order = PackedInt32Array(range(points.size()))
+			parts.append([points, order, share])
+	model.free()
+	var cell: float = CELLS.get(animal, 0.14)
+	var made: Array = _simplified(parts, cell)
+	while made[Mesh.ARRAY_INDEX].size() > MAX_TRIANGLES * 3:
+		cell *= 1.08
+		made = _simplified(parts, cell)
+	var simple := ArrayMesh.new()
+	simple.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+	if not dressed:
 		_meshes[animal] = simple
-	return _meshes[animal]
+	return simple
 
 
 static func _simplified(parts: Array[Array], cell: float) -> Array:

@@ -156,7 +156,7 @@ static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> Array
 	return out.mesh()
 
 
-## A closed shell. Stone rows share their contact curves but retain separate normals at joints.
+## Open only at the top, where the ground covers it. Stone rows share their contact curves but retain separate normals at joints.
 static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary, length: float) -> ArrayMesh:
 	var rng := _random(style, 0)
 	var depth: Vector2 = style.depth
@@ -167,7 +167,7 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 	var reach: Vector2 = style.cliff_bulge
 	var rock := Color(style.rock, 1.0)
 	var foot := Color(style.rock_base, 1.0)
-	var ring := _resample(edge, width.y * 0.49)
+	var ring := _resample(edge, width.y * 0.6)
 	var count := ring.size()
 	var inset := minf(_area(edge) / (2.0 * length) * 1.7, depth.y * 1.35)
 	var low := minf(limit, depth.x + depth.y)
@@ -223,7 +223,8 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 		_rock_row(out, upper, shoulder, toe, ends, tone, rng, not tip.is_empty())
 		upper = tip if not tip.is_empty() else toe
 		tier_top = tier_bottom
-	if not _indexed_cap(out, top, rock, true) or not _indexed_cap(out, upper, foot, false):
+	# The wall texture draws the single stones; the ground hides the top, so it gets no cap.
+	if not _indexed_cap(out, upper, foot, false):
 		return ArrayMesh.new()
 	return out.mesh()
 

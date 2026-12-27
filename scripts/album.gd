@@ -7,12 +7,6 @@ extends Node
 
 const Challenges := preload("res://scripts/things/challenge_list.gd")
 
-## Things to wear that only a full page gives. `kind`: worn like Game.HATS or like Game.ACCS.
-const WEAR: Array[Dictionary] = [
-	{"id": "nest", "name": "Kuş Yuvası", "price": 0, "kind": "hat", "earned": true},
-	{"id": "medal", "name": "Şampiyon Madalyası", "price": 0, "kind": "acc", "earned": true},
-]
-
 ## reward: [kind, id]; kind is "dance", "hat" or "acc".
 ## Stickers: id (in the save, never changes), name, task (%d = need), count: the method that tells
 ## how much is done, need: how much is asked for, hidden: only a hint is shown until it is won.
@@ -136,12 +130,12 @@ static func earns(list: Array, kind: String, id: String) -> bool:
 
 ## The things to wear of one kind, for the shop.
 static func wear(kind: String) -> Array[Dictionary]:
-	return WEAR.filter(func(one: Dictionary) -> bool: return one.kind == kind)
+	return Game.WEAR.filter(func(one: Dictionary) -> bool: return one.get("kind", "") == kind)
 
 
 static func wear_entry(kind: String, id: String) -> Dictionary:
-	for one in WEAR:
-		if one.kind == kind and one.id == id:
+	for one: Dictionary in wear(kind):
+		if one.id == id:
 			return one
 	return {}
 
