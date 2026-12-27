@@ -101,7 +101,7 @@ func _on_state_changed(state: int) -> void:
 func _begin() -> void:
 	_recording = false
 	_shown = false
-	if Game.brave or Game.in_hub or not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
+	if Game.room_active or Game.brave or Game.in_hub or not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
 		return
 	# Only the real player has moves to record.
 	_recording = "move" in Game.player
@@ -122,6 +122,11 @@ func _begin() -> void:
 
 
 func _process(_delta: float) -> void:
+	if Game.room_active:
+		_recording = false
+		_shown = false
+		visible = false
+		return
 	if not Game.brave and Game.state == Game.State.PAUSED and visible and Game.setting("ghost") and is_instance_valid(Game.player):
 		return  # it stands still, like everything else
 	# While a level restarts, the old player is out of the tree for a moment.
@@ -188,7 +193,7 @@ static func _pose_of(player: Node3D) -> int:
 
 
 func _on_level_completed(stats: Dictionary) -> void:
-	if stats.get("brave", false) or not stats.new_best:
+	if Game.room_active or stats.get("brave", false) or not stats.new_best:
 		return
 	if _recording and is_instance_valid(Game.player):
 		var place: Transform3D = Game.player.global_transform
@@ -444,10 +449,26 @@ func _show(passed: float) -> void:
 # --- Mesh ---
 
 ## A copy of the animal with few triangles, one surface: points close together become one.
-static func mesh_of(animal: String, wear: Dictionary = {}) -> ArrayMesh:
+static func mesh_of(animal: String, wear: Dictionary = {}, colored_limit: int = 0) -> ArrayMesh:
 	var dressed: bool = wear.values().any(func(id: Variant) -> bool: return id is String and not id.is_empty())
-	if not dressed and _meshes.has(animal):
+	if colored_limit == 0 and not dressed and _meshes.has(animal):
 		return _meshes[animal]
+	var parts := _parts_of(animal, wear, colored_limit > 0)
+	var cell: float = CELLS.get(animal, 0.14)
+	var limit := colored_limit if colored_limit > 0 else MAX_TRIANGLES
+	var made: Array = _simplified(parts, cell)
+	while made[Mesh.ARRAY_INDEX].size() > limit * 3:
+		cell *= 1.08
+		made = _simplified(parts, cell)
+	var simple := _mesh_from(made)
+	if colored_limit == 0 and not dressed:
+		_meshes[animal] = simple
+	return simple
+
+
+## The pieces of a dressed animal as plain arrays, the input of _simplified().
+static func _parts_of(animal: String, wear: Dictionary, colored: bool) -> Array[Array]:
+	var dressed: bool = wear.values().any(func(id: Variant) -> bool: return id is String and not id.is_empty())
 	var model: Node3D = PlayerModel.build(animal, wear, "", false, false)
 	var parts: Array[Array] = []
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -467,17 +488,22 @@ static func mesh_of(animal: String, wear: Dictionary = {}) -> ArrayMesh:
 				order = arrays[Mesh.ARRAY_INDEX]
 			if order.is_empty():
 				order = PackedInt32Array(range(points.size()))
-			parts.append([points, order, share, is_wear])
+			var colors := PackedColorArray()
+			if colored:
+				if arrays[Mesh.ARRAY_COLOR] != null:
+					colors = arrays[Mesh.ARRAY_COLOR]
+				else:
+					var material := part.get_active_material(surface) as BaseMaterial3D
+					colors.resize(points.size())
+					colors.fill(material.albedo_color if material != null else Color.WHITE)
+			parts.append([points, order, share, is_wear, colors])
 	model.free()
-	var cell: float = CELLS.get(animal, 0.14)
-	var made: Array = _simplified(parts, cell)
-	while made[Mesh.ARRAY_INDEX].size() > MAX_TRIANGLES * 3:
-		cell *= 1.08
-		made = _simplified(parts, cell)
+	return parts
+
+
+static func _mesh_from(made: Array) -> ArrayMesh:
 	var simple := ArrayMesh.new()
 	simple.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
-	if not dressed:
-		_meshes[animal] = simple
 	return simple
 
 
@@ -485,12 +511,16 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 	var points := PackedVector3Array()
 	var order := PackedInt32Array()
 	var shares := PackedInt32Array()  # how many points became one
+	var colors := PackedColorArray()
 	for part in parts:
 		var numbers := {}  # cell -> number of its point
 		var known := {}
 		var became := PackedInt32Array()
 		var size: float = cell * part[2]
-		for at: Vector3 in part[0]:
+		var source: PackedVector3Array = part[0]
+		var paint: PackedColorArray = part[4]
+		for index: int in source.size():
+			var at: Vector3 = source[index]
 			var key := Vector3i((at / size).round())
 			var number: int = numbers.get(key, -1)
 			if number < 0:
@@ -498,7 +528,11 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 				numbers[key] = number
 				points.append(Vector3.ZERO)
 				shares.append(0)
+				if not paint.is_empty():
+					colors.append(Color(0, 0, 0, 0))
 			points[number] += at
+			if not paint.is_empty():
+				colors[number] += paint[index]
 			shares[number] += 1
 			became.append(number)
 		var corners: PackedInt32Array = part[1]
@@ -522,11 +556,17 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 				order.append(c)
 		if bool(part[3]) and order.size() == first:
 			# Very thin pieces can collapse into a line on the coarse animal grid.
-			_keep_wear_face(part[0], corners, points, shares, order)
+			var before := points.size()
+			_keep_wear_face(source, corners, points, shares, order)
+			if not paint.is_empty():
+				for index: int in range(before, points.size()):
+					colors.append(paint[0])
 	var normals := PackedVector3Array()
 	normals.resize(points.size())
 	for i in points.size():
 		points[i] /= shares[i]
+		if not colors.is_empty():
+			colors[i] /= float(shares[i])
 	for i in range(0, order.size(), 3):
 		var a := points[order[i]]
 		var out := (points[order[i + 2]] - a).cross(points[order[i + 1]] - a)
@@ -539,6 +579,8 @@ static func _simplified(parts: Array[Array], cell: float) -> Array:
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = order
+	if not colors.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = colors
 	return arrays
 
 

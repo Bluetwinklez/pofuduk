@@ -197,7 +197,8 @@ const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "soun
 	"reduce_motion": false, "ghost": true,
 	"landing_ring": true, "show_clock": true, "stick_size": 1, "haptic_strength": 1, "pad_rest": 0.2,
 	"sensitivity_y": 1.0, "cam_distance": 1, "auto_quality": true, "fps_limit": 2, "shadows": true,
-	"particles": 1, "show_fps": false, "master": 1.0, "ui_sound": 1.0, "button_places": {}}
+	"particles": 1, "show_fps": false, "master": 1.0, "ui_sound": 1.0, "button_places": {},
+	"room_name": -1, "room_players": true, "room_emotes": true}
 ## Setting "fps_limit": frames per second, 0 = as many as the screen shows.
 const FPS_LIMITS: Array[int] = [30, 60, 0]
 ## Parts of the save that are neither settings nor progress: they outlive erase_progress().
@@ -217,6 +218,12 @@ const HITTABLE := 16
 
 ## Runs of a scene in res://tests/ get a file of their own, so that they never touch the real save.
 var SAVE_PATH := "user://pofuduk_save_test.json" if _is_test_run() else "user://pofuduk_save.json"
+var net: Node
+var room_flow: Node
+var room_active := false
+var _default_room_name := 0
+## The place currently played through a room, separate from the selected solo level.
+var room_place := ""
 ## Seconds without damage before one heart comes back.
 const REGEN_SECONDS := 14.0
 
@@ -275,6 +282,7 @@ var save := {
 	"landing_ring": true, "show_clock": true, "stick_size": 1, "haptic_strength": 1, "pad_rest": 0.2,
 	"sensitivity_y": 1.0, "cam_distance": 1, "auto_quality": true, "fps_limit": 2, "shadows": true,
 	"particles": 1, "show_fps": false, "master": 1.0, "ui_sound": 1.0, "button_places": {},
+	"room_name": -1, "room_players": true, "room_emotes": true,
 	# goals: see scripts/goals.gd. level_coins: level id -> [most coins of one run, coins there are].
 	# hub_party: the village has celebrated that all levels are finished.
 	# challenges: see scripts/things/challenge_list.gd. compass: the arrow to what is missing is on.
@@ -302,6 +310,7 @@ func _ready() -> void:
 	boot_begin()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
+	_use_test_save_suffix()
 	_load()
 	I18n.install()
 	apply_language()
@@ -327,13 +336,62 @@ func _ready() -> void:
 	add_child(album)
 	# After the album: it knows what full pages have given.
 	_drop_unowned_wear()
+	_setup_rooms()
+
+
+func _setup_rooms() -> void:
+	var script: Script = load("res://scripts/net/net.gd")
+	net = script.new()
+	net.name = "Net"
+	add_child(net)
+	_enable_room_controls()
+
+
+func _enable_room_controls() -> void:
+	if room_flow != null or net.state == net.State.OFF:
+		return
+	var names: Script = load("res://scripts/net/net_names.gd")
+	var pick: Vector2i = names.roll()
+	_default_room_name = pick.x
+	if int(setting("room_name")) < 0:
+		save.room_name = _default_room_name
+		_unsaved = true
+	room_flow = load("res://scripts/net/room_flow.gd").new()
+	room_flow.client = net
+	net.add_child(room_flow)
+
+
+func reroll_room_name() -> void:
+	set_setting("room_name", (room_name_index() + randi_range(1, 19)) % 20)
+
+
+func room_name_index() -> int:
+	var saved := int(setting("room_name"))
+	return _default_room_name if saved < 0 else saved
+
+
+func room_display_name() -> String:
+	var names: Script = load("res://scripts/net/net_names.gd")
+	return names.display(room_name_index(), names.ANIMAL_IDS.find(character_id()), tr)
+
+
+func _use_test_save_suffix() -> void:
+	if not OS.is_debug_build():
+		return
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--save-suffix="):
+			var suffix := arg.substr(14)
+			if suffix.length() <= 9 and not suffix.is_empty() \
+					and suffix.is_valid_int() and str(int(suffix)) == suffix and int(suffix) >= 0:
+				SAVE_PATH = "user://pofuduk_save_test_%s.json" % suffix
+				return
 
 
 func _process(delta: float) -> void:
 	# Coins collected just after a save would otherwise wait for the next pickup to be written.
 	if _unsaved and Time.get_ticks_msec() - _saved_at > AUTOSAVE_MSEC:
 		_save()
-	if state != State.PLAYING or in_hub:
+	if not world_playing() or in_hub:
 		return
 	var second := int(time)
 	time += delta
@@ -352,6 +410,10 @@ func danger_speed() -> float:
 
 func is_playing() -> bool:
 	return state == State.PLAYING
+
+
+func world_playing() -> bool:
+	return state == State.PLAYING or (room_active and state == State.PAUSED)
 
 
 ## Called by main.gd before the level is built.
@@ -390,7 +452,7 @@ func start_level() -> void:
 
 func set_paused(paused: bool) -> void:
 	if paused and state == State.PLAYING:
-		get_tree().paused = true
+		get_tree().paused = not room_active
 		_set_state(State.PAUSED)
 		_save_if_changed()
 	elif not paused and state == State.PAUSED:
@@ -399,10 +461,25 @@ func set_paused(paused: bool) -> void:
 
 
 func restart_level() -> void:
+	if room_active:
+		room_flow.choose(room_flow.current_place())
+		return
 	_save()
 	skip_title = true
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func return_to_title() -> void:
+	if room_flow != null:
+		room_flow.leave()
+	room_place = ""
+	brave = false
+	in_hub = false
+	skip_title = false
+	get_tree().paused = false
+	_save_if_changed()
+	get_tree().reload_current_scene.call_deferred()
 
 
 func add_coins(count := 1) -> void:
@@ -438,7 +515,7 @@ func heal(amount := 1) -> void:
 ## Takes hearts away. Returns false when the player lost the last one;
 ## the player is then sent back to the checkpoint with full hearts.
 func damage(amount := 1) -> bool:
-	if state != State.PLAYING or in_hub:
+	if not world_playing() or in_hub:
 		return true
 	if hit_taker.is_valid() and hit_taker.call(false):
 		return false
@@ -462,7 +539,7 @@ func damage(amount := 1) -> bool:
 
 ## The player fell off the world: one heart, back to the checkpoint.
 func fall_out() -> void:
-	if state != State.PLAYING:
+	if not world_playing():
 		respawn_requested.emit(checkpoint)
 		return
 	if hit_taker.is_valid() and hit_taker.call(true):
@@ -516,15 +593,16 @@ func complete_level() -> void:
 		run_stars |= STAR_TIME
 	var new_stars: int = run_stars & ~int(record.stars)
 	record.stars = int(record.stars) | run_stars
-	save.levels[save.level] = record
-	save.best_time = record.best_time
-	save.best_friends = record.best_friends
+	save.levels[level_id()] = record
+	if level_id() == save.level:
+		save.best_time = record.best_time
+		save.best_friends = record.best_friends
 	_save()
 	_set_state(State.WON)
 	## medal: 3 gold, 2 silver, 1 bronze, 0 none.
 	level_completed.emit({
 		"time": time, "coins": coins, "friends": friends_rescued, "friends_total": friends_total,
-		"medal": medal, "best_time": save.best_time, "new_best": new_best,
+		"medal": medal, "best_time": record.best_time, "new_best": new_best,
 		## Bit masks of STAR_*: earned in this run, held in total, earned for the first time now.
 		"stars": run_stars, "stars_best": record.stars, "new_stars": new_stars,
 	})
@@ -594,12 +672,12 @@ func set_muted(muted: bool) -> void:
 # --- Levels ---
 
 func level_id() -> String:
-	return save.level
+	return room_place if not room_place.is_empty() and room_place != HUB.id else save.level
 
 
 ## The LEVELS entry of a level (default: the current one).
 func level_entry(id := "") -> Dictionary:
-	var wanted: String = save.level if id == "" else id
+	var wanted: String = level_id() if id == "" else id
 	for entry in LEVELS:
 		if entry.id == wanted:
 			return entry
@@ -612,7 +690,7 @@ func level_name(id := "") -> String:
 
 ## {best_time (0 = none), best_friends, medal (0..3), done, stars, treasures (both bits)} of a level (default: the current one).
 func level_record(id := "") -> Dictionary:
-	var wanted: String = save.level if id == "" else id
+	var wanted: String = level_id() if id == "" else id
 	var record := {"best_time": 0.0, "best_friends": 0, "medal": 0, "done": false, "stars": 0, "treasures": 0}
 	var stored: Variant = save.levels.get(wanted)
 	if stored is Dictionary:
@@ -645,14 +723,14 @@ func max_stars() -> int:
 ## Marks a treasure (0..2) of the current level as found and saves at once.
 ## Returns false when it was found before or does not exist.
 func collect_treasure(index: int) -> bool:
-	if in_hub or brave or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(save.level, index):
+	if in_hub or brave or index < 0 or index >= TREASURES_PER_LEVEL or has_treasure(level_id(), index):
 		return false
 	var before := total_treasures()
 	var record := level_record()
 	record.treasures = int(record.treasures) | (1 << index)
 	# A new dictionary, so a copy of the save taken earlier stays as it was.
 	save.levels = save.levels.duplicate()
-	save.levels[save.level] = record
+	save.levels[level_id()] = record
 	_save()
 	treasure_collected.emit(index, level_treasures())
 	for id: String in CHARACTER_TREASURES:
@@ -693,7 +771,7 @@ func level_unlocked(id: String) -> bool:
 ## Id of the level after the current one, "" when this is the last.
 func next_level_id() -> String:
 	for i in LEVELS.size() - 1:
-		if LEVELS[i].id == save.level:
+		if LEVELS[i].id == level_id():
 			return LEVELS[i + 1].id
 	return ""
 
@@ -701,11 +779,14 @@ func next_level_id() -> String:
 ## Switches to another level. Title cards only save the selection; other callers rebuild the world.
 ## Returns false when the level is unknown or locked.
 func set_level(id: String, start := false, as_brave := false, title_card := false) -> bool:
+	if room_active:
+		return not as_brave and start and room_flow.choose(id)
 	if not _level_exists(id) or not level_unlocked(id):
 		return false
 	if as_brave and (not start or not (everything_open or level_record(id).done)):
 		return false
 	brave = as_brave
+	room_place = ""
 	save.level = id
 	save.best_time = level_record().best_time
 	_save()
@@ -748,6 +829,10 @@ func _has_title_village() -> bool:
 
 ## Reuses the village behind the title when available. Returns true for an in-place start.
 func enter_hub() -> bool:
+	if room_active:
+		room_flow.choose(HUB.id)
+		return false
+	room_place = ""
 	world_wanted.emit()
 	var body: CharacterBody3D = player as CharacterBody3D if is_instance_valid(player) else null
 	var reuse := _has_title_village() and body != null and body.is_inside_tree()
@@ -910,7 +995,7 @@ func reward_coins(count: int) -> void:
 
 ## Most coins of one run in a level and how many there are, 0 before it was played once.
 func level_coins(id := "") -> Vector2i:
-	var stored: Variant = save.level_coins.get(save.level if id == "" else id)
+	var stored: Variant = save.level_coins.get(level_id() if id == "" else id)
 	return Vector2i(int(stored[0]), int(stored[1])) if stored is Array and stored.size() == 2 else Vector2i.ZERO
 
 
@@ -921,7 +1006,7 @@ func note_level_coins(count: int, all: int) -> void:
 		return
 	# A new dictionary, so a copy of the save taken earlier stays as it was.
 	save.level_coins = save.level_coins.duplicate()
-	save.level_coins[save.level] = [most, all]
+	save.level_coins[level_id()] = [most, all]
 
 
 ## "Para 57/94" for the card of a level, "" before it was played once.
@@ -1151,6 +1236,7 @@ func _clean_setting(key: String, value: Variant) -> Variant:
 		"pad_rest": return clampf(float(value), 0.1, 0.4)
 		"language": return value if value in I18n.LANGUAGES else ""
 		"particles": return clampi(int(value), 0, 1)
+		"room_name": return clampi(int(value), -1, 19)
 		"button_places": return TouchPlaces.clean(value)
 	match typeof(SETTING_DEFAULTS[key]):
 		TYPE_BOOL: return bool(value)
@@ -1177,7 +1263,10 @@ func erase_progress() -> void:
 	for key: String in _fresh:
 		if not SETTING_DEFAULTS.has(key) and key not in KEPT:
 			save[key] = _fresh[key].duplicate(true) if _fresh[key] is Dictionary or _fresh[key] is Array else _fresh[key]
-	set_level(save.level)
+	if room_active or not room_place.is_empty():
+		return_to_title()
+	else:
+		set_level(save.level)
 
 
 ## Pushes the saved settings into the engine. Levels put their sun in the group "sun".
@@ -1207,7 +1296,7 @@ func apply_language() -> void:
 
 ## Speed of the world now: the setting during play, 1 in every menu.
 func play_speed() -> float:
-	return GAME_SPEEDS[clampi(int(save.game_speed), 0, GAME_SPEEDS.size() - 1)] if state == State.PLAYING else 1.0
+	return GAME_SPEEDS[clampi(int(save.game_speed), 0, GAME_SPEEDS.size() - 1)] if world_playing() else 1.0
 
 
 ## The level clock runs on game time, so it slows down with the world: a slow run needs the same
@@ -1456,7 +1545,7 @@ func _notification(what: int) -> void:
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save_if_changed()
 		# On a phone a call or another app takes the screen: wait in the pause menu.
-		if what != NOTIFICATION_WM_CLOSE_REQUEST and state == State.PLAYING \
+		if not room_active and what != NOTIFICATION_WM_CLOSE_REQUEST and state == State.PLAYING \
 				and (OS.has_feature("web") or OS.has_feature("mobile")):
 			set_paused(true)
 

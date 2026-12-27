@@ -283,6 +283,10 @@ func _runtime(holder: Node3D, quad: Mesh, seen: Dictionary) -> void:
 		_stand_ins.append(plain)
 	for material in _stand_ins:
 		_draw(holder, quad, material, Kind.MESH, false, seen)
+	if Game.room_flow != null:
+		var guest := ShaderMaterial.new()
+		guest.shader = load("res://shaders/room_guest.gdshader")
+		_draw(holder, quad, guest, Kind.MESH, false, seen)
 	# Effects: dust, stars, confetti, +1 (one material), rings (another), the defeat puff.
 	_draw(holder, quad, Fx._solid_material(), Kind.PARTICLES, false, seen)
 	_draw(holder, quad, Fx._soft_material(), Kind.PARTICLES, false, seen)

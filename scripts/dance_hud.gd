@@ -15,11 +15,14 @@ const Calm := preload("res://scripts/motion.gd")
 const WAIT := 1.3  ## seconds of standing still until the button shows
 const GAP := 8.0
 const LOW := 16.0
+const ROOM_GESTURES: Array[String] = ["El salla", "Zıp zıp", "Fırıl fırıl", "Otur dinlen",
+	"Göbek dansı", "Yaşasın!", "Göz kırp", "Gülümse"]
 
 var button: Button
 var row: Control
 var title: Label
 var cards: Array[Button] = []
+var room_cards: Array[Button] = []
 var chosen := 0
 
 var _by_pad := false
@@ -55,6 +58,8 @@ func _build() -> void:
 		lock.offset_right = -4.0
 		lock.offset_bottom = -6.0
 		cards.append(card)
+	if Game.room_flow != null:
+		_build_emote_wheel()
 	button.visible = false
 	row.visible = false
 	# In the pause nothing here runs any more.
@@ -62,6 +67,31 @@ func _build() -> void:
 		if state != Game.State.PLAYING:
 			button.visible = false
 			row.visible = false)
+
+
+func _build_emote_wheel() -> void:
+	for i: int in ROOM_GESTURES.size():
+		var card := _button(row, "", pick.bind(i))
+		card.tooltip_text = ROOM_GESTURES[i]
+		if i < Dances.LIST.size():
+			_picture(card, Dances.LIST[i].id)
+		else:
+			var face := _label(card, 31, Color("fff3b0"), true)
+			face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			face.text = ";)" if i == 6 else ":)"
+		room_cards.append(card)
+		card.hide()
+	Game.net.state_changed.connect(_room_state_changed)
+
+
+func _room_state_changed(_state: int) -> void:
+	# A scene on its way out still hears the client until it is freed.
+	if not is_inside_tree():
+		return
+	row.hide()
+	_refresh()
+	_lay_out()
 
 
 func _picture(parent: Control, id: String) -> void:
@@ -90,6 +120,8 @@ func _process(_delta: float) -> void:
 
 ## Something else stands in the place: a card of the village, a challenge, an offer of help.
 func _taken() -> bool:
+	if Game.room_active and is_instance_valid(hud.room_view) and hud.room_view.travel.visible:
+		return true
 	if hud.gate_card.visible:
 		return true
 	var trials := get_tree().get_first_node_in_group(TRIALS)
@@ -115,6 +147,13 @@ func toggle() -> void:
 func pick(index: int) -> void:
 	if not button.visible:
 		return
+	if Game.room_active:
+		if row.visible and index in range(ROOM_GESTURES.size()) and Game.net.send_emote(index):
+			if index < Dances.LIST.size() and is_instance_valid(Game.player):
+				Game.player._model.perform(Dances.LIST[index].id)
+			row.hide()
+			Sfx.play(&"friend", 1.3, -9.0)
+		return
 	chosen = index
 	var id: String = Dances.LIST[index].id
 	if not Dances.owned(id):
@@ -128,6 +167,10 @@ func pick(index: int) -> void:
 
 
 func _refresh() -> void:
+	if not room_cards.is_empty():
+		_refresh_emote_wheel()
+		if Game.room_active:
+			return
 	for i in cards.size():
 		var owned: bool = Dances.owned(Dances.LIST[i].id)
 		cards[i].get_node("Lock").visible = not owned
@@ -137,6 +180,18 @@ func _refresh() -> void:
 	title.text = Dances.LIST[chosen].name if _by_pad else "Bir dans seç"
 
 
+func _refresh_emote_wheel() -> void:
+	for card: Button in cards:
+		card.visible = not Game.room_active
+	for i: int in room_cards.size():
+		room_cards[i].visible = Game.room_active
+		room_cards[i].theme_type_variation = &"Primary" if _by_pad and i == chosen else &""
+	if Game.room_active:
+		title.text = ROOM_GESTURES[chosen] if _by_pad else "Bir hareket seç"
+	else:
+		chosen = mini(chosen, cards.size() - 1)
+
+
 func _lay_out() -> void:
 	var span := free_span()
 	var least := 44.0 * TouchScale.units_per_point(get_viewport()) / root.scale.x
@@ -144,6 +199,9 @@ func _lay_out() -> void:
 	button.custom_minimum_size = Vector2(side, side)
 	button.size = Vector2(side, side)
 	button.position = Vector2((span.x + span.y - side) * 0.5, root.size.y - LOW - side)
+	if Game.room_active:
+		_lay_emote_wheel(maxf(76.0, least))
+		return
 	var count := cards.size()
 	var bottom := button.position.y - 14.0
 	var middle := (span.x + span.y) * 0.5
@@ -164,6 +222,21 @@ func _lay_out() -> void:
 		cards[i].position = Vector2(i * (width + GAP), 40.0)
 
 
+func _lay_emote_wheel(side: float) -> void:
+	# Wide enough that the line in the middle stays clear of the buttons left and right of it.
+	var radius := side * 2.1
+	var whole := radius * 2.0 + side
+	var centre := Vector2(root.size.x * 0.5, root.size.y * 0.51)
+	row.position = centre - Vector2.ONE * whole * 0.5
+	row.size = Vector2.ONE * whole
+	title.position = Vector2(side, whole * 0.5 - 19.0)
+	title.size = Vector2(whole - side * 2.0, 38.0)
+	for i: int in room_cards.size():
+		var card: Button = room_cards[i]
+		card.size = Vector2.ONE * side
+		card.position = Vector2.ONE * radius + Vector2.from_angle(i * TAU / 8.0 - PI * 0.5) * radius
+
+
 func _input(event: InputEvent) -> void:
 	if button.is_visible_in_tree() and _shortcut(event):
 		get_viewport().set_input_as_handled()
@@ -172,13 +245,14 @@ func _input(event: InputEvent) -> void:
 
 
 func _shortcut(event: InputEvent) -> bool:
+	var count := room_cards.size() if Game.room_active else cards.size()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if key == KEY_T:
 			_by_pad = false
 			toggle()
 			return true
-		if key >= KEY_1 and key < KEY_1 + cards.size():
+		if key >= KEY_1 and key < KEY_1 + count and (row.visible or not Game.room_active):
 			pick(key - KEY_1)
 			return true
 	elif event is InputEventJoypadButton and event.pressed:
@@ -192,7 +266,7 @@ func _shortcut(event: InputEvent) -> bool:
 				return true
 			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
 				if row.visible:
-					chosen = posmod(chosen + (1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1), cards.size())
+					chosen = posmod(chosen + (1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1), count)
 					_refresh()
 					return true
 			JOY_BUTTON_DPAD_DOWN:

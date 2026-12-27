@@ -21,7 +21,8 @@ const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left
 	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt",
 	"ghost": "Hayalet", "landing_ring": "İniş halkası", "show_clock": "Bölüm saati",
 	"auto_quality": "Otomatik kalite", "shadows": "Gölgeler", "show_fps": "Kare sayacı",
-	"muted": "Bütün sesleri kapat"}
+	"muted": "Bütün sesleri kapat", "room_players": "Diğer oyuncuları göster",
+	"room_emotes": "Hareketlerini göster"}
 ## Step of one press on - / + for each numeric setting, with its limits.
 const STEPS := {
 	"sensitivity": {"name": "Kamera hızı", "step": 0.2, "min": 0.4, "max": 2.0},
@@ -46,9 +47,11 @@ const ACTIONS := {
 }
 ## Shown as a factor; every other number is a share in percent.
 const FACTORS: Array[String] = ["sensitivity", "sensitivity_y", "pad_sensitivity"]
+const ROOM_KEYS: Array[String] = ["room_name", "room_players", "room_emotes"]
 ## The pages in the order of their tabs, the rows left and right in turn.
 const PAGES: Array[Dictionary] = [
-	{"name": "Oyun", "icon": &"gear", "rows": ["language", "fall_assist", "game_speed", "ghost", "show_clock", "landing_ring", "shake"]},
+	{"name": "Oyun", "icon": &"gear", "rows": ["language", "fall_assist", "game_speed", "ghost", "show_clock",
+		"landing_ring", "shake", "room_name", "room_players", "room_emotes"]},
 	{"name": "Kontroller", "icon": &"pad", "rows": ["button_size", "fixed_stick", "button_opacity", "left_handed", "stick_size", "haptics", "pad_rest", "place_buttons", "haptic_strength"]},
 	{"name": "Kamera", "icon": &"camera", "rows": ["sensitivity", "cam_assist", "sensitivity_y", "invert_x", "pad_sensitivity", "invert_y", "cam_distance"]},
 	{"name": "Görüntü", "icon": &"picture", "rows": ["quality", "auto_quality", "fps_limit", "shadows", "particles", "show_fps", "reduce_motion"]},
@@ -61,8 +64,12 @@ const ICONS := {"language": &"globe", "sensitivity": &"camera", "cam_assist": &"
 	"pad_sensitivity": &"pad", "fall_assist": &"shield", "reduce_motion": &"motion", "ghost": &"ghost",
 	"landing_ring": &"target", "show_clock": &"clock", "stick_size": &"stick", "haptic_strength": &"buzz", "pad_rest": &"pad",
 	"sensitivity_y": &"upright", "cam_distance": &"far", "auto_quality": &"auto", "fps_limit": &"speed", "shadows": &"sun",
-	"particles": &"sparkle", "show_fps": &"bars", "master": &"sound_on", "ui_sound": &"button", "muted": &"sound_off"}
+	"particles": &"sparkle", "show_fps": &"bars", "master": &"sound_on", "ui_sound": &"button", "muted": &"sound_off",
+	"room_name": &"restart", "room_players": &"paw", "room_emotes": &"motion"}
 const NOTES := {
+	"room_players": "Odada diğer oyuncuları gör.",
+	"room_emotes": "Oyuncuların gönderdiği hareketleri gör.",
+	"room_name": "Oyunun senin için seçtiği oda adı.",
 	"show_code": "Kayıt kodu: ilerlemeni sakla ya da başka cihazına taşı.",
 	"enter_code": "Bir kayıt koduna bak, sonra istersen ilerlemeni değiştir.",
 	"undo_code": "Son koddan önceki ilerlemene dön. Ayarların kalır.",
@@ -123,6 +130,8 @@ static func name_of(key: String) -> String:
 
 ## False for a row that would do nothing on this device.
 static func useful(key: String) -> bool:
+	if key in ROOM_KEYS:
+		return Game.room_flow != null
 	return key != "haptic_strength" or Haptics.supported() or Haptics.backend.is_valid()
 
 

@@ -148,11 +148,11 @@ func configure(address: String, build: String = BUILD, transport: Transport = nu
 	_address = address
 	_build = build
 	_proto = proto
-	if _profile.is_empty():
-		var pick := Names.roll()
-		set_profile(pick.x, pick.y, PackedInt32Array([0, 0, 0, 0]), 0)
 	var usable := (address.begins_with("ws://") or address.begins_with("wss://")) \
 		and Codec.valid_build(build) and Codec.integer(proto, 1, Codec.MAX_NUMBER)
+	if usable and _profile.is_empty():
+		var pick := Names.roll()
+		set_profile(pick.x, pick.y, PackedInt32Array([0, 0, 0, 0]), 0)
 	_set_state(State.IDLE if usable else State.OFF)
 
 
@@ -161,6 +161,7 @@ func _ready() -> void:
 	room.advance(Time.get_ticks_msec())
 	if _transport == null:
 		configure(relay_address())
+	set_process(state != State.OFF and state != State.IDLE)
 
 
 func _process(_delta: float) -> void:
@@ -513,4 +514,5 @@ func _end_with_error(code: String, request: String, number: int) -> void:
 func _set_state(next: State) -> void:
 	if state != next:
 		state = next
+		set_process(state != State.OFF and state != State.IDLE)
 		state_changed.emit(state)

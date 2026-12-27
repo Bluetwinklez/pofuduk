@@ -256,7 +256,7 @@ func _ready() -> void:
 # --- API used by the level and the enemies ---
 
 func take_hit(from_pos: Vector3, amount := 1) -> void:
-	if not Game.is_playing() or _invulnerable > 0.0 or _hit_grace > 0.0:
+	if not Game.world_playing() or _invulnerable > 0.0 or _hit_grace > 0.0:
 		return
 	_invulnerable = INVULNERABLE_TIME
 	Sfx.play(&"hurt")

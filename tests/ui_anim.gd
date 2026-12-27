@@ -31,6 +31,8 @@ func _controls() -> void:
 	_hud._open_overlay("settings")
 	await _frames(3)
 	for key: String in Rows.TOGGLES:
+		if not Rows.useful(key):  # the rows of the rooms exist only with a relay address
+			continue
 		var row: Button = _hud.toggle_buttons[key]
 		await _bring(key, row)
 		var normal := _value(key)

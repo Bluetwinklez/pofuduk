@@ -209,7 +209,7 @@ func _put_in(have: Array[String], fresh: Array[String], quiet: bool) -> void:
 func _on_state_changed(state: int) -> void:
 	if state == Game.State.PLAYING:
 		_tell.call_deferred()
-		if Game.save.level == "forest" and not Game.in_hub and Game.time == 0.0 and not has("boss"):
+		if Game.level_id() == "forest" and not Game.in_hub and Game.time == 0.0 and not has("boss"):
 			_watch_boss()
 
 
