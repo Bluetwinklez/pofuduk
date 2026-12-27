@@ -30,6 +30,7 @@ const PlateScript := preload("res://scripts/things/crumble_plate.gd")
 const SnowParts := preload("res://scripts/levels/parts_snow.gd")
 const ForestParts := preload("res://scripts/levels/parts_forest.gd")
 const BallLaneScript := preload("res://scripts/things/ball_lane.gd")
+const DESERT_NEW := DesertParts.DESERT_NEW
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -66,6 +67,27 @@ const ISLANDS := {
 	"foot": [Vector3(14.4, 9, -113.6), 8.0, 8.0],
 	"stair": [Vector3(14.4, 14, -162), 8.0, 7.0],
 	"top": [Vector3(14.4, 18.6, -199), 18.0, 16.5],
+}
+## Surface markers only. Gaps in the rows leave the switches, rolling lanes and takeoffs clear.
+const TRAIL_STONES := {
+	"start": [Vector2(0.0, 6.5), Vector2(0.4, 4.7), Vector2(0.9, 2.8),
+		Vector2(0.6, 0.7), Vector2(0.0, -1.6), Vector2(-0.1, -3.9), Vector2(0.15, -8.5), Vector2(0, -10.5)],
+	"court": [Vector2(0.1, -15.4), Vector2(-0.2, -16.9), Vector2(0.2, -18.4),
+		Vector2(-0.1, -22.6), Vector2(0.2, -24.3), Vector2(0, -26.1)],
+	"terrace": [Vector2(0.0, -38.0), Vector2(0.2, -39.7), Vector2(0.6, -41.3),
+		Vector2(1.2, -43.0), Vector2(2.9, -44.8), Vector2(4.7, -46.1)],
+	"oasis": [Vector2(29.7, -46.7), Vector2(31.8, -47.1), Vector2(33.8, -47.5),
+		Vector2(36.0, -48.1), Vector2(37.0, -50.2), Vector2(37.0, -52.4)],
+	"yard": [Vector2(36.9, -63.4), Vector2(36.8, -65.6), Vector2(36.9, -70.0),
+		Vector2(37.2, -71.7), Vector2(37.0, -75.6), Vector2(37.0, -80.0)],
+	"market": [Vector2(35.8, -107.3), Vector2(35.4, -109.3), Vector2(34.6, -111.6),
+		Vector2(33.8, -113.2), Vector2(31.5, -113.6), Vector2(29.4, -113.5), Vector2(26.6, -113.6)],
+	"foot": [Vector2(21.3, -113.6), Vector2(19.4, -113.6), Vector2(17.6, -114.3),
+		Vector2(15.8, -114.8), Vector2(14.4, -115.8), Vector2(14.4, -120.6)],
+	"stair": [Vector2(13.5, -155.8), Vector2(12.6, -157.5), Vector2(13.0, -159.7),
+		Vector2(14.2, -161.4), Vector2(14.4, -166.2), Vector2(14.3, -168.4)],
+	"top": [Vector2(14.4, -184.5), Vector2(14.2, -186.4), Vector2(14.5, -188.5),
+		Vector2(14.2, -190.7), Vector2(14.5, -192.6), Vector2(14.4, -194.7)],
 }
 ## Round steps on pillars: centre of the top, radius. All of them belong to the shortcut.
 const DRUMS: Array[Array] = [
@@ -403,8 +425,18 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 	for key: String in islands:
 		var top: Vector3 = ISLANDS[key][0]
 		parts.island(top, ISLANDS[key][1], ISLANDS[key][2], dune_height(top.x, top.z))
-		parts.pave(ISLANDS[key][0], ISLANDS[key][1], ISLANDS[key][2], clear)
-		_edge(parts, key)
+		if DESERT_NEW.trail:
+			if TRAIL_STONES.has(key):
+				var direction := Vector3.FORWARD
+				if key == "oasis":
+					direction = Vector3.RIGHT
+				elif key == "foot":
+					direction = Vector3.LEFT
+				parts.desert_trail(top, TRAIL_STONES[key], direction)
+			_edge(parts, key, false)
+		else:
+			parts.pave(top, ISLANDS[key][1], ISLANDS[key][2], clear)
+			_edge(parts, key, true)
 		for entry in RUINS:
 			if _on_island(entry[1], ISLANDS[key]):
 				parts.thing(entry[0], entry[1], entry[2], entry[3])
@@ -443,7 +475,10 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 				parts.prop("desert_bay", Parts.at(bay, Vector3(1, 2.0, 1)))
 				parts._cast(Parts.box(BAY_SIZE), Parts.at(bay + Vector3.DOWN * 0.5))
 		"Market":
-			_block(parts, TOWER[0], TOWER[1])
+			if DESERT_NEW.market:
+				parts.desert_block(TOWER[0], TOWER[1], true)
+			else:
+				_block(parts, TOWER[0], TOWER[1])
 			_block(parts, STEP[0], STEP[1])
 		"Top":
 			_block(parts, POUND_BLOCKS[1][0], POUND_BLOCKS[1][1])
@@ -454,10 +489,10 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		parts.finish()
 
 
-## Low red stones along both sides of the way over this table of rock, here and there a plant
+## Low red stones (only with `kerb`) along both sides of the way over this table of rock, here and there a plant
 ## behind them. All of it is only to look at, and it leaves out everything that
 ## stands, rolls or walks there and the rim where a jump lands.
-func _edge(parts: DesertParts, key: String) -> void:
+func _edge(parts: DesertParts, key: String, kerb: bool) -> void:
 	if key in ["shelf", "islet"]:
 		return
 	var top: Vector3 = ISLANDS[key][0]
@@ -470,7 +505,8 @@ func _edge(parts: DesertParts, key: String) -> void:
 			blocks.append(places[i])
 	if blocks.is_empty():
 		return
-	parts._look(SnowParts.edge_mesh(blocks, [DesertParts.STONE_LOW.lightened(0.06), DesertParts.STONE.darkened(0.04)] as Array[Color], DesertParts.STONE.lightened(0.08)), &"", Transform3D.IDENTITY)
+	if kerb:
+		parts._look(SnowParts.edge_mesh(blocks, [DesertParts.STONE_LOW.lightened(0.06), DesertParts.STONE.darkened(0.04)] as Array[Color], DesertParts.STONE.lightened(0.08)), &"", Transform3D.IDENTITY)
 	for i in blocks.size():
 		var here: Vector3 = blocks[i][0]
 		var nearest := here
@@ -517,12 +553,15 @@ func _edge_free(spot: Vector3, room: float) -> bool:
 func _build_temple(parts: DesertParts) -> void:
 	var look := MeshInstance3D.new()
 	look.name = "SunGate"
-	look.mesh = ForestParts.model_mesh("desert_temple")
-	# The haze must not swallow the sun: it is what the player walks towards from the first step on.
-	var sun := look.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
-	sun.disable_fog = true
-	sun.albedo_color = Color(1.0, 0.90, 0.66)
-	look.mesh.surface_set_material(1, sun)
+	var temple: ArrayMesh = Parts.model("wc2_desert_temple") if DESERT_NEW.temple else null
+	if temple != null:
+		look.mesh = temple
+	else:
+		look.mesh = ForestParts.model_mesh("desert_temple")
+		var sun := look.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
+		sun.disable_fog = true
+		sun.albedo_color = Color(1.0, 0.90, 0.66)
+		look.mesh.surface_set_material(1, sun)
 	look.position = TEMPLE
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
@@ -533,6 +572,9 @@ func _build_temple(parts: DesertParts) -> void:
 
 ## Climbable block with a coloured band and a light top that can be read from afar.
 func _block(parts: DesertParts, foot: Vector3, size: Vector3) -> void:
+	if DESERT_NEW.ruins:
+		parts.desert_block(foot, size)
+		return
 	parts.stone(foot, size)
 	parts.paint(Parts.box(Vector3(size.x + 0.14, 0.3, size.z + 0.14)), DesertParts.STONE_LIGHT, Parts.at(foot + Vector3.UP * (size.y - 0.14)))
 	parts.paint(Parts.box(Vector3(size.x + 0.08, 0.3, size.z + 0.08)), DesertParts.BLUE, Parts.at(foot + Vector3.UP * (size.y - 0.75)))
@@ -546,6 +588,9 @@ func _ramp_block(parts: DesertParts, index: int, share: float, side: float) -> v
 	var turn := DesertParts.way_basis(from, to)
 	var foot := from.lerp(to, share) + turn.x * side * 2.45 + Vector3.DOWN * 0.3
 	var yaw := atan2(turn.z.x, turn.z.z)
+	if DESERT_NEW.ruins:
+		parts.desert_block(foot, Vector3(2.3, 2.3, 0.9), false, yaw)
+		return
 	parts.stone(foot, Vector3(2.3, 2.3, 0.9), DesertParts.STONE_LIGHT, yaw)
 	var flat := Basis(Vector3.UP, yaw)
 	parts.paint(Parts.box(Vector3(2.38, 0.28, 0.98)), DesertParts.BLUE, Transform3D(flat, foot + Vector3.UP * 1.75))
@@ -798,7 +843,7 @@ func _build_clouds() -> void:
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.4, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.4, 0.4) * size)
 			puffs.append(Parts.at(pos + offset, Vector3(1.9, 0.3, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 6)
+	var ball := Parts.ball(1.0, 5 if DESERT_NEW.far else 6)
 	ball.material = DesertParts.unshaded(Color(1.0, 0.94, 0.84))
 	_multimesh("Clouds", ball, puffs)
 
@@ -809,13 +854,95 @@ func _build_clouds() -> void:
 ## a drowned city, the far end of the aqueduct, and table mountains on the horizon.
 func _build_world() -> void:
 	var pieces: Array[Array] = [[_dunes(), &"", Transform3D.IDENTITY]]
-	_far_city(pieces)
-	_horizon(pieces)
+	if DESERT_NEW.far:
+		_desert_distance(pieces)
+	else:
+		_far_city(pieces)
+		_horizon(pieces)
 	var world := MeshInstance3D.new()
 	world.name = "World"
 	world.mesh = Parts.merge(pieces)
 	world.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(world)
+
+
+func _desert_distance(pieces: Array[Array]) -> void:
+	# Keep the buried statues and the broken aqueduct, with room around their silhouettes.
+	for data: Array in [[-34.0, -46.0, 3.0, 2.1, 0.9], [66.0, -140.0, 4.0, 2.0, -1.0]]:
+		pieces.append([Parts.model("desert_fennec"), &"", Parts.at(_on_dune(data[0], data[1], data[2]),
+			Vector3.ONE * float(data[3]), Vector3(0, data[4], 0))])
+	for i: int in [0, 1, 2, 4, 5, 6]:
+		pieces.append([Parts.model("desert_bay"), &"", Parts.at(Vector3(82 + i * 9.0, 7.6 - i * 0.7, -91 - i * 2.0),
+			Vector3(1.5, 2.0, 1.4), Vector3(0, 0.22, 0.02 * i))])
+	for data: Array in STEPS:
+		var top: Vector3 = data[0]
+		var scale_factor: float = data[1]
+		var yaw: float = data[2]
+		pieces.append([_desert_mesa(top, 12.0 * scale_factor, 9.7 * scale_factor,
+			top.y - dune_height(top.x, top.z) + 1.0, yaw, Color("b97256")), &"", Transform3D.IDENTITY])
+		pieces.append([Parts.model("desert_steps"), &"", Parts.at(top, Vector3.ONE * scale_factor, Vector3(0, yaw, 0))])
+	# A smaller sanctuary frames the west-facing market gate. The main temple is due north.
+	var west := Vector3(-41, 7.4, GATE.z)
+	pieces.append([_desert_mesa(west, 12.0, 11.0, 16.0, 0.35, Color("b97558")), &"", Transform3D.IDENTITY])
+	pieces.append([Parts.model("desert_steps"), &"",
+		Parts.at(west, Vector3.ONE * 1.22, Vector3(0, PI * 0.5, 0))])
+	# Varied flat-topped masses in three depth bands, kept below the sun temple's silhouette.
+	for row in 3:
+		var count := 6 + row * 2
+		var radius := 90.0 + row * 81.0
+		var tone: Color = [Color("b96b50"), Color("be7862"), Color("b7827c")][row]
+		for i in count:
+			var angle := TAU * (i + 0.29 * row) / count + _rng.randf_range(-0.16, 0.16)
+			var out := Vector3(sin(angle), 0, cos(angle)) * radius
+			var spot := Vector3(18, 0, -95) + out
+			var height := _rng.randf_range(14.0, 29.0) + row * 5.0
+			var wide := _rng.randf_range(13.0, 32.0) + row * 4.0
+			if _way_distance(spot) < wide * 1.55 + 8.0:
+				continue
+			var crest := dune_height(spot.x, spot.z) + height - 3.0
+			if spot.z < -178.0 and absf(spot.x - TEMPLE.x) < 65.0:
+				crest = minf(crest, 11.0)
+				height = crest - dune_height(spot.x, spot.z) + 4.0
+			spot.y = crest
+			pieces.append([_desert_mesa(spot, wide, wide * _rng.randf_range(0.55, 0.9), height,
+				_rng.randf() * TAU, tone), &"", Transform3D.IDENTITY])
+	for spot: Vector3 in [Vector3(-74, 15, -205), Vector3(112, 17, -175), Vector3(-96, 14, -20), Vector3(116, 13, -5)]:
+		pieces.append([_desert_mesa(spot, 15.0, 12.0, 30.0, spot.x * 0.05, Color("b96b50")), &"", Transform3D.IDENTITY])
+		_desert_shrine(pieces, spot)
+
+
+## A stepped temple so far away that four square tiers, a turquoise band and a sun are enough.
+static func _desert_shrine(pieces: Array[Array], foot: Vector3) -> void:
+	var height := 0.0
+	var tiers: Array[Array] = [[11.0, 4.0, Color("dfa273")], [8.4, 1.2, Color("2d9a93")],
+		[7.4, 3.6, Color("e8b282")], [4.4, 3.0, Color("f2cb98")]]
+	for tier: Array in tiers:
+		var wide: float = tier[0]
+		var high: float = tier[1]
+		# Flat faces with cut corners: a round shaft of four sides would look like a beehive.
+		pieces.append([DesertParts._desert_chamfer(Vector3(wide * 1.5, high, wide * 1.2), tier[2], 0.5), &"",
+			Parts.at(foot + Vector3.UP * (height + high * 0.5))])
+		height += high
+	pieces.append([DesertParts.far_shaft(2.0, 2.0, 0.6, 8, Color("ffc933")), &"",
+		Parts.at(foot + Vector3.UP * (height + 1.9), Vector3.ONE, Vector3(PI / 2, 0, 0))])
+
+
+static func _desert_mesa(top: Vector3, width: float, depth: float, height: float, turn: float, tint: Color) -> ArrayMesh:
+	var rim := PackedVector2Array()
+	for i in 12:
+		var angle := TAU * i / 12.0
+		var rough := 1.0 + sin(i * 2.5 + top.x) * 0.075
+		rim.append(Vector2(sin(angle) * width, cos(angle) * depth).rotated(turn) * rough)
+	var scale_factor := minf(width, depth)
+	var rings: Array[Vector3] = [
+		Vector3(0, 0, 0), Vector3(height * 0.13, scale_factor * 0.04, 0.40),
+		Vector3(height * 0.16, scale_factor * 0.07, 0.48), Vector3(height * 0.27, scale_factor * 0.08, 0.52),
+		Vector3(height * 0.30, scale_factor * 0.11, 0.56), Vector3(height * 0.55, scale_factor * 0.14, 0.72),
+		Vector3(height, scale_factor * 0.42, 1.0),
+	]
+	var tones: Array[Color] = [tint.lightened(0.20), tint, tint.lightened(0.24), tint.lightened(0.24),
+		tint.darkened(0.06), tint, tint.lerp(Color("eab487"), 0.6)]
+	return DesertParts.desert_layers(top, rim, rings, tones, true)
 
 
 func _dunes() -> ArrayMesh:

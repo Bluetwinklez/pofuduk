@@ -2,7 +2,6 @@ extends "res://scripts/levels/parts_sky.gd"
 ## One merged section of the lantern valley, with its existing solids and shadow proxy.
 
 const Kit := preload("res://scripts/levels/land_kit.gd")
-const Style := preload("res://scripts/levels/world_style.gd")
 const PALETTE: Dictionary = Style.ROWS["lantern"]
 ## How this place uses the land kit, on top of its row of colours.
 const LAND := {

@@ -4,7 +4,6 @@ extends "res://scripts/levels/parts_desert.gd"
 ## Merging, collision and the far version come from the parts this file extends.
 
 const Shapes := preload("res://scripts/levels/parts_meadow.gd")
-const LandKit := preload("res://scripts/levels/land_kit.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 const SKY_NEW := {
 	"land": Style.V2["sky"], "castle": true, "court": true, "machines": true, "clouds": true,
