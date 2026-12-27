@@ -1,6 +1,8 @@
 extends Node
-## Autoload "Sfx": every sound is synthesised in code at startup, no audio files.
-## Effects are built in _ready; music loops are built in small time-budgeted steps per frame.
+## Autoload "Sfx": every sound is synthesised in code, there are no recorded sounds.
+## Effects are synthesised once by tools/bake_sfx.tscn into BAKED_PATH and loaded from there in
+## _ready (synthesised then only if that file is missing or incomplete): run the tool after any
+## change to them. Music loops are built in small time-budgeted steps per frame.
 
 const RATE := 22050
 const MUSIC_RATE := 11025
@@ -11,6 +13,11 @@ const PACK_CHUNK := 28000
 const FADE_OUT_SEC := 0.3
 const FADE_IN_SEC := 0.3
 const MUSIC_TARGET_PEAK := 0.68
+const BAKED_PATH := "res://sounds/effects.res"
+const STEP_VARIANTS := 3
+## Sounds with a method of their own that builds them on demand (method -> the variable that keeps
+## the result). Each is baked and loaded too as soon as its method exists.
+const BAKED_EXTRAS := {&"fountain_water": &"_fountain_water"}
 const FOUNTAIN_RATE: int = 11025
 const FOUNTAIN_LOOP_SECONDS: float = 2.0
 const FOUNTAIN_CROSSFADE_SECONDS: float = 0.08
@@ -28,6 +35,9 @@ const _SOFT_JITTER := {
 	&"gate": 0.015, &"door": 0.02, &"confetti": 0.025,
 }
 
+## Longer than one mix of the audio driver.
+const QUIT_MSEC := 80
+
 var muted := false
 ## Volume multipliers 0..1 from the settings.
 var music_volume := 1.0
@@ -42,6 +52,8 @@ var music_player: AudioStreamPlayer
 ## True once the game has reached PLAYING (browsers need a user tap before audio).
 var music_wanted := false
 var generation_msec := 0.0
+## True when the effects came from BAKED_PATH.
+var baked := false
 
 var _pool: Array[AudioStreamPlayer] = []
 var _step_variants: Array[AudioStreamWAV] = []
@@ -71,7 +83,9 @@ func _ready() -> void:
 	var began := Time.get_ticks_usec()
 	_noise.seed = 1234
 	_play_rng.seed = 5678
-	_build_effects()
+	baked = _load_effects(BAKED_PATH)
+	if not baked:
+		_build_effects()
 	_init_themes()
 	generation_msec = (Time.get_ticks_usec() - began) / 1000.0
 	for i in POOL_SIZE:
@@ -83,6 +97,17 @@ func _ready() -> void:
 	add_child(music_player)
 	_target_theme = &"hub"
 	_connect_game.call_deferred()  # Game is added after this autoload.
+
+
+## At quit: a sound still playing stays in the audio server and keeps its stream in use. Stop all of
+## them and give the mixing thread one turn to let go. The scene has left the tree before this autoload.
+func _exit_tree() -> void:
+	for player in _pool:
+		player.stop()
+		player.stream = null
+	music_player.stop()
+	music_player.stream = null
+	OS.delay_msec(QUIT_MSEC)
 
 
 func _process(delta: float) -> void:
@@ -421,6 +446,48 @@ func _marimba(buf: PackedFloat32Array, start: float, length: float, freq: float,
 	_tone(buf, RATE, start, length * 0.35, freq * 2.0, freq * 2.0, Wave.SINE, volume * 0.18, 0.004, length * 0.2, false, 6.0)
 
 
+## Every effect and the function that synthesises it. The order matters: they share one noise
+## generator, so all of them are built together and in this order.
+func _effect_makers() -> Dictionary:
+	return {
+		&"jump": _sfx_jump,
+		&"land": _sfx_land,
+		&"attack": _sfx_attack,
+		&"roll": _sfx_roll,
+		&"dive": _sfx_dive,
+		&"pound": _sfx_pound,
+		&"walljump": _sfx_walljump,
+		&"grab": _sfx_grab,
+		&"hurt": _sfx_hurt,
+		&"coin": _sfx_coin,
+		&"cage": _sfx_cage,
+		&"friend": _sfx_friend,
+		&"enemy": _sfx_enemy,
+		&"spring": _sfx_spring,
+		&"checkpoint": _sfx_checkpoint,
+		&"gate": _sfx_gate,
+		&"win": _sfx_win,
+		&"click": _sfx_click,
+		&"sparkle": _sfx_sparkle,
+		&"treasure": _sfx_treasure,
+		&"poof": _sfx_poof,
+		&"splinter": _sfx_splinter,
+		&"confetti": _sfx_confetti,
+		&"whoosh": _sfx_whoosh,
+		&"bounce": _sfx_bounce,
+		&"switch_on": _sfx_switch.bind(true),
+		&"switch_off": _sfx_switch.bind(false),
+		&"door": _sfx_door,
+		&"rumble": _sfx_rumble,
+		&"boss_hit": _sfx_boss_hit,
+		&"boss_roar": _sfx_boss_roar,
+		&"ui_open": _sfx_ui_toggle.bind(true),
+		&"ui_close": _sfx_ui_toggle.bind(false),
+		&"star": _sfx_star,
+		&"medal": _sfx_medal,
+	}
+
+
 func _build_effects() -> void:
 	var step_a := _sfx_step(195.0, 112.0, 0.26)
 	var step_b := _sfx_step(245.0, 140.0, 0.34)
@@ -430,46 +497,61 @@ func _build_effects() -> void:
 		_to_wav(step_b, RATE),
 		_to_wav(step_c, RATE),
 	]
-	var defs := {
-		&"jump": _sfx_jump(),
-		&"land": _sfx_land(),
-		&"attack": _sfx_attack(),
-		&"roll": _sfx_roll(),
-		&"dive": _sfx_dive(),
-		&"pound": _sfx_pound(),
-		&"walljump": _sfx_walljump(),
-		&"grab": _sfx_grab(),
-		&"hurt": _sfx_hurt(),
-		&"coin": _sfx_coin(),
-		&"cage": _sfx_cage(),
-		&"friend": _sfx_friend(),
-		&"enemy": _sfx_enemy(),
-		&"spring": _sfx_spring(),
-		&"checkpoint": _sfx_checkpoint(),
-		&"gate": _sfx_gate(),
-		&"win": _sfx_win(),
-		&"click": _sfx_click(),
-		&"sparkle": _sfx_sparkle(),
-		&"treasure": _sfx_treasure(),
-		&"poof": _sfx_poof(),
-		&"splinter": _sfx_splinter(),
-		&"confetti": _sfx_confetti(),
-		&"whoosh": _sfx_whoosh(),
-		&"bounce": _sfx_bounce(),
-		&"switch_on": _sfx_switch(true),
-		&"switch_off": _sfx_switch(false),
-		&"door": _sfx_door(),
-		&"rumble": _sfx_rumble(),
-		&"boss_hit": _sfx_boss_hit(),
-		&"boss_roar": _sfx_boss_roar(),
-		&"ui_open": _sfx_ui_toggle(true),
-		&"ui_close": _sfx_ui_toggle(false),
-		&"star": _sfx_star(),
-		&"medal": _sfx_medal(),
-	}
-	for sound: StringName in defs:
-		streams[sound] = _to_wav(defs[sound], RATE)
+	var makers := _effect_makers()
+	for sound: StringName in makers:
+		var make: Callable = makers[sound]
+		streams[sound] = _to_wav(make.call(), RATE)
 	streams[&"step"] = _step_variants[0]
+
+
+## Takes the effects from a file written by save_effects. False, with nothing changed, when the
+## file is missing or does not hold every effect.
+func _load_effects(path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var file := load(path) as Resource
+	if file == null:
+		return false
+	var sounds: Dictionary = file.get_meta(&"sounds", {})
+	var steps: Array = file.get_meta(&"steps", [])
+	var makers := _effect_makers()
+	if steps.size() != STEP_VARIANTS or not file.has_meta(&"noise_state") or not sounds.has_all(makers.keys()):
+		return false
+	for sound: StringName in makers:
+		streams[sound] = sounds[sound]
+	_step_variants.assign(steps)
+	streams[&"step"] = _step_variants[0]
+	for method: StringName in BAKED_EXTRAS:
+		if sounds.has(method) and has_method(method):
+			set(BAKED_EXTRAS[method], sounds[method])
+	# The music's noise goes on from where the effects left the generator.
+	_noise.state = file.get_meta(&"noise_state")
+	return true
+
+
+## For tools/bake_sfx.gd: synthesises every effect afresh and writes the file. Call it on a new
+## instance outside the tree, so that nothing already loaded or played gets in.
+func save_effects(path: String) -> Error:
+	_noise.seed = 1234
+	_build_effects()
+	var sounds := {}
+	for sound: StringName in _effect_makers():
+		sounds[sound] = streams[sound]
+	var noise_state := _noise.state
+	for method: StringName in BAKED_EXTRAS:
+		if has_method(method):
+			sounds[method] = call(method)
+	var file := Resource.new()
+	for sound: StringName in sounds:
+		# Fixed ids: baking unchanged sounds again changes nothing in the file.
+		(sounds[sound] as Resource).resource_scene_unique_id = String(sound)
+	for i in _step_variants.size():
+		_step_variants[i].resource_scene_unique_id = "step_%d" % i
+	file.set_meta(&"sounds", sounds)
+	file.set_meta(&"steps", Array(_step_variants))
+	file.set_meta(&"noise_state", noise_state)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	return ResourceSaver.save(file, path, ResourceSaver.FLAG_COMPRESS)
 
 
 func _sfx_step(f0: float, f1: float, noise_cut: float) -> PackedFloat32Array:

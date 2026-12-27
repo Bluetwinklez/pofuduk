@@ -25,7 +25,7 @@ func _ready() -> void:
 		older.take_over_path("res://scripts/levels/level_hub.gd")
 		older.reload()
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "hat": "", "hats": ["cap"], "acc": "", "accs": [], "character": "chick", "level": "forest", "bank": 148, "hub_coins": 0, "muted": true}, true)
+	Game.save.merge({"quality": 1, "hat": "", "hats": ["cap"], "face": "", "neck": "", "back": "", "accs": [], "character": "chick", "level": "forest", "bank": 148, "hub_coins": 0, "muted": true}, true)
 	Game.save.levels = {
 		"meadow": {"best_time": 80.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7},
 		"snow": {"best_time": 200.0, "best_friends": 5, "medal": 1, "done": true, "stars": 3, "treasures": 2},
@@ -121,22 +121,21 @@ func _screens() -> void:
 		_hud.close_overlay()
 	Game.save.bank = 548
 	_hud._open_overlay("shop")
-	_hud.shop_accs_tab.pressed.emit()
-	for i in 3:
-		_hud._step_hat(1)
+	_hud.wardrobe.turn_to("neck")
 	await _wait(0.3)
 	await _shot("shop_accs")
-	_hud._hat_action()
+	_hud.wardrobe.cell_for("scarf").pressed.emit()
 	await _wait(0.4)
 	await _shot("shop_accs_bought")
-	_hud.shop_hats_tab.pressed.emit()
-	for i in 14:
-		_hud._step_hat(1)
-	_hud._hat_action()
+	_hud.wardrobe.turn_to("head")
+	await _wait(0.3)
+	var pirate: Button = _hud.wardrobe.cell_for("pirate")
+	pirate.grab_focus()
+	pirate.pressed.emit()
 	await _wait(0.4)
 	await _shot("shop_hat_bought")
 	_hud.close_overlay()
-	Game.save.merge({"hat": "", "acc": "", "bank": 148}, true)
+	Game.save.merge({"hat": "", "face": "", "neck": "", "back": "", "bank": 148}, true)
 	await _start("forest", true, true)
 	var hub: Node3D = _main.get_node("Level")
 	await _shot("village")

@@ -293,6 +293,8 @@ func _notice() -> void:
 	elif far < NOTICE_RANGE and absf(to.y) < 2.5 and not _noticed:
 		_noticed = true
 		_start_hop(NOTICE_HOP, 0.3)
+		if Game.is_playing() and Game.player.has_method(&"notice_beetle"):
+			Game.player.call(&"notice_beetle")
 		# The spiked kind is a timing hazard: it hops but does not stop.
 		if _roams():
 			state = State.NOTICE
@@ -365,7 +367,8 @@ func _check_touch(player: Node3D) -> void:
 		if not spiky:
 			player.bounce()
 			_defeat()
-	elif player.is_rolling():
+	elif player.is_rolling() or player.get(&"attack_hit") == 3:
+		# The third hit hops: a touch before it lands must not hurt the one who strikes.
 		_defeat()
 	elif from_above and not spiky:
 		player.bounce()
@@ -374,11 +377,11 @@ func _check_touch(player: Node3D) -> void:
 		player.take_hit(global_position)
 
 
-func hit(_from: Node3D, _kind: StringName) -> void:
-	_defeat()
+func hit(from: Node3D, kind: StringName) -> void:
+	_defeat(kind == &"attack" and is_instance_valid(from) and from.get(&"attack_hit") == 3)
 
 
-func _defeat() -> void:
+func _defeat(slam := false) -> void:
 	if defeated:
 		return
 	defeated = true
@@ -386,10 +389,12 @@ func _defeat() -> void:
 	_look.rotation = Vector3.ZERO
 	set_deferred("collision_layer", 0)
 	Sfx.play(&"enemy")
-	Haptics.tap(&"stomp")
-	Game.shake.emit(0.15)
+	if not slam:
+		Haptics.tap(&"stomp")
+		if Calm.shake():
+			Game.shake.emit(0.15)
+		Fx.hit_stop(self, 0.05)
 	Fx.defeat(self, global_position + Vector3.UP * 0.4)
-	Fx.hit_stop(self, 0.05)
 	CoinLoot.drop(get_parent(), global_position + Vector3.UP * 0.6, 1)
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_property(_look, "scale", Vector3(1.4, 0.15, 1.4), 0.1)

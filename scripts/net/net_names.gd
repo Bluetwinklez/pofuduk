@@ -2,7 +2,7 @@ extends RefCounted
 ## Keep the order stable. Only the two indices travel across the network.
 
 const ADJECTIVES: Array[String] = [
-	"Neşeli", "Meraklı", "Uykucu", "Pofuduk", "Minik", "Cesur", "Tatlı", "Şen",
+	"Neşeli", "Meraklı", "Uykucu", "Tüylü", "Minik", "Cesur", "Tatlı", "Şen",
 	"Çevik", "Sakin", "Oyuncu", "Zıpır", "Parlak", "Sevimli", "Benekli", "Çizgili",
 	"Pırıltılı", "Yumuşak", "Kıvırcık", "Gülümseyen",
 ]

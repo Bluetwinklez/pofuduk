@@ -15,7 +15,7 @@ const DETAILS := {
 	"snow": preload("res://textures/detail_snow.png"),
 	"forest": preload("res://textures/detail_forest.png"),
 	"desert": preload("res://textures/detail_desert.png"),
-	"hub": preload("res://textures/detail_hub.png"),
+	"hub": preload("res://textures/detail_village.png") if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["land"] else preload("res://textures/detail_hub.png"),
 	"sky": preload("res://textures/detail_hub.png"),  # the castle shares the stone of the village
 	"lantern": preload("res://textures/detail_lantern.png"),
 }
@@ -112,18 +112,24 @@ const PLACES := {
 		"haze": [-6.0, 0.012],
 	},
 	"hub": {
-		"world": {"broad": 0.45, "pale_soft": 0.45, "ground_amount": 0.24, "wall_amount": 0.4, "ground_size": 6.0, "wall_size": 4.0, "leafy": 1.0,
+		"world": ({"broad": 0.24, "pale_soft": 0.45, "ground_amount": 0.24, "detail_strength": 0.35,
+			"wall_amount": 0.75, "ground_size": 6.0, "wall_size": 4.8, "leafy": 1.0,
+			"dark_tint": Color(0.92, 0.94, 1.0), "light_tint": Color(1.0, 0.97, 0.88),
+			"under_tint": Color(0.78, 0.80, 0.91), "rim_color": Color(1.0, 0.87, 0.72)}
+			if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["land"] else
+			{"broad": 0.45, "pale_soft": 0.45, "ground_amount": 0.24, "wall_amount": 0.4, "ground_size": 6.0, "wall_size": 4.0, "leafy": 1.0,
 			"dark_tint": Color(0.88, 0.94, 1.0), "light_tint": Color(1.0, 0.97, 0.86),
-			"under_tint": Color(0.80, 0.72, 0.92), "rim_color": Color(1.0, 0.88, 0.76)},
-		"sky": {"top_color": Color(0.20, 0.58, 0.92), "horizon_color": Color(0.96, 0.93, 0.90),
-			"bottom_color": Color(0.70, 0.82, 0.94), "glow_color": Color(1.0, 0.90, 0.70), "glow_amount": 0.55,
-			"cloud_light": Color(1.0, 0.97, 0.91), "cloud_shade": Color(0.72, 0.76, 0.95), "sea_amount": 0.85, "cloud_amount": 0.9},
+			"under_tint": Color(0.80, 0.72, 0.92), "rim_color": Color(1.0, 0.88, 0.76)}),
+		"sky": {"top_color": Color(0.16, 0.53, 0.93), "horizon_color": Color(0.67, 0.87, 1.0),
+			"bottom_color": Color(0.43, 0.72, 0.96), "glow_color": Color(1.0, 0.96, 0.82), "glow_amount": 0.40,
+			"cloud_light": Color(1.0, 0.99, 0.95), "cloud_shade": Color(0.62, 0.75, 0.96), "sea_amount": 0.78, "cloud_amount": 0.9},
 		"fill": 0.25,
 		"sun": [Color(1.0, 0.92, 0.76), 0.70],
 		"ambient": [Color(0.78, 0.82, 1.0), 0.54],
-		"fog": [Color(1.0, 0.92, 0.86), 0.0030],
+		"fog": [Color(0.71, 0.88, 1.0), 0.0011] if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["horizon"] else
+			[Color(1.0, 0.92, 0.86), 0.0030],
 		"petals": [Color(1.0, 0.86, 0.62), Color(1.0, 0.97, 0.90), Color(1.0, 0.76, 0.82)],
-		"haze": [-6.0, 0.016],
+		"haze": [-9.0, 0.009],
 	},
 }
 

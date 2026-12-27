@@ -33,7 +33,7 @@ func _check(ok: bool, text: String) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "cat"}, true)
+	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "face": "", "neck": "", "back": "", "character": "cat"}, true)
 	Game.reset_run()
 	_block(Vector3(0, -0.5, 0), Vector3(60, 1, 60))
 	_rig = Flight.new()
@@ -224,7 +224,11 @@ func _inputs() -> void:
 	await _ticks(2)
 	_check(not _idle().dozing and _p._model.mood == &"hurt", "a hit wakes it, with the face of a hit")
 	Game.hearts = 3
-	await _ticks(120)
+	var dizzy := false
+	for i in 120:
+		await _ticks(1)
+		dizzy = dizzy or _p._model.mood == &"dizzy"
+	_check(dizzy, "hurt is followed by a dizzy face")
 
 
 func _stoppers() -> void:
@@ -273,7 +277,9 @@ func _platform() -> void:
 
 
 func _dress(player: CharacterBody3D, animal: String, hat: String, acc: String) -> void:
-	Game.save.merge({"character": animal, "hat": hat, "acc": acc}, true)
+	Game.save.merge({"character": animal, "hat": hat}, true)
+	for slot: String in Game.BODY_WEAR_ORDER:
+		Game.save[slot] = acc if Game.wear_slot(acc) == slot else ""
 	player._rebuild_model(animal)
 
 

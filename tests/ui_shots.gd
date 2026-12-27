@@ -82,7 +82,7 @@ func _level() -> void:
 		hud.close_overlay()
 	hud.close_overlay()
 	hud._open_overlay("shop")
-	hud._step_hat(1)
+	hud.wardrobe.cell_for("cap").grab_focus()
 	await _picture("shop")
 	hud.close_overlay()
 	hud._open_overlay("help")

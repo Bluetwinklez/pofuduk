@@ -69,7 +69,7 @@ func _finish(saved: Dictionary) -> void:
 
 func _fresh() -> void:
 	Game.save.merge({"levels": {}, "level": "meadow", "album": {}, "hub_coins": 0, "goals": {}, "challenges": {}, "level_coins": {},
-		"hub_party": false, "hat": "", "acc": "", "hats": [], "accs": [], "bank": 0, "character": "fox"}, true)
+		"hub_party": false, "hat": "", "face": "", "neck": "", "back": "", "hats": [], "accs": [], "bank": 0, "character": "fox"}, true)
 
 
 ## A save in which everything has been reached.
@@ -121,7 +121,7 @@ func _list() -> void:
 		ids[sticker.id] = true
 		words.append_array([sticker.name, sticker.task])
 		_check(StickerArt.LOOKS.has(sticker.id), "%s has a picture" % sticker.id)
-	for one in Album.WEAR:
+	for one: Dictionary in Album.wear("hat") + Album.wear("acc"):
 		words.append(one.name)
 		_check(Game.HATS.all(func(hat: Dictionary) -> bool: return hat.id != one.id) and Game.ACCS.all(func(acc: Dictionary) -> bool: return acc.id != one.id), "%s is not sold" % one.id)
 	_check(ids.size() == 30, "%d stickers, each once" % ids.size())
@@ -296,11 +296,9 @@ func _pages() -> void:
 	await _ticks(3)
 	_check(_hud.pause_screen.visible, "and back to the pause")
 	Game.set_paused(false)
-	_hud._shop_accs = false
-	_check(_hud._shop_goods().size() == Game.HATS.size() + 1 and _hud._shop_goods()[-1].id == "nest", "the nest stands in the shop")
-	_hud._hat_shown = Game.HATS.size()
-	_hud._refresh_shop()
-	_check(_hud.hat_action_button.disabled and _hud.hat_price_label.text == "Albümden kazanılır", "locked: %s" % _hud.hat_price_label.text)
+	_hud._open_overlay("shop")
+	var nest: Button = _hud.wardrobe.cell_for("nest")
+	_check(nest != null and nest.tooltip_text == "Kuş Yuvası\nKilitli", "the nest is listed as an album reward")
 	await _close()
 
 
@@ -343,7 +341,7 @@ func _pictures() -> void:
 	Game.album.win("photo")
 	Game.album.win("dance")
 	Game.save.hat = "nest"
-	Game.save.acc = "medal"
+	Game.save.neck = "medal"
 	await _open("meadow", true)
 	await get_tree().create_timer(2.0).timeout
 	await _shoot("album_title_full")
@@ -352,18 +350,18 @@ func _pictures() -> void:
 		if not owned:
 			Game.save.album = {}
 			Game.save.hat = ""
-			Game.save.acc = ""
+			Game.save.neck = ""
 		_hud._open_overlay("shop")
-		for accs: bool in [false, true]:
-			_hud._show_shop_page(accs)
-			_hud._hat_shown = _hud._shop_goods().size() - 1
-			_hud._refresh_shop()
+		for slot: String in ["head", "neck"]:
+			_hud.wardrobe.turn_to(slot)
+			await _ticks(3)
+			_hud.wardrobe.cell_for("medal" if slot == "neck" else "nest").grab_focus()
 			await get_tree().create_timer(0.6).timeout
-			await _shoot("shop_%s_%s" % ["acc" if accs else "hat", "owned" if owned else "locked"])
+			await _shoot("shop_%s_%s" % [slot, "owned" if owned else "locked"])
 		_hud.close_overlay()
 		Game.save.album = album
 	Game.save.hat = "nest"
-	Game.save.acc = "medal"
+	Game.save.neck = "medal"
 	_hud._open_overlay("album")
 	for i in 6:
 		await get_tree().create_timer(0.5).timeout

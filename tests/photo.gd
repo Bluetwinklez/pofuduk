@@ -31,7 +31,7 @@ func _ready() -> void:
 	var saved := Game.save.duplicate(true)
 	# The test save is shared: what an earlier test left in it (won dances) must not count here.
 	Game.save = Game._fresh.duplicate(true)
-	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "fox", "language": "tr", "levels": {}, "muted": true, "level": "meadow"}, true)
+	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "cap", "face": "glasses", "neck": "bowtie", "back": "cape", "hats": ["cap"], "accs": ["glasses", "bowtie", "cape"], "character": "fox", "language": "tr", "levels": {}, "muted": true, "level": "meadow"}, true)
 	Game.apply_settings()
 	_clear()
 	if DisplayServer.get_name() == "headless":
@@ -302,6 +302,10 @@ func _taking() -> void:
 	await _tap(_hud.photo_button)
 	_view.choose_pose("wave")
 	_view.choose_mood("old")
+	var model: Node3D = Game.player.get("_model")
+	var outfit: Dictionary = model.get_meta(&"outfit")
+	_check(outfit == {"head": "cap", "face": "glasses", "neck": "bowtie", "back": "cape"},
+		"the photo pose uses the player's four-slot outfit")
 	await _tap(_view.shoot_button)
 	await _ticks(5)
 	var page: RefCounted = _hud.photo_page

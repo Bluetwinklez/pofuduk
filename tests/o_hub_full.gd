@@ -18,7 +18,7 @@ var _fails := 0
 func _ready() -> void:
 	var saved := Game.save.duplicate(true)
 	Game.in_hub = true
-	Game.save.merge({"character": "chick", "hat": "", "acc": "", "level": "meadow", "hub_coins": 0, "hub_party": true}, true)
+	Game.save.merge({"character": "chick", "hat": "", "face": "", "neck": "", "back": "", "level": "meadow", "hub_coins": 0, "hub_party": true}, true)
 	for friends in range(1, 6):
 		await _village(friends)
 	for animal: String in ["fox", "frog"]:

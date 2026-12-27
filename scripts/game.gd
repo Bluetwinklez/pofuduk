@@ -7,6 +7,8 @@ signal friends_changed(rescued: int, total: int)
 signal hearts_changed(hearts: int, max_hearts: int)
 signal state_changed(state: int)
 signal preparing_saved_level
+## Something is about to be played: a title that still builds its world has to finish it now.
+signal world_wanted
 ## The player must move to this transform (after a fall or losing all hearts).
 signal respawn_requested(xform: Transform3D)
 ## The camera should go behind the player (double tap on the camera side, right stick pressed).
@@ -21,7 +23,7 @@ signal toast(text: String)
 signal shake(amount: float)
 ## The player picked another animal on the title screen.
 signal character_changed(id: String)
-## The player put on another hat ("" = none) or another accessory: the animal must be built again.
+## A worn slot changed. The argument remains the current head id for old listeners.
 signal hat_changed(id: String)
 ## Coins in the wallet (kept between runs, spent on hats).
 signal bank_changed(bank: int)
@@ -87,39 +89,89 @@ const LEVELS: Array[Dictionary] = [
 ## The village between the levels. Not a level: no stars, treasures, timer, friends or medal.
 const HUB := {"id": "hub", "name": "Pofuduk Köyü", "script": "res://scripts/levels/level_hub.gd"}
 
-## Hats bought with coins from the wallet. The first entry means "no hat".
-const HATS: Array[Dictionary] = [
-	{"id": "", "name": "Şapkasız", "price": 0},
-	{"id": "cap", "name": "Kasket", "price": 40},
-	{"id": "bucket", "name": "Kova Şapka", "price": 50},
-	{"id": "straw", "name": "Hasır Şapka", "price": 60},
-	{"id": "flowers", "name": "Çiçek Tacı", "price": 70},
-	{"id": "party", "name": "Parti Şapkası", "price": 80},
-	{"id": "chef", "name": "Aşçı Şapkası", "price": 90},
-	{"id": "beanie", "name": "Bere", "price": 100},
-	{"id": "pompom", "name": "Ponponlu Bere", "price": 110},
-	{"id": "mushroom", "name": "Mantar Şapka", "price": 120},
-	{"id": "explorer", "name": "Kâşif Şapkası", "price": 130},
-	{"id": "cowboy", "name": "Kovboy Şapkası", "price": 140},
-	{"id": "tophat", "name": "Silindir Şapka", "price": 150},
-	{"id": "propeller", "name": "Pervaneli Şapka", "price": 160},
-	{"id": "pirate", "name": "Korsan Şapkası", "price": 180},
-	{"id": "headphones", "name": "Kulaklık", "price": 200},
-	{"id": "wizard", "name": "Büyücü Şapkası", "price": 240},
-	{"id": "knight", "name": "Şövalye Miğferi", "price": 280},
-	{"id": "crown", "name": "Taç", "price": 300},
+const WEAR_SLOTS: Array[String] = ["head", "face", "neck", "back"]
+const WEAR_KEYS := {"head": "hat", "face": "face", "neck": "neck", "back": "back"}
+const BODY_WEAR_ORDER: Array[String] = ["back", "neck", "face"]
+
+## Stable atlas and outfit index order, including pieces waiting for their models.
+const WEAR: Array[Dictionary] = [
+	{"id": "cap", "name": "Kasket", "slot": "head", "price": 40},
+	{"id": "bucket", "name": "Kova Şapka", "slot": "head", "price": 50},
+	{"id": "straw", "name": "Hasır Şapka", "slot": "head", "price": 60},
+	{"id": "flowers", "name": "Çiçek Tacı", "slot": "head", "price": 70},
+	{"id": "party", "name": "Parti Şapkası", "slot": "head", "price": 80},
+	{"id": "chef", "name": "Aşçı Şapkası", "slot": "head", "price": 90},
+	{"id": "beanie", "name": "Bere", "slot": "head", "price": 100},
+	{"id": "pompom", "name": "Ponponlu Bere", "slot": "head", "price": 110},
+	{"id": "mushroom", "name": "Mantar Şapka", "slot": "head", "price": 120},
+	{"id": "explorer", "name": "Kâşif Şapkası", "slot": "head", "price": 130},
+	{"id": "cowboy", "name": "Kovboy Şapkası", "slot": "head", "price": 140},
+	{"id": "tophat", "name": "Silindir Şapka", "slot": "head", "price": 150},
+	{"id": "propeller", "name": "Pervaneli Şapka", "slot": "head", "price": 160},
+	{"id": "pirate", "name": "Korsan Şapkası", "slot": "head", "price": 180},
+	{"id": "headphones", "name": "Kulaklık", "slot": "head", "price": 200},
+	{"id": "wizard", "name": "Büyücü Şapkası", "slot": "head", "price": 240},
+	{"id": "knight", "name": "Şövalye Miğferi", "slot": "head", "price": 280},
+	{"id": "crown", "name": "Taç", "slot": "head", "price": 300},
+	{"id": "bowtie", "name": "Papyon", "slot": "neck", "price": 50},
+	{"id": "bandana", "name": "Bandana", "slot": "neck", "price": 70},
+	{"id": "scarf", "name": "Atkı", "slot": "neck", "price": 90},
+	{"id": "glasses", "name": "Gözlük", "slot": "face", "price": 120},
+	{"id": "backpack", "name": "Sırt Çantası", "slot": "back", "price": 180},
+	{"id": "cape", "name": "Pelerin", "slot": "back", "price": 300},
+	{"id": "nest", "name": "Kuş Yuvası", "slot": "head", "price": 0, "kind": "hat", "earned": true},
+	{"id": "medal", "name": "Şampiyon Madalyası", "slot": "neck", "price": 0, "kind": "acc", "earned": true},
+	{"id": "astronaut", "name": "Astronot Kaskı", "slot": "head", "price": 160},
+	{"id": "viking", "name": "Viking Miğferi", "slot": "head", "price": 160},
+	{"id": "plant", "name": "Filizli Saksı", "slot": "head", "price": 160},
+	{"id": "nightcap", "name": "Uyku Başlığı", "slot": "head", "price": 160},
+	{"id": "sailor", "name": "Denizci Şapkası", "slot": "head", "price": 160},
+	{"id": "detective", "name": "Dedektif Kasketi", "slot": "head", "price": 160},
+	{"id": "strawberry", "name": "Çilek Şapkası", "slot": "head", "price": 160},
+	{"id": "snail", "name": "Salyangoz Kabuğu", "slot": "head", "price": 160},
+	{"id": "jester", "name": "Soytarı Şapkası", "slot": "head", "price": 160},
+	{"id": "stars", "name": "Yıldız Halesi", "slot": "head", "price": 160},
+	{"id": "starglasses", "name": "Yıldız Gözlüğü", "slot": "face", "price": 120},
+	{"id": "heartglasses", "name": "Kalp Gözlüğü", "slot": "face", "price": 120},
+	{"id": "roundglasses", "name": "Yuvarlak Gözlük", "slot": "face", "price": 120},
+	{"id": "divemask", "name": "Dalış Maskesi", "slot": "face", "price": 120},
+	{"id": "eyepatch", "name": "Göz Bandı", "slot": "face", "price": 120},
+	{"id": "moustache", "name": "Kıvrık Bıyık", "slot": "face", "price": 120},
+	{"id": "garland", "name": "Çiçek Kolyesi", "slot": "neck", "price": 140},
+	{"id": "bell", "name": "Çanlı Tasma", "slot": "neck", "price": 140},
+	{"id": "ribbon_medal", "name": "Kurdeleli Madalya", "slot": "neck", "price": 140},
+	{"id": "pearls", "name": "İnci Kolye", "slot": "neck", "price": 140},
+	{"id": "stripes", "name": "Çizgili Atkı", "slot": "neck", "price": 140},
+	{"id": "leaves", "name": "Yaprak Yaka", "slot": "neck", "price": 140},
+	{"id": "butterfly", "name": "Kelebek Kanatları", "slot": "back", "price": 200},
+	{"id": "wings", "name": "Tüylü Kanatlar", "slot": "back", "price": 200},
+	{"id": "jetpack", "name": "Roket Çantası", "slot": "back", "price": 200},
+	{"id": "shell", "name": "Kaplumbağa Kabuğu", "slot": "back", "price": 200},
+	{"id": "guitar", "name": "Gitar", "slot": "back", "price": 200},
+	{"id": "balloons", "name": "Balon Demeti", "slot": "back", "price": 200},
+	{"id": "basket", "name": "Havuç Sepeti", "slot": "back", "price": 200},
+	{"id": "starcape", "name": "Yıldızlı Pelerin", "slot": "back", "price": 200},
+	{"id": "teapot", "name": "Çaydanlık", "slot": "head", "price": 160},
+	{"id": "cupcake", "name": "Minik Kek", "slot": "head", "price": 160},
+	{"id": "raincloud", "name": "Yağmur Bulutu", "slot": "head", "price": 160},
+	{"id": "sprig_nest", "name": "Dallı Yuva", "slot": "head", "price": 160},
+	{"id": "pineapple", "name": "Ananas", "slot": "head", "price": 160},
+	{"id": "egg", "name": "Sahanda Yumurta", "slot": "head", "price": 160},
+	{"id": "watermelon", "name": "Karpuz", "slot": "head", "price": 160},
+	{"id": "sailboat", "name": "Yelkenli", "slot": "head", "price": 160},
+	{"id": "acorn", "name": "Meşe Palamudu", "slot": "head", "price": 160},
+	{"id": "volcano", "name": "Yanardağ", "slot": "head", "price": 160},
+	{"id": "aviator", "name": "Pilot Gözlüğü", "slot": "face", "price": 120},
+	{"id": "partymask", "name": "Parti Maskesi", "slot": "face", "price": 120},
+	{"id": "ruffle", "name": "Fırfırlı Yaka", "slot": "neck", "price": 140},
+	{"id": "kite", "name": "Uçurtma", "slot": "back", "price": 200},
+	{"id": "beewings", "name": "Arı Kanatları", "slot": "back", "price": 200},
+	{"id": "ribbon", "name": "Büyük Kurdele", "slot": "back", "price": 200},
 ]
 
-## Things worn on the body, bought and worn like the hats, together with one. First entry: none.
-const ACCS: Array[Dictionary] = [
-	{"id": "", "name": "Aksesuarsız", "price": 0},
-	{"id": "bowtie", "name": "Papyon", "price": 50},
-	{"id": "bandana", "name": "Bandana", "price": 70},
-	{"id": "scarf", "name": "Atkı", "price": 90},
-	{"id": "glasses", "name": "Gözlük", "price": 120},
-	{"id": "backpack", "name": "Sırt Çantası", "price": 180},
-	{"id": "cape", "name": "Pelerin", "price": 300},
-]
+## Compatibility lists for callers that still group wear into hats and accessories.
+var HATS: Array[Dictionary] = _legacy_stock(true)
+var ACCS: Array[Dictionary] = _legacy_stock(false)
 
 ## sensitivity: camera turn speed multiplier (0.4 .. 2.0). quality: 0 low, 1 medium, 2 high.
 ## music, sound: volume 0 .. 1.
@@ -205,6 +257,8 @@ var skip_title := false
 var in_hub := false
 ## The village already built behind the opening picture, until either route leaves the title.
 var title_village: Node3D
+## Scripts that main.gd loaded ahead of their use.
+var kept_scripts: Array[Resource] = []
 ## Only this run; restarting keeps it, leaving the level clears it.
 var brave := false
 ## Saved between sessions. `levels` is level id -> {best_time, best_friends, medal, done, stars, treasures}.
@@ -212,7 +266,7 @@ var brave := false
 ## `bank` is the coin wallet. `best_time` is the current level's best, kept for older code.
 var save := {
 	"best_time": 0.0, "best_friends": 0, "bank": 0, "muted": false, "character": "chick",
-	"level": "meadow", "levels": {}, "hat": "", "hats": [], "acc": "", "accs": [], "hub_coins": 0,
+	"level": "meadow", "levels": {}, "hat": "", "hats": [], "face": "", "neck": "", "back": "", "accs": [], "hub_coins": 0,
 	"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,
 	"shake": true, "cam_assist": true, "left_handed": false, "button_size": 1,
 	"haptics": true, "game_speed": 0, "pad_sensitivity": 1.0, "fall_assist": true, "language": "",
@@ -324,6 +378,7 @@ func reset_run() -> void:
 
 func start_level() -> void:
 	if state == State.TITLE and not in_hub:
+		world_wanted.emit()
 		preparing_saved_level.emit()
 	cancel_preview()
 	_set_state(State.PLAYING)
@@ -693,6 +748,7 @@ func _has_title_village() -> bool:
 
 ## Reuses the village behind the title when available. Returns true for an in-place start.
 func enter_hub() -> bool:
+	world_wanted.emit()
 	var body: CharacterBody3D = player as CharacterBody3D if is_instance_valid(player) else null
 	var reuse := _has_title_village() and body != null and body.is_inside_tree()
 	brave = false
@@ -884,80 +940,187 @@ func bank() -> int:
 	return save.bank
 
 
+func wear_id(slot: String) -> String:
+	if not WEAR_KEYS.has(slot):
+		return ""
+	var id: Variant = save.get(WEAR_KEYS[slot], "")
+	return id if id is String and not wear_entry(slot, id).is_empty() else ""
+
+
+func worn() -> Dictionary:
+	var outfit: Dictionary = {}
+	for slot: String in WEAR_SLOTS:
+		outfit[slot] = wear_id(slot)
+	return outfit
+
+
+func wear_slot(id: String) -> String:
+	return wear_catalog_entry(id).get("slot", "")
+
+
+## Catalog lookup includes pieces whose assets have not arrived.
+func wear_catalog_entry(id: String) -> Dictionary:
+	for entry: Dictionary in WEAR:
+		if entry.id == id:
+			return entry
+	return {}
+
+
+func wear_entry(slot: String, id: String) -> Dictionary:
+	if slot not in WEAR_SLOTS:
+		return {}
+	if id.is_empty():
+		return {"id": "", "name": "Yok", "slot": slot, "price": 0}
+	var entry: Dictionary = wear_catalog_entry(id)
+	return entry if entry.get("slot", "") == slot and _wear_ready(entry) else {}
+
+
+func wear_list(slot: String) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if slot not in WEAR_SLOTS:
+		return entries
+	entries.append(wear_entry(slot, ""))
+	for entry: Dictionary in WEAR:
+		if entry.slot == slot and _wear_ready(entry):
+			entries.append(entry)
+	return entries
+
+
+## Stable numbers for saved ghost looks and room profiles. Zero is the empty slot.
+func wear_number(slot: String, id: String) -> int:
+	var entry: Dictionary = wear_entry(slot, id)
+	return WEAR.find(entry) + 1
+
+
+func wear_from_number(slot: String, number: int) -> String:
+	if number < 1 or number > WEAR.size():
+		return ""
+	var entry: Dictionary = WEAR[number - 1]
+	return entry.id if slot == entry.slot and _wear_ready(entry) else ""
+
+
+func _wear_ready(entry: Dictionary) -> bool:
+	if entry.get("earned", false):
+		return true  # The album's two pieces are built in code.
+	var prefix: String = "hat" if entry.slot == "head" else "acc"
+	return ResourceLoader.exists("res://models/%s_%s.glb" % [prefix, entry.id], "PackedScene")
+
+
+func owns_wear(slot: String, id: String) -> bool:
+	var entry: Dictionary = wear_entry(slot, id)
+	if entry.is_empty():
+		return false
+	if id.is_empty() or everything_open:
+		return true
+	if entry.get("earned", false):
+		return album != null and album.has_reward(entry.kind, id)
+	var bought: Array = save.hats if slot == "head" else save.accs
+	return id in bought
+
+
+func buy_wear(slot: String, id: String) -> bool:
+	var entry: Dictionary = wear_entry(slot, id)
+	if entry.is_empty() or entry.get("earned", false) or owns_wear(slot, id) or bank() < int(entry.price):
+		return false
+	var bought: Array = save.hats if slot == "head" else save.accs
+	bought.append(id)
+	save.bank -= int(entry.price)
+	save[WEAR_KEYS[slot]] = id
+	_save()
+	bank_changed.emit(save.bank)
+	hat_changed.emit(hat_id())
+	return true
+
+
+func set_wear(slot: String, id: String) -> void:
+	if not owns_wear(slot, id) or wear_id(slot) == id:
+		return
+	save[WEAR_KEYS[slot]] = id
+	_save()
+	hat_changed.emit(hat_id())
+
+
+func clear_wear(slots: Array[String] = WEAR_SLOTS) -> void:
+	var changed: bool = false
+	for slot: String in slots:
+		if wear_id(slot) != "":
+			save[WEAR_KEYS[slot]] = ""
+			changed = true
+	if changed:
+		_save()
+		hat_changed.emit(hat_id())
+
+
+## Resolves old acc only when the destination did not already have a slot key.
+## Used by both local saves and portable progress before ownership checks.
+func clean_outfit(data: Dictionary) -> Dictionary:
+	var legacy: Variant = data.get("acc", "")
+	var old_slot: String = wear_slot(legacy) if legacy is String else ""
+	var outfit: Dictionary = {}
+	for slot: String in WEAR_SLOTS:
+		var fallback: Variant = legacy if slot == old_slot and slot != "head" else ""
+		var id: Variant = data.get(WEAR_KEYS[slot], fallback)
+		outfit[slot] = id if id is String and not wear_entry(slot, id).is_empty() else ""
+	return outfit
+
+
+func _legacy_stock(head: bool) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = [
+		{"id": "", "name": "Şapkasız" if head else "Aksesuarsız", "price": 0},
+	]
+	for entry: Dictionary in WEAR:
+		if (entry.slot == "head") == head and not entry.get("earned", false) and _wear_ready(entry):
+			entries.append(entry)
+	return entries
+
+
 func hat_id() -> String:
-	return save.hat
+	return wear_id("head")
 
 
 func hat_entry(id: String) -> Dictionary:
-	for entry in HATS:
-		if entry.id == id:
-			return entry
-	return album.wear_entry("hat", id) if album else {}
+	return HATS[0] if id.is_empty() else wear_entry("head", id)
 
 
 func owns_hat(id: String) -> bool:
-	if everything_open:
-		return id == "" or not hat_entry(id).is_empty()
-	return id == "" or save.hats.has(id) or (album != null and album.has_reward("hat", id))
+	return owns_wear("head", id)
 
 
-## Pays for a hat and puts it on. Returns false when it is unknown, owned already or too expensive.
 func buy_hat(id: String) -> bool:
-	var entry := hat_entry(id)
-	if entry.is_empty() or entry.has("earned") or owns_hat(id) or save.bank < int(entry.price):
-		return false
-	save.bank -= int(entry.price)
-	save.hats.append(id)
-	bank_changed.emit(save.bank)
-	set_hat(id)
-	return true
+	return buy_wear("head", id)
 
 
-## Puts on a hat the player owns ("" takes it off).
 func set_hat(id: String) -> void:
-	if not owns_hat(id) or hat_entry(id).is_empty():
-		return
-	save.hat = id
-	_save()
-	hat_changed.emit(id)
+	set_wear("head", id)
 
 
+## The old single accessory API reads the first occupied body slot.
 func acc_id() -> String:
-	return save.acc
+	for slot: String in BODY_WEAR_ORDER:
+		var id: String = wear_id(slot)
+		if not id.is_empty():
+			return id
+	return ""
 
 
 func acc_entry(id: String) -> Dictionary:
-	for entry in ACCS:
-		if entry.id == id:
-			return entry
-	return album.wear_entry("acc", id) if album else {}
+	var slot: String = wear_slot(id)
+	return ACCS[0] if id.is_empty() else (wear_entry(slot, id) if slot in BODY_WEAR_ORDER else {})
 
 
 func owns_acc(id: String) -> bool:
-	if everything_open:
-		return id == "" or not acc_entry(id).is_empty()
-	return id == "" or save.accs.has(id) or (album != null and album.has_reward("acc", id))
+	return id.is_empty() or (not acc_entry(id).is_empty() and owns_wear(wear_slot(id), id))
 
 
-## Pays for an accessory and puts it on. Returns false like buy_hat.
 func buy_acc(id: String) -> bool:
-	var entry := acc_entry(id)
-	if entry.is_empty() or entry.has("earned") or owns_acc(id) or save.bank < int(entry.price):
-		return false
-	save.bank -= int(entry.price)
-	save.accs.append(id)
-	bank_changed.emit(save.bank)
-	set_acc(id)
-	return true
+	return not acc_entry(id).is_empty() and wear_slot(id) in BODY_WEAR_ORDER and buy_wear(wear_slot(id), id)
 
 
-## Puts on an accessory the player owns ("" takes it off). Tells it with hat_changed.
 func set_acc(id: String) -> void:
-	if not owns_acc(id) or acc_entry(id).is_empty():
-		return
-	save.acc = id
-	_save()
-	hat_changed.emit(save.hat)
+	if id.is_empty():
+		clear_wear(BODY_WEAR_ORDER)
+	elif owns_acc(id):
+		set_wear(wear_slot(id), id)
 
 
 # --- Settings ---
@@ -1132,10 +1295,10 @@ func _drop_locked_character() -> void:
 
 ## Something that was only worn while everything was open comes off.
 func _drop_unowned_wear() -> void:
-	if not owns_hat(save.hat):
-		save.hat = ""
-	if not owns_acc(save.acc):
-		save.acc = ""
+	for slot: String in WEAR_SLOTS:
+		var key: String = WEAR_KEYS[slot]
+		if not save[key] is String or not owns_wear(slot, save[key]):
+			save[key] = ""
 
 
 func _set_state(new_state: int) -> void:
@@ -1187,7 +1350,12 @@ func _load() -> void:
 			# The only good copy: keep it before the next save writes over the temporary file.
 			DirAccess.copy_absolute(SAVE_PATH + ".tmp", SAVE_PATH + ".bak")
 		_unsaved = true  # write a good main file again soon
-	for key: String in save:
+	_apply_save_data(data)
+	_unsaved = _unsaved or data.has("acc")
+
+
+func _apply_save_data(data: Dictionary) -> void:
+	for key: String in _fresh:
 		if not data.has(key):
 			continue
 		# JSON has only one number type, so whole numbers come back as floats.
@@ -1202,6 +1370,18 @@ func _load() -> void:
 			_:
 				if typeof(value) == typeof(save[key]):
 					save[key] = value
+	var outfit: Dictionary = clean_outfit(data)
+	for slot: String in WEAR_SLOTS:
+		save[WEAR_KEYS[slot]] = outfit[slot]
+	save.erase("acc")
+	for key: String in ["hats", "accs"]:
+		var ids: Array = save[key]
+		var head: bool = key == "hats"
+		save[key] = ids.filter(func(id: Variant) -> bool:
+			if not id is String:
+				return false
+			var entry: Dictionary = wear_catalog_entry(id)
+			return not entry.is_empty() and (entry.slot == "head") == head and not entry.get("earned", false))
 	for key: String in SETTING_DEFAULTS:
 		save[key] = _clean_setting(key, save[key])
 

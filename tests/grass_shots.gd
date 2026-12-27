@@ -17,7 +17,7 @@ func _ready() -> void:
 		_prefix = args[0]
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "hat": "", "acc": "", "character": "chick", "reduce_motion": false}, true)
+	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick", "reduce_motion": false}, true)
 	for entry in Game.LEVELS:
 		if entry.id in ["meadow", "forest", "desert", "lantern"]:
 			await _shoot(entry)

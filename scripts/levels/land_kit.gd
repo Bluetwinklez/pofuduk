@@ -156,7 +156,7 @@ static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> Array
 	return out.mesh()
 
 
-## A closed shell. Stone rows share their contact curves but retain separate normals at joints.
+## Open only at the top, where the ground covers it. Stone rows share their contact curves but retain separate normals at joints.
 static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary, length: float) -> ArrayMesh:
 	var rng := _random(style, 0)
 	var depth: Vector2 = style.depth
@@ -168,7 +168,7 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 	var rock := Color(style.rock, 1.0)
 	var foot := Color(style.rock_base, 1.0)
 	var graded: bool = style.get("cliff_graded", false)
-	var ring := _resample(edge, width.y * 0.49)
+	var ring := _resample(edge, width.y * 0.6)
 	var count := ring.size()
 	var inset := minf(_area(edge) / (2.0 * length) * 1.7, depth.y * 1.35)
 	var low := minf(limit, depth.x + depth.y)
@@ -228,7 +228,8 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 		_rock_row(out, upper, shoulder, toe, ends, tone, rng, not tip.is_empty(), base)
 		upper = tip if not tip.is_empty() else toe
 		tier_top = tier_bottom
-	if (not style.get("cliff_open_top", false) and not _indexed_cap(out, top, rock, true)) or not _indexed_cap(out, upper, foot, false):
+	# The wall texture draws the single stones; the ground hides the top, so it gets no cap.
+	if not _indexed_cap(out, upper, foot, false):
 		return ArrayMesh.new()
 	return out.mesh()
 
@@ -651,7 +652,8 @@ static func path_stones(route: PackedVector3Array, style: Dictionary) -> ArrayMe
 		var span := _xz(route[i]).distance_to(_xz(route[i - 1]))
 		lengths.append(span)
 		total += span
-	var count := floori(total * clampf(float(style.stone_density), 0.0, 1.0) / PATH_SPACING)
+	var path_spacing: float = style.get("path_spacing", PATH_SPACING)
+	var count := floori(total * clampf(float(style.stone_density), 0.0, 1.0) / path_spacing)
 	var continuous := style.has("path_count")
 	count = int(style.get("path_count", count)) if total > EPSILON else 0
 	var out := Facets.new()
@@ -832,11 +834,12 @@ static func far_ring(places: PackedVector3Array, style: Dictionary) -> ArrayMesh
 	var rng := _random(style, 4)
 	var haze: Color = style.horizon
 	var blue := Color("d4dff3")
+	var island_count := clampi(int(style.get("far_islands_per_depth", FAR_ISLANDS_PER_DEPTH)), 1, FAR_ISLANDS_PER_DEPTH)
 	for tier in FAR_DEPTHS.size():
 		var depth: float = FAR_DEPTHS[tier]
 		var color := haze.lerp(blue, tier * 0.29)
-		for i in FAR_ISLANDS_PER_DEPTH:
-			var angle := TAU * (i + tier * 0.31 + rng.randf_range(-0.17, 0.17)) / FAR_ISLANDS_PER_DEPTH
+		for i in island_count:
+			var angle := TAU * (i + tier * 0.31 + rng.randf_range(-0.17, 0.17)) / island_count
 			var spot := Vector3(cos(angle) * depth, rng.randf_range(-14.0, -2.0), sin(angle) * depth)
 			var size := depth * rng.randf_range(0.078, 0.124)
 			_far_island(out, spot, size, angle, color)

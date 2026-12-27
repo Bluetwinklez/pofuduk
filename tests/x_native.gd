@@ -71,8 +71,8 @@ func _device(title: String, points: Vector2i, density: float, room: Vector4) -> 
 	for overlay: String in ["shop", "settings", "help"]:
 		hud._open_overlay(overlay)
 		await frames()
-		var parts: Array = {"shop": [hud.wallet, hud.shop_hats_tab, hud.shop_accs_tab, hud.hat_prev_button,
-				hud.hat_next_button, hud.shop_back_button, hud.hat_action_button],
+		var parts: Array = {"shop": [hud.wallet, hud.wardrobe._frame, hud.wardrobe.scroll, hud.shop_back_button,
+				hud.wardrobe.clear_button] + hud.wardrobe.tabs,
 				"settings": [hud.settings_panel], "help": [hud.help_panel]}[overlay]
 		_inside(overlay, safe, parts)
 		if overlay == "settings":

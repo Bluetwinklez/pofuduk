@@ -31,7 +31,7 @@ func _ready() -> void:
 		var parts: Array = PlayerModel._bake(PlayerModel._parts_for(animal.id))
 		_expect(parts.size() >= 4, animal.id + " fallback")
 	_expect(PlayerModel._load_parts("nothing").is_empty(), "missing file gives no parts")
-	print("ALL OK" if _failed == 0 else "%d FAILED" % _failed)
+	print("RESULT n_model: ", "ok" if _failed == 0 else "%d FAILED" % _failed)
 	get_tree().quit(0 if _failed == 0 else 1)
 
 
@@ -91,6 +91,7 @@ func _check_face(id: String) -> void:
 	var model: Node3D = PlayerModel.build(id)
 	var lids := model.get_node("Head/Lids") as MeshInstance3D
 	_expect(model.get_script() == FaceScript and not lids.visible, id + ": eyes open at first")
+	_expect(model.looks.is_empty(), id + ": face meshes are lazy")
 	var seen := 0
 	for i in 60 * 20:
 		var before := lids.visible
@@ -98,9 +99,10 @@ func _check_face(id: String) -> void:
 		if lids.visible and not before:
 			seen += 1
 	_expect(seen >= 3 and seen <= 20, "%s: %d blinks in 20 s" % [id, seen])
-	for mood: StringName in [&"happy", &"hurt", &"sleepy"]:
+	for mood: StringName in PlayerModel.LOOKS:
 		model.set_mood(mood, 0.5)
-		_expect(lids.visible, "%s looks %s" % [id, mood])
+		_expect(lids.visible and lids.mesh.get_surface_count() == 1, "%s looks %s in one surface" % [id, mood])
+		_expect(_triangles(lids.mesh) <= 900, "%s %s: lids %d triangles" % [id, mood, _triangles(lids.mesh)])
 		model._process(0.3)
 		_expect(lids.visible, "%s still looks %s" % [id, mood])
 		model._process(0.3)
