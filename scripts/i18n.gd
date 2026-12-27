@@ -189,9 +189,9 @@ const EN := {
 	"Şimdi olmaz": "Not right now",
 	"Önce biraz toparlan": "Catch your breath first",
 	"Önce yere in": "Land on the ground first",
-	"Fotoğraf kaydedilemedi": "The photo could not be kept",
+	"Fotoğraf kaydedilemedi": "The photo could not be saved",
 	"Henüz fotoğraf yok. Oyunu duraklat ve Fotoğraf'a bas!": "No photos yet. Pause the game and press Photo!",
-	"Bu fotoğraf silinsin mi? Geri getirilemez.": "Delete this photo? It cannot come back.",
+	"Bu fotoğraf silinsin mi? Geri getirilemez.": "Delete this photo? It cannot be undone.",
 	"Fotoğrafların bu tarayıcıda, oyunun içinde durur. Dışarı almak için Paylaş'a bas.": "Your photos stay in the game, in this browser. Press Share to take one out.",
 	"Fotoğrafların oyunun içinde durur, telefonun galerisinde görünmez.": "Your photos stay inside the game. The phone's gallery does not show them.",
 	# Sticker album
@@ -236,13 +236,13 @@ const EN := {
 	"%d bölümde bütün dostları kurtar": "Free all friends in %d levels",
 	"Herkesin dostu": "Friend of all",
 	"Sekiz kafadar": "Eight pals",
-	"Bütün hayvanları aç": "Open all the animals",
+	"Bütün hayvanları aç": "Unlock all the animals",
 	"Bayram var": "Party time",
 	"Bütün bölümleri bitir, sonra köye uğra": "Finish all levels, then visit the village",
 	"Hazine avı": "Treasure hunt",
 	"Meraklı burun": "Curious nose",
 	"%d gizli hazine bul": "Find %d hidden treasures",
-	"Hazine avcısı": "Treasure fan",
+	"Hazine avcısı": "Treasure hunter",
 	"Hazine ustası": "Treasure ace",
 	"Köy kumbarası": "Village bank",
 	"Köyde %d gizli altın bul": "Find %d hidden coins in the village",
@@ -257,7 +257,7 @@ const EN := {
 	"%d bölümde altın süreyi geç": "Beat the gold time in %d levels",
 	"Para avcısı": "Coin hunter",
 	"Bir koşuda bölümün bütün paralarını topla": "Take every coin of a level in one run",
-	"Homur yenildi": "Homur beaten",
+	"Homur yenildi": "Grumble beaten",
 	"Ormanın sonunda biri homurdanıyor": "Somebody grumbles at the end of the forest",
 	"Şampiyonlar": "Champions",
 	"Gözü pek": "Brave heart",
@@ -336,7 +336,7 @@ const EN := {
 	"Açık": "On",
 	"Kapalı": "Off",
 	"Oyun hızı: yalnız oynarken yavaşlar, bölüm saati de. Madalyalar aynı kalır.":
-		"Game speed: slows down play and the level clock. Medals stay the same.",
+		"Game speed: slows down solo play and the level clock. Medals stay the same.",
 	"Kol kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.":
 		"Stick camera: the right stick of a controller. For touch, use Camera speed.",
 	"Düşünce yardım: 3 düşüşten sonra bir kalkan, 5 düşüşten sonra yer atlama önerilir.":
@@ -510,7 +510,7 @@ const EN := {
 	"Bıraktın": "You gave up",
 	"En iyi": "Best",
 	"Süre bitti": "Time is up",
-	"Olmadı, tekrar dene!": "Not yet, try again!",
+	"Olmadı, tekrar dene!": "Not quite, try again!",
 	"Çok uzaklaştın": "Too far away",
 	"Yarım kaldı": "Not finished",
 	"Yere değdin, baştan!": "You touched the ground, start over!",
@@ -575,7 +575,7 @@ const EN := {
 	"Fener yanınca kehribar kareler tutar, sönünce ay taşları.": "Lit lanterns hold the amber squares, dark ones the moon stones.",
 	"Her adacıkta bir fener var: vur, bak, zıpla!": "Every islet has a lantern: hit it, look, jump!",
 	"Mantar seni fırlatır. Önce feneri yak!": "The mushroom throws you up. Light the lantern first!",
-	"Sakin yol: çatlak taşta durma, hemen zıpla!": "The quiet way: don't stop on cracked stone, jump on!",
+	"Sakin yol: çatlak taşta durma, hemen zıpla!": "The quiet way: don't stop on cracked stone, jump!",
 	"Ustalara: havada fenere Vur, karşıya atıl!": "For experts: Hit the lantern in mid-air and dive across!",
 	# Cloud Castle
 	"Buluta çık ve bekle: çöker, sonra seni yukarı fırlatır!": "Stand on the cloud and wait: it sinks, then throws you up!",
@@ -637,7 +637,7 @@ const EN := {
 	"Yukarı ve aşağı bakışın hızı, yana dönüşe göre. 1.0 ikisi aynı demek.": "Speed of looking up and down, compared with turning. 1.0 means the same.",
 	"Kameranın hayvanından ne kadar uzakta durduğu.": "How far the camera stays from your animal.",
 	"Bütün seslerin yüksekliği, müzik de içinde.": "How loud everything is, music included.",
-	"Düğmelerin ve menülerin sesi, Sesler ayarına göre.": "Buttons and menus, compared with the Sounds setting.",
+	"Düğmelerin ve menülerin sesi, Sesler ayarına göre.": "How loud buttons and menus are, compared with the Sounds setting.",
 	"Müzik ve sesler susar. Yukarıdaki değerler unutulmaz.": "Music and sounds go quiet. The values above are kept.",
 	"Oyun takılırsa kalite bir basamak düşer. Kendin seçersen karışmaz.": "If the game stutters, quality goes down one step. Your own choice is left alone.",
 	"Saniyedeki en çok resim. 30 pili korur ve telefonu serin tutar.": "Most pictures per second. 30 saves battery and keeps the phone cool.",
@@ -650,7 +650,7 @@ const EN := {
 	"Zıpla, Vur, Yuvarlan ve kumanda kolunu istediğin yere sürükle.": "Drag Jump, Hit, Roll and the stick to where you want them.",
 	"Havadayken nereye ineceğini gösteren halka.": "A ring that shows where you will land while in the air.",
 	"Oynarken geçen süreyi yukarıda gösterir. Süre kapalıyken de tutulur.": "Shows the time at the top while playing. It is kept even when hidden.",
-	"Bütün sayfalar ilk haline döner. İlerlemen kalır.": "Every page goes back to how it came. Your progress stays.",
+	"Bütün sayfalar ilk haline döner. İlerlemen kalır.": "Every page goes back to its defaults. Your progress stays.",
 	"Oyuna en baştan başlamak için. Önce iki kez sorulur.": "To start the game all over. You are asked twice first.",
 	# Questions before something is thrown away
 	"Vazgeç": "Cancel",
@@ -659,9 +659,9 @@ const EN := {
 	"Emin misin?": "Are you sure?",
 	"Evet, hepsini sil": "Yes, delete it all",
 	"Dil, kontroller, kamera, görüntü, ses ve düğmelerin yeri ilk haline döner. İlerlemen ve altınların kalır.":
-		"Language, controls, camera, graphics, sound and the places of the buttons go back to how they came. Your progress and coins stay.",
+		"Language, controls, camera, graphics, sound and button positions go back to defaults. Your progress and coins stay.",
 	"Silinecekler: açtığın bölümler, süreler, madalyalar ve yıldızlar, gizli hazineler, açtığın hayvanlar, altınların, şapka ve aksesuarların, çıkartmaların, hedefler, meydan okumalar ve hayalet koşuların. Ayarların ve fotoğrafların kalır.":
-		"This deletes: opened levels, times, medals and stars, hidden treasures, opened animals, your coins, hats and extras, stickers, goals, challenges and ghost runs. Your settings and photos stay.",
+		"This deletes: unlocked levels, times, medals and stars, hidden treasures, unlocked animals, your coins, hats and extras, stickers, goals, challenges and ghost runs. Your settings and photos stay.",
 	"Bu geri alınamaz. Oyun en baştan başlar.": "This cannot be undone. The game starts all over.",
 	# Moving the touch buttons
 	"Düğmeleri ve kumanda kolunu sürükle.": "Drag the buttons and the stick.",

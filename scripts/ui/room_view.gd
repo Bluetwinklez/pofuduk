@@ -196,12 +196,12 @@ func _build_roster() -> void:
 	place_chooser = _hud._column(view, 6)
 	_hud._heading(place_chooser, "Yer seç", 25)
 	var choices: GridContainer = _hud._grid(place_chooser, 8, 7)
-	choices.columns = 4
+	choices.columns = 5
 	choices.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for place: Dictionary in [Game.HUB] + Game.LEVELS:
 		var id: String = place.id
-		var button := _key(choices, place.name, Vector2(234, 76), _choose.bind(id))
-		button.add_theme_font_size_override("font_size", 22)
+		var button := _key(choices, place.name, Vector2(190, 76), _choose.bind(id))
+		button.add_theme_font_size_override("font_size", 20)
 		button.set_meta(&"place", id)
 		place_buttons.append(button)
 	var foot: HBoxContainer = _hud._row(view, 12)

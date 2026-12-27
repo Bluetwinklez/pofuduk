@@ -20,6 +20,11 @@ const LOOKS: Array[Array] = [
 	["tophat", "moustache", "bowtie", "cape"],
 	["pirate", "eyepatch", "bandana", "cape"],
 	["plant", "roundglasses", "leaves", "beewings"],
+	["forest_hood", "", "trail_wrap", "forest_pack"],
+	["explorer", "", "survey_tie", "survey_satchel"],
+	["work_helmet", "", "signal_collar", "tool_pack"],
+	["beanie", "aviator", "ridge_collar", "ridge_pack"],
+	["rune_hood", "", "star_pendant", "scroll_pack"],
 ]
 
 
