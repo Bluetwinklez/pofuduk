@@ -66,7 +66,6 @@ var _pause := 0.0
 var _walk := 0.0
 var _look: MeshInstance3D
 var _touching: Node3D
-var _noticed := false
 
 
 ## Call before adding to the tree.
