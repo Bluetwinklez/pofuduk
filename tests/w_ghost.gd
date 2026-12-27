@@ -30,7 +30,7 @@ func _ready() -> void:
 	_check(not _ghost.keep_files, "tests keep no recordings unless they want to")
 	_ghost.keep_files = true
 	Game.erase_save_files()
-	Game.save.merge({"quality": 1, "game_speed": 0, "hat": "", "acc": "", "character": "fox",
+	Game.save.merge({"quality": 1, "game_speed": 0, "hat": "", "face": "", "neck": "", "back": "", "character": "fox",
 		"level": "meadow", "levels": {}, "ghost": true, "reduce_motion": false, "music": 0.0, "sound": 0.0}, true)
 	Game.in_hub = false
 	if DisplayServer.get_name() == "headless":
@@ -164,6 +164,7 @@ func _test_files() -> void:
 	_check(Ghost.write_file(path, other) and Ghost.read_file(path) == other, "written over the old one")
 	_check(Ghost.write_file(path, run, false) and Ghost.read_file(path) == run, "written in place, as on the web")
 	var longest := _make_run(Ghost.MAX_SAMPLES)
+	longest.wear = {"head": "cap", "face": "glasses", "neck": "bowtie", "back": "cape"}
 	_check(Ghost.pack(longest).size() == Ghost.MAX_BYTES and Ghost.unpack(Ghost.pack(longest)) == longest,
 			"the longest run has %d bytes, three minutes have %d" % [Ghost.MAX_BYTES, Ghost.pack(_make_run(1800)).size()])
 	# A folder where the temporary file has to go: the old recording stays.
@@ -180,7 +181,7 @@ func _test_files() -> void:
 func _damaged(run: Dictionary) -> Array[Array]:
 	var good: PackedByteArray = Ghost.pack(run)
 	var version := good.duplicate()
-	version[4] = 2
+	version[4] = 3
 	var flipped := good.duplicate()
 	flipped[200] ^= 4
 	var huge := good.duplicate()

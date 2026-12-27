@@ -161,7 +161,7 @@ func _test_direction() -> void:
 
 
 func _test_player() -> void:
-	Game.save.merge({"character": "fox", "hat": "cap", "hats": ["cap"], "acc": "cape", "accs": ["cape"]}, true)
+	Game.save.merge({"character": "fox", "hat": "cap", "hats": ["cap"], "back": "cape", "accs": ["cape"]}, true)
 	Game.save.levels = {"meadow": {"best_time": 80.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7},
 			"snow": {"best_time": 80.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7}}
 	Game.reset_run()
@@ -220,7 +220,7 @@ func _test_player() -> void:
 func _test_piercing() -> void:
 	for entry in Game.CHARACTERS:
 		for worn: Array in [["", ""], ["cap", ""], ["cap", "cape"], ["wizard", "backpack"]]:
-			Game.save.merge({"character": entry.id, "hat": worn[0], "hats": ["cap", "wizard"], "acc": worn[1], "accs": ["cape", "backpack"]}, true)
+			Game.save.merge({"character": entry.id, "hat": worn[0], "hats": ["cap", "wizard"], "back": worn[1], "accs": ["cape", "backpack"]}, true)
 			Game.reset_run()
 			var player: CharacterBody3D = PlayerScript.new()
 			add_child(player)

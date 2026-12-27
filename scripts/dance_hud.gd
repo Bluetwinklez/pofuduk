@@ -7,7 +7,8 @@ extends "res://scripts/play_layer.gd"
 const Dances := preload("res://scripts/things/dance_list.gd")
 const DanceIcon := preload("res://scripts/ui/dance_icon.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
-const Challenges := preload("res://scripts/things/challenges.gd")
+## Challenges.GROUP, not preloaded from there: the village would compile every trial before Play.
+const TRIALS := &"challenges"
 const TouchScale := preload("res://scripts/touch_scale.gd")
 const Calm := preload("res://scripts/motion.gd")
 
@@ -91,7 +92,7 @@ func _process(_delta: float) -> void:
 func _taken() -> bool:
 	if hud.gate_card.visible:
 		return true
-	var trials := get_tree().get_first_node_in_group(Challenges.GROUP)
+	var trials := get_tree().get_first_node_in_group(TRIALS)
 	if trials != null and trials.running >= 0:
 		return true
 	for other in get_parent().get_children():

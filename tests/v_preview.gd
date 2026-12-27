@@ -16,7 +16,7 @@ func _ready() -> void:
 	var animal := args[1] if args.size() > 1 else "chick"
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": quality, "hat": "", "acc": "", "character": animal, "muted": true}, true)
+	Game.save.merge({"quality": quality, "hat": "", "face": "", "neck": "", "back": "", "character": animal, "muted": true}, true)
 	for place: String in ["meadow", "snow", "forest", "desert", "sky", "lantern", "hub"]:
 		if _main:
 			_main.free()

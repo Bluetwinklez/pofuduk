@@ -4,6 +4,7 @@ extends Node3D
 const StandIn := preload("res://tests/b_stand_in.gd")
 const LevelScript := preload("res://scripts/level.gd")
 const CoinField := preload("res://scripts/things/coin_field.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
 const AWAY := Vector3(0, 60, 0)
 
 var _fails := 0
@@ -97,6 +98,12 @@ func _test_coins() -> void:
 func _test_cage_and_gate() -> void:
 	Game.friends_needed = 3
 	var gate := _spawn(LevelScript.GateScript, Vector3(0, 0, -8))
+	var reduced: bool = Game.setting("reduce_motion")
+	var veil: MeshInstance3D = gate._veil
+	var material: StandardMaterial3D = gate._veil_material
+	var veil_start := veil.transform
+	if Style.NEW_LOOK["gate"]:
+		_check_closed_veil(gate, material)
 	var cages: Array[Node3D] = []
 	for i in 5:
 		cages.append(_spawn(LevelScript.CageScript, Vector3(-8 + i * 4, 0, 6)))
@@ -116,11 +123,39 @@ func _test_cage_and_gate() -> void:
 	await _ticks(3)
 	_check(gate.opened and not _blocked(), "gate opens at 3")
 	_check(_toasts.back() == "Kapı açıldı!", "gate message comes last: %s" % [_toasts])
+	if Style.NEW_LOOK["gate"]:
+		_check(gate._door.visible and gate._shimmer == null, "door sinks independently of the posts")
 	await _ticks(260)
+	if Style.NEW_LOOK["gate"]:
+		_check(not veil.visible and is_zero_approx(material.albedo_color.a) and veil.transform == veil_start,
+			"reduced motion fades the veil in place")
+		Game.save.reduce_motion = reduced
+		Game.settings_changed.emit()
 	_check(not is_instance_valid(cages[0]), "freed friend leaves, cage is gone")
 	for thing in [gate, cages[3], cages[4]]:
 		thing.queue_free()
 	await _ticks(2)
+
+
+func _check_closed_veil(gate: Node3D, material: StandardMaterial3D) -> void:
+	Game.save.reduce_motion = false
+	Game.settings_changed.emit()
+	_check(not gate._door.visible and gate._shimmer != null, "closed door shares the post draw and the veil shimmers")
+	var closed_mesh: ArrayMesh = gate._posts.mesh
+	_check(closed_mesh.get_surface_count() == 1 and closed_mesh.get_faces().size() == 440 * 3,
+		"closed gate uses the imported single-surface mesh")
+	var image := material.albedo_texture.get_image()
+	var size := image.get_size()
+	var edges_clear := true
+	for x in size.x:
+		edges_clear = edges_clear and image.get_pixel(x, 0).a == 0.0 and image.get_pixel(x, size.y - 1).a == 0.0
+	for y in size.y:
+		edges_clear = edges_clear and image.get_pixel(0, y).a == 0.0 and image.get_pixel(size.x - 1, y).a == 0.0
+	_check(edges_clear and image.get_pixel(size.x >> 1, size.y >> 1).a > 0.5, "veil is visible with clear edges")
+	Game.save.reduce_motion = true
+	Game.settings_changed.emit()
+	_check(gate._shimmer == null and is_equal_approx(material.albedo_color.a, LevelScript.GateScript.VEIL_ALPHA),
+		"reduced motion holds the closed veil still")
 
 
 func _blocked() -> bool:
@@ -131,6 +166,10 @@ func _blocked() -> bool:
 func _test_crate() -> void:
 	var before := Game.coins
 	var crate := _spawn(LevelScript.CrateScript)
+	if Style.NEW_LOOK["crate"]:
+		var mesh: ArrayMesh = LevelScript.CrateScript.crate_mesh()
+		_check(mesh.get_surface_count() == 1 and mesh.get_faces().size() == 84 * 3,
+			"crate keeps its one-surface geometry budget")
 	await _teleport(Vector3(3, 0, 0))
 	crate.hit(_player, &"attack")
 	await _ticks(150)
@@ -236,8 +275,13 @@ func _test_spring_hazard_checkpoint() -> void:
 	later.order = 1
 	later.rotation_degrees.y = -90
 	var earlier := _spawn(LevelScript.CheckpointScript, Vector3(0, 0, 6))
+	if Style.NEW_LOOK["checkpoint"]:
+		_check(later._flag.material_override != null, "unused flag has the muted finish")
 	await _teleport(Vector3(0, 0, -6))
 	_check(Game.checkpoint.origin.distance_to(Vector3(0, 0.1, -6)) < 0.01 and (-Game.checkpoint.basis.z).x > 0.99, "checkpoint saved, faces +X")
+	if Style.NEW_LOOK["checkpoint"]:
+		_check(later._flag.material_override == null and earlier._flag.material_override != null,
+			"only the reached flag shows the bright cloth")
 	await _teleport(Vector3(0, 0, 6))
 	_check(earlier.used and Game.checkpoint.origin.z < 0.0, "earlier checkpoint does not override")
 	await _teleport(AWAY)

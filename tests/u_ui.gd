@@ -27,7 +27,7 @@ func _ready() -> void:
 	if _had_file:
 		_file = FileAccess.get_file_as_string(Game.SAVE_PATH)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"level": "forest", "character": "chick", "hat": "", "hats": ["cap"], "acc": "", "accs": [], "bank": 12345, "hub_coins": 0, "level_coins": {}, "goals": {}}, true)
+	Game.save.merge({"level": "forest", "character": "chick", "hat": "", "hats": ["cap"], "face": "", "neck": "", "back": "", "accs": [], "bank": 12345, "hub_coins": 0, "level_coins": {}, "goals": {}}, true)
 	Game.save.merge(Game.SETTING_DEFAULTS, true)
 	Game.save.levels = {
 		"meadow": {"best_time": 80.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 5},
@@ -160,11 +160,15 @@ func _look(what: String, tops: Array) -> void:
 	for i in seen.size():
 		var control := seen[i]
 		var rect := control.get_global_rect()
+		if _hud.wardrobe.scroll.is_ancestor_of(control):
+			continue  # Wardrobe checks the clipped grid by focusing each cell.
 		if not view.grow(0.5).encloses(rect):
 			problems.append("%s outside %s" % [_name(control), rect])
 		elif not control is Label and (rect.position.x < 45.0 or rect.end.x > view.size.x - 45.0):
 			problems.append("%s in the notch %s" % [_name(control), rect])
 		for k in range(i + 1, seen.size()):
+			if _hud.wardrobe.scroll.is_ancestor_of(seen[k]):
+				continue
 			if rect.grow(-4.0).intersects(seen[k].get_global_rect().grow(-4.0)):
 				problems.append("%s on %s" % [_name(control), _name(seen[k])])
 	for top: Control in tops:
@@ -200,7 +204,7 @@ func _collect(node: Node, out: Array[Control]) -> void:
 		return
 	if control == _hud.touch.stick_knob:
 		return
-	if control and (control is BaseButton or control is Label or control.get_script() != null and control != _hud.touch):
+	if control and control != _hud.shop_screen and (control is BaseButton or control is Label or control.get_script() != null and control != _hud.touch):
 		out.append(control)
 		return
 	for child in node.get_children():
@@ -269,32 +273,30 @@ func _shop() -> void:
 		if not ResourceLoader.exists(path) or item.price < 40 or item.price > 400:
 			_check(false, "%s: model or price %d" % [path, item.price])
 	_hud.shop_button.pressed.emit()
-	for page: Button in [_hud.shop_hats_tab, _hud.shop_accs_tab]:
+	for page: Button in _hud.wardrobe.tabs:
 		await _tap(page)
-		_check(page.theme_type_variation == &"Primary", "page '%s'" % page.text)
+		_check(page.theme_type_variation == &"ChoiceOn", "page '%s'" % page.text)
 		for poor: bool in [false, true]:
 			Game.save.bank = 0 if poor else 12345
-			for item: Dictionary in _hud._shop_goods():
-				_hud._step_hat(1)
-				await _look("  %s, poor %s" % [_hud.hat_name_label.text, poor], [_hud.shop_screen, _hud.wallet])
+			_hud.wardrobe.refresh()
+			await _look("  %s, poor %s" % [page.text, poor], [_hud.shop_screen, _hud.wallet])
+	await _tap(_hud.wardrobe.tabs[2])
 	Game.save.bank = 100
-	await _tap(_hud.hat_next_button)
-	_check(_hud.hat_name_label.text == "Papyon" and Game.acc_id() == "", "browse to Papyon")
-	await _tap(_hud.hat_action_button)
-	_check(Game.acc_id() == "bowtie" and Game.owns_acc("bowtie") and Game.bank() == 50 and Game.hat_id() == "", "bought and worn, wallet %d" % Game.bank())
-	_check(_on_disk("acc") == "bowtie" and _on_disk("accs") == ["bowtie"], "accessory saved")
+	await _tap(_hud.wardrobe.cell_for("bowtie"))
+	_check(Game.wear_id("neck") == "bowtie" and Game.owns_acc("bowtie") and Game.bank() == 50
+			and Game.hat_id() == "", "bought and worn, wallet %d" % Game.bank())
+	_check(_on_disk("neck") == "bowtie" and _on_disk("accs") == ["bowtie"], "accessory saved")
 	_check(not Game.buy_acc("bowtie") and not Game.buy_acc("cape") and not Game.buy_acc("nothing"), "not twice, not too expensive, not unknown")
 	Game.set_acc("cape")
-	_check(Game.acc_id() == "bowtie", "only what is owned is worn")
-	await _tap(_hud.hat_prev_button)
-	await _tap(_hud.hat_action_button)
-	_check(Game.acc_id() == "" and Game.owns_acc("bowtie"), "taken off")
+	_check(Game.wear_id("neck") == "bowtie" and Game.wear_id("back") == "", "only what is owned is worn")
+	await _tap(_hud.wardrobe.cell_for(""))
+	_check(Game.wear_id("neck") == "" and Game.owns_acc("bowtie"), "taken off")
 	# A save from before the accessories.
 	var before: Dictionary = Game.save.duplicate(true)
-	before.erase("acc")
-	before.erase("accs")
+	for key: String in ["face", "neck", "back", "accs"]:
+		before.erase(key)
 	FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE).store_string(JSON.stringify(before))
-	Game.save.acc = ""
+	Game.save.neck = ""
 	Game.save.accs = []
 	Game._load()
 	_check(Game.acc_id() == "" and Game.save.accs.is_empty() and Game.owns_hat("cap"), "old save loads without accessories")

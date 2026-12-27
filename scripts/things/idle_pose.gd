@@ -77,7 +77,7 @@ func tick(delta: float) -> void:
 	if _is_quiet():
 		still += delta
 	else:
-		wake(not Game.is_playing())
+		wake(not Game.is_playing() or int(_player.get(&"attack_hit")) > 0)
 	_last = _player.global_transform
 	if still < START and not _active:
 		return

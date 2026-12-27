@@ -24,6 +24,8 @@ const _JETS: int = 6
 const _JET_STEPS: int = 3
 const _SPRAY: int = 3
 
+static var _cloth_models: Dictionary[String, ArrayMesh] = {}
+
 static var _stone_fountain: ArrayMesh
 static var _water_geometry: ArrayMesh
 
@@ -214,7 +216,7 @@ static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) 
 static func _flag(parts: HubParts, top: Transform3D) -> void:
 	parts.paint(Parts.cylinder(0.05, 0.07, 2.1, 7), Color(0.98, 0.96, 0.90), top.translated_local(Vector3.UP * 1.05))
 	parts.paint(Parts.ball(0.12, 7), GOLD, top.translated_local(Vector3.UP * 2.14))
-	_model(parts, "flag", top.translated_local(Vector3(0.62, 1.74, 0)))
+	_monument_cloth(parts, "flag", top.translated_local(Vector3(0.62, 1.74, 0)))
 	for i in 4:
 		var angle := TAU * i / 4 + 0.6
 		_model(parts, "flower", top.translated_local(Vector3(sin(angle) * 0.34, -0.04, cos(angle) * 0.34)).scaled_local(Vector3.ONE * 1.15))
@@ -255,7 +257,29 @@ static func _sun_stone(parts: HubParts, top: Transform3D) -> void:
 static func _cloud_banner(parts: HubParts, top: Transform3D) -> void:
 	for spot: Vector4 in [Vector4(0, 0.10, 0.05, 0.30), Vector4(0.30, 0.06, 0.0, 0.22), Vector4(-0.30, 0.06, 0.08, 0.22), Vector4(0.05, 0.05, 0.28, 0.19)]:
 		parts.paint(Parts.ball(spot.w, 8), Color(1.0, 0.98, 0.98), top.translated_local(Vector3(spot.x, spot.y, spot.z)))
-	_model(parts, "sky_banner", top.scaled_local(Vector3.ONE * 0.62))
+	_monument_cloth(parts, "sky_banner", top.scaled_local(Vector3.ONE * 0.62))
+
+
+static func _monument_cloth(parts: HubParts, model_name: String, place: Transform3D) -> void:
+	if not HubParts.VILLAGE_NEW["cloth"]:
+		_model(parts, model_name, place)
+		return
+	if not _cloth_models.has(model_name):
+		var source: ArrayMesh = Parts.model(model_name)
+		if source == null:
+			return
+		var arrays: Array = source.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in points.size():
+			var point: Vector3 = points[i]
+			if model_name == "flag":
+				colors[i].a = lerpf(0.973, 0.54, clampf((point.x + 0.55) / 1.11, 0.0, 1.0))
+			elif point.x > 0.07 and point.y > 2.34 and point.y < 3.37:
+				# The pole, foot and finial remain rigid.
+				colors[i].a = lerpf(0.973, 0.54, clampf((point.x - 0.07) / 1.48, 0.0, 1.0))
+		_cloth_models[model_name] = Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+	parts._look(_cloth_models[model_name], &"", place)
 
 
 ## A paper lantern under a small roof on two posts, as in the valley.
@@ -362,6 +386,10 @@ static func goal_board(parts: HubParts, foot: Vector3, yaw: float, size: float) 
 	var place := Parts.at(foot, Vector3.ONE * size, turn)
 	parts.solid_turned(place * Vector3(0, 1.7, 0), Vector3(WALL.x, 3.4, 0.3) * size, turn)
 	parts._cast(Parts.box(Vector3(WALL.x, WALL.y, 0.1)), place.translated_local(Vector3.UP * WALL_MIDDLE))
+	var frame: ArrayMesh = Parts.model("village_goals") if HubParts.VILLAGE_NEW["boards"] else null
+	if frame:
+		parts._look(frame, &"", place)
+		return
 	for side: float in [-1.0, 1.0]:
 		parts.paint(Parts.cylinder(0.11, 0.13, 3.4, 8), WOOD_DARK, place.translated_local(Vector3(side * (WALL.x * 0.5 + 0.06), 1.7, 0)))
 		parts.paint(Parts.box(Vector3(WALL.x * 0.5 + 0.42, 0.13, 0.62)), HubParts.ROOFS[1],

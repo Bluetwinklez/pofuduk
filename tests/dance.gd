@@ -33,7 +33,7 @@ func _ready() -> void:
 	Game.everything_open = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "cat", "language": "tr", "levels": {}}, true)
+	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "face": "", "neck": "", "back": "", "character": "cat", "language": "tr", "levels": {}}, true)
 	Game.in_hub = false
 	Game.reset_run()
 	_block(Vector3(0, -0.5, 0), Vector3(60, 1, 60))
@@ -245,7 +245,9 @@ func _stops() -> void:
 		others[what].call()
 		await _ticks(2)
 		_check(Game.dance == "" and _p._model.position == Vector3(0, -0.55, 0), "%s ends it" % what)
-		_check(_p._model.mood == (&"hurt" if what == "a hit" else (&"happy" if what == "the end" else &"")), "face after %s: '%s'" % [what, _p._model.mood])
+		# A spring and a respawn surprise the animal (PLAN.md P9).
+		var face: StringName = {"a hit": &"hurt", "the end": &"happy", "a spring": &"surprise", "a respawn": &"surprise"}.get(what, &"")
+		_check(_p._model.mood == face, "face after %s: '%s'" % [what, _p._model.mood])
 		if Game.state == Game.State.PAUSED:
 			Game.set_paused(false)
 		elif Game.state != Game.State.PLAYING:

@@ -43,7 +43,9 @@ func _ready() -> void:
 	var saved := Game.save.duplicate(true)
 	Game.save.quality = 1
 	Game.save.hat = ""
-	Game.save.acc = ""
+	Game.save.face = ""
+	Game.save.neck = ""
+	Game.save.back = ""
 	Game.save.character = "chick"
 	for entry in Game.LEVELS:
 		# Levels without a budget here belong to other tests.

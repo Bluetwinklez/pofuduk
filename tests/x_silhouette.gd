@@ -29,7 +29,7 @@ func _ready() -> void:
 	if _folder != "":
 		DirAccess.make_dir_recursive_absolute(_folder)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "hat": "", "acc": "", "character": "chick"}, true)
+	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick"}, true)
 	Game.apply_settings()
 	_test_models()
 	await _test_player()
@@ -230,7 +230,8 @@ func _test_pictures() -> void:
 
 func _wear(look: Array) -> void:
 	Game.save.hat = look[1]
-	Game.save.acc = look[2]
+	for slot: String in Game.BODY_WEAR_ORDER:
+		Game.save[slot] = look[2] if Game.wear_slot(look[2]) == slot else ""
 	_player._rebuild_model(look[0])
 	await get_tree().process_frame
 	_find()

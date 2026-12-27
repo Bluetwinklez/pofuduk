@@ -1,7 +1,35 @@
 extends "res://scripts/levels/parts_sky.gd"
-## Builds one section of the lantern valley: floating gardens of blue-green moss at night, with pale
-## stones along the way, a light rim all around, stone bridges, paper lanterns and pines.
-## Merging, collision and the far version come from the parts this file extends.
+## One merged section of the lantern valley, with its existing solids and shadow proxy.
+
+const Kit := preload("res://scripts/levels/land_kit.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
+const PALETTE: Dictionary = Style.ROWS["lantern"]
+## How this place uses the land kit, on top of its row of colours.
+const LAND := {
+	"rounded_cliff": true, "cliff_graded": true, "cliff_open_top": true,
+	"cliff_rock_width": Vector2(4.9, 8.2), "cliff_bulge": Vector2(0.09, 0.23), "cliff_overhang": 0.94,
+	"kerb_group_spacing": 3.0, "flush_kerbs": true, "kerb_width": 0.32,
+	"raised_path": true, "path_slab": Vector2(0.86, 1.44), "path_relief": 0.035,
+}
+const LANTERN_NEW := {
+	"land": Style.V2["lantern"],
+	"stones": true,
+	"bridge": true,
+	"torii": true,
+	"pagoda": true,
+	"trees": true,
+	"flowers": true,
+	"stone_lanterns": true,
+	"lamp_wash": true,
+	"switch_posts": true,
+	"switch_pads": true,
+	"switch_paper": true,
+	"far": true,
+}
+
+var ground_lamps := PackedVector3Array()
+var paper_lights: Array[Array] = []
+var _island_shadows := PackedInt32Array()
 
 const MOSS := Color(0.17, 0.44, 0.38)
 const MOSS_LIGHT := Color(0.28, 0.57, 0.42)
@@ -54,29 +82,139 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	_add_shape(shape, top)
-	_look(_moss_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
-	_look(_keel(top, edge, RIM_BANDS), &"", Transform3D.IDENTITY)
-	_look(_rock(top, edge, ROCK_BANDS), &"", Transform3D.IDENTITY)
-	_far_pieces.append([_rock(top, edge, FAR_NIGHT_BANDS), &"", Transform3D.IDENTITY])
-	_far_pieces.append([_fan(hull, MOSS), &"", at(top)])
+	if LANTERN_NEW["land"]:
+		_garden_land(top, rx, rz, edge)
+		_island_shadows.append(_shadows.size())
+	else:
+		_look(_moss_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
+		_look(_keel(top, edge, RIM_BANDS), &"", Transform3D.IDENTITY)
+		_look(_rock(top, edge, ROCK_BANDS), &"", Transform3D.IDENTITY)
+		_far_pieces.append([_rock(top, edge, FAR_NIGHT_BANDS), &"", Transform3D.IDENTITY])
+		_far_pieces.append([_fan(hull, MOSS), &"", at(top)])
 	_tone = CRAG_HIGH
-	_cast(cylinder(0.94, 0.88, 1.9, SIDES), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
+	var shadow_sides: int = 8 if LANTERN_NEW["land"] else SIDES
+	_cast(cylinder(0.94, 0.88, 1.9, shadow_sides), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
 	_tone = MASONRY
 
 
-## As _keel, with every second corner of the outline only.
-static func _rock(top: Vector3, edge: PackedVector2Array, bands: Array[Array]) -> ArrayMesh:
+func finish_far(near_range: float) -> void:
+	for i in _shadows.size():
+		if i not in _island_shadows:
+			_far_pieces.append([painted(_shadows[i][0], _tones[i]), &"", _shadows[i][2]])
+	var far := MeshInstance3D.new()
+	far.name = "Far"
+	far.mesh = merge(_far_pieces)
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.visibility_range_begin = near_range
+	finish()
+	var near := _root.get_node("Looks") as MeshInstance3D
+	var bounds := near.mesh.get_aabb().merge(far.mesh.get_aabb())
+	near.custom_aabb = bounds
+	far.custom_aabb = bounds
+	near.visibility_range_end = near_range
+	_root.add_child(far)
+
+
+static func _land_style(top: Vector3) -> Dictionary:
+	var style: Dictionary = PALETTE.duplicate()
+	style.merge(LAND, true)
+	style.seed = int(style.seed) + roundi(top.x * 13.0 - top.z * 17.0)
+	return style
+
+
+func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) -> void:
+	# No grass lip: from the walking edge it would cross the flush kerbs as a broken green line.
+	var style := _land_style(top)
+	var small: bool = minf(rx, rz) < 4.0
+	if small:
+		var radius := minf(rx, rz)
+		style.depth = Vector2(radius * 1.55, radius * 1.40)
+		style.cliff_limit = radius * 1.55
+		style.rock = (style.rock as Color).lerp(style.rock_base, 0.24)
+	var rim := PackedVector2Array()
+	for point in edge:
+		rim.append(point + Vector2(top.x, top.z))
+	var depth: Vector2 = style.depth
+	var cliff_depth := minf(depth.x + depth.y, float(style.get("cliff_limit", INF)))
+	var cliff: ArrayMesh = Kit.cliff(rim, top.y, style)
+	if cliff.get_surface_count() == 0:
+		var fallback_bands: Array[Array] = [
+			[0.0, 1.0, style.rock], [0.9, 0.99, style.rock],
+			[cliff_depth * 0.36, 0.92, style.rock], [cliff_depth, 0.30, style.rock_base],
+		]
+		cliff = _rock(top, edge, fallback_bands, false, 1)
+	var cap := _garden_cap(top, edge, style, ceili(maxf(rx, rz) / 4.0) + 1)
+	_look(cap, &"", Transform3D.IDENTITY)
+	_look(cliff, &"", Transform3D.IDENTITY)
+	_look(Kit.kerbs(rim, top.y, style), &"", Transform3D.IDENTITY)
+	var coast := PackedVector2Array()
+	var turf := PackedVector3Array()
+	for i in range(0, edge.size(), 3):
+		turf.append(Vector3(edge[i].x, 0, edge[i].y))
+		coast.append(edge[i])
+	var bands: Array[Array] = [
+		[0.0, 1.0, style.kerb_color], [0.37, 1.0, style.kerb_color],
+		[cliff_depth * 0.22, 0.90, style.rock], [cliff_depth, 0.30, style.rock_base],
+	]
+	_far_pieces.append([_rock(top, coast, bands, true, 1), &"", Transform3D.IDENTITY])
+	_far_pieces.append([_fan(turf, Color(style.ground, MODEL_ALPHA)), &"", at(top)])
+
+
+func _garden_cap(top: Vector3, edge: PackedVector2Array, style: Dictionary, rings: int) -> ArrayMesh:
+	var verts := PackedVector3Array([top])
+	var ground: Color = style.ground
+	var shade: Color = style.ground_shade
+	var colors := PackedColorArray([_lamp_wash(top, ground)])
+	var order := PackedInt32Array()
+	var count: int = edge.size()
+	for row in rings:
+		for point in edge:
+			var reach := (float(row + 1) / (rings - 1)) * (1.0 - 0.49 / point.length())
+			if row == rings - 1:
+				reach = 1.0
+			var world := top + Vector3(point.x, 0, point.y) * reach
+			var wave := smoothstep(-0.80, 0.80, 0.58 * sin(world.x * 0.40 + world.z * 0.23) + 0.42 * cos(world.z * 0.52 - world.x * 0.15))
+			colors.append(_lamp_wash(world, ground.lerp(shade, wave)))
+			if row == rings - 1:
+				world.y -= 0.019
+			verts.append(world)
+	for i in count:
+		var next := (i + 1) % count
+		var first := 1 + i
+		var second := 1 + next
+		order.append_array(PackedInt32Array([0, second, first]))
+		for row in rings - 1:
+			var inner_a := first + row * count
+			var inner_b := second + row * count
+			order.append_array(PackedInt32Array([inner_a, inner_b + count, inner_a + count, inner_a, inner_b, inner_b + count]))
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	return _colored_mesh(verts, normals, colors, order)
+
+
+func _lamp_wash(point: Vector3, color: Color) -> Color:
+	if not LANTERN_NEW["lamp_wash"]:
+		return color
+	var weight := 0.0
+	for lamp in ground_lamps:
+		weight = maxf(weight, 1.0 - smoothstep(0.20, 2.75, point.distance_to(lamp)))
+	return color.lerp(Color(0.73, 0.55, 0.23, color.a), weight * 0.40)
+
+
+## The distant silhouette uses the same palette with fewer corners than the walking edge.
+static func _rock(top: Vector3, edge: PackedVector2Array, bands: Array[Array], plain := false, stride := 2) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var sides := edge.size() / 2
+	var sides: int = edge.size() / stride
 	for k in range(1, bands.size()):
 		for i in sides:
 			var corners: Array[Vector3] = []
 			for spot: Array in [[k - 1, i], [k - 1, i + 1], [k, i + 1], [k, i]]:
 				var band: Array = bands[spot[0]]
-				var corner: int = spot[1] % sides * 2
+				var corner: int = spot[1] % sides * stride
 				var flat: Vector2 = edge[corner] * band[1]
 				if band[0] > 2.0:
 					flat *= 1.0 + 0.07 * sin(corner * 2.1 + top.x + spot[0])
@@ -85,13 +223,15 @@ static func _rock(top: Vector3, edge: PackedVector2Array, bands: Array[Array]) -
 			if normal.dot(Vector3(corners[0].x - top.x, 0, corners[0].z - top.z)) < 0.0:
 				normal = -normal
 			var tone := 0.05 * sin(i * 3.1 + k)
-			var color: Color = bands[k][2]
-			color = color.lightened(tone) if tone > 0.0 else color.darkened(-tone)
 			var start := verts.size()
-			for corner in corners:
+			for corner_index in corners.size():
+				var corner := corners[corner_index]
+				var row := k - 1 if LANTERN_NEW["land"] and corner_index < 2 else k
+				var color: Color = bands[row][2]
+				color = color.lightened(tone) if tone > 0.0 else color.darkened(-tone)
 				verts.append(corner)
 				normals.append(normal)
-				colors.append(color)
+				colors.append(Color(color, MODEL_ALPHA) if plain and k != 2 else color)
 			indices.append_array(PackedInt32Array([start, start + 1, start + 2, start, start + 2, start + 3]))
 	return _colored_mesh(verts, normals, colors, indices)
 
@@ -143,15 +283,18 @@ func _sand_color(noise: FastNoiseLite, point: Vector3, _top: Vector3, _reach: fl
 
 
 ## Bright flat stones along the route, larger and smaller ones in turn.
-func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> void:
+func pave_route(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3], way: PackedVector2Array) -> void:
+	if LANTERN_NEW["stones"]:
+		_pave_way(top, way)
+		return
 	var index := 0
 	var flat := cylinder(0.96, 1.0, 0.06, 8)
 	flat.cap_bottom = false
-	for leg in route:
+	for leg: PackedVector3Array in route:
 		if absf(leg[0].y - top.y) > 0.1 or absf(leg[1].y - top.y) > 0.1:
 			continue
-		var length := leg[0].distance_to(leg[1])
-		var ahead := (leg[1] - leg[0]).normalized()
+		var length: float = leg[0].distance_to(leg[1])
+		var ahead: Vector3 = (leg[1] - leg[0]).normalized()
 		var side := ahead.cross(Vector3.UP)
 		for i in int(length / 1.4):
 			index += 1
@@ -162,27 +305,73 @@ func pave(top: Vector3, rx: float, rz: float, keep_clear: Array[Vector3]) -> voi
 			_look(painted(flat, Color(STEP if index % 3 else STEP_COOL, MODEL_ALPHA)), &"", at(spot, Vector3(wide * 0.86, 1, 0.60), Vector3(0, atan2(ahead.x, ahead.z) + PI / 8 + 0.1 * sin(index * 5.1), 0)))
 
 
+func _pave_way(top: Vector3, way: PackedVector2Array) -> void:
+	var style := _land_style(top)
+	var run := PackedVector3Array()
+	var length := 0.0
+	for i in way.size():
+		run.append(top + Vector3(way[i].x, 0.0, way[i].y))
+		if i > 0:
+			length += way[i - 1].distance_to(way[i])
+	var count := clampi(roundi(length / 2.0), 5, 8)
+	var step := length / count
+	style.path_count = count
+	style.path_slab = Vector2(minf(0.92, step * 0.58), minf(1.62, step * 0.84))
+	_look(Kit.path_stones(run, style), &"", Transform3D.IDENTITY)
+
+
 ## Stone bridge to walk on along X with low walls. `top` is the middle of the top.
 func rampart(top: Vector3, length: float, width: float) -> void:
 	var size := Vector3(length, 1.2, width)
 	solid_box(top + Vector3.DOWN * 0.6, size)
-	paint(box(size), MASONRY_LOW, at(top + Vector3.DOWN * 0.6))
-	paint(box(Vector3(length + 0.1, 0.24, width + 0.2)), MASONRY_LIGHT, at(top + Vector3.DOWN * 0.14))
-	paint(box(Vector3(length - 0.2, 0.05, width - 1.0)), Color(MASONRY, MODEL_ALPHA), at(top + Vector3.UP * 0.005))
+	var slab_tone := Color(MASONRY_LOW, MODEL_ALPHA) if LANTERN_NEW["bridge"] else MASONRY_LOW
+	paint(box(size), slab_tone, at(top + Vector3.DOWN * 0.6))
 	_cast(box(size - Vector3.ONE * 0.05), at(top + Vector3.DOWN * 0.6))
-	for i in int(length / 1.6):
-		var x := -length * 0.5 + 0.8 + i * 1.6
-		paint(box(Vector3(1.1, 0.02, width - 1.5)), Color(STEP if i % 2 else STEP_COOL, MODEL_ALPHA), at(top + Vector3(x, 0.03, 0)))
+	if LANTERN_NEW["bridge"]:
+		var style: Dictionary = PALETTE.duplicate()
+		style.deck_ropes = false
+		style.deck_plank_step = 1.8
+		var end := Vector3.RIGHT * length * 0.5
+		var deck := Kit.deck(top - end + Vector3.UP * 0.012, top + end + Vector3.UP * 0.012, width - 0.8, 0, style)
+		var arrays := deck.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in points.size():
+			colors[i] = _lamp_wash(points[i], colors[i])
+		_look(_colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX]), &"", Transform3D.IDENTITY)
+	else:
+		paint(box(Vector3(length + 0.1, 0.24, width + 0.2)), MASONRY_LIGHT, at(top + Vector3.DOWN * 0.14))
+		paint(box(Vector3(length - 0.2, 0.05, width - 1.0)), Color(MASONRY, MODEL_ALPHA), at(top + Vector3.UP * 0.005))
+		for i in int(length / 1.6):
+			var x := -length * 0.5 + 0.8 + i * 1.6
+			paint(box(Vector3(1.1, 0.02, width - 1.5)), Color(STEP if i % 2 else STEP_COOL, MODEL_ALPHA), at(top + Vector3(x, 0.03, 0)))
 	for side: float in [-1.0, 1.0]:
 		var rail := top + Vector3(0, 0.2, side * (width * 0.5 - 0.2))
 		solid_box(rail, Vector3(length, 0.4, 0.4))
-		paint(box(Vector3(length, 0.4, 0.4)), MASONRY, at(rail))
-		paint(box(Vector3(length + 0.1, 0.12, 0.5)), MASONRY_LIGHT, at(rail + Vector3.UP * 0.22))
-	# Round arches under the bridge, on two feet that end in rock.
+		if LANTERN_NEW["bridge"]:
+			_bridge_rail(rail, length)
+		else:
+			paint(box(Vector3(length, 0.4, 0.4)), MASONRY, at(rail))
+			paint(box(Vector3(length + 0.1, 0.12, 0.5)), MASONRY_LIGHT, at(rail + Vector3.UP * 0.22))
+	var torii: ArrayMesh = model("lantern_torii") if LANTERN_NEW["torii"] else null
 	for i in 2:
 		var foot := top + Vector3((i * 2 - 1) * length * 0.30, -1.2, 0)
-		paint(cylinder(1.7, 1.2, 2.0, 10), MASONRY_LOW, at(foot + Vector3.DOWN * 1.0))
-		paint(cylinder(1.2, 0.1, 6.5, 10), CRAG_MID, at(foot + Vector3.DOWN * 5.2))
+		if torii:
+			var gate_foot := top + Vector3((i * 2 - 1) * length * 0.385, 0.40, 0)
+			_look(torii, &"", at(gate_foot, Vector3(1.77, 1.80, 1.0), Vector3(0, PI * 0.5, 0)))
+			paint(cylinder(1.58, 0.16, 7.6, 7), Color(CRAG_MID, MODEL_ALPHA), at(foot + Vector3.DOWN * 3.79))
+		else:
+			paint(cylinder(1.7, 1.2, 2.0, 10), MASONRY_LOW, at(foot + Vector3.DOWN * 1.0))
+			paint(cylinder(1.2, 0.1, 6.5, 10), CRAG_MID, at(foot + Vector3.DOWN * 5.2))
+
+
+func _bridge_rail(rail: Vector3, length: float) -> void:
+	paint(box(Vector3(length, 0.28, 0.40)), Color(LACQUER_LOW, MODEL_ALPHA), at(rail + Vector3.DOWN * 0.06))
+	paint(box(Vector3(length, 0.12, 0.40)), Color(LACQUER.lightened(0.1), MODEL_ALPHA), at(rail + Vector3.UP * 0.14))
+	var post := shaded(box(Vector3(0.36, 0.42, 0.42)), LACQUER_LOW, Color("de9264"))
+	for i in 5:
+		var along := lerpf(-length * 0.5 + 0.21, length * 0.5 - 0.21, float(i) / 4.0)
+		_look(post, &"", at(rail + Vector3(along, 0.015, 0)))
 
 
 ## Climbable block of masonry with a flat top.
@@ -195,22 +384,46 @@ func keep_block(foot: Vector3, size: Vector3) -> void:
 
 func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 	var place := at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))
-	_look(_deep_blossom() if kind == "blossom" else model("lantern_" + ("bell" if kind == "bells" else kind)), &"", place)
+	var authored: ArrayMesh = null
+	var paper: ArrayMesh = null
+	if kind in ["pine", "blossom"] and LANTERN_NEW["trees"]:
+		authored = model("lantern_" + kind + "_v2")
+	elif kind == "bells" and LANTERN_NEW["flowers"]:
+		authored = model("lantern_flowers")
+	elif kind == "stone" and LANTERN_NEW["stone_lanterns"]:
+		paper = model("lantern_stone_paper")
+		if paper:
+			authored = model("lantern_stone_v2")
+	if authored:
+		_look(authored, &"", place)
+		if paper:
+			paper_lights.append([paper, &"", place])
+	else:
+		_look(_deep_blossom() if kind == "blossom" else model("lantern_" + ("bell" if kind == "bells" else kind)), &"", place)
 	match kind:
 		"pine":
 			solid_prism(foot + Vector3.UP * 4.4 * size, 0.42 * size, 0.42 * size, 4.4 * size)
 			_tone = NEEDLE
-			for pad: Vector4 in [Vector4(-0.75, 2.1, -0.1, 1.0), Vector4(1.25, 2.9, 0.15, 0.95), Vector4(0.1, 4.0, -0.1, 0.9)]:
-				_cast(cylinder(pad.w * 0.6, pad.w, 0.4, 7), place * at(Vector3(pad.x, pad.y, pad.z)))
+			if authored:
+				_cast(cylinder(0.67, 1.0, 1.18, 6), place * at(Vector3(0, 3.17, 0), Vector3(1.38, 1, 0.80)))
+			else:
+				for pad: Vector4 in [Vector4(-0.75, 2.1, -0.1, 1.0), Vector4(1.25, 2.9, 0.15, 0.95), Vector4(0.1, 4.0, -0.1, 0.9)]:
+					_cast(cylinder(pad.w * 0.6, pad.w, 0.4, 7), place * at(Vector3(pad.x, pad.y, pad.z)))
 		"blossom":
 			solid_prism(foot + Vector3.UP * 3.6 * size, 0.42 * size, 0.42 * size, 3.6 * size)
 			_tone = BLOSSOM
-			_cast(ball(1.0, 7), place * at(Vector3(0, 3.0, 0), Vector3(1.7, 0.75, 1.0)))
-			_tone = BLOSSOM_LIGHT
-			_cast(ball(1.0, 6), place * at(Vector3(0, 3.7, -0.2), Vector3(1.0, 0.8, 1.0)))
+			if authored:
+				_cast(cylinder(0.86, 1.22, 1.35, 7), place * at(Vector3(0, 3.62, 0), Vector3(1.35, 1, 0.85)))
+			else:
+				_cast(ball(1.0, 7), place * at(Vector3(0, 3.0, 0), Vector3(1.7, 0.75, 1.0)))
+				_tone = BLOSSOM_LIGHT
+				_cast(ball(1.0, 6), place * at(Vector3(0, 3.7, -0.2), Vector3(1.0, 0.8, 1.0)))
 		"stone":
 			solid_prism(foot + Vector3.UP * 1.65 * size, 0.42 * size, 0.42 * size, 1.65 * size)
 			_tone = MASONRY
-			_cast(cylinder(0.2, 0.4, 1.3, 6), place * at(Vector3.UP * 0.65))
-			_cast(cylinder(0.15, 0.6, 0.35, 6), place * at(Vector3.UP * 1.42))
+			if authored:
+				_cast(cylinder(0.5, 0.4, 1.56, 6), place * at(Vector3.UP * 0.78))
+			else:
+				_cast(cylinder(0.2, 0.4, 1.3, 6), place * at(Vector3.UP * 0.65))
+				_cast(cylinder(0.15, 0.6, 0.35, 6), place * at(Vector3.UP * 1.42))
 	_tone = MASONRY

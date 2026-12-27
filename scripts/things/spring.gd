@@ -3,11 +3,14 @@ extends Area3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Motion := preload("res://scripts/motion.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
 
 var launch_velocity := Vector3(0, 17, 0)
 
 var _look: MeshInstance3D
 var _ready_at := 0
+var _rebound: Tween
 
 
 func _ready() -> void:
@@ -29,7 +32,10 @@ func _ready() -> void:
 
 func _build_visual() -> MeshInstance3D:
 	var look := MeshInstance3D.new()
-	look.mesh = Parts.model("spring")
+	if Style.NEW_LOOK["spring"]:
+		look.mesh = Parts.model("spring_wa6")
+	if look.mesh == null:
+		look.mesh = Parts.model("spring")
 	if look.mesh:
 		return look
 	look.mesh = Parts.merge([
@@ -46,6 +52,13 @@ func _on_body_entered(body: Node3D) -> void:
 	body.launch(launch_velocity)
 	Sfx.play(&"spring")
 	Fx.bounce(self, global_position + Vector3.UP * 0.4)
-	_look.scale = Vector3(1.3, 0.35, 1.3)
-	var tween := create_tween()
-	tween.tween_property(_look, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	var squash := Vector3(1.3, 0.35, 1.3)
+	if Style.NEW_LOOK["spring"]:
+		squash = Vector3(1.08, 0.40, 1.08)
+		if Motion.reduced():
+			squash = Vector3.ONE.lerp(squash, 0.5)
+		if _rebound != null:
+			_rebound.kill()
+	_look.scale = squash
+	_rebound = create_tween()
+	_rebound.tween_property(_look, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)

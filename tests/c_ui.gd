@@ -331,17 +331,12 @@ func test_layout(window: Vector2i) -> void:
 			hud.level_next_button, hud.prev_button, hud.character_label.get_parent().get_parent(), hud.next_button,
 			hud.shop_button, hud.play_button, hud.settings_button, hud.total_panel]
 	check_rects("title", groups.title, view)
-	var middle := Rect2(view.size * Vector2(0.3, 0.36), view.size * Vector2(0.4, 0.22))
-	var blocked := false  # what the title must leave clear: title_layout.gd
 	hud._open_overlay("shop")
 	await frames(3)
-	var shop := [hud.wallet, hud.hat_prev_button, hud.hat_name_label.get_parent().get_parent(),
-			hud.hat_next_button, hud.shop_back_button, hud.hat_action_button]
+	var shop: Array = [hud.wallet, hud.wardrobe._frame, hud.wardrobe.scroll,
+		hud.shop_back_button, hud.wardrobe.clear_button]
+	shop.append_array(hud.wardrobe.tabs)
 	check_rects("shop", shop, view)
-	blocked = false
-	for c: Control in shop:
-		blocked = blocked or c.get_global_rect().intersects(middle)
-	check(not blocked, "shop leaves the middle clear")
 	hud.close_overlay()
 	hud._open_overlay("settings")
 	await frames(30)  # the panel has popped up

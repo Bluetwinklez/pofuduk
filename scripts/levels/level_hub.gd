@@ -139,6 +139,8 @@ var _marker_height := 0.0
 var _time := 0.0
 var _water_material: ShaderMaterial
 var _water_phase: float = 0.0
+var _gate_sweep: StandardMaterial3D
+var _gate_sweep_phase: float = 0.0
 var _water_audio: AudioStreamPlayer3D
 var _splash_left: float = 0.0
 var _splash_stream: int = 0
@@ -180,19 +182,28 @@ static func coin_places() -> PackedVector3Array:
 	return out
 
 
+## Set before the village enters the tree: it then builds nothing by itself, and whoever made it
+## calls the steps of `pending` in order, a few a frame (main.gd, behind the title).
+var staged := false
+var pending: Array[Callable] = []
+
+
 func _ready() -> void:
 	_rng.seed = 41225
 	Game.set_checkpoint(Transform3D(Basis.IDENTITY, SPAWN + Vector3.UP * 0.1), false)
 	Game.kill_y = FALL_HEIGHT
-	_build_sky()
-	_build_camera_hint()
-	_build_ground()
-	_build_gates()
-	_build_middle()
-	_build_houses()
-	_build_plants()
-	_build_far()
-	_build_shadows()
+	pending = [_build_sky, _build_camera_hint, _build_ground]
+	for i in Game.LEVELS.size():
+		pending.append(_build_gate.bind(i))
+	pending.append_array([_build_middle, _build_middle_gates, _build_middle_end, _build_houses,
+			_build_plants, _build_far, _build_shadows, _build_villagers, _build_rest])
+	if not staged:
+		for step in pending:
+			step.call()
+		pending.clear()
+
+
+func _build_villagers() -> void:
 	villagers = VillagersScript.new()
 	villagers.name = "Villagers"
 	villagers.places = FRIEND_SPOTS
@@ -204,6 +215,9 @@ func _ready() -> void:
 	villagers.bubble.board = goal_board
 	if villagers.sitting > 0:
 		_light_fire()
+
+
+func _build_rest() -> void:
 	coins = CoinsScript.new()
 	coins.name = "Coins"
 	add_child(coins)
@@ -254,6 +268,9 @@ func _process(delta: float) -> void:
 	_update_signs()
 	_update_card()
 	_update_fountain(delta)
+	if _gate_sweep and not Motion.reduced():
+		_gate_sweep_phase = fposmod(_gate_sweep_phase + delta * 0.16, 1.0)
+		_gate_sweep.uv1_offset = Vector3(-_gate_sweep_phase, 0.0, 0.0)
 	_update_distance_looks()
 
 
@@ -439,9 +456,21 @@ func _build_ground() -> void:
 func _ring_way(parts: HubParts, angle: float, reach: float) -> void:
 	var ring := around(angle, reach)
 	var start := around(angle, PLAZA)
+	var opening := asin((NARROW + 0.1) / RING_PLACE)
+	if HubParts.VILLAGE_NEW["planting"]:
+		var side := 1.0 if cos(deg_to_rad(angle * 6.0)) > 0.0 else -1.0
+		var verge := around(angle + 90.0, (NARROW + 0.48) * side)
+		parts.tuft(around(angle, PLAZA + 1.48) + verge, deg_to_rad(angle))
+	if HubParts.VILLAGE_NEW["paving"]:
+		parts.dirt(start, around(angle, reach - 1.05), NARROW)
+		parts.dirt_round(ring, RING_PLACE, 18, start - ring, NARROW)
+		parts.stones(around(angle, PLAZA + 0.15), around(angle, reach - 1.30), 0.28, 1.0, 1.05)
+		for side: float in [-1.0, 1.0]:
+			var edge := around(angle + 90.0, (NARROW + 0.27) * side)
+			parts.kerb(PackedVector3Array([start + edge, around(angle, PLAZA + 1.65) + edge]))
+		return
 	parts.dirt(start, ring, NARROW)
 	parts.dirt_round(ring, RING_PLACE)
-	var opening := asin((NARROW + 0.1) / RING_PLACE)
 	parts.stones(around(angle, PLAZA + 0.75), around(angle, reach - 2.0), 0.36, 0.85)
 	var home := deg_to_rad(-angle)
 	for side: float in [-1.0, 1.0]:
@@ -463,7 +492,8 @@ func _main_way(parts: HubParts) -> void:
 		var x := (BROAD + 0.1) * side
 		# Opens like a funnel toward the square.
 		parts.kerb(PackedVector3Array([Vector3(x + 0.75 * side, 0, PLAZA - 0.1), Vector3(x + 0.18 * side, 0, PLAZA + 0.75), Vector3(x, 0, PLAZA + 1.6), Vector3(x, 0, last)]))
-		parts.dirt(Vector3(x - 0.3 * side, 0, PLAZA - 0.3), Vector3(x - 0.3 * side, 0, PLAZA + 1.2), 0.5)
+		if not HubParts.VILLAGE_NEW["paving"]:
+			parts.dirt(Vector3(x - 0.3 * side, 0, PLAZA - 0.3), Vector3(x - 0.3 * side, 0, PLAZA + 1.2), 0.5)
 
 
 ## Kerb around the square, open where a way begins.
@@ -494,9 +524,16 @@ func _hedges(parts: HubParts) -> void:
 				parts.hedge(foot, turn)
 
 
+## The middle section, in three steps.
+var _middle: HubParts
+
+
 func _build_middle() -> void:
-	var parts := HubParts.new(self, "Middle")
-	var fountain: ArrayMesh = Decor.fountain_stone()
+	_middle = HubParts.new(self, "Middle")
+	var parts := _middle
+	var fountain: ArrayMesh = Parts.model("village_fountain") if HubParts.VILLAGE_NEW["fountain"] else null
+	if fountain == null:
+		fountain = Decor.fountain_stone()
 	if fountain:
 		parts._look(fountain, &"", Transform3D.IDENTITY)
 	parts.solid_prism(Vector3.UP * 0.6, 2.2, 2.2, 0.6)
@@ -509,6 +546,10 @@ func _build_middle() -> void:
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
 	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
+
+
+func _build_middle_gates() -> void:
+	var parts := _middle
 	_batch_gates(parts)
 	_build_stall(parts)
 	_build_tent(parts)
@@ -519,6 +560,12 @@ func _build_middle() -> void:
 	if Game.all_levels_done():
 		for pair: Vector2i in FEAST_LINES:
 			parts.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
+
+
+func _build_middle_end() -> void:
+	var parts := _middle
+	_middle = null
+	var mill := around(MILL.x, MILL.y)
 	_finish(parts)
 	var water: MeshInstance3D = Decor.fountain_water()
 	add_child(water)
@@ -577,7 +624,7 @@ func _light_fire() -> void:
 func _build_board(parts: HubParts) -> void:
 	var turn := Vector3(0, HubParts.yaw_to(BOARD, SPAWN + Vector3(0, 0, 3)), 0)
 	var place := Parts.at(BOARD, Vector3.ONE * BOARD_SIZE, turn)
-	var mesh := Parts.model("hub_board")
+	var mesh := Parts.model("village_board" if HubParts.VILLAGE_NEW["boards"] else "hub_board")
 	if mesh:
 		parts._look(mesh, &"", place)
 	parts.solid_turned(BOARD + Vector3.UP * 1.3, Vector3(2.5, 2.6, 0.3), turn)
@@ -616,21 +663,20 @@ static func _pole_top(index: int) -> Vector3:
 	return around(POLES[index].x, POLES[index].y, POLE_HEIGHT - 0.1)
 
 
-func _build_gates() -> void:
+func _build_gate(i: int) -> void:
 	var count := Game.LEVELS.size()
-	for i in count:
-		var gate: Node3D = PortalScript.new()
-		gate.name = "Gate_%s" % Game.LEVELS[i].id
-		gate.entry = Game.LEVELS[i]
-		gate.index = i
-		gate.position = around(gate_angle(i, count), GATE_REACH)
-		gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
-		add_child(gate)
-		portals.append(gate)
-		for piece: Array in gate.shadows:
-			_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
-		if Game.LEVELS[i].id == Game.level_id():
-			_build_marker(gate)
+	var gate: Node3D = PortalScript.new()
+	gate.name = "Gate_%s" % Game.LEVELS[i].id
+	gate.entry = Game.LEVELS[i]
+	gate.index = i
+	gate.position = around(gate_angle(i, count), GATE_REACH)
+	gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
+	add_child(gate)
+	portals.append(gate)
+	for piece: Array in gate.shadows:
+		_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
+	if Game.LEVELS[i].id == Game.level_id():
+		_build_marker(gate)
 
 
 ## Keep gate triggers and labels on their own nodes. Bake the arch and sign geometry into
@@ -655,18 +701,40 @@ func _batch_gates(parts: HubParts) -> void:
 				first_locked = picture
 			locked_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
 		picture.mesh = null
-	_merge_gate_pictures(first_open, open_pictures, Color.WHITE)
-	_merge_gate_pictures(first_locked, locked_pictures, Color(0.45, 0.48, 0.60))
+	_merge_gate_pictures(first_open, open_pictures, Color.WHITE, HubParts.VILLAGE_NEW["sweep"])
+	_merge_gate_pictures(first_locked, locked_pictures, Color(0.45, 0.48, 0.60), false)
 
 
-func _merge_gate_pictures(holder: MeshInstance3D, pieces: Array[Array], tint: Color) -> void:
+func _merge_gate_pictures(holder: MeshInstance3D, pieces: Array[Array], tint: Color, sweep: bool) -> void:
 	if holder == null:
 		return
 	var into_local: Transform3D = holder.global_transform.affine_inverse() * global_transform
 	for piece: Array in pieces:
 		piece[2] = into_local * (piece[2] as Transform3D)
 	var mesh: ArrayMesh = Parts.merge(pieces)
-	mesh.surface_set_material(0, HubParts.unshaded(tint, true))
+	var material: StandardMaterial3D = HubParts.unshaded(tint, true)
+	if sweep:
+		var uv := PackedVector2Array()
+		for i in pieces.size():
+			var source: Mesh = pieces[i][0]
+			var points: PackedVector3Array = source.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for point in points:
+				# Hold a white texel row under the marks. Each aperture gets its own phase.
+				uv.append(Vector2(point.x * 0.65 + point.y * 0.21 + i * 0.17, 0.25 if point.z < 0.0 else 0.75))
+		var arrays: Array = mesh.surface_get_arrays(0)
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var band := Image.create_empty(128, 4, false, Image.FORMAT_RGB8)
+		band.fill(Color.WHITE)
+		for x in band.get_width():
+			var glow := 0.91 + 0.09 * exp(-pow((float(x) / 127.0 - 0.5) * 8.0, 2.0))
+			for y in 2:
+				band.set_pixel(x, y, Color(glow, glow, 0.96 + (glow - 0.91) * 0.44))
+		material.albedo_texture = ImageTexture.create_from_image(band)
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_gate_sweep = material
+	mesh.surface_set_material(0, material)
 	holder.mesh = mesh
 
 
@@ -696,7 +764,7 @@ func _build_stall(batch: HubParts) -> void:
 	var turn := Vector3(0, HubParts.yaw_to(foot, Vector3.ZERO), 0)
 	var place := Parts.at(foot, Vector3.ONE, turn)
 	var parts := HubParts.new(self, "Stall")
-	var mesh := Parts.model("hub_stall")
+	var mesh := Parts.model("village_stall" if HubParts.VILLAGE_NEW["market"] else "hub_stall")
 	if mesh:
 		parts._look(mesh, &"", place)
 	parts.solid_turned(place * Vector3(0, 1.3, 0.2), Vector3(4.1, 2.6, 2.1), turn)
@@ -727,7 +795,7 @@ func _build_tent(batch: HubParts) -> void:
 	var turn := Vector3(0, HubParts.yaw_to(foot, Vector3.ZERO), 0)
 	var place := Parts.at(foot, Vector3.ONE, turn)
 	var parts := HubParts.new(self, "Tent")
-	parts.post("hub_tent", foot, turn.y, 1.95, 3.0)
+	parts.post("village_tent" if HubParts.VILLAGE_NEW["market"] else "hub_tent", foot, turn.y, 1.95, 3.0)
 	# The roof and the curtains stand out from the wall: without these the camera slips into them.
 	parts.solid_stump(foot + Vector3.UP * 1.95, 2.3, 0.25, 1.85)
 	parts.solid_turned(place * Vector3(0, 0.95, 1.95), Vector3(2.1, 1.9, 0.7), turn)
@@ -777,6 +845,8 @@ func _menu_spot(parts: HubParts, spot_name: String, place: Transform3D, offset: 
 
 func _build_plants() -> void:
 	# Four quarters, so that trees behind the camera are not drawn.
+	var village_planting: bool = HubParts.VILLAGE_NEW["planting"]
+	var bloom: ArrayMesh = Parts.model("village_flowers") if village_planting else null
 	for quarter in 4:
 		var parts := HubParts.new(self, "Trees%d" % quarter)
 		var distant: Array[Array] = []
@@ -789,17 +859,34 @@ func _build_plants() -> void:
 			var foot := around(tree.x, tree.y)
 			parts.village_tree("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)), distant)
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
+			if village_planting:
+				var inward := -foot.normalized()
+				parts.tuft(foot + inward * 0.84 + inward.cross(Vector3.UP) * 0.32, i * 1.91, 0.80)
+				if bloom and i in [2, 7, 10]:
+					var beside := foot + inward * 1.12 - inward.cross(Vector3.UP) * 0.46
+					parts._look(bloom, &"", Parts.at(beside, Vector3.ONE * 0.72, Vector3(0, i * 1.73, 0)))
 			center += foot
 			count += 1
 		for i in FLOWERS.size():
 			var spot := Vector3(FLOWERS[i].x, 0, FLOWERS[i].y)
 			if int(fposmod(rad_to_deg(atan2(spot.x, -spot.z)), 360.0) / 90.0) == quarter:
-				parts.flowers(spot, i, 1.0 + 0.12 * (i % 3), distant)
+				if village_planting:
+					if i not in [0, 1, 2, 3, 6, 7, 10, 11, 21, 22, 30, 32]:
+						continue
+					if bloom:
+						var place := Parts.at(spot, Vector3.ONE * (0.90 + 0.17 * (i % 3)), Vector3(0, i * 2.17, 0))
+						parts._look(bloom, &"", place)
+					if i in [0, 1, 6, 7, 30]:
+						parts.tuft(spot + Vector3(0.53 if spot.x > 0.0 else -0.53, 0, 0.16), i * 1.71, 0.88)
+				else:
+					parts.flowers(spot, i, 1.0 + 0.12 * (i % 3), distant)
 				center += spot
 				count += 1
 		_finish(parts)
 		if count > 0:
 			_distance_looks.append(parts.distance_look(center / count, distant))
+	if village_planting:
+		return
 	var tufts: Array[Transform3D] = []
 	for i in 260:
 		var pos := around(_rng.randf() * 360.0, sqrt(_rng.randf_range(0.14, 0.93)) * RADIUS)
@@ -862,12 +949,30 @@ func _build_far() -> void:
 	puff.rings = 1
 	var cloud: ArrayMesh = HubParts.painted(puff, Color(1.0, 0.98, 0.96, 0.5))
 	# The clouds below the village are the sky's own (shaders/sky.gdshader).
-	for i in 13:
-		var pos := around(i * 27.7 + 249.3, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
+	var cloud_groups := 8 if HubParts.VILLAGE_NEW["horizon"] else 13
+	for i in cloud_groups:
+		var step := 45.0 if HubParts.VILLAGE_NEW["horizon"] else 27.7
+		var pos := around(i * step + 249.3, _rng.randf_range(120, 160), _rng.randf_range(22, 62))
 		var size := _rng.randf_range(6, 10)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
 			pieces.append([cloud, &"", Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7))])
+	var horizon: ArrayMesh = Parts.model("village_horizon") if HubParts.VILLAGE_NEW["horizon"] else null
+	if horizon:
+		pieces.append([horizon, &"", Parts.at(Vector3(0.0, 11.0, -105.0))])
+		var islands: ArrayMesh = HubParts.Kit.far_ring(PackedVector3Array(), HubParts.PALETTE)
+		pieces.append([HubParts.hazy(islands, Color("97bbcd"), 0.36), &"", Transform3D.IDENTITY])
+	else:
+		_legacy_horizon(pieces)
+	var node := MeshInstance3D.new()
+	node.name = "FarIslands"
+	node.mesh = Parts.merge(pieces)
+	node.mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE, true))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+func _legacy_horizon(pieces: Array[Array]) -> void:
 	var count := Game.LEVELS.size()
 	for i in count:
 		var theme: Dictionary = portals[i]._theme()
@@ -886,9 +991,3 @@ func _build_far() -> void:
 	if mill:
 		var place := around(FAR_MILL.x, FAR_MILL.y, 8.6)
 		pieces.append([HubParts.hazy(mill, Color(0.93, 0.95, 0.98), 0.14), &"", Parts.at(place, Vector3.ONE * FAR_MILL.z, Vector3(0, HubParts.yaw_to(place, SPAWN), 0))])
-	var node := MeshInstance3D.new()
-	node.name = "FarIslands"
-	node.mesh = Parts.merge(pieces)
-	node.mesh.surface_set_material(0, HubParts.unshaded(Color.WHITE, true))
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)

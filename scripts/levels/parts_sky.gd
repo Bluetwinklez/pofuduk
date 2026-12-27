@@ -55,7 +55,7 @@ const CLOUD_LOW := Color(0.72, 0.62, 0.86)
 ## flush with the edge and raised paving.
 static func _sky_style() -> Dictionary:
 	var style: Dictionary = Style.ROWS["sky"].duplicate()
-	style.merge({"rounded_cliff": true, "cliff_keel": 4.1, "flush_kerbs": true, "raised_path": true})
+	style.merge({"rounded_cliff": true, "cliff_keel": 4.1, "coping_kerbs": true, "raised_path": true})
 	return style
 
 
