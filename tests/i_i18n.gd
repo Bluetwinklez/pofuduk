@@ -107,7 +107,7 @@ func _code() -> void:
 					missing.append("%s: %s" % [path.get_file(), text])
 	_check(count > 150 and missing.is_empty(), "%d texts in the code are in the table %s" % [count, missing])
 	var words: Array[String] = [Game.HUB.name, Talk.THANKS]
-	for list: Array in [Game.CHARACTERS, Game.LEVELS, Game.HATS, Game.ACCS]:
+	for list: Array in [Game.CHARACTERS, Game.LEVELS, Game.HATS, Game.ACCS, Game.WEAR]:
 		for entry: Dictionary in list:
 			words.append(entry.name)
 	for entry in Goals.POOL:
@@ -179,7 +179,7 @@ func _setting() -> void:
 # --- The game -----------------------------------------------------------------------------------
 
 func _open(hub: bool) -> CanvasLayer:
-	Game.save.merge({"level": "meadow", "character": "chick", "hat": "", "hats": ["cap"], "acc": "", "accs": [], "bank": 65,
+	Game.save.merge({"level": "meadow", "character": "chick", "hat": "", "hats": ["cap"], "face": "", "neck": "", "back": "", "accs": [], "bank": 65,
 		"hub_coins": 0, "goals": {}, "level_coins": {"meadow": [57, 94]}, "hub_party": true, "muted": true}, true)
 	Game.save.levels = {"meadow": {"best_time": 100.0, "best_friends": 5, "medal": 2, "done": true, "stars": 7, "treasures": 3}}
 	Game.in_hub = hub
@@ -199,11 +199,9 @@ func _game() -> void:
 	await _switch(hud, "title, locked animal", {"Kilitli": "Locked", "Penguen": "Penguin", "4 hazine daha": "4 more to find"})
 	Game.set_character("chick")
 	hud._open_overlay("shop")
-	for page: bool in [false, true]:
-		hud._show_shop_page(page)
-		for i in hud._shop_goods().size():
-			await _switch(hud, "shop %s %s" % ["extras" if page else "hats", hud._shop_goods()[hud._hat_shown].name], {})
-			hud._step_hat(1)
+	for slot: String in Game.WEAR_SLOTS:
+		hud.wardrobe.turn_to(slot)
+		await _switch(hud, "wardrobe " + slot, {"Yok": "None", "Hepsini çıkar": "Take all off"})
 	hud.close_overlay()
 	# With the buttons of the setting itself.
 	hud._open_overlay("settings")
@@ -391,7 +389,7 @@ func _room(hud: CanvasLayer) -> Array[String]:
 			out.append("cut: " + _shown(node))
 		if node is Label and node.autowrap_mode != TextServer.AUTOWRAP_OFF and node.get_line_count() * node.get_line_height() > node.size.y + 0.5:
 			out.append("too many lines: " + _shown(node))
-		if not view.encloses(node.get_global_rect()):
+		if not hud.wardrobe.scroll.is_ancestor_of(node) and not view.encloses(node.get_global_rect()):
 			out.append("outside: " + _shown(node))
 	return out
 

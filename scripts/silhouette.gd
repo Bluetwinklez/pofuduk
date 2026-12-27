@@ -8,6 +8,7 @@ extends MultiMeshInstance3D
 const SHADER := preload("res://shaders/silhouette.gdshader")
 const NODE_NAME := "Silhouette"
 const MAX_PARTS := 14
+const MAX_CACHED_LOOKS := 96
 ## Never drawn: too low to matter, or part of the face.
 const LEFT_OUT: Array[StringName] = [&"FootL", &"FootR", &"Lids"]
 
@@ -26,6 +27,8 @@ static func attach(model: Node3D, key: String) -> void:
 	if found.is_empty():
 		return
 	if not _meshes.has(key):
+		if _meshes.size() >= MAX_CACHED_LOOKS:
+			_meshes.erase(_meshes.keys()[0])
 		_meshes[key] = _join(found)
 	var made: MultiMeshInstance3D = (load("res://scripts/silhouette.gd") as Script).new()
 	made.name = NODE_NAME

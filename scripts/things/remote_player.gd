@@ -26,18 +26,21 @@ func _init() -> void:
 
 ## Optional locally baked outfit geometry is in animal coordinates, including its fit.
 ## Returns false if it had to fall back to the plain animal.
-func set_appearance(animal: int, outfit: ArrayMesh = null) -> bool:
+## A four-slot dictionary uses the same fitted visuals as a local ghost.
+func set_appearance(animal: int, outfit: Variant = null) -> bool:
 	var id := Names.animal_id(animal)
 	if id.is_empty():
 		return false
-	var base := Ghost.mesh_of(id)
+	var base: ArrayMesh = Ghost.mesh_of(id, outfit if outfit is Dictionary else {})
 	mesh = base
 	var tint: Color = TINTS[animal]
 	_material.set_shader_parameter("inside", Color(tint, 0.90))
 	_material.set_shader_parameter("edge", Color(tint.darkened(0.38), 0.96))
-	if outfit == null:
+	if outfit == null or outfit is Dictionary:
 		return true
-	var merged := _merge_outfit(base, outfit)
+	if not outfit is ArrayMesh:
+		return false
+	var merged: ArrayMesh = _merge_outfit(base, outfit)
 	if merged == null:
 		return false
 	mesh = merged

@@ -318,7 +318,7 @@ func _sizes() -> void:
 func _look(of: Control, title: String) -> Array[String]:
 	var out: Array[String] = []
 	var room: Rect2 = _hud.root.get_global_rect().grow(0.5)
-	var scroll: ScrollContainer = _hud.settings_view.scroll
+	var scroll: ScrollContainer = _hud.wardrobe.scroll if of == _hud.shop_screen else _hud.settings_view.scroll
 	var buttons: Array[Control] = []
 	for control: Control in of.find_children("*", "Control", true, false):
 		if not control.is_visible_in_tree() or not (control is Label or control is Button):

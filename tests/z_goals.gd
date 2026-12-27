@@ -38,7 +38,7 @@ func _ready() -> void:
 
 
 func _fresh(levels := {}) -> void:
-	Game.save.merge({"character": "chick", "hat": "", "acc": "", "level": "meadow", "bank": 0, "hub_coins": 0, "goals": {}, "level_coins": {}, "hub_party": true, "levels": levels}, true)
+	Game.save.merge({"character": "chick", "hat": "", "face": "", "neck": "", "back": "", "level": "meadow", "bank": 0, "hub_coins": 0, "goals": {}, "level_coins": {}, "hub_party": true, "levels": levels}, true)
 	_paid.clear()
 	_toasts.clear()
 

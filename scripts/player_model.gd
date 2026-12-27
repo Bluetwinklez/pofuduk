@@ -21,6 +21,7 @@ extends RefCounted
 ## If a file is missing or a part has the wrong name, the simple built-in animal at the end of
 ## this script is used instead.
 
+const Parts := preload("res://scripts/level_parts.gd")
 const FIGURE_SHADER := preload("res://shaders/figure.gdshader")
 const FaceScript := preload("res://scripts/model_face.gd")
 const Silhouette := preload("res://scripts/silhouette.gd")
@@ -140,11 +141,21 @@ static var _models := {}
 ## Returns a Node3D with the animal standing on y = 0, facing -Z, about 1.1 m tall, with the
 ## children Body, Head, Tail, FootL and FootR placed at their pivots, and EarL, EarR, ArmL, ArmR
 ## for the animals that have them. The root blinks by itself and has set_mood() (model_face.gd).
-## Unknown ids give the chick. `hat` is a Game.HATS id ("" = none); the hat is a child of Head, and
-## so are the blades of a hat that has them.
-## `acc` is a thing worn on the body (scarf, cape, backpack, bowtie, bandana, glasses; "" = none):
-## a node "Acc", child of Body, or of Head for glasses.
-static func build(id: String, hat := "", acc := "") -> Node3D:
+## Accepts a four-slot outfit or the original hat/accessory pair.
+static func build(id: String, wear: Variant = "", acc: String = "", silhouette: bool = true, join_wear: bool = true) -> Node3D:
+	var outfit: Dictionary = {}
+	if wear is Dictionary:
+		for slot: String in Game.WEAR_SLOTS:
+			var piece: Variant = wear.get(slot, "")
+			if piece is String and not piece.is_empty() and not Game.wear_entry(slot, piece).is_empty():
+				outfit[slot] = piece
+	else:
+		if wear is String and not wear.is_empty():
+			outfit["head"] = wear
+		var slot: String = Game.wear_slot(acc)
+		if slot in Game.BODY_WEAR_ORDER:
+			outfit[slot] = acc
+
 	if not PIVOTS.has(id):
 		id = "chick"
 	if not _cache.has(id):
@@ -158,11 +169,34 @@ static func build(id: String, hat := "", acc := "") -> Node3D:
 		node.mesh = entry.mesh
 		node.position = entry.pivot
 		root.add_child(node)
-	_attach_hat(root, id, hat)
-	_attach_wear(root, id, acc)
+	_attach_hat(root, id, outfit.get("head", ""))
+	var back: String = outfit.get("back", "")
+	var neck: String = outfit.get("neck", "")
+	var face: String = outfit.get("face", "")
+	_attach_wear(root, id, back, "back")
+	var neck_piece: MeshInstance3D = _attach_wear(root, id, neck, "neck", "NeckWear" if back != "" else "Acc")
+	var face_piece: MeshInstance3D = _attach_wear(root, id, face, "face")
+	# The tail moves once, for the thing on the back; a neck piece only counts without one.
+	_fit_tail(root, id, back if TAIL_FITS.has(id + "/" + back) else neck)
+	# The hat and cape retain their separate animation. Keep the existing draw count with layers.
+	if join_wear and neck_piece != null and back != "":
+		_join_wear(neck_piece)
+	if join_wear and face_piece != null and (neck != "" or back != ""):
+		_join_wear(face_piece)
 	_attach_lids(root, id)
-	Silhouette.attach(root, "%s/%s/%s" % [id, hat, acc])
+	root.set_meta(&"outfit", outfit)
+	if silhouette:
+		var key: String = "%s/%s/%s/%s/%s" % [id, outfit.get("head", ""), face, neck, back]
+		Silhouette.attach(root, key)
 	return root
+
+
+static func _join_wear(piece: MeshInstance3D) -> void:
+	var parent: MeshInstance3D = piece.get_parent() as MeshInstance3D
+	var layers: Array[Array] = [[parent.mesh, &"", Transform3D.IDENTITY], [piece.mesh, &"", piece.transform]]
+	parent.mesh = Parts.merge(layers)
+	parent.mesh.surface_set_material(0, _shared_material())
+	piece.free()
 
 
 ## Puts the hat on the animal's head, as a child of Head so that it follows every nod.
@@ -216,17 +250,17 @@ static func _make_room(root: Node3D, id: String, head: Node3D) -> void:
 		ear.position.x += side * float(fit.out)
 
 
-static func _attach_wear(root: Node3D, id: String, acc: String) -> void:
+static func _attach_wear(root: Node3D, id: String, acc: String, slot: String, node_name: String = "Acc") -> MeshInstance3D:
 	if acc == "":
-		return
+		return null
 	if not _wear.has(acc):
 		_wear[acc] = model("acc_" + acc)
 	if _wear[acc] == null:
-		return
-	var on_face := acc == "glasses"
+		return null
+	var on_face: bool = slot == "face"
 	var parent := root.get_node("Head" if on_face else "Body") as Node3D
 	var node := MeshInstance3D.new()
-	node.name = "Acc"
+	node.name = node_name
 	node.mesh = _wear[acc]
 	if on_face:
 		var face: Dictionary = FACES[id]
@@ -243,8 +277,8 @@ static func _attach_wear(root: Node3D, id: String, acc: String) -> void:
 			node.mesh = _reshaped("cape/" + id, node.mesh, func(at: Vector3) -> Vector3:
 				var below := minf(at.y, 0.0)
 				return Vector3(at.x, maxf(at.y, 0.0) + below * drop, at.z - (below * flare if at.z > 0.0 else 0.0)))
-		_fit_tail(root, id, acc)
 	parent.add_child(node)
+	return node
 
 
 ## Moves the tail out of the way of a thing on the back.

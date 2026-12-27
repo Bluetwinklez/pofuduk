@@ -75,7 +75,7 @@ func _motion() -> void:
 	var ids: Array = Game.CHARACTERS.map(func(entry: Dictionary) -> String: return entry.id)
 	for worn: Array in [["bare", "", ""], ["cap_cape", "cap", "cape"], ["wizard_backpack", "wizard", "backpack"]]:
 		Game.save.hat = worn[1]
-		Game.save.acc = worn[2]
+		Game.save.back = worn[2]
 		var sheet := Image.create(CELL.x * 10, CELL.y * ids.size(), false, Image.FORMAT_RGBA8)
 		for row in ids.size():
 			await _animal(ids[row], sheet, row)
@@ -141,7 +141,7 @@ func _take(sheet: Image, row: int, column: int) -> void:
 
 
 func _panels() -> void:
-	Game.save.merge({"character": "chick", "hat": "", "acc": "", "level": "meadow", "quality": 1}, true)
+	Game.save.merge({"character": "chick", "hat": "", "face": "", "neck": "", "back": "", "level": "meadow", "quality": 1}, true)
 	Game.in_hub = false
 	Game.skip_title = true
 	var main: Node = load("res://main.tscn").instantiate()

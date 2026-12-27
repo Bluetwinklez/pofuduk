@@ -14,6 +14,7 @@ const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const HeartRow := preload("res://scripts/ui/heart_row.gd")
 const MainGlow := preload("res://scripts/ui/main_glow.gd")
 const ConfirmCard := preload("res://scripts/ui/confirm_card.gd")
+const WardrobeView := preload("res://scripts/ui/wardrobe_view.gd")
 const AlbumView := preload("res://scripts/ui/album_view.gd")
 const PhotoPage := preload("res://scripts/ui/photo_page.gd")
 const PhotoView := preload("res://scripts/ui/photo_view.gd")
@@ -122,8 +123,6 @@ var title_controls: VBoxContainer
 var title_picker: VBoxContainer
 var _level_lines: Control  ## what stands on the card of the level, and on that of the animal
 var _animal_lines: Control
-var _hat_lines: Control
-var _shop_bar: SegmentBar
 var title_play_row: Control
 var animals_heading: Label
 var animals_done_button: Button
@@ -133,13 +132,7 @@ var wallet: PanelContainer
 var wallet_label: Label
 
 var shop_screen: Control
-var shop_hats_tab: Button
-var shop_accs_tab: Button
-var hat_name_label: Label
-var hat_price_label: Label
-var hat_prev_button: Button
-var hat_next_button: Button
-var hat_action_button: Button
+var wardrobe: WardrobeView
 var shop_back_button: Button
 
 var settings_screen: Control
@@ -276,9 +269,6 @@ var _gate_shown := ""
 var _display_font: FontVariation
 ## Index in Game.LEVELS of the level named on the title screen (may be a locked one).
 var _level_shown := 0
-## Page and entry shown in the shop: hats (Game.HATS) or accessories (Game.ACCS).
-var _shop_accs := false
-var _hat_shown := 0
 ## A level change is on its way; further presses are ignored.
 var _leaving := false
 
@@ -508,6 +498,7 @@ func _fit_root() -> void:
 		part.offset_bottom = (view.y - to.y) / factor
 	var columns := 1 if factor > 1.0 else 2
 	settings_view.lay_out(root.size, columns == 1)
+	wardrobe.lay_out(root.size)
 	help_grid.columns = columns
 	_lay_pause(columns == 1)
 	save_code_view.lay_out.call_deferred()
@@ -915,7 +906,7 @@ func _build_title() -> void:
 	_shake_when_locked(play_button)
 	brave_view.add_title(main_row)
 	title_play_row = _row(title_controls, 12)
-	shop_button = _button(title_play_row, "Şapkalar", Vector2(214, 84), _open_shop)
+	shop_button = _button(title_play_row, "Gardırop", Vector2(214, 84), _open_shop)
 	settings_button = _button(title_play_row, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
 	for button: Button in [shop_button, settings_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1026,41 +1017,12 @@ func _build_wallet() -> void:
 	wallet.position = Vector2(SIDE, MARGIN)
 
 
-## Shop with a page of hats and one of accessories: no dimmer and nothing in the middle, the real player behind is the preview.
 func _build_shop() -> void:
-	shop_screen = _full(Control.new(), root)
-	var top := _column(shop_screen, 0)
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 12.0
-	_shop_bar = SegmentBar.new(top, &"Primary", &"")
-	_shop_bar.box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	shop_hats_tab = _button(_shop_bar.box, "Şapkalar", Vector2(262, 80), func() -> void: _show_shop_page(false))
-	shop_accs_tab = _button(_shop_bar.box, "Aksesuarlar", Vector2(262, 80), func() -> void: _show_shop_page(true))
-	for tab: Button in [shop_hats_tab, shop_accs_tab]:
-		SegmentBar.strip(tab)
-	_set_icon(shop_hats_tab, &"hat", 40)
-	_set_icon(shop_accs_tab, &"bow", 40)
-
-	var bottom := _column(shop_screen, 12)
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -260.0
-	bottom.offset_bottom = -MARGIN
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var picker := _row(bottom, 16)
-	hat_prev_button = _arrow_button(picker, -1, Vector2(96, 92), func() -> void: _step_hat(-1))
-	var lines := _column(_card(picker, Vector2(380, 92)), -4)
-	_hat_lines = lines
-	hat_name_label = _label(lines, "", 34, Color.WHITE, true)
-	hat_price_label = _label(lines, "", 24, ACCENT)
-	hat_next_button = _arrow_button(picker, 1, Vector2(96, 92), func() -> void: _step_hat(1))
-	var actions := _row(bottom, 16)
-	shop_back_button = _button(actions, "Geri", Vector2(210, 96), close_overlay)
-	_set_icon(shop_back_button, &"back", 38)
-	hat_action_button = _button(actions, "", Vector2(378, 96), _hat_action)
-	_make_primary(hat_action_button)
-	_shake_when_locked(hat_action_button)
-	shop_screen.visible = false
+	wardrobe = WardrobeView.new()
+	shop_screen = _full(wardrobe, root)
+	wardrobe.build(self)
+	shop_back_button = wardrobe.back_button
+	shop_screen.hide()
 
 
 func _build_settings() -> void:
@@ -1269,22 +1231,21 @@ func _open_shop() -> void:
 
 func _open_overlay(overlay: String) -> void:
 	_cancel_wait()
-	# Hats are tried on by the player itself, so there must be one.
+	# Preserve the staged world handoff for both title and village entry.
 	if overlay == "shop":
 		Game.world_wanted.emit()
 	_overlay = overlay
 	Sfx.play(&"ui_open")
 	if overlay == "shop":
-		Game.cancel_preview()  # hats are tried on by the animal that is played
-		_show_shop_page(false)
+		Game.cancel_preview()
 	elif overlay == "settings":
 		settings_view.turn_to(0, false)
 	elif overlay == "album":
 		album_view.open()
 	_show_screens()
 	if overlay == "shop":
-		_slide_shop()
-	var buttons := {"shop": hat_action_button, "animals": animals_done_button, "help": help_back_button,
+		wardrobe.open()
+	var buttons := {"shop": wardrobe.worn_cell() if overlay == "shop" else null, "animals": animals_done_button, "help": help_back_button,
 			"photo": photo_view.shoot_button, "photos": photo_page.first_button(),
 			"album": album_view.stickers[0]}
 	_focus_later.call_deferred(buttons.get(overlay, settings_back_button))
@@ -1386,7 +1347,6 @@ func _show_screens() -> void:
 		photo_page.close()
 	wallet.visible = not photo_view.visible and (title_screen.visible or shop_screen.visible or Game.in_hub)
 	if is_instance_valid(diorama):
-		# The shop tries hats on the real player, so it needs the level again.
 		diorama.set_shown(state == Game.State.TITLE and _overlay != "shop" and not picking)
 		if state != Game.State.TITLE:
 			diorama.queue_free()
@@ -1439,11 +1399,6 @@ func _slide_card(lines: Control, step: int) -> void:
 	Anim.slide_in(lines, Vector2(46.0 * step, 0), 0.22)
 
 
-func _slide_shop() -> void:
-	Anim.slide_in(shop_screen.get_child(0), Vector2(0, -30), 0.22)
-	Anim.slide_in(shop_screen.get_child(1), Vector2(0, 40), 0.22)
-
-
 func _step_animal(step: int) -> void:
 	_animal_step = step
 	Game.cycle_character(step)
@@ -1455,7 +1410,7 @@ func _step_animal(step: int) -> void:
 ## onto the animal alone. It adds no draw call and is gone during play.
 func _update_preview_light() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var shown: bool = Game.state == Game.State.TITLE or Game.state == Game.State.WON or photo_view.visible
+	var shown: bool = (Game.state == Game.State.TITLE and not shop_screen.visible) or Game.state == Game.State.WON or photo_view.visible
 	# The title can be on screen before there is a player: its picture is lit all the same.
 	if not shown or camera == null or not (is_instance_valid(Game.player) or is_instance_valid(diorama)):
 		if is_instance_valid(_preview_light):
@@ -1634,73 +1589,6 @@ func _fill_stars(stars: Array[StarIcon], bits: int) -> void:
 		stars[i].set_star(bits & (1 << i) != 0)
 
 
-## Turns to a page of the shop, at what is worn now.
-func _show_shop_page(accs: bool) -> void:
-	_shop_accs = accs
-	var worn: String = Game.acc_id() if accs else Game.hat_id()
-	var goods := _shop_goods()
-	for i in goods.size():
-		if goods[i].id == worn:
-			_hat_shown = i
-	_refresh_shop()
-	_shop_bar.choose(1 if accs else 0)
-
-
-func _shop_goods() -> Array[Dictionary]:
-	return (Game.ACCS + Game.album.wear("acc")) if _shop_accs else (Game.HATS + Game.album.wear("hat"))
-
-
-func _step_hat(step: int) -> void:
-	_hat_shown = posmod(_hat_shown + step, _shop_goods().size())
-	_refresh_shop()
-	_slide_card(_hat_lines, step)
-
-
-func _refresh_shop() -> void:
-	var item: Dictionary = _shop_goods()[_hat_shown]
-	var price := int(item.price)
-	hat_name_label.text = item.name
-	hat_action_button.disabled = false
-	if item.id == (Game.acc_id() if _shop_accs else Game.hat_id()):
-		hat_price_label.text = "Şu an böylesin"
-		hat_action_button.text = "Takılı"
-		hat_action_button.disabled = true
-	elif Game.owns_acc(item.id) if _shop_accs else Game.owns_hat(item.id):
-		hat_price_label.text = "Senin"
-		hat_action_button.text = "Tak" if item.id != "" else "Çıkar"
-	elif item.has("earned"):
-		hat_price_label.text = "Albümden kazanılır"
-		hat_action_button.text = "Kilitli"
-		hat_action_button.disabled = true
-	elif Game.bank() >= price:
-		hat_price_label.text = tr("Fiyat: %d altın") % price
-		hat_action_button.text = tr("Satın al: %d") % price
-	else:
-		hat_price_label.text = tr("Fiyat: %d  •  %d eksik") % [price, price - Game.bank()]
-		hat_action_button.text = "Yetersiz altın"
-		hat_action_button.disabled = true
-
-
-func _hat_action() -> void:
-	var id: String = _shop_goods()[_hat_shown].id
-	var bought := false
-	if _shop_accs:
-		if Game.owns_acc(id):
-			Game.set_acc(id)
-		else:
-			bought = Game.buy_acc(id)
-	elif Game.owns_hat(id):
-		Game.set_hat(id)
-	else:
-		bought = Game.buy_hat(id)
-	_refresh_shop()
-	if bought and is_instance_valid(Game.player):
-		# The model has just been built again with the new thing on: it is glad.
-		for model in Game.player.find_children("Model_*", "Node3D", true, false):
-			if model.has_method(&"set_mood") and not model.is_queued_for_deletion():
-				model.set_mood(&"happy", 1.6)
-
-
 func _step_setting(key: String, direction: int) -> void:
 	var info := Rows.step_info(key)
 	var value := snappedf(float(Game.setting(key)) + direction * info.step, info.step)
@@ -1727,7 +1615,7 @@ func _refresh_settings() -> void:
 func _retranslate() -> void:
 	_refresh_level()
 	_on_character_changed(Game.character_id())
-	_refresh_shop()
+	wardrobe.refresh()
 	_refresh_sound_button()
 	settings_view.refresh()
 	pause_treasure_label.text = _treasure_text()
@@ -1880,6 +1768,8 @@ func _refresh_sound_button() -> void:
 
 
 func _on_character_changed(_id: String) -> void:
+	if shop_screen.visible:
+		wardrobe.refresh_preview()
 	var id := Game.shown_character_id()
 	var missing := Game.character_missing(id)
 	character_label.text = Game.character_name(id)
@@ -1912,11 +1802,13 @@ func _on_bank_changed(bank: int) -> void:
 		_pop(wallet_label)
 	wallet.reset_size()
 	if shop_screen.visible:
-		_refresh_shop()
+		wardrobe.refresh()
 
 
 func _on_hat_changed(_id: String) -> void:
-	_refresh_shop()
+	if shop_screen.visible:
+		wardrobe.refresh()
+		wardrobe.refresh_preview()
 
 
 func _on_seconds_changed(seconds: int) -> void:

@@ -24,7 +24,7 @@ var _shakes := 0
 
 func _ready() -> void:
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"character": "cat", "hat": "", "acc": "", "reduce_motion": true, "shake": true}, true)
+	Game.save.merge({"character": "cat", "hat": "", "face": "", "neck": "", "back": "", "reduce_motion": true, "shake": true}, true)
 	Game.reset_run()
 	Game.kill_y = -40.0
 	_floor(Vector3(0, -0.5, 0), Vector3(32, 1, 32))

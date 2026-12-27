@@ -16,7 +16,7 @@ var _toasts: Array[String] = []
 
 ## Also used by tests/z_hub_shots.gd.
 static func apply_save(state: String) -> void:
-	Game.save.merge({"character": "chick", "hat": "", "acc": "", "level": "meadow", "bank": 0, "hub_coins": 0, "goals": {}, "level_coins": {}, "hub_party": false, "levels": {}}, true)
+	Game.save.merge({"character": "chick", "hat": "", "face": "", "neck": "", "back": "", "level": "meadow", "bank": 0, "hub_coins": 0, "goals": {}, "level_coins": {}, "hub_party": false, "levels": {}}, true)
 	match state:
 		"mid":
 			Game.save.merge({"level": "forest", "bank": 148, "level_coins": {"meadow": [57, 94]}, "levels": {

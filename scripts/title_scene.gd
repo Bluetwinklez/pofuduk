@@ -496,9 +496,9 @@ func _build_clouds() -> void:
 ## Makes the animals that are missing or wear something else, and sends everybody to their place.
 func _dress(at_once: bool) -> void:
 	var chosen := Game.shown_character_id()
-	var worn := "%s/%s" % [Game.hat_id(), Game.acc_id()]
+	var worn: Dictionary = Game.worn()
 	for id in HOMES:
-		var wear := worn if id == chosen else "/"
+		var wear: Dictionary = worn if id == chosen else {}
 		var old: Node3D = animals.get(id)
 		if old and old.get_meta(&"wear") == wear:
 			continue
@@ -527,10 +527,9 @@ func _dress(at_once: bool) -> void:
 
 ## The player's animal with fewer parts: what never moves on its own is joined to the body and the
 ## head. Left are Body, Head, ArmR (it waves) and the lids: three draw calls, not nine.
-func _animal(id: String, wear: String) -> Node3D:
-	var node := PlayerModel.build(id, wear.get_slice("/", 0), wear.get_slice("/", 1))
+func _animal(id: String, wear: Dictionary) -> Node3D:
+	var node := PlayerModel.build(id, wear, "", false)
 	node.set_meta(&"wear", wear)
-	node.get_node("Silhouette").free()
 	var body: MeshInstance3D = node.get_node("Body")
 	var head: MeshInstance3D = node.get_node("Head")
 	for pair: Array in [[body, ["Tail", "FootL", "FootR", "ArmL"]], [head, ["EarL", "EarR"]]]:

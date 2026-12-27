@@ -1160,7 +1160,7 @@ func _rebuild_model(id: String) -> void:
 	if _model:
 		_spin.remove_child(_model)
 		_model.queue_free()
-	_model = PlayerModel.build(id, Game.hat_id(), Game.acc_id()) as ModelFace
+	_model = PlayerModel.build(id, Game.worn()) as ModelFace
 	_model.bake_looks()
 	_model.position.y = -HEIGHT * 0.5
 	_spin.add_child(_model)
@@ -1182,7 +1182,7 @@ func _find_limbs() -> void:
 	_hat = null
 	_blades = _model.get_node_or_null("Head/Blades") as Node3D
 	_drive.forget()
-	var worn := Game.acc_id()
+	var worn: String = Game.wear_id("back")
 	if worn == "cape" and _model.has_node("Body/Acc"):
 		_cape = Motion.Limb.new()
 		_cape.node = _model.get_node("Body/Acc")
