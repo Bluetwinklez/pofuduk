@@ -4,7 +4,7 @@ extends Node3D
 ## there. Near the player they turn, wave and say something (hub_talk.gd). No collision, no shadow.
 ##
 ## All animals of a level are one MultiMesh (one draw call), with the hat of their level; only
-## transforms move. While all of them are far from the camera they are the soft blobs of the cages.
+## transforms move. The happy face is part of a second mesh of the group, so it costs no draw call. While all of them are far from the camera they are the soft blobs of the cages.
 
 const PlayerModel := preload("res://scripts/player_model.gd")
 const Parts := preload("res://scripts/level_parts.gd")
@@ -57,8 +57,7 @@ var _folk: Array[Dictionary] = []
 ## Each {level, node, multi, size, meshes}.
 var _groups: Array[Dictionary] = []
 var _paws: MultiMesh
-var _smile: MeshInstance3D
-var _smile_animal := ""
+var _smiling := -1  ## the group of the villager greeting the player
 var _time := 0.0
 var _line_time := 0.0
 var _joined := 0.0  ## how long somebody has danced along
@@ -103,8 +102,6 @@ func _ready() -> void:
 	_paws.instance_count = _folk.size() * 2
 	_paws.visible_instance_count = 0
 	_node("Paws", _paws)
-	_smile = PlayerModel.make_lids()
-	add_child(_smile)
 	_dress()
 	bubble = BubbleScript.new()
 	bubble.name = "Bubble"
@@ -152,7 +149,7 @@ func _dress() -> void:
 		group.multi.mesh = group.meshes[1]
 
 
-## [near, far] with the hat on, made once.
+## [near, far, near and happy] with the hat on, made once.
 static func _meshes_of(animal: String, hat: String) -> Array:
 	var key := animal + "/" + hat
 	if not _meshes.has(key):
@@ -168,6 +165,9 @@ static func _meshes_of(animal: String, hat: String) -> Array:
 			var mesh := Parts.merge(pieces)
 			mesh.surface_set_material(0, body.surface_get_material(0))
 			pair.append(mesh)
+		var happy := Parts.merge([[pair[0], &"", Transform3D.IDENTITY], [PlayerModel.greeting_mesh(animal), &"", Transform3D.IDENTITY]])
+		happy.surface_set_material(0, pair[0].surface_get_material(0))
+		pair.append(happy)
 		_meshes[key] = pair
 	return _meshes[key]
 
@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 	var here := Game.player.global_position if is_instance_valid(Game.player) else Vector3.INF
 	var nearest := _nearest(here)
 	_speak(nearest, delta)
-	_smile.hide()
+	_smiling = -1
 	var waving := 0
 	var together := false
 	for i in _folk.size():
@@ -199,7 +199,7 @@ func _process(delta: float) -> void:
 		var place := _sit(one, i) if one.habit == Habit.SIT else _stand(one, i, greets, here, delta)
 		_groups[one.group].multi.set_instance_transform(one.slot, place)
 		if i == nearest and Game.is_playing():
-			_greeting_face(one.group, place)
+			_smiling = one.group
 		if joins:
 			waving = _dance_along(one, i, place, waving, delta)
 			continue
@@ -215,19 +215,6 @@ func _process(delta: float) -> void:
 	_paws.visible_instance_count = waving
 	_count_dance(together, delta)
 	_choose_meshes()
-
-
-## Only the villager greeting the player needs a face mesh.
-func _greeting_face(group_index: int, place: Transform3D) -> void:
-	var group: Dictionary = _groups[group_index]
-	var eye := get_viewport().get_camera_3d()
-	if eye and eye.global_position.distance_squared_to(to_global(place.origin)) > FAR * FAR:
-		return
-	if _smile_animal != group.animal:
-		_smile_animal = group.animal
-		_smile.mesh = PlayerModel.greeting_mesh(_smile_animal)
-	_smile.transform = place
-	_smile.show()
 
 
 ## Both paws up and swinging, or clapping before the chest. Returns the number of paws so far.
@@ -266,9 +253,10 @@ func _choose_meshes() -> void:
 			if one.group == k:
 				close = minf(close, eye.global_position.distance_to(one.pos))
 		var group := _groups[k]
-		var far: bool = close > FAR + (0.7 if group.multi.mesh == group.meshes[0] else 0.0)
-		if group.multi.mesh != group.meshes[int(far)]:
-			group.multi.mesh = group.meshes[int(far)]
+		var far: bool = close > FAR + (0.7 if group.multi.mesh != group.meshes[1] else 0.0)
+		var mesh: Mesh = group.meshes[1 if far else (2 if k == _smiling else 0)]
+		if group.multi.mesh != mesh:
+			group.multi.mesh = mesh
 
 
 func _nearest(here: Vector3) -> int:
