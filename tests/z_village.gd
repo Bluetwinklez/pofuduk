@@ -24,7 +24,9 @@ func _ready() -> void:
 	var saved := Game.save.duplicate(true)
 	Game.save.quality = 1
 	Game.save.hat = ""
-	Game.save.acc = ""
+	Game.save.face = ""
+	Game.save.neck = ""
+	Game.save.back = ""
 	Game.save.character = "chick"
 	Game.save.level = "forest"
 	Game.save.hub_coins = 0

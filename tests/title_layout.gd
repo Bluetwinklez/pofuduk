@@ -34,7 +34,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
 	Game.device_locale = "tr"
-	Game.save.merge({"quality": 1, "hat": "", "acc": "", "character": "chick", "muted": true, "level": "meadow", "language": "tr"}, true)
+	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick", "muted": true, "level": "meadow", "language": "tr"}, true)
 	Game.save.levels = {"meadow": {"best_time": 83.0, "medal": 3, "done": true, "stars": 7, "treasures": 7}}
 	Game.apply_language()
 	Game.in_hub = false
@@ -170,10 +170,17 @@ func _choosing() -> void:
 	Game.save.character = "chick"
 	Game.character_changed.emit("chick")
 	Game.save.hat = "crown"
+	Game.save.face = "glasses"
+	Game.save.neck = "bowtie"
+	Game.save.back = "cape"
 	Game.hat_changed.emit("crown")
 	await frames(50)
-	check(_picture().front().get_meta(&"wear") == "%s/" % Game.hat_id(), "the chosen animal wears the hat")
+	check(_picture().front().get_meta(&"wear") == Game.worn()
+		and _picture().front().get_meta(&"outfit") == Game.worn(), "the chosen animal wears all four pieces")
 	Game.save.hat = ""
+	Game.save.face = ""
+	Game.save.neck = ""
+	Game.save.back = ""
 	Game.hat_changed.emit("")
 	await frames()
 
@@ -184,8 +191,8 @@ func _shop() -> void:
 	var rig: Node3D = main.get_node("CameraRig")
 	check(get_viewport().get_camera_3d() == rig.camera, "shop: camera at the player")
 	check(main.get_node("Level").visible and not _picture().visible, "shop: the level is back, the picture hidden")
-	check(rig.camera.get_node_or_null("PreviewLight") != null, "shop: light on the animal")
-	check(rig.camera.is_position_in_frustum(Game.player.global_position + Vector3.UP * 0.6), "shop: the player is in view")
+	check(hud.wardrobe._world.get_camera_3d() == hud.wardrobe._camera, "shop: preview has its own camera")
+	check(hud.wardrobe._camera.is_position_in_frustum(Vector3.UP * 0.6), "shop: the animal is in view")
 	hud.close_overlay()
 	await frames()
 	check(get_viewport().get_camera_3d() == _picture().camera and not main.get_node("Level").visible, "back on the title")

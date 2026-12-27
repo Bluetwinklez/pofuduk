@@ -89,16 +89,13 @@ func _rules(name: String, old: bool) -> void:
 		Game.set_character(one.id)
 		_check(Game.character_id() == one.id and Game.character_missing(one.id) == 0, "animal " + one.id)
 	var bad: Array[String] = []
-	for entry: Dictionary in Game.HATS + Album.wear("hat"):
-		Game.set_hat(entry.id)
-		if Game.hat_id() != entry.id or not Game.owns_hat(entry.id) or Game.buy_hat(entry.id):
-			bad.append(entry.id)
-	_check(bad.is_empty(), "every hat is worn for nothing %s" % [bad])
-	for entry: Dictionary in Game.ACCS + Album.wear("acc"):
-		Game.set_acc(entry.id)
-		if Game.acc_id() != entry.id or not Game.owns_acc(entry.id) or Game.buy_acc(entry.id):
-			bad.append(entry.id)
-	_check(bad.is_empty(), "every accessory is worn for nothing %s" % [bad])
+	for slot: String in Game.WEAR_SLOTS:
+		for entry: Dictionary in Game.wear_list(slot):
+			Game.set_wear(slot, entry.id)
+			if Game.wear_id(slot) != entry.id or not Game.owns_wear(slot, entry.id) or Game.buy_wear(slot, entry.id):
+				bad.append(entry.id)
+	_check(bad.is_empty(), "every ready piece is worn for nothing %s" % [bad])
+	Game.clear_wear()
 	_check(not Game.owns_hat("nothing") and not Game.owns_acc("nothing"), "unknown things stay unknown")
 	_check(Dances.LIST.all(func(one: Dictionary) -> bool: return Dances.owned(one.id)), "every dance")
 	for level in Game.LEVELS:
@@ -127,7 +124,7 @@ func _rules(name: String, old: bool) -> void:
 	var code := Code.encode(Game.save)
 	var decoded := Code.decode(code)
 	_check(not decoded.is_empty() and decoded.character == "penguin" and decoded.hat == "crown"
-			and decoded.acc == "cape" and decoded.hats == hats and decoded.brave.has("snow"), "save code round trip")
+			and decoded.back == "cape" and decoded.hats == hats and decoded.brave.has("snow"), "save code round trip")
 	Game.save.character = "chick"
 	Game.save.hat = ""
 	_check(Code.replace(decoded) and Game.character_id() == "penguin" and Game.hat_id() == "crown", "save code taken over")
@@ -177,24 +174,20 @@ func _screens() -> void:
 	_hud.close_overlay()
 
 	_hud._open_overlay("shop")
-	for accs: bool in [false, true]:
-		_hud._show_shop_page(accs)
+	for slot: String in Game.WEAR_SLOTS:
+		_hud.wardrobe.turn_to(slot)
 		var wrong: Array[String] = []
-		for i in _hud._shop_goods().size():
-			_hud._step_hat(1)
-			var text: String = _hud.hat_action_button.text
-			if not text in ["Tak", "Çıkar", "Takılı"] or not _hud.hat_price_label.text in ["Senin", "Şu an böylesin"]:
-				wrong.append("%s: %s / %s" % [_hud.hat_name_label.text, text, _hud.hat_price_label.text])
-		_check(wrong.is_empty(), "wardrobe %s: only choose and wear %s" % ["accessories" if accs else "hats", wrong])
-		_hud._step_hat(1)
-		_hud._hat_action()
-		await _wait(0.8)
-		await _shot("wardrobe_accessories" if accs else "wardrobe_hats")
-		# The last page of the list: the album rewards.
-		while _hud._shop_goods()[_hud._hat_shown].id != ("medal" if accs else "nest"):
-			_hud._step_hat(1)
+		for cell: Button in _hud.wardrobe.cells:
+			if "\n" in cell.tooltip_text:
+				wrong.append(cell.tooltip_text)
+		_check(wrong.is_empty(), "wardrobe %s: only choose and wear %s" % [slot, wrong])
+		var id: String = Game.wear_list(slot)[-1].id
+		var last: Button = _hud.wardrobe.cell_for(id)
+		await _wait(0.2)
+		last.grab_focus()
+		last.pressed.emit()
 		await _wait(0.6)
-		await _shot("wardrobe_accessory_medal" if accs else "wardrobe_hat_nest")
+		await _shot("wardrobe_" + slot)
 	_hud.close_overlay()
 
 	_hud._open_overlay("album")

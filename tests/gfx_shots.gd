@@ -20,7 +20,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_folder)
 	args.erase("all")
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "hat": "", "acc": "", "character": "chick", "hub_coins": 0, "muted": true}, true)
+	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick", "hub_coins": 0, "muted": true}, true)
 	for entry in Game.LEVELS:
 		Game.save.levels[entry.id] = {"best_time": 90.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7}
 	for place: String in Look.PLACES:

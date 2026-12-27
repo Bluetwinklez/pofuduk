@@ -46,7 +46,7 @@ func _check(ok: bool, text: String) -> void:
 
 func _ready() -> void:
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"level": "forest", "quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "chick"}, true)
+	Game.save.merge({"level": "forest", "quality": 1, "reduce_motion": false, "hat": "", "face": "", "neck": "", "back": "", "character": "chick"}, true)
 	Game.reset_run()
 	_level = LevelScript.new()
 	add_child(_level)

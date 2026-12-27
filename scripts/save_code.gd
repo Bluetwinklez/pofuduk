@@ -12,7 +12,7 @@ const MAX_RAW := 48000
 const MAX_BANK := 10000000
 const MAX_TIME := 604800.0
 const KEYS: Array[String] = ["best_time", "best_friends", "bank", "character", "level", "levels",
-	"hat", "hats", "acc", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
+	"hat", "hats", "face", "neck", "back", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
 	"album"]
 
 
@@ -25,6 +25,9 @@ static func progress(from: Dictionary) -> Dictionary:
 	if out.levels is Dictionary and out.levels.is_empty() and _number(out.best_time, 0.001, MAX_TIME):
 		out.levels[Game.LEVELS[0].id] = {"best_time": out.best_time,
 			"best_friends": out.best_friends, "done": true, "stars": Game.STAR_FINISH}
+	var outfit: Dictionary = Game.clean_outfit(from)
+	for slot: String in Game.WEAR_SLOTS:
+		out[Game.WEAR_KEYS[slot]] = outfit[slot]
 	return out
 
 
@@ -91,11 +94,14 @@ static func _url(raw: PackedByteArray) -> String:
 	return Marshalls.raw_to_base64(raw).replace("+", "-").replace("/", "_").replace("=", "")
 
 
-## Reject rather than silently fix an import. JSON whole numbers arrive as floats.
+## Check the import before applying it. Unknown or misplaced wear ids are discarded.
 static func validate(data: Variant) -> Dictionary:
-	if not _keys(data, KEYS) or data.is_empty():
+	if not _keys(data, KEYS + ["acc"]) or data.is_empty():
 		return {}
-	var out := progress(data)
+	for key: String in ["hat", "acc", "face", "neck", "back"]:
+		if data.has(key) and not data[key] is String:
+			return {}
+	var out: Dictionary = progress(data)
 	for key: String in ["best_time", "best_friends", "bank", "hub_coins"]:
 		var high: float = MAX_TIME if key == "best_time" else (1048575.0 if key == "hub_coins" else (100.0 if key == "best_friends" else MAX_BANK))
 		if not (_number(out[key], 0.0, high) if key == "best_time" else _whole(out[key], 0, int(high))):
@@ -103,16 +109,21 @@ static func validate(data: Variant) -> Dictionary:
 		out[key] = float(out[key]) if key == "best_time" else int(out[key])
 	if not out.hub_party is bool or not _id(out.level, Game.LEVELS) or not _id(out.character, Game.CHARACTERS):
 		return {}
-	if not _owned(out.hats, Game.HATS) or not _owned(out.accs, Game.ACCS) or not _album(out.album):
+	var hats: Variant = _checked_bought(out.hats, true)
+	var accessories: Variant = _checked_bought(out.accs, false)
+	if hats == null or accessories == null or not _album(out.album):
 		return {}
-	if not out.hat is String or not out.acc is String:
-		return {}
-	# What a full album page gives is worn without ever being in the lists of bought things.
+	out.hats = hats
+	out.accs = accessories
 	var won: Array = out.album.get("won", [])
-	if out.hat != "" and not _wears("hat", out.hat, out.hats, won):
-		return {}
-	if out.acc != "" and not _wears("acc", out.acc, out.accs, won):
-		return {}
+	for slot: String in Game.WEAR_SLOTS:
+		var id: String = out[Game.WEAR_KEYS[slot]]
+		if id.is_empty() or Game.everything_open:
+			continue
+		var entry: Dictionary = Game.wear_entry(slot, id)
+		var bought: Array = out.hats if slot == "head" else out.accs
+		if id not in bought and not Album.earns(won, entry.get("kind", ""), id):
+			return {}
 	var ids: Array = Game.LEVELS.map(func(one: Dictionary) -> String: return one.id)
 	for key: String in ["levels", "brave", "level_coins", "challenges"]:
 		if not _keys(out[key], ids):
@@ -174,11 +185,23 @@ static func validate(data: Variant) -> Dictionary:
 	return out
 
 
-## What may be worn: bought or from a full album page; while everything is open, any that exists.
-static func _wears(kind: String, id: String, bought: Array, won: Array) -> bool:
-	if Game.everything_open:
-		return not (Game.hat_entry(id) if kind == "hat" else Game.acc_entry(id)).is_empty()
-	return id in bought or Album.earns(won, kind, id)
+## Bought pieces can travel even when their assets are absent in this build.
+static func _checked_bought(value: Variant, head: bool) -> Variant:
+	if not value is Array or value.size() > Game.WEAR.size():
+		return null
+	var seen: Dictionary = {}
+	var bought: Array[String] = []
+	for id: Variant in value:
+		if not id is String:
+			return null
+		var entry: Dictionary = Game.wear_catalog_entry(id)
+		if entry.is_empty() or (entry.slot == "head") != head:
+			continue
+		if seen.has(id) or entry.get("earned", false):
+			return null
+		seen[id] = true
+		bought.append(id)
+	return bought
 
 
 static func _keys(value: Variant, known: Array) -> bool:
@@ -295,6 +318,7 @@ static func _store(data: Dictionary, backup: Dictionary) -> bool:
 	var before: Dictionary = Game.save.duplicate(true)
 	for key in KEYS:
 		Game.save[key] = data[key]
+	Game.save.erase("acc")
 	Game.save.progress_backup = backup
 	if not Game._write_save():
 		Game.save = before

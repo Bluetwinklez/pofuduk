@@ -16,7 +16,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var saved := Game.save.duplicate(true)
 	Game.device_locale = "tr"
-	Game.save.merge({"quality": 1, "hat": "", "acc": "", "character": "chick", "muted": true, "level": "meadow", "language": "tr"}, true)
+	Game.save.merge({"quality": 1, "hat": "", "face": "", "neck": "", "back": "", "character": "chick", "muted": true, "level": "meadow", "language": "tr"}, true)
 	Game.save.levels = {"meadow": {"best_time": 83.0, "best_friends": 3, "medal": 2, "done": true, "stars": 3, "treasures": 7},
 			"snow": {"best_time": 0.0, "stars": 1, "treasures": 2}}
 	Game.apply_language()

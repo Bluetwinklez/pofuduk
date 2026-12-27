@@ -29,7 +29,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"hat": "", "acc": "", "reduce_motion": false}, true)
+	Game.save.merge({"hat": "", "face": "", "neck": "", "back": "", "reduce_motion": false}, true)
 	_make_stage()
 	for animal in Game.CHARACTERS:
 		await _attacks(animal.id, folder)

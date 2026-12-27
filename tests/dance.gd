@@ -33,7 +33,7 @@ func _ready() -> void:
 	Game.everything_open = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "acc": "", "character": "cat", "language": "tr", "levels": {}}, true)
+	Game.save.merge({"quality": 1, "reduce_motion": false, "hat": "", "face": "", "neck": "", "back": "", "character": "cat", "language": "tr", "levels": {}}, true)
 	Game.in_hub = false
 	Game.reset_run()
 	_block(Vector3(0, -0.5, 0), Vector3(60, 1, 60))

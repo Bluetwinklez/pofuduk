@@ -107,15 +107,15 @@ func _run() -> void:
 	await _close(main)
 	Game.set_setting("language", language)
 
-	# Hats need the animal itself.
+	# The wardrobe keeps the staged world handoff.
 	main = _open()
 	await tree.process_frame
 	var hats: Button = main._hud.shop_button
 	hats.pressed.emit()
-	_check(hats.text == "Hazırlanıyor…" and main._hud._overlay == "", "early Hats wait too")
+	_check(hats.text == "Hazırlanıyor…" and main._hud._overlay == "", "early Wardrobe waits too")
 	await _until(func() -> bool: return main._hud._overlay == "shop")
 	_check_world(main)
-	_check(main._hud._overlay == "shop" and hats.text == "Şapkalar" and main.get_node("Level").visible
+	_check(main._hud._overlay == "shop" and hats.text == "Gardırop" and main.get_node("Level").visible
 			and get_viewport().get_camera_3d() == main._rig.camera, "then the shop shows the animal")
 	await _close(main)
 

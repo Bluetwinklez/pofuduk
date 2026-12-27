@@ -27,7 +27,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var saved := Game.save.duplicate(true)
 	var done := {"best_time": 95.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7}
-	Game.save.merge({"quality": 2, "hat": "", "hats": ["cap", "straw", "flowers"], "acc": "", "accs": ["bandana"],
+	Game.save.merge({"quality": 2, "hat": "", "hats": ["cap", "straw", "flowers"], "face": "", "neck": "", "back": "", "accs": ["bandana"],
 			"character": "chick", "level": "meadow", "bank": 248, "hub_coins": 0, "muted": true}, true)
 	Game.save.levels = {"meadow": done.duplicate(), "snow": done.duplicate(), "forest": done.duplicate(), "desert": done.duplicate()}
 	# The room an iPhone keeps free at the sides, so the pictures show the buttons where they will be.
@@ -75,24 +75,27 @@ func _pictures() -> void:
 			continue
 		var level: String = LAND[i]
 		var spot: Array = SPOTS[level]
-		Game.save.merge({"character": spot[3], "hat": spot[4], "acc": spot[5]}, true)
+		Game.save.merge({"character": spot[3], "hat": spot[4]}, true)
+		for slot: String in Game.BODY_WEAR_ORDER:
+			Game.save[slot] = spot[5] if Game.wear_slot(spot[5]) == slot else ""
 		await _start(level, true)
 		await _play(spot[0], spot[1], spot[2], 24 + 31 * i, i + 1)
 		await _shot("%d_%s" % [i + 2, level])
 	if only not in [0, 6]:
 		return
-	Game.save.merge({"character": "rabbit", "hat": "flowers", "acc": ""}, true)
+	Game.save.merge({"character": "rabbit", "hat": "flowers", "face": "", "neck": "", "back": ""}, true)
 	await _start("meadow", false)
 	_hud._open_overlay("shop")
-	for i in 3:
-		_hud._step_hat(1)
+	_hud.wardrobe.cell_for("straw").grab_focus()
 	await _wait(1.0)
 	await _shot("6_shop")
 
 
 func _scout(level: String) -> void:
 	var spot: Array = SPOTS[level]
-	Game.save.merge({"character": spot[3], "hat": spot[4], "acc": spot[5]}, true)
+	Game.save.merge({"character": spot[3], "hat": spot[4]}, true)
+	for slot: String in Game.BODY_WEAR_ORDER:
+		Game.save[slot] = spot[5] if Game.wear_slot(spot[5]) == slot else ""
 	await _start(level, true)
 	var count: int = _path().size()
 	for at in range(0, count - 1, maxi(count / 16, 1)):
