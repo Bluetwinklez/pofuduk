@@ -11,6 +11,7 @@ render_mode specular_disabled;
 
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform float ground_amount = 0.0;
+uniform float detail_strength : hint_range(0.0, 1.0) = 1.0;
 uniform float wall_amount = 0.0;
 uniform float ground_size = 4.0; // metres per repeat
 uniform float wall_size = 4.0;
@@ -29,6 +30,7 @@ const vec2 WIND = vec2(0.86, 0.51);
 varying vec3 place;
 varying vec3 facing;
 varying float painted;
+varying flat float oasis_water;
 
 void vertex() {
 	if (!OUTPUT_IS_SRGB) {
@@ -61,7 +63,9 @@ void vertex() {
 		VERTEX.xz += vec2(0.10, 0.06) * gust * bend * wind_amount;
 	}
 	facing = NORMAL;
-	painted = step(0.99, COLOR.a);
+	// Classify before interpolation so blended weights on other faces cannot pick up the water.
+	oasis_water = (COLOR.a > 0.982 && COLOR.a < 0.987) ? 1.0 : 0.0;
+	painted = max(step(0.99, COLOR.a), oasis_water);
 }
 
 void fragment() {
@@ -73,6 +77,7 @@ void fragment() {
 	float ground = (texture(detail, place.xz / ground_size).r - 0.5) * ground_amount;
 	float wall = (textureLod(detail, vec2(side.x, -side.y) / wall_size, log2(max(texel, 1.0)) + 0.3).g - 0.5) * wall_amount;
 	ground *= 1.0 - leafy * 0.65 * smoothstep(-0.03, 0.03, COLOR.r - COLOR.g);
+	ground *= detail_strength;
 	// Far away the pattern would only be noise.
 	float d = mix(wall, ground, up) * painted * clamp(1.25 + VERTEX.z * 0.018, 0.25, 1.0);
 	vec3 color = COLOR.rgb * mix(under_tint, vec3(1.0), clamp(n.y * 0.5 + 0.6, 0.0, 1.0));
@@ -80,6 +85,13 @@ void fragment() {
 	color *= mix(vec3(1.0), d < 0.0 ? dark_tint : light_tint, min(abs(d) * 6.0, 1.0));
 	float patch_tone = (texture(detail, place.zx / (ground_size * 6.3)).r - 0.5) * broad * up * painted;
 	color *= vec3(1.0) + patch_tone * vec3(1.3, 0.95, 0.5);
+	if (oasis_water > 0.5 && wind_amount > 0.0) {
+		// The phase runs downward on the fall and across the top of the pond.
+		float across = dot(place.xz, vec2(0.7, 2.1));
+		float phase = mix(place.y * 8.0 + place.x * 0.9, across, up) + TIME * mix(5.4, 2.1, up);
+		float band = smoothstep(0.35, 0.95, sin(phase));
+		color = mix(color, vec3(0.79, 0.97, 1.0), band * 0.24 * wind_amount);
+	}
 	ALBEDO = color;
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION = rim_color * (color + 0.08) * edge * edge * edge * (1.0 - up);

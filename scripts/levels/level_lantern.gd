@@ -29,6 +29,8 @@ const TreasureScript := preload("res://scripts/things/treasure.gd")
 const HintScript := preload("res://scripts/things/hint.gd")
 const PlateScript := preload("res://scripts/things/crumble_plate.gd")
 const BounceScript := preload("res://scripts/things/bounce_cap.gd")
+const Motion := preload("res://scripts/motion.gd")
+const NightLightsShader := preload("res://shaders/night_lights.gdshader")
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -612,11 +614,19 @@ func _build_world() -> void:
 	var night := MeshInstance3D.new()
 	night.name = "NightLights"
 	night.mesh = Parts.merge(lights)
-	var glow := LanternParts.unshaded(Color.WHITE, true)
-	glow.disable_fog = true
+	var glow := ShaderMaterial.new()
+	glow.shader = NightLightsShader
+	_style_night_lights(glow)
+	Game.settings_changed.connect(_style_night_lights.bind(glow))
 	night.mesh.surface_set_material(0, glow)
 	night.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(night)
+
+
+func _style_night_lights(glow: ShaderMaterial) -> void:
+	var calm := Motion.reduced()
+	glow.set_shader_parameter("lantern_travel", 0.45 if calm else 0.9)
+	glow.set_shader_parameter("star_twinkle", 0.0 if calm else 0.45)
 
 
 ## Banks of mist at the bottom of the valley, deep blue: everything to stand on is brighter.
@@ -700,7 +710,15 @@ static func _open_cone(wide: float) -> CylinderMesh:
 func _far_tower(pieces: Array[Array], lights: Array[Array]) -> void:
 	var top: Vector3 = FAR_TOWER[0]
 	var size: float = FAR_TOWER[1]
+	var first_light := lights.size()
 	ForestParts.add_model(pieces, lights, "lantern_tower", Parts.at(top, Vector3.ONE * size, Vector3(0, FAR_TOWER[2], 0)))
+	if lights.size() > first_light:
+		var source: Mesh = lights[first_light][0]
+		var arrays := source.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			colors[i].a = 1.0
+		lights[first_light][0] = Parts._colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
 	var wide := 7.0 * size
 	pieces.append([LanternParts.far_shaft(wide, wide, 0.7, 12, LanternParts.EDGE_STONE), &"", Parts.at(top + Vector3.DOWN * 0.38)])
 	pieces.append([LanternParts.painted(Parts.cylinder(wide * 0.95, wide * 0.94, 0.06, 12), LanternParts.MOSS), &"", Parts.at(top)])
@@ -739,7 +757,9 @@ func _moon(lights: Array[Array]) -> void:
 		if (star - place).normalized().dot(Vector3.FORWARD) > 0.2 or Vector2(star.x - place.x, star.y - place.y).length() < 62.0 and star.z < -200.0:
 			continue
 		var size := _rng.randf_range(0.5, 1.2)
-		lights.append([_plate(size, Color(0.92, 0.94, 1.0) if i % 4 else Color(1.0, 0.88, 0.66), 4), &"", Transform3D(Basis.looking_at(out, Vector3.UP), star)])
+		var color := Color(0.92, 0.94, 1.0) if i % 4 else Color(1.0, 0.88, 0.66)
+		color.a = lerpf(0.02, 0.28, i / 89.0)
+		lights.append([_plate(size, color, 4), &"", Transform3D(Basis.looking_at(out, Vector3.UP), star)])
 
 
 ## Flat round plate that looks to +Z.
@@ -758,10 +778,17 @@ static func _plate(radius: float, color: Color, sides: int) -> ArrayMesh:
 
 
 ## Paper lantern that floats: warm, brighter below, where the flame is.
-static func _paper() -> ArrayMesh:
+static func _paper(alpha := 1.0) -> ArrayMesh:
 	var shade := Parts.cylinder(0.62, 0.42, 1.1, 6)
 	shade.cap_top = false
-	return LanternParts.shaded(shade, Color(1.0, 0.92, 0.58), Color(1.0, 0.60, 0.26))
+	var arrays := shade.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors := PackedColorArray()
+	var low := Color(1.0, 0.92, 0.58, alpha)
+	var high := Color(1.0, 0.60, 0.26, alpha)
+	for point in points:
+		colors.append(low.lerp(high, point.y / shade.height + 0.5))
+	return LanternParts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
 
 
 ## They drift over the valley, never close to the way: there only real lanterns shine.
@@ -776,7 +803,8 @@ func _sky_lanterns(lights: Array[Array]) -> void:
 			continue
 		placed += 1
 		pos.y = _rng.randf_range(-10, 34) + smoothstep(-30.0, -160.0, pos.z) * 16.0
-		lights.append([_paper(), &"", Parts.at(pos, Vector3.ONE * _rng.randf_range(0.9, 1.7), Vector3(0.1, _rng.randf() * TAU, 0.06))])
+		var alpha := lerpf(0.30, 0.69, (placed - 1) / 40.0)
+		lights.append([_paper(alpha), &"", Parts.at(pos, Vector3.ONE * _rng.randf_range(0.9, 1.7), Vector3(0.1, _rng.randf() * TAU, 0.06))])
 
 
 ## Fireflies around the player.
