@@ -33,14 +33,12 @@ const PLAY_SCRIPTS: Array[String] = ["fx", "haptics", "limb_motion", "landing_ri
 ## Single steps of about a frame or more: each starts a frame of its own.
 const HEAVY_SCRIPTS: Array[String] = ["player", "levels/level_hub", "things/boss", "perf"]
 ## Time the steps get in a frame. Small while the title is being touched, more while it is left
-## alone, most while somebody is waiting for the world. Where frames are slow anyway (a weak GPU)
-## the last two grow with them, up to the *_MOST values: a step may have to wait for the frame before
-## it to be drawn, so one step a frame would take as many frames as there are steps.
+## alone, most while somebody is waiting for the world. In a browser the first step of a frame is
+## not counted: it may wait for the frame before to be drawn, and then only one step a frame would
+## be done.
 const TOUCHED_BUDGET_MS := 8
 const IDLE_BUDGET_MS := 24
 const WAIT_BUDGET_MS := 100
-const IDLE_MOST_MS := 150
-const WAIT_MOST_MS := 250
 const WARM_MOST_FRAMES := 60
 ## For this long after an input the title counts as being touched.
 const TOUCHED_MS := 1500
@@ -69,7 +67,6 @@ var _progress := 0.0
 var _touched_ms := -TOUCHED_MS
 ## The script a thread is compiling while somebody plays, "" = none.
 var _threaded := ""
-var _frame_ms := 0
 ## False while the performance helper still draws its warm-up: the village is not entered meanwhile,
 ## or the shaders of both would be compiled in the same frame.
 var _warmed := true
@@ -253,26 +250,23 @@ func _process(_delta: float) -> void:
 	if _quiet > 0:
 		_quiet -= 1
 		return
-	var now := Time.get_ticks_msec()
-	var frame := now - _frame_ms if _frame_ms > 0 else 0
-	_frame_ms = now
 	if _load_aside():
 		return
-	var budget := TOUCHED_BUDGET_MS if now - _touched_ms < TOUCHED_MS \
-			else clampi(frame / 2, IDLE_BUDGET_MS, IDLE_MOST_MS)
+	var now := Time.get_ticks_msec()
+	var budget := TOUCHED_BUDGET_MS if now - _touched_ms < TOUCHED_MS else IDLE_BUDGET_MS
 	if _waiting.is_valid():
-		budget = clampi(frame, WAIT_BUDGET_MS, WAIT_MOST_MS)
+		budget = WAIT_BUDGET_MS
 	var began := now
 	var first := true
-	while not _steps.is_empty() and (first or Time.get_ticks_msec() - began < budget):
+	# Once what is waited for is done, nothing else is run until it has been called.
+	while not _steps.is_empty() and not (_waiting.is_valid() and _left <= 0) and (first or Time.get_ticks_msec() - began < budget):
 		if not first and _heavy(_steps[0]):
 			break
 		var heavy := _heavy(_steps[0])
 		_step()
 		if heavy:
 			break
-		# The first step of a frame may have waited for the drawing: its time does not count.
-		if first:
+		if first and OS.has_feature("web"):
 			began = Time.get_ticks_msec()
 		first = false
 	if _waiting.is_valid() and _steps.is_empty() and not _warmed:
