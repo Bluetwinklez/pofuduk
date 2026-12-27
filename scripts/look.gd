@@ -86,7 +86,7 @@ const PLACES := {
 		"haze": [-8.0, 0.008],
 	},
 	"sky": {
-		"world": {"broad": 0.15, "pale_soft": 0.42, "ground_amount": 0.13, "detail_strength": 0.35, "wall_amount": 0.48, "ground_size": 8.0, "wall_size": 5.1, "leafy": 0.0,
+		"world": {"broad": 0.0, "pale_soft": 0.42, "ground_amount": 0.25, "detail_strength": 0.90, "wall_amount": 0.48, "ground_size": 9.2, "wall_size": 5.1, "leafy": 0.0,
 			"dark_tint": Color(0.94, 0.91, 1.0), "light_tint": Color(1.0, 0.98, 0.98),
 			"under_tint": Color(0.85, 0.73, 0.93), "rim_color": Color(0.19, 0.15, 0.23)},
 		"sky": {"top_color": Color("659fe6"), "horizon_color": Color("b4bceb"),
