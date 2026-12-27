@@ -311,6 +311,11 @@ func _section(keys: Array) -> void:
 	for i in range(1, path.size()):
 		if path[i][1] == "walk":
 			parts.route.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
+		elif path[i][1] == "pad" and path[i - 1][1] == "walk":
+			var from: Vector3 = path[i - 1][0]
+			var to: Vector3 = path[i][0]
+			if absf(to.y - from.y) <= 1.2:
+				parts.sky_pad_approaches.append(PackedVector3Array([from, to]))
 	if SkyParts.SKY_NEW["land"]:
 		# Short paving runs lead back from the shelf and through the high shortcut perch.
 		parts.route.append(PackedVector3Array([TREASURES[0], Vector3(-11.3, 1.2, -16.5)]))
@@ -320,6 +325,7 @@ func _section(keys: Array) -> void:
 		var center: Vector3 = island[0]
 		parts.island(island[0], island[1], island[2])
 		parts.pave(island[0], island[1], island[2], [PADS[0][0]])
+		parts.sky_decorate_court(key, center, island[1], island[2])
 		for entry in PROPS:
 			if _on_island(entry[1], island):
 				var foot: Vector3 = entry[1]
