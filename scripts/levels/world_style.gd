@@ -3,7 +3,7 @@ extends RefCounted
 
 const V2 := {
 	"meadow": true, "snow": false, "forest": false, "desert": false,
-	"sky": false, "lantern": false, "hub": false,
+	"sky": false, "lantern": true, "hub": false,
 }
 
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
@@ -47,10 +47,11 @@ const ROWS := {
 		"crest": Vector3(0.86, 0.73, 0.1), "far_motif": &"roof",
 	},
 	"lantern": {
-		"seed": 1506, "ground": Color("2fa39a"), "ground_shade": Color("237870"), "lip": Color("a8a6e0"),
-		"rock": Color("7c73c8"), "rock_base": Color("4b3f8f"), "path": Color("e8c9ab"), "wood": Color("975258"),
+		"seed": 1506, "ground": Color("367c57"), "ground_shade": Color("235d50"), "lip": Color("3d8865"),
+		"rock": Color("8a7da4"), "rock_base": Color("47436e"), "path": Color("e8c9ab"), "wood": Color("b47a65"),
 		"accent": Color("ffd36b"), "crest_tint": Color("cf9294"), "horizon": Color("716ca9"),
-		"depth": Vector2(1.6, 4.5), "wedges": 7, "kerb_model": 1, "stone_density": 0.94,
+		"depth": Vector2(1.6, 6.8), "wedges": 5, "kerb_model": 1, "stone_density": 1.0,
+		"kerb_color": Color("b5a3c4"), "path_stone": Color("c4b5d0"),
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
 	},
 	"hub": {

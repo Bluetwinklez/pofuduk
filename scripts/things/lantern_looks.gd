@@ -5,6 +5,8 @@ extends Node3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const DesertParts := preload("res://scripts/levels/parts_desert.gd")
+const LanternParts := preload("res://scripts/levels/parts_lantern.gd")
+const Kit := preload("res://scripts/levels/land_kit.gd")
 const Calm := preload("res://scripts/motion.gd")
 const AMBER := &"amber"
 const GLOW_LIT := Color(1.0, 0.74, 0.30)
@@ -109,6 +111,8 @@ func swing(index: int) -> void:
 func _place_light(index: int, tilt: float) -> void:
 	var floating: bool = _lanterns[index][1]
 	var middle: Vector3 = _lanterns[index][0] + (Vector3.ZERO if floating else Vector3.UP * LIGHT_HEIGHT)
+	if not floating and _authored_post():
+		middle.x += 0.51
 	var size := FLOAT_SCALE if floating else 1.0
 	var hook := Vector3.UP * 0.5 * size
 	var turn := Basis(Vector3.BACK, tilt)
@@ -125,10 +129,14 @@ static func _keep(key: String, build_it: Callable) -> Mesh:
 
 
 static func solid_mesh(kind: StringName) -> Mesh:
+	if LanternParts.LANTERN_NEW["switch_pads"]:
+		return _keep("tray_%s" % kind, _amber_tray if kind == AMBER else _moon_tray)
 	return _keep("solid_%s" % kind, _amber_mesh if kind == AMBER else _moon_mesh)
 
 
 static func ghost_mesh(kind: StringName) -> Mesh:
+	if LanternParts.LANTERN_NEW["switch_pads"]:
+		return _keep("trace_%s" % kind, _amber_trace if kind == AMBER else _moon_trace)
 	return _keep("ghost_%s" % kind, _amber_ghost if kind == AMBER else _moon_ghost)
 
 
@@ -144,6 +152,64 @@ static func _glowing(pieces: Array[Array], alpha := 1.0) -> ArrayMesh:
 
 static func _bar(size: Vector3, color: Color, pos: Vector3, yaw := 0.0) -> Array:
 	return [DesertParts.painted(Parts.box(size), color), &"", Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0))]
+
+
+static func _amber_tray() -> ArrayMesh:
+	var corners := PackedVector2Array([
+		Vector2(-1.42, -1.5), Vector2(1.42, -1.5), Vector2(1.5, -1.42), Vector2(1.5, 1.42),
+		Vector2(1.42, 1.5), Vector2(-1.42, 1.5), Vector2(-1.5, 1.42), Vector2(-1.5, -1.42),
+	])
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var order := PackedInt32Array()
+	var count := corners.size()
+	var heights := PackedFloat32Array([-0.40, -0.11, 0.0])
+	var widths := PackedFloat32Array([0.95, 1.0, 0.975])
+	var tones: Array[Color] = [AMBER_SIDE, GRID, Color("ffbd5c")]
+	for row in heights.size():
+		for spot in corners:
+			points.append(Vector3(spot.x * widths[row], heights[row], spot.y * widths[row]))
+			colors.append(tones[row])
+	for i in count:
+		var next := (i + 1) % count
+		for row in 2:
+			var a := row * count + i
+			var b := row * count + next
+			order.append_array(PackedInt32Array([a, b, b + count, a, b + count, a + count]))
+	for i in range(1, count - 1):
+		var crown := count * 2
+		order.append_array(PackedInt32Array([0, i + 1, i, crown, crown + i, crown + i + 1]))
+	var tray := Kit.Facets.new()
+	tray.patch(points, colors, order)
+	return _glowing([
+		[tray.mesh(), &"", Transform3D.IDENTITY],
+		_ring(0.84, 0.68, 0.006, Color("ffe094"), 0.0, 12),
+	] as Array[Array])
+
+
+static func _amber_trace() -> ArrayMesh:
+	var pieces: Array[Array] = []
+	for side: float in [-1.0, 1.0]:
+		pieces.append(_bar(Vector3(3.0, 0.05, 0.12), GLOW_LIT, Vector3(0, -0.055, side * 1.44)))
+		pieces.append(_bar(Vector3(0.12, 0.05, 2.76), GLOW_LIT, Vector3(side * 1.44, -0.055, 0)))
+	return _glowing(pieces, 0.38)
+
+
+static func _moon_tray() -> ArrayMesh:
+	return _glowing([
+		_disc(1.70, 1.54, 0.14, DISC_RING, -0.07),
+		_disc(1.54, 1.34, 0.26, DISC_SIDE, -0.27, 18, true, false, true),
+		_ring(1.70, 1.51, 0.0, DISC_RING),
+		_disc(1.535, 1.535, 0.028, DISC, -0.013, 18, true, true, false),
+		_ring(0.91, 0.73, 0.009, CRESCENT, 0.17, 14),
+	] as Array[Array])
+
+
+static func _moon_trace() -> ArrayMesh:
+	return _glowing([
+		_ring(1.70, 1.55, -0.04, GLOW_OUT),
+		_ring(0.91, 0.68, -0.04, GLOW_OUT, 0.22, 14),
+	] as Array[Array], 0.42)
 
 
 static func _amber_mesh() -> ArrayMesh:
@@ -172,12 +238,11 @@ static func _amber_ghost() -> ArrayMesh:
 
 
 ## Flat ring or, with `bite`, a crescent: the hole is moved sideways and touches the edge.
-static func _ring(outer: float, inner: float, height: float, color: Color, bite := 0.0) -> Array:
+static func _ring(outer: float, inner: float, height: float, color: Color, bite := 0.0, sides := 18) -> Array:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var sides := 18
 	for i in sides:
 		var angle := TAU * i / sides
 		var dir := Vector3(cos(angle), 0, sin(angle))
@@ -194,10 +259,10 @@ static func _ring(outer: float, inner: float, height: float, color: Color, bite 
 
 
 ## Without a lid where something else covers it.
-static func _disc(top: float, bottom: float, high: float, color: Color, y: float, sides := 18, lids := false) -> Array:
+static func _disc(top: float, bottom: float, high: float, color: Color, y: float, sides := 18, lids := false, top_lid := true, bottom_lid := true) -> Array:
 	var shape := Parts.cylinder(top, bottom, high, sides)
-	shape.cap_top = lids
-	shape.cap_bottom = lids
+	shape.cap_top = lids and top_lid
+	shape.cap_bottom = lids and bottom_lid
 	return [DesertParts.painted(shape, color), &"", Parts.at(Vector3.UP * y)]
 
 
@@ -222,14 +287,34 @@ static func _moon_ghost() -> ArrayMesh:
 
 static func post_mesh() -> Mesh:
 	return _keep("post", func() -> Mesh:
-		var model := Parts.model("lantern_post")
-		if model:
-			return model
+		var authored: ArrayMesh = _authored_post()
+		if authored:
+			return authored
+		var old := Parts.model("lantern_post")
+		if old:
+			return old
 		return Parts.merge([[Parts.box(Vector3(0.24, 2.4, 0.24)), &"wood_dark", Parts.at(Vector3(0, 1.2, 0))]]))
+
+
+static func _authored_post() -> ArrayMesh:
+	return Parts.model("lantern_post_v2") if LanternParts.LANTERN_NEW["switch_posts"] else null
 
 
 static func light_mesh(lit: bool) -> Mesh:
 	return _keep("light_%s" % lit, func() -> Mesh:
+		var authored: ArrayMesh = Parts.model("lantern_switch_paper") if LanternParts.LANTERN_NEW["switch_paper"] else null
+		if authored:
+			var arrays: Array = authored.surface_get_arrays(0)
+			if not lit:
+				var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+				for i in colors.size():
+					var tone := smoothstep(0.40, 0.96, colors[i].r * 0.34 + colors[i].g * 0.66)
+					colors[i] = Color("273650").lerp(Color("78c5e4"), tone)
+				arrays[Mesh.ARRAY_COLOR] = colors
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, DesertParts.unshaded(Color.WHITE, true))
+			return mesh
 		var body := PAPER if lit else Color(0.26, 0.66, 0.78)
 		var band := GRID if lit else Color(0.10, 0.34, 0.56)
 		var pieces: Array[Array] = [
@@ -262,6 +347,9 @@ static func halo_mesh(lit: bool) -> Mesh:
 		paint.billboard_keep_scale = true
 		paint.disable_receive_shadows = true
 		paint.albedo_texture = soft
-		paint.albedo_color = (GLOW_LIT if lit else GLOW_OUT) * Color(1, 1, 1, 0.55 if lit else 0.35)
+		var strength := 0.55 if lit else 0.35
+		if LanternParts.LANTERN_NEW["switch_paper"]:
+			strength = 0.42 if lit else 0.25
+		paint.albedo_color = (GLOW_LIT if lit else GLOW_OUT) * Color(1, 1, 1, strength)
 		quad.material = paint
 		return quad)
