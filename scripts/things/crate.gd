@@ -4,6 +4,7 @@ extends StaticBody3D
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
 
 static var _mesh: ArrayMesh
 
@@ -26,6 +27,8 @@ func _ready() -> void:
 
 
 static func crate_mesh() -> ArrayMesh:
+	if _mesh == null and Style.NEW_LOOK["crate"]:
+		_mesh = Parts.model("crate_wa6")
 	if _mesh == null:
 		_mesh = Parts.model("crate")
 	if _mesh == null:
