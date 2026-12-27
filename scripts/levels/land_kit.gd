@@ -550,7 +550,8 @@ static func path_stones(route: PackedVector3Array, style: Dictionary) -> ArrayMe
 		var span := _xz(route[i]).distance_to(_xz(route[i - 1]))
 		lengths.append(span)
 		total += span
-	var count := floori(total * clampf(float(style.stone_density), 0.0, 1.0) / PATH_SPACING)
+	var path_spacing: float = style.get("path_spacing", PATH_SPACING)
+	var count := floori(total * clampf(float(style.stone_density), 0.0, 1.0) / path_spacing)
 	var out := Facets.new()
 	if count == 0:
 		return out.mesh()
@@ -718,11 +719,12 @@ static func far_ring(places: PackedVector3Array, style: Dictionary) -> ArrayMesh
 	var rng := _random(style, 4)
 	var haze: Color = style.horizon
 	var blue := Color("d4dff3")
+	var island_count := clampi(int(style.get("far_islands_per_depth", FAR_ISLANDS_PER_DEPTH)), 1, FAR_ISLANDS_PER_DEPTH)
 	for tier in FAR_DEPTHS.size():
 		var depth: float = FAR_DEPTHS[tier]
 		var color := haze.lerp(blue, tier * 0.29)
-		for i in FAR_ISLANDS_PER_DEPTH:
-			var angle := TAU * (i + tier * 0.31 + rng.randf_range(-0.17, 0.17)) / FAR_ISLANDS_PER_DEPTH
+		for i in island_count:
+			var angle := TAU * (i + tier * 0.31 + rng.randf_range(-0.17, 0.17)) / island_count
 			var spot := Vector3(cos(angle) * depth, rng.randf_range(-14.0, -2.0), sin(angle) * depth)
 			var size := depth * rng.randf_range(0.078, 0.124)
 			_far_island(out, spot, size, angle, color)

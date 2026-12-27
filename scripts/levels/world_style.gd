@@ -1,9 +1,15 @@
 extends RefCounted
 ## Visual switches and palettes. The village uses the existing hub id.
 
+const VILLAGE_NEW := {
+	"land": true, "paving": true, "gates": true, "rings": true,
+	"houses": true, "fountain": true, "market": true, "lamps": true,
+	"boards": true, "planting": true, "horizon": true, "cloth": true, "sweep": true,
+}
+
 const V2 := {
 	"meadow": true, "snow": false, "forest": false, "desert": false,
-	"sky": false, "lantern": false, "hub": false,
+	"sky": false, "lantern": false, "hub": VILLAGE_NEW["land"],
 }
 
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
@@ -54,10 +60,14 @@ const ROWS := {
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
 	},
 	"hub": {
-		"seed": 1507, "ground": Color("e9d9b8"), "ground_shade": Color("bfac90"), "lip": Color("fff1d6"),
-		"rock": Color("a29b9f"), "rock_base": Color("6f6e83"), "path": Color("eedcb6"), "wood": Color("8a5a3c"),
-		"accent": Color("fff1d6"), "crest_tint": Color("dac3a7"), "horizon": Color("8597b4"),
-		"depth": Vector2(1.4, 4.0), "wedges": 8, "kerb_model": 2, "stone_density": 0.9,
+		"seed": 15727, "ground": Color("83b74b"), "ground_shade": Color("709d47"), "lip": Color("86b64e"),
+		"rock": Color("b2a08e"), "rock_base": Color("97898a"), "path": Color("d5aa75"), "wood": Color("8a5a3c"),
+		"accent": Color("ed9e54"), "crest_tint": Color("98bf9e"), "horizon": Color("91afd0"),
+		"depth": Vector2(1.55, 4.5), "wedges": 5, "kerb_model": 2, "stone_density": 1.0,
+		"cliff_rock_width": Vector2(3.2, 5.2), "cliff_bulge": Vector2(0.18, 0.36),
+		"lip_width": 0.34, "lip_tongues": Vector2(0.16, 0.42),
+		"kerb_color": Color("b9a28f"), "far_islands_per_depth": 6,
+		"path_stone": Color("e4be97"), "path_slab": Vector2(0.87, 1.50), "path_relief": 0.049,
 		"crest": Vector3(0.86, 0.68, 0.38), "far_motif": &"sails",
 	},
 }
