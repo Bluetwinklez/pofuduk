@@ -33,7 +33,7 @@ const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
 const SIDE := 60.0
 ## Part of the notch and home indicator room that the margins above already cover.
-const SAFE_SIDE := SIDE - 6.0
+const SAFE_SIDE := SIDE - 7.0
 const SAFE_TOP := 4.0
 const SAFE_END := 12.0
 const PORTRAIT_SCALE := 1.6
@@ -54,6 +54,7 @@ const ACCENT := Color("ffc93c")
 const CREAM := Color("fff3b0")
 const PRESSED_SCALE := 0.92
 const HOVER_SCALE := 1.05
+const WIDE_HOVER_SCALE := 1.015
 ## Smallest text: 11 points on a 844x390 phone (the canvas there is 720 units high).
 const MIN_FONT := 21
 ## The moves on the how-to page: badges (text, colour) and what happens.
@@ -672,8 +673,9 @@ func _scale_to(control: Control, goal: float, seconds: float, spring: bool) -> v
 		return
 	if control is BaseButton:
 		control.modulate = Color.WHITE
-		if control.size.x > 400.0:
-			goal = minf(goal, 1.015)  # a wide button would grow past the safe area
+		# A wide button would grow past the safe area: there is only SIDE - SAFE_SIDE room beside it.
+		if control.size.x * (HOVER_SCALE - 1.0) * 0.5 > SIDE - SAFE_SIDE:
+			goal = minf(goal, WIDE_HOVER_SCALE)
 	control.pivot_offset = control.size * 0.5
 	var tween := Anim.tween(control)
 	tween.tween_property(control, "scale", Vector2.ONE * goal, seconds) \
