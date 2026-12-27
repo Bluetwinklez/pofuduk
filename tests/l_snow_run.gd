@@ -5,6 +5,9 @@ extends Node3D
 const LevelScript := preload("res://scripts/levels/level_snow.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
+const ISLET_WIND_DIVE_Y := 15.4
+## The dive is pressed this far from the middle of the column, on the way to the islet.
+const ISLET_WIND_DIVE_AT_M := 3.0
 ## Waypoint after which the bot frees this cage: cage index -> [waypoint, spot next to the cage].
 const CAGE_STOPS := {
 	0: [Vector3(0, 1, -16), Vector3(-4.5, 1, -20)],
@@ -192,7 +195,7 @@ func _put(pos: Vector3) -> void:
 	await _ticks(30)
 
 
-func _dive_twice(dir: Vector3) -> void:
+func _dive_once(dir: Vector3) -> void:
 	_steer(dir)
 	Input.action_press("attack")
 	await _ticks(3)
@@ -200,10 +203,6 @@ func _dive_twice(dir: Vector3) -> void:
 	for i in 90:
 		if _p.is_on_floor():
 			break
-		if i == 14:  # the second dive of the jump
-			Input.action_press("attack")
-		elif i == 17:
-			Input.action_release("attack")
 		await _ticks(1)
 	_release()
 
@@ -211,19 +210,31 @@ func _dive_twice(dir: Vector3) -> void:
 func _optional_routes() -> void:
 	# Out of the first wind over the void with a dive to the side islet, and back.
 	await _put(Vector3(-40, 10.4, -91))
+	var islet: Vector3 = LevelScript.ISLAND_TOP.islet
 	var wind: Node3D = _level.get_node("Wind1")
-	for i in 240:
-		_steer(_flat(_p.global_position, wind.global_position + Vector3(0, 0, -0.8)).limit_length(1.0))
+	var toward := _flat(wind.global_position, islet).normalized()
+	var back := wind.global_position - toward * 0.8
+	var ready_to_dive := false
+	for i in 320:
+		_steer(_flat(_p.global_position, back).limit_length(1.0))
 		if _p.is_on_floor() and _p.global_position.x > -39.3:
 			Input.action_press("jump")
-		if _p.global_position.y > 14.6:
+		if _p.global_position.y >= ISLET_WIND_DIVE_Y and _flat(_p.global_position, back).length() < 0.5:
+			ready_to_dive = true
 			break
 		await _ticks(1)
+	_check(ready_to_dive, "wind lifts to the islet takeoff: %s" % _p.global_position)
 	_release()
-	await _dive_twice(_flat(wind.global_position, LevelScript.ISLAND_TOP.islet).normalized())
-	_check(_p.is_on_floor() and _p.global_position.y > 14.7 and _p.global_position.z < -97.0, "dive out of the wind reaches the islet: %s" % _p.global_position)
+	for i in 90:
+		if _flat(wind.global_position, _p.global_position).dot(toward) >= ISLET_WIND_DIVE_AT_M:
+			break
+		_steer(_flat(_p.global_position, islet).normalized())
+		await _ticks(1)
+	await _dive_once(_flat(_p.global_position, islet).normalized())
+	_check(_p.is_on_floor() and absf(_p.global_position.y - islet.y) < 0.1 \
+			and _flat(_p.global_position, islet).length() < 3.4, "dive out of the wind reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(2), "cage 3 freed")
-	await _go(Vector3(-37.0, 14.8, -99.2), 0.4)
+	await _go(islet + _flat(islet, wind.global_position).normalized() * 2.15, 0.4)
 	_steer(_flat(_p.global_position, wind.global_position).normalized())
 	Input.action_press("jump")
 	await _ticks(20)
@@ -279,7 +290,7 @@ func _jump_and_dive(from: Vector3, to: Vector3) -> void:
 	_release()
 
 
-## Two dives over the floe instead of the ice bridge with the corner.
+## Two hops over the floe with one dive each, instead of the ice bridge with the corner.
 func _floe() -> void:
 	var floe: Vector3 = LevelScript.ISLAND_TOP.floe
 	await _put(Vector3(-6.4, 1, -22.9))

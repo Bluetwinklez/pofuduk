@@ -9,7 +9,7 @@ const REWARD := 60
 
 
 static func available(id: String) -> bool:
-	return Game._level_exists(id) and Game.level_unlocked(id) and Game.level_record(id).done
+	return Game._level_exists(id) and (Game.everything_open or (Game.level_unlocked(id) and Game.level_record(id).done))
 
 
 static func record(id: String) -> Dictionary:

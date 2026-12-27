@@ -124,7 +124,7 @@ func _effects() -> void:
 	Game.set_setting("show_clock", false)
 	Game.set_setting("show_fps", true)
 	await _rest(0.8)
-	_check(not _hud.time_label.is_visible_in_tree() and _hud.fps_label.is_visible_in_tree() and _hud.fps_label.text.ends_with("FPS"), "and the other way round: %s" % _hud.fps_label.text)
+	_check(not _hud.time_label.is_visible_in_tree() and _hud.fps_label.is_visible_in_tree() and _hud.fps_label.text.get_slice("\n", 0).ends_with(" FPS"), "and the other way round: %s" % _hud.fps_label.text)
 	_check(not _hud.fps_label.get_global_rect().intersects(_hud.pause_button.get_global_rect()), "beside the pause button")
 	Game.set_setting("show_fps", false)
 	_check(_hud._fps_timer.is_stopped(), "no counting while it is hidden")

@@ -391,28 +391,13 @@ func _put(pos: Vector3) -> void:
 	await _ticks(30)
 
 
-func _dive_twice(dir: Vector3) -> void:
-	_steer(dir)
-	Input.action_press("attack")
-	await _ticks(3)
-	Input.action_release("attack")
-	for i in 90:
-		if _p.is_on_floor():
-			break
-		if i == 14:  # the second dive of the jump
-			Input.action_press("attack")
-		elif i == 17:
-			Input.action_release("attack")
-		await _ticks(1)
-	_release()
-
-
 func _optional_routes() -> void:
 	# A dive over the void to the islet and back.
+	var islet: Vector3 = LevelScript.ISLANDS.islet[0]
 	await _put(Vector3(54, 6.8, -38))
-	_check(await _dive_to(Vector3(66, 6.8, -38)), "dive reaches the islet: %s" % _p.global_position)
+	_check(await _dive_to(islet), "dive reaches the islet: %s" % _p.global_position)
 	_check(await _free_friend(2), "cage 3 freed")
-	await _go(Vector3(64.6, 6.8, -38), 0.5)
+	await _go(islet + Vector3.LEFT * 1.85, 0.5)
 	_check(await _dive_to(Vector3(53, 6.8, -38)), "dive back to the clearing: %s" % _p.global_position)
 	await _pound_rock()
 	await _shortcut()
@@ -463,8 +448,9 @@ func _ride(wind: Node3D, place: Vector3) -> bool:
 
 ## Runs to the edge, jumps and dives near the top of the jump.
 func _dive_to(place: Vector3) -> bool:
+	var start_respawns := _respawns
 	await _jump_off(place)
-	await _ticks(14)
+	await _ticks(18)  # _jump_off already waited four ticks; dive just before the apex.
 	Input.action_release("jump")
 	Input.action_press("attack")
 	await _ticks(3)
@@ -473,13 +459,10 @@ func _dive_to(place: Vector3) -> bool:
 		if _p.is_on_floor():
 			break
 		_steer(_flat(_p.global_position, place).normalized())
-		if i == 14:
-			Input.action_press("attack")
-		elif i == 17:
-			Input.action_release("attack")
 		await _ticks(1)
 	_release()
-	return _p.is_on_floor() and absf(_p.global_position.y - place.y) < 0.3
+	return _respawns == start_respawns and _p.is_on_floor() and absf(_p.global_position.y - place.y) < 0.3 \
+			and _flat(_p.global_position, place).length() < 3.5
 
 
 ## Ground pound beside the tall cap, jump at once, grab the edge, pull up.

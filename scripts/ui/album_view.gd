@@ -127,6 +127,8 @@ func _fill() -> void:
 	_reward.text = Game.tr("Senin oldu: %s" if full else "Sayfa dolunca: %s") % Game.tr(Album.reward_name(page))
 	_reward_icon.modulate.a = 1.0 if full else 0.6
 	_reward_icon.queue_redraw()
+	# A reward that is open anyway is only named once the page is full.
+	_reward.get_parent().visible = full or not Game.everything_open
 	_fill_task()
 
 

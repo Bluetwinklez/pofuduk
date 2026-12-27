@@ -11,6 +11,8 @@ var _compass: CanvasLayer
 
 
 func _ready() -> void:
+	# The rules of buying and unlocking are checked, not the open development build.
+	Game.everything_open = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().size = Vector2i(844, 390)
 	var saved := Game.save.duplicate(true)

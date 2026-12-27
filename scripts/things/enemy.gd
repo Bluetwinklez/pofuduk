@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## Round beetle that walks between two points and turns at edges and walls.
+## Round beetle that roams round its home (the spiked kind walks a straight line) and turns at
+## edges, walls and keep-outs (things/enemy_roam.gd). It looks at a near player but never chases.
 ## Defeated by a stomp, ground pound, roll or any attack. The spiky kind cannot be stomped.
 
 const Parts := preload("res://scripts/level_parts.gd")
@@ -8,13 +9,33 @@ const Haptics := preload("res://scripts/haptics.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const CoinLoot := preload("res://scripts/things/coin_loot.gd")
 const BlobShadows := preload("res://scripts/things/blob_shadows.gd")
+const Roam := preload("res://scripts/things/enemy_roam.gd")
+const Calm := preload("res://scripts/motion.gd")
 const RADIUS := 0.55
 const HEIGHT := 0.9
 const SPEED := 1.8
+const ROAM_SPEED := 2.0
+const REST_MIN := 0.3
+const REST_MAX := 1.2
+## Tries for a new goal before the beetle falls back on an end of its old walk.
+const GOAL_TRIES := 12
+const GOAL_MIN := 1.5
+## A roaming beetle checks this far ahead, again after every PROBE_EVERY metres.
+const LOOK_AHEAD := 0.3
+const PROBE_EVERY := 0.15
+## Samples of a possible new way looked at in one tick.
+const WAY_SAMPLES := 4
+const NOTICE_RANGE := 5.0
+const FORGET_RANGE := 7.0
+const NOTICE_TIME := 0.8
+const NOTICE_HOP := 0.2
+const PLAY_HOP := 0.35
 const TURN_PAUSE := 0.5
 const GRAVITY := 25.0
 ## Beetles farther than this from the player stand still, to save time on phones.
 const ACTIVE_DISTANCE := 45.0
+
+enum State { WALK, PAUSE, NOTICE }
 
 static var _meshes := {}
 
@@ -23,7 +44,23 @@ var point_a := Vector3.ZERO
 var point_b := Vector3.ZERO
 var spiky := false
 var defeated := false
+## With position and heading (rotation.y) this is all that moves a beetle; see place().
+var state := State.WALK
+var goal := Vector3.ZERO
 
+var _has_goal := false
+var _started := false
+var _home: Array = []
+var _rng := RandomNumberGenerator.new()
+var _tries := 0
+var _way: Roam.Way
+var _probed := Vector3.INF
+var _clock := 0.0
+var _hop := 0.0
+var _hop_time := 1.0
+var _hop_height := 0.0
+var _next_hop := 5.0
+var _noticed := false
 var _target_b := true
 var _pause := 0.0
 var _walk := 0.0
@@ -37,6 +74,21 @@ func setup(a: Vector3, b: Vector3, with_spikes := false) -> void:
 	point_b = b
 	spiky = with_spikes
 	position = a + Vector3.UP * 0.05
+
+
+## Puts the beetle somewhere from outside; it chooses its next goal from there.
+func place(at: Vector3, heading: float, new_state := State.PAUSE) -> void:
+	global_position = at
+	rotation.y = heading
+	velocity = Vector3.ZERO
+	state = new_state
+	_has_goal = false
+	_started = true
+	_way = null
+	_probed = Vector3.INF
+	_tries = 0
+	_pause = TURN_PAUSE
+	reset_physics_interpolation()
 
 
 func _ready() -> void:
@@ -108,34 +160,181 @@ func _physics_process(delta: float) -> void:
 
 
 func _patrol(delta: float) -> void:
+	if not _started:
+		_start()
+	_clock += delta
+	_notice()
 	var direction := Vector3.ZERO
-	if _pause > 0.0:
-		_pause -= delta
-	else:
-		var goal := point_b if _target_b else point_a
-		var to_goal := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
-		if to_goal.length() < 0.15:
-			_turn_back()
-		else:
-			direction = to_goal.normalized()
-			if is_on_floor() and not _ground_ahead(direction):
-				_turn_back()
-				direction = Vector3.ZERO
-	var speed := SPEED * Game.danger_speed()
+	match state:
+		State.NOTICE:
+			_pause -= delta
+			_face(Game.player.global_position - global_position if is_instance_valid(Game.player) else Vector3.ZERO, delta)
+			if _pause <= 0.0:
+				state = State.WALK if _has_goal else State.PAUSE
+		State.PAUSE:
+			_pause -= delta
+			if not _has_goal and is_on_floor():
+				_pick_goal()
+			if _pause <= 0.0 and _has_goal:
+				state = State.WALK
+		State.WALK:
+			var to_goal := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
+			if not _has_goal:
+				state = State.PAUSE
+			elif to_goal.length() < 0.15:
+				if _roams():
+					_rest(_rng.randf_range(REST_MIN, REST_MAX))
+				else:
+					_turn_back()
+			else:
+				direction = to_goal.normalized()
+				if is_on_floor() and (not _roams() or _probed.distance_to(global_position) > PROBE_EVERY):
+					if _may_step(direction):
+						_probed = global_position
+					else:
+						_turn_back()
+						direction = Vector3.ZERO
+	var speed := (ROAM_SPEED if _roams() else SPEED) * Game.danger_speed()
 	velocity = Vector3(direction.x * speed, velocity.y - GRAVITY * delta, direction.z * speed)
 	move_and_slide()
 	if direction != Vector3.ZERO:
 		if is_on_wall() and get_wall_normal().dot(direction) < -0.6:
 			_turn_back()
+		_face(direction, delta)
+	_animate(delta, speed if direction != Vector3.ZERO else 0.0)
+
+
+## Late, not in setup(): the level is complete now.
+func _start() -> void:
+	_started = true
+	var index := String(name).to_int()
+	_rng.seed = 7919 * (index + 1)
+	_next_hop = _rng.randf_range(4.0, 7.0)
+	_home = Roam.home(point_a, point_b, spiky, Game.level_id(), index)
+	goal = point_b
+	_has_goal = true
+
+
+func _roams() -> bool:
+	return _home[1] > 0.0
+
+
+func _low() -> float:
+	return minf(point_a.y, point_b.y)
+
+
+func _high() -> float:
+	return maxf(point_a.y, point_b.y)
+
+
+func _face(direction: Vector3, delta: float) -> void:
+	if direction.x != 0.0 or direction.z != 0.0:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-8.0 * delta))
-		_walk += delta * 12.0
-	_look.rotation.z = sin(_walk) * 0.08
-	_look.position.y = absf(sin(_walk)) * 0.05
 
 
+func _rest(seconds: float) -> void:
+	state = State.PAUSE
+	_pause = seconds
+	_has_goal = false
+	_tries = 0
+	_way = null
+	_probed = Vector3.INF
+
+
+## A few samples a tick, so the ground probes are spread over the pause.
+func _pick_goal() -> void:
+	if not _roams():
+		goal = point_b if _target_b else point_a
+		_has_goal = true
+		return
+	if _way == null:
+		_tries += 1
+		if _tries > GOAL_TRIES:
+			# Nowhere to go by chance: an end of the old walk, as far as the ground allows.
+			_target_b = not _target_b
+			goal = point_b if _target_b else point_a
+			_has_goal = true
+			return
+		var angle := _rng.randf() * TAU
+		var far: float = _home[1] * sqrt(_rng.randf())
+		var middle: Vector3 = _home[0]
+		var want := Vector3(middle.x + cos(angle) * far, global_position.y, middle.z + sin(angle) * far)
+		_way = Roam.Way.new(Roam.keep_out(get_parent()), global_position, want)
+	if _way.look(get_world_3d().direct_space_state, Roam.keep_out(get_parent()), _low(), _high(), WAY_SAMPLES):
+		var spot := _way.spot
+		_way = null
+		if Vector2(spot.x - global_position.x, spot.z - global_position.z).length() >= GOAL_MIN:
+			goal = spot
+			_has_goal = true
+
+
+## True when the next bit of the way may be walked. The straight walk keeps its old edge rule.
+func _may_step(direction: Vector3) -> bool:
+	if not _roams():
+		return _ground_ahead(direction)
+	var space := get_world_3d().direct_space_state
+	var next := global_position + direction * LOOK_AHEAD
+	if not Roam.ground(space, next, _low(), _high()):
+		return false
+	if Roam.clear(space, next, _low(), _high()):
+		var out := Roam.keep_out(get_parent())
+		return not Roam.kept_out(out, next) or Roam.kept_out(out, global_position)
+	# Already in a tight place (put there, or an old walk beside a wall): only the edge rule.
+	return not Roam.clear(space, global_position, _low(), _high()) and _ground_ahead(direction)
+
+
+func _notice() -> void:
+	if not is_instance_valid(Game.player) or not Game.player.is_inside_tree():
+		return
+	var to := Game.player.global_position - global_position
+	var far := Vector2(to.x, to.z).length()
+	if far > FORGET_RANGE:
+		_noticed = false
+	elif far < NOTICE_RANGE and absf(to.y) < 2.5 and not _noticed:
+		_noticed = true
+		_start_hop(NOTICE_HOP, 0.3)
+		# The spiked kind is a timing hazard: it hops but does not stop.
+		if _roams():
+			state = State.NOTICE
+			_pause = NOTICE_TIME
+
+
+func _start_hop(seconds: float, height: float) -> void:
+	_hop_time = seconds
+	_hop = seconds
+	_hop_height = 0.0 if Calm.reduced() else height
+
+
+## Looks only: waddle while walking, breathing and looking round while resting, a hop now and then.
+func _animate(delta: float, speed: float) -> void:
+	_walk += delta * speed * 6.5
+	_next_hop -= delta
+	if _next_hop <= 0.0:
+		_next_hop = _rng.randf_range(4.0, 7.0)
+		_start_hop(PLAY_HOP, 0.22)
+	var moving := speed > 0.0
+	var calm := 0.4 if Calm.reduced() else 1.0
+	var blend := 1.0 - exp(-10.0 * delta)
+	var turn := sin(_clock * 3.2 + float(_rng.seed % 7)) * 0.55 * calm if state == State.PAUSE else 0.0
+	_look.rotation.y = lerpf(_look.rotation.y, turn, blend)
+	_look.rotation.z = sin(_walk) * 0.12 * calm if moving else lerpf(_look.rotation.z, 0.0, blend)
+	_look.rotation.x = lerpf(_look.rotation.x, -0.08 * calm if moving else 0.0, blend)
+	var lift := absf(sin(_walk)) * 0.07 * calm if moving else 0.0
+	var stretch := sin(_walk * 2.0) * 0.05 if moving else sin(_clock * 4.0) * 0.035
+	if _hop > 0.0:
+		_hop = maxf(_hop - delta, 0.0)
+		var up := sin(PI * (1.0 - _hop / _hop_time))
+		lift += up * _hop_height
+		stretch += up * _hop_height * 0.6
+	_look.position.y = lift
+	# Width stays: the contact spot on the ground follows it.
+	_look.scale = Vector3(1.0, 1.0 + stretch * calm, 1.0)
+
+
+## Gives the goal up: the old walk turns round, a roaming beetle chooses anew.
 func _turn_back() -> void:
 	_target_b = not _target_b
-	_pause = TURN_PAUSE
+	_rest(TURN_PAUSE)
 
 
 func _ground_ahead(direction: Vector3) -> bool:
@@ -184,6 +383,7 @@ func _defeat() -> void:
 		return
 	defeated = true
 	_touching = null
+	_look.rotation = Vector3.ZERO
 	set_deferred("collision_layer", 0)
 	Sfx.play(&"enemy")
 	Haptics.tap(&"stomp")

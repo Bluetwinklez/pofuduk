@@ -29,6 +29,8 @@ func frames(n := 3) -> void:
 
 
 func _ready() -> void:
+	# The rules of buying and unlocking are checked, not the open development build.
+	Game.everything_open = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var saved := Game.save.duplicate(true)
 	Game.device_locale = "tr"
