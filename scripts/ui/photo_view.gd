@@ -408,6 +408,9 @@ func take() -> void:
 	busy = true
 	_fingers.clear()
 	_controls.visible = false
+	var model: Node3D = Game.player.get(&"_model") if is_instance_valid(Game.player) else null
+	if is_instance_valid(model):
+		model.call(&"set_camera_wink", true)
 	# Whatever else of the HUD is still on screen, a toast above all.
 	var others: Array[Node] = []
 	for child in _hud.root.get_children():
@@ -424,6 +427,8 @@ func take() -> void:
 			await RenderingServer.frame_post_draw
 		if visible:
 			image = get_viewport().get_texture().get_image()
+	if is_instance_valid(model):
+		model.call(&"set_camera_wink", false)
 	for child in others:
 		if is_instance_valid(child):
 			child.visible = true

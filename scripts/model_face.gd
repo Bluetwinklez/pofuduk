@@ -9,8 +9,10 @@ const BLINK_TIME := 0.11
 const PAUSE_MIN := 1.8
 const PAUSE_MAX := 4.6
 
-## &"blink", &"sleepy", &"happy" and &"hurt" -> Mesh.
+## Meshes are shared by animals of the same kind and baked on first use.
 var looks := {}
+var look_names: Array[StringName]
+var make_look: Callable
 var lids: MeshInstance3D
 var mood := &""
 ## Only under the player, else null.
@@ -19,6 +21,8 @@ var moves: DancePose  ## the dances, only under the player too
 
 var _wait := 1.0
 var _left := 0.0
+var _effort := false
+var _camera_wink := false
 var _random := RandomNumberGenerator.new()
 
 
@@ -65,13 +69,32 @@ func _input(event: InputEvent) -> void:
 		idle.wake()
 
 
-## &"happy" (laughing arches), &"hurt" (> <), &"sleepy" (eyes closed) or &"" (open eyes, blinking).
+## A named look, or &"" to return to the current idle or effort face.
 ## With `seconds` the face goes back to normal by itself; 0 keeps it until the next call.
 func set_mood(new_mood: StringName, seconds := 0.0) -> void:
-	mood = new_mood if looks.has(new_mood) else &""
+	mood = new_mood if new_mood in look_names else &""
 	_left = seconds
 	_wait = _random.randf_range(PAUSE_MIN, PAUSE_MAX)
-	_show(mood)
+	_show_current()
+
+
+func set_effort(active: bool) -> void:
+	if _effort == active:
+		return
+	_effort = active
+	_show_current()
+
+
+func set_camera_wink(active: bool) -> void:
+	_camera_wink = active
+	_show_current()
+
+
+func _show_current() -> void:
+	if _camera_wink:
+		_show(&"wink")
+	else:
+		_show(&"effort" if _effort and mood != &"hurt" and mood != &"dizzy" else mood)
 
 
 func _process(delta: float) -> void:
@@ -80,6 +103,8 @@ func _process(delta: float) -> void:
 			_left -= delta
 			if _left <= 0.0:
 				set_mood(&"")
+		return
+	if _effort or _camera_wink:
 		return
 	_wait -= delta
 	if _wait > 0.0:
@@ -94,7 +119,10 @@ func _process(delta: float) -> void:
 
 
 func _show(look: StringName) -> void:
-	if lids:
-		lids.visible = looks.has(look)
-		if lids.visible:
-			lids.mesh = looks[look]
+	if not lids:
+		return
+	lids.visible = look in look_names
+	if lids.visible:
+		if not looks.has(look):
+			looks[look] = make_look.call(look)
+		lids.mesh = looks[look]

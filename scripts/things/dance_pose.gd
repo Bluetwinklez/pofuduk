@@ -78,6 +78,11 @@ func dance_tick(delta: float) -> bool:
 	var round_in := 0.8 if Calm.reduced() else 0.4
 	p[TURN] += _facing * smoothstep(0.0, round_in, time) * (1.0 - smoothstep(_seconds - round_in, _seconds, time))
 	_put(p, 0.0)
+	var winking := time >= _seconds * 0.44 and time < _seconds * 0.44 + 0.24
+	var wanted: StringName = &"wink" if winking else Dances.entry(dance).mood
+	if _mood != wanted:
+		_drop_mood()
+		_wear_mood(wanted)
 	return true
 
 

@@ -55,6 +55,7 @@ class Drive:
 
 class Limb:
 	var node: Node3D
+	var part: String
 	var at: Vector3
 	var kind: StringName  ## a key of KINDS
 	var side := 0.0  ## -1 left, 1 right

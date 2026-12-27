@@ -6,9 +6,11 @@ extends CharacterBody3D
 signal impact(power: float)
 
 const PlayerModel := preload("res://scripts/player_model.gd")
+const ModelFace := preload("res://scripts/model_face.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const Motion := preload("res://scripts/limb_motion.gd")
+const AttackPose := preload("res://scripts/things/attack_pose.gd")
 const LandingRing := preload("res://scripts/landing_ring.gd")
 
 # Ground and air movement
@@ -45,6 +47,17 @@ const ATTACK_TIME := 0.32
 const ATTACK_LUNGE := 9.0
 const ATTACK_HIT_FROM := 0.02
 const ATTACK_HIT_TO := 0.24
+const CHAIN_WINDOW := 0.45
+const ATTACK_LENGTHS := [ATTACK_TIME, 0.30, 0.42]
+const ATTACK_WINDOWS := [Vector2(ATTACK_HIT_FROM, ATTACK_HIT_TO), Vector2(0.08, 0.22), Vector2(0.26, 0.35)]
+const ATTACK_SPEEDS := [ATTACK_LUNGE, 5.0, 6.0]
+const ATTACK_PITCHES := [1.0, 1.12, 1.26]
+const SLAM_LIFT_AT := 0.04
+const SLAM_HOP_TIME := 0.28
+const SLAM_HOP_HEIGHT := 0.6
+const SLAM_GRAVITY := 8.0 * SLAM_HOP_HEIGHT / (SLAM_HOP_TIME * SLAM_HOP_TIME)
+const ATTACK_EDGE_MARGIN := 0.14
+const ATTACK_EDGE_DROP := 0.30
 const DIVE_SPEED := 12.0
 const DIVE_LIFT := 4.0
 const DIVE_BURST_TIME := 0.25
@@ -112,6 +125,22 @@ const Calm := preload("res://scripts/motion.gd")
 enum Move { NORMAL, ATTACK, DIVE, SLIDE, ROLL, POUND_HANG, POUND_FALL, POUND_LAND, HURT, LEDGE, CLIMB }
 
 var move: int = Move.NORMAL
+## Current STRIKE variation (1..3), or 0 outside Move.ATTACK.
+var attack_hit := 0
+
+var _chain_left := 0.0
+var _chain_hit := 0
+var _chain_queued := false
+var _slam_hopping := false
+var _slam_lifted := false
+var _slam_landed := false
+var _slam_floor_y := 0.0
+var _attack_floor := RayCast3D.new()
+var _hit_query := PhysicsShapeQueryParameters3D.new()
+var _coin_times := Vector4(-INF, -INF, -INF, -INF)
+var _coins_seen := 0
+var _coin_happy_until := 0.0
+var _dizzy_at := 0.0
 
 var _move_time := 0.0
 var _grounded := false
@@ -157,7 +186,7 @@ var _hit_sphere := SphereShape3D.new()
 # Visual
 var _visual: Node3D  ## squash and stretch, origin at the feet
 var _spin: Node3D  ## lean and rolling, origin at the middle of the body
-var _model: Node3D
+var _model: ModelFace
 var _rest := {}
 var _squash := 0.0  ## positive is tall and thin
 var _squash_speed := 0.0
@@ -179,6 +208,7 @@ var _blades: Node3D  ## of the propeller hat, or null
 var _blade_angle := 0.0
 var _blade_rate := BLADES_IDLE
 var _drive := Motion.Drive.new()
+var _attack_poses: Array
 var _flash := 0.0
 var _tint: StandardMaterial3D  ## the soft hurt tint of reduced motion
 var _tinted: Array[MeshInstance3D] = []
@@ -200,6 +230,13 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	platform_floor_layers = Game.WORLD
 	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY
+	_attack_floor.collision_mask = Game.WORLD
+	_attack_floor.enabled = false
+	_attack_floor.target_position = Vector3.DOWN * (0.35 + ATTACK_EDGE_DROP)
+	add_child(_attack_floor)
+	_hit_query.shape = _hit_sphere
+	_hit_query.collision_mask = Game.ENEMY | Game.HITTABLE
+	_hit_query.collide_with_areas = true
 	_build_body()
 	_build_visual()
 	_build_shadow()
@@ -211,6 +248,8 @@ func _ready() -> void:
 	Game.respawn_requested.connect(_respawn)
 	Game.state_changed.connect(_on_state_changed)
 	Game.friends_changed.connect(_on_friends_changed)
+	Game.coins_changed.connect(_on_coins_changed)
+	Game.checkpoint_reached.connect(func(_place: Transform3D) -> void: _show_mood(&"happy", 0.9))
 	Game.treasure_collected.connect(func(_index: int, _count: int) -> void: _show_mood(&"happy", 1.0))
 
 
@@ -232,6 +271,7 @@ func take_hit(from_pos: Vector3, amount := 1) -> void:
 	velocity = away * KNOCKBACK + Vector3.UP * KNOCKBACK_UP
 	_set_move(Move.HURT)
 	_leave_ground()
+	_dizzy_at = _clock + 0.6
 	_squash = -0.3
 	if not Calm.reduced():
 		_start_flash()
@@ -244,6 +284,7 @@ func bounce(strength := 11.0) -> void:
 	_leave_ground()
 	_dives = DIVES_PER_JUMP
 	_spring_up(0.9)
+	_show_mood(&"happy", 0.8)
 
 
 func launch(vel: Vector3) -> void:
@@ -253,6 +294,12 @@ func launch(vel: Vector3) -> void:
 	_glide = true
 	_dives = DIVES_PER_JUMP
 	_spring_up(1.1)
+	_show_mood(&"surprise", 0.65)
+
+
+func notice_beetle() -> void:
+	if Game.is_playing() and _model.mood in [&"", &"sleepy"]:
+		_show_mood(&"surprise", 0.55)
 
 
 func is_invulnerable() -> bool:
@@ -297,7 +344,10 @@ func _physics_process(delta: float) -> void:
 	if move == Move.LEDGE or move == Move.CLIMB:
 		_update_ledge(wish)
 	else:
+		var attacking := move == Move.ATTACK
 		_update_move(wish, delta)
+		if move == Move.ATTACK or (attacking and move == Move.NORMAL and _grounded):
+			_guard_attack_edge(delta)
 		_apply_gravity(delta)
 		_apply_body_shape()
 		if not _grounded:
@@ -305,7 +355,10 @@ func _physics_process(delta: float) -> void:
 		var fall_speed := -velocity.y
 		move_and_slide()
 		_after_move(wish, fall_speed)
+		if move == Move.ATTACK and attack_hit < 3 and not is_on_floor():
+			_clear_chain()
 
+	_update_attack_face()
 	_face_heading(delta)
 	_animate(delta)
 	_update_shadow()
@@ -317,6 +370,7 @@ func _tick_timers(delta: float) -> void:
 	_coyote = maxf(_coyote - delta, 0.0)
 	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
 	_attack_buffer = maxf(_attack_buffer - delta, 0.0)
+	_chain_left = maxf(_chain_left - delta, 0.0)
 	_roll_buffer = maxf(_roll_buffer - delta, 0.0)
 	_super_window = maxf(_super_window - delta, 0.0)
 	_roll_cooldown = maxf(_roll_cooldown - delta, 0.0)
@@ -402,7 +456,7 @@ func _update_normal(wish: Vector3, delta: float) -> void:
 		return
 	if _attack_buffer > 0.0:
 		if _grounded:
-			_start_attack(wish)
+			_start_attack(wish, _next_attack())
 		elif _dives > 0:
 			_start_dive(wish)
 	elif _roll_buffer > 0.0:
@@ -437,6 +491,9 @@ func _steer(goal: Vector3, accel: float, decel: float, delta: float, air_idle :=
 
 
 func _apply_gravity(delta: float) -> void:
+	if move == Move.ATTACK and _slam_hopping:
+		velocity.y -= SLAM_GRAVITY * delta
+		return
 	if move == Move.POUND_HANG or move == Move.POUND_FALL or (_grounded and velocity.y <= 0.0):
 		return
 	if _jump_cut and velocity.y > 0.0 and not Input.is_action_pressed("jump"):
@@ -508,6 +565,7 @@ func _wall_jump() -> void:
 
 
 func _leave_ground() -> void:
+	_clear_chain()
 	_force_air = true
 	_grounded = false
 	_coyote = 0.0
@@ -574,28 +632,116 @@ func _step_onto_edge(wish: Vector3, delta: float) -> void:
 
 # --- Attacks ---
 
-func _start_attack(wish: Vector3) -> void:
+func _next_attack() -> int:
+	return _chain_hit + 1 if _chain_left > 0.0 and _chain_hit in [1, 2] else 1
+
+
+func _clear_chain() -> void:
+	_chain_left = 0.0
+	_chain_hit = 0
+	_chain_queued = false
+
+
+func _start_attack(wish: Vector3, hit := 1) -> void:
 	_attack_buffer = 0.0
 	_aim(wish)
 	_set_move(Move.ATTACK)
-	velocity.x = _heading.x * ATTACK_LUNGE
-	velocity.z = _heading.z * ATTACK_LUNGE
+	attack_hit = hit
+	_chain_hit = hit
+	_chain_left = CHAIN_WINDOW
+	_chain_queued = false
+	_slam_lifted = false
+	_slam_landed = false
+	var speed: float = ATTACK_SPEEDS[hit - 1]
+	velocity.x = _heading.x * speed
+	velocity.z = _heading.z * speed
 	_squash = -0.1
 	_kick_squash(0.6)
-	Sfx.play(&"attack", randf_range(0.95, 1.05))
+	Sfx.play(&"attack", ATTACK_PITCHES[hit - 1])
 
 
 func _update_attack(wish: Vector3, delta: float) -> void:
-	if _move_time > 0.12:
+	var hit := attack_hit
+	var window: Vector2 = ATTACK_WINDOWS[hit - 1]
+	if _attack_buffer > 0.0 and _grounded:
+		if hit < 3 and _chain_left > 0.0:
+			_chain_queued = true
+		_attack_buffer = 0.0
+	if hit == 3 and not _slam_lifted and _grounded and _move_time >= SLAM_LIFT_AT:
+		_slam_floor_y = global_position.y
+		_leave_ground()
+		_slam_lifted = true
+		_slam_hopping = true
+		velocity.y = SLAM_GRAVITY * (SLAM_HOP_TIME + delta) * 0.5
+	if hit < 3 and _move_time > 0.12:
 		_steer(wish * RUN_SPEED * 0.4, GROUND_DECEL, GROUND_DECEL, delta)
-	if _move_time >= ATTACK_HIT_FROM and _move_time <= ATTACK_HIT_TO:
-		_strike(&"attack", _reach(0.75, 0.55), 0.8)
-	if _try_jump():
+	elif hit == 3 and _move_time > window.x:
+		_steer(Vector3.ZERO, 0.0, GROUND_DECEL, delta)
+
+	if _move_time >= window.x and _move_time <= window.y:
+		match hit:
+			1: _strike(&"attack", _reach(0.75, 0.55), 0.8)
+			2: _strike(&"attack", _reach(0.0, 0.55), 1.0)
+			3: _strike(&"attack", _reach(0.0, 0.3), 1.2)
+	if move != Move.ATTACK:
 		return
-	if _roll_buffer > 0.0 and _grounded and _move_time > ATTACK_HIT_TO:
-		_start_roll(wish)
-	elif _move_time >= ATTACK_TIME or not (_grounded or _coyote > 0.0):
+	if hit == 3 and not _slam_landed and _grounded and _move_time >= window.x:
+		_land_slam()
+
+	if hit == 1 and _try_jump():
+		return
+	if _move_time > window.y:
+		if hit > 1 and _try_jump():
+			return
+		if _roll_buffer > 0.0 and _grounded:
+			_start_roll(wish)
+			return
+		if hit > 1 and not _grounded and _attack_buffer > 0.0 and _dives > 0:
+			_start_dive(wish)
+			return
+	if _move_time >= float(ATTACK_LENGTHS[hit - 1]):
+		if _chain_queued and _grounded:
+			_start_attack(wish, hit + 1)
+		else:
+			_set_move(Move.NORMAL)
+	elif hit == 1 and not (_grounded or _coyote > 0.0):
 		_set_move(Move.NORMAL)
+
+
+func _land_slam() -> void:
+	_slam_landed = true
+	_squash = -0.24
+	_kick_squash(-0.55)
+	Sfx.play(&"pound", 1.28, -6.0)
+	Haptics.tap(&"pound")
+	if Calm.shake():
+		Game.shake.emit(0.3)
+	Fx.ring(self, global_position, 1.5)
+
+
+## Probe beyond the next step, leaving support ahead of the capsule even when braking.
+func _guard_attack_edge(delta: float) -> void:
+	if not _grounded and not _slam_hopping:
+		return
+	var flat := _flat(velocity)
+	if flat.length_squared() < 0.0001:
+		return
+	var origin := global_position
+	if _slam_hopping:
+		origin.y = _slam_floor_y
+	var step := flat * delta
+	var margin := flat.normalized() * ATTACK_EDGE_MARGIN
+	if _attack_support(origin + step + margin):
+		return
+	var share := 0.5 if _attack_support(origin + step * 0.5 + margin) else 0.0
+	velocity.x *= share
+	velocity.z *= share
+
+
+func _attack_support(point: Vector3) -> bool:
+	_attack_floor.global_position = point + Vector3.UP * 0.35
+	_attack_floor.force_raycast_update()
+	return _attack_floor.is_colliding() and _attack_floor.get_collision_normal().y >= cos(floor_max_angle)
 
 
 func _start_dive(wish: Vector3) -> void:
@@ -687,6 +833,7 @@ func _start_pound() -> void:
 func _land_pound() -> void:
 	_set_move(Move.POUND_LAND)
 	_super_window = SUPER_JUMP_WINDOW
+	_show_mood(&"dizzy", 0.5)
 	_strike(&"pound", global_position + Vector3.UP * 0.3, POUND_RADIUS)
 	_squash = -0.3
 	_kick_squash(-0.7)
@@ -712,22 +859,24 @@ func _reach(forward: float, height: float) -> Vector3:
 ## Calls hit() once per move on everything that can be hit inside the sphere.
 func _strike(kind: StringName, center: Vector3, radius: float) -> void:
 	_hit_sphere.radius = radius
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = _hit_sphere
-	query.transform = Transform3D(Basis.IDENTITY, center)
-	query.collision_mask = Game.ENEMY | Game.HITTABLE
-	query.collide_with_areas = true
-	for result in get_world_3d().direct_space_state.intersect_shape(query, 24):
+	_hit_query.transform = Transform3D(Basis.IDENTITY, center)
+	var slam := kind == &"attack" and attack_hit == 3
+	for result in get_world_3d().direct_space_state.intersect_shape(_hit_query, 24):
 		var other := result.collider as Node3D
 		if other == null or _hit_ids.has(result.collider_id) or not other.has_method(&"hit"):
 			continue
 		_hit_ids[result.collider_id] = true
 		_hit_grace = HIT_GRACE
-		if kind != &"pound":
+		if kind != &"pound" and not slam and Calm.shake():
 			Game.shake.emit(0.2)
-		if other.has_method(&"is_vulnerable") and other.is_vulnerable():
-			Fx.hit_stop(self, HURT_STOP)  # a hit on the boss that counts
+		var boss_hit: bool = other.has_method(&"is_vulnerable") and other.is_vulnerable()
+		if boss_hit and not slam:
+			Fx.hit_stop(self, HURT_STOP)
+		var alive := slam and other.get(&"defeated") == false
 		other.call(&"hit", self, kind)
+		if slam and is_instance_valid(other) and ((alive and other.get(&"defeated") == true)
+				or (boss_hit and other.has_method(&"is_fighting") and not other.is_fighting())):
+			Fx.hit_stop(self, 0.06)
 
 
 # --- After the body moved ---
@@ -735,8 +884,12 @@ func _strike(kind: StringName, center: Vector3, radius: float) -> void:
 func _after_move(wish: Vector3, fall_speed: float) -> void:
 	_wall_sliding = false
 	if is_on_floor():
+		if move == Move.ATTACK and attack_hit == 3 and _slam_hopping:
+			_slam_hopping = false
+			if _move_time >= ATTACK_WINDOWS[2].x:
+				_land_slam()
 		if not _grounded and velocity.y <= 0.1:
-			_land(fall_speed)
+			_land(0.0 if attack_hit == 3 else fall_speed)
 		return
 	if is_on_wall() and absf(get_wall_normal().y) < WALL_MAX_NORMAL_Y:
 		_wall_normal = _flat(get_wall_normal()).normalized()
@@ -853,6 +1006,11 @@ func _update_ledge(wish: Vector3) -> void:
 # --- State helpers ---
 
 func _set_move(next: int, keep_hits := false) -> void:
+	if next != Move.ATTACK:
+		attack_hit = 0
+		_slam_hopping = false
+		if next != Move.NORMAL:
+			_clear_chain()
 	move = next
 	_move_time = 0.0
 	if not keep_hits:
@@ -863,6 +1021,7 @@ func _clear_buffers() -> void:
 	_jump_buffer = 0.0
 	_attack_buffer = 0.0
 	_roll_buffer = 0.0
+	_clear_chain()
 
 
 func _respawn(xform: Transform3D) -> void:
@@ -883,6 +1042,8 @@ func _respawn(xform: Transform3D) -> void:
 	reset_physics_interpolation()
 	_update_shadow()
 	_shadow.reset_physics_interpolation()
+	_dizzy_at = 0.0
+	_show_mood(&"surprise", 0.65)
 
 
 func _on_state_changed(state: int) -> void:
@@ -900,9 +1061,33 @@ func _on_friends_changed(rescued: int, _total: int) -> void:
 	_friends = rescued
 
 
+func _on_coins_changed(count: int) -> void:
+	if count < _coins_seen:
+		_coin_times = Vector4(-INF, -INF, -INF, -INF)
+		_coin_happy_until = 0.0
+	var amount := count - _coins_seen
+	_coins_seen = count
+	if amount <= 0 or not Game.is_playing():
+		return
+	if (amount >= 5 or _clock - _coin_times[mini(amount, 4) - 1] <= 2.0) and _clock >= _coin_happy_until:
+		_coin_happy_until = _clock + 0.8
+		_show_mood(&"happy", 0.8)
+	for i in mini(amount, 4):
+		_coin_times = Vector4(_coin_times.y, _coin_times.z, _coin_times.w, _clock)
+
+
+func _update_attack_face() -> void:
+	if _dizzy_at > 0.0 and _clock >= _dizzy_at:
+		_dizzy_at = 0.0
+		_show_mood(&"dizzy", 0.5)
+	var effort := _wall_sliding or move == Move.LEDGE or move == Move.CLIMB \
+			or attack_hit == 3 or move == Move.POUND_HANG or move == Move.POUND_FALL
+	_model.set_effort(effort)
+
+
 func _show_mood(mood: StringName, seconds: float) -> void:
-	if _model and _model.has_method(&"set_mood"):
-		_model.call(&"set_mood", mood, seconds)
+	if _model:
+		_model.set_mood(mood, seconds)
 
 
 ## The low shape is used only while rolling; the change waits for the physics step because
@@ -964,7 +1149,7 @@ func _rebuild_model(id: String) -> void:
 	if _model:
 		_spin.remove_child(_model)
 		_model.queue_free()
-	_model = PlayerModel.build(id, Game.hat_id(), Game.acc_id())
+	_model = PlayerModel.build(id, Game.hat_id(), Game.acc_id()) as ModelFace
 	_model.position.y = -HEIGHT * 0.5
 	_spin.add_child(_model)
 	_rest.clear()
@@ -973,6 +1158,7 @@ func _rebuild_model(id: String) -> void:
 		if node:
 			_rest[part] = {"node": node, "at": node.position}
 	_find_limbs()
+	_attack_poses = AttackPose.POSES.get(id, AttackPose.POSES["chick"])
 	_spring_up(0.8)
 
 
@@ -1006,6 +1192,7 @@ func _find_limbs() -> void:
 			continue
 		var limb := Motion.Limb.new()
 		limb.node = node
+		limb.part = part
 		limb.at = node.position
 		limb.side = 0.0 if part == "Tail" else (-1.0 if part.ends_with("L") else 1.0)
 		limb.setup(StringName(part.left(-1) if part != "Tail" else part))
@@ -1103,6 +1290,9 @@ func _animate(delta: float) -> void:
 	_animate_body(delta, running)
 	_animate_feet(delta, speed, running)
 	_animate_limbs(delta, running)
+	_spin.rotation.y = 0.0
+	if attack_hit > 0:
+		_animate_attack_pose()
 	var calm := Calm.reduced()
 	_visual.visible = calm or _invulnerable <= 0.0 or fmod(_invulnerable, 0.16) < 0.1
 	_soft_tint(Calm.hurt_alpha(_invulnerable, INVULNERABLE_TIME) if calm else 0.0)
@@ -1160,8 +1350,6 @@ func _animate_body(delta: float, running: float) -> void:
 			center += (0.5 - 0.5 * cos(2.0 * TAU * (_cycle - _duty(running) * 0.5))) * 0.09 * running
 			if not _grounded:
 				pitch = clampf(-velocity.y * 0.015, -0.15, 0.2)
-		Move.ATTACK:
-			pitch = -0.7 * sin(clampf(_move_time / ATTACK_TIME, 0.0, 1.0) * PI)
 		Move.DIVE, Move.SLIDE:
 			pitch = -1.3
 			center = 0.45
@@ -1198,6 +1386,34 @@ func _animate_body(delta: float, running: float) -> void:
 		nod = clampf(velocity.y * 0.018, -0.3, 0.2)
 	_pose("Head", Vector3(0, sin(_clock * 2.2) * 0.012, 0),
 			Vector3(nod, _head_lead, sin(TAU * _cycle) * 0.05 * running))
+
+
+## The authored limbs use their original pivots. Ears follow the posed head.
+func _animate_attack_pose() -> void:
+	var hit := attack_hit
+	var u := clampf(_move_time / float(ATTACK_LENGTHS[hit - 1]), 0.0, 1.0)
+	var channels: Dictionary = _attack_poses[hit - 1]
+	var calm := Calm.reduced()
+	var turn_share := 0.76 if calm else 1.0
+	var turn := AttackPose.sample(channels, "Body", hit, u) * turn_share
+	if hit == 2:
+		turn.y += AttackPose.spin(u, calm)
+	_spin.rotation = turn
+	_pose("Head", Vector3.ZERO, AttackPose.sample(channels, "Head", hit, u) * turn_share)
+	_pose("FootL", AttackPose.sample(channels, "FootLAt", hit, u), AttackPose.sample(channels, "FootL", hit, u) * turn_share)
+	_pose("FootR", AttackPose.sample(channels, "FootRAt", hit, u), AttackPose.sample(channels, "FootR", hit, u) * turn_share)
+	var head: Node3D = _rest.Head.node
+	for limb in _limbs:
+		var part: String = limb.part
+		if not limb.node.visible:
+			continue
+		var basis := limb.pose()
+		if channels.has(part):
+			basis = Basis.from_euler(AttackPose.sample(channels, part, hit, u) * turn_share * maxf(limb.room, 0.45))
+		if limb.on_head:
+			limb.node.transform = head.transform * Transform3D(basis, limb.at - _rest.Head.at)
+		else:
+			limb.node.transform = Transform3D(basis, limb.at)
 
 
 ## The part of a step during which the foot stands on the ground: less when running.
@@ -1328,7 +1544,7 @@ func _soft_tint(alpha: float) -> void:
 	_tint.albedo_color = Color(1.0, 0.42, 0.42, alpha)
 	if _tinted.is_empty() and _model:
 		for node: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-			if node.material_overlay == null:
+			if node.name != &"Lids" and node.material_overlay == null:
 				node.material_overlay = _tint
 				_tinted.append(node)
 
@@ -1342,8 +1558,9 @@ func _start_flash() -> void:
 		_flash_material.albedo_color = Color(1.0, 0.62, 0.55)
 	_flash = FLASH_TIME
 	for node: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		_flash_kept[node] = node.material_override
-		node.material_override = _flash_material
+		if node.name != &"Lids":
+			_flash_kept[node] = node.material_override
+			node.material_override = _flash_material
 
 
 func _end_flash() -> void:

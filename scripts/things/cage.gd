@@ -98,6 +98,12 @@ func _burst() -> void:
 
 ## Happy hops with spins, then the friend floats off home.
 func _celebrate() -> void:
+	var smile := PlayerModel.make_lids()
+	smile.mesh = PlayerModel.greeting_mesh(_friend_id)
+	smile.visibility_range_end = FRIEND_RANGE
+	smile.visibility_range_end_margin = RANGE_MARGIN
+	smile.show()
+	_friend.add_child(smile)
 	var tween := create_tween()
 	tween.tween_interval(0.2)
 	tween.tween_callback(Sfx.play.bind(&"friend"))

@@ -542,9 +542,9 @@ func _check_touch(player: CharacterBody3D) -> void:
 
 
 ## The hit contract of CONTRACT.md.
-func hit(_from: Node3D, _kind: StringName) -> void:
+func hit(from: Node3D, kind: StringName) -> void:
 	if is_vulnerable():
-		_take_hit()
+		_take_hit(kind == &"attack" and is_instance_valid(from) and from.get(&"attack_hit") == 3)
 	elif is_fighting() and state != State.HURT:
 		_shrug()
 
@@ -558,12 +558,14 @@ func _shrug() -> void:
 		Game.toast.emit("Şimdi olmaz! Önce duvara çarpsın.")
 
 
-func _take_hit() -> void:
+func _take_hit(slam := false) -> void:
 	hits += 1
 	_set_flash(Color.WHITE, 1.0)
 	Sfx.play(&"enemy", 0.7, 3.0)
-	Haptics.tap(&"stomp")
-	Game.shake.emit(0.5)
+	if not slam:
+		Haptics.tap(&"stomp")
+		if Calm.shake():
+			Game.shake.emit(0.5)
 	Parts.puff(get_parent(), global_position + Vector3.UP * 2.0, Color(1.0, 0.92, 0.5), 16, 6.0)
 	var heart: Node3D = _hearts.get_child(HEALTH - hits)
 	_heart_tween = create_tween()
