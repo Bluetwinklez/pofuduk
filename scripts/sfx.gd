@@ -35,6 +35,9 @@ const _SOFT_JITTER := {
 	&"gate": 0.015, &"door": 0.02, &"confetti": 0.025,
 }
 
+## Longer than one mix of the audio driver.
+const QUIT_MSEC := 80
+
 var muted := false
 ## Volume multipliers 0..1 from the settings.
 var music_volume := 1.0
@@ -94,6 +97,17 @@ func _ready() -> void:
 	add_child(music_player)
 	_target_theme = &"hub"
 	_connect_game.call_deferred()  # Game is added after this autoload.
+
+
+## At quit: a sound still playing stays in the audio server and keeps its stream in use. Stop all of
+## them and give the mixing thread one turn to let go. The scene has left the tree before this autoload.
+func _exit_tree() -> void:
+	for player in _pool:
+		player.stop()
+		player.stream = null
+	music_player.stop()
+	music_player.stream = null
+	OS.delay_msec(QUIT_MSEC)
 
 
 func _process(delta: float) -> void:

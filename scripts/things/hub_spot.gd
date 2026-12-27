@@ -45,6 +45,12 @@ func _ready() -> void:
 
 ## The ring as it lies on the ground, for the merged mesh of its owner.
 static func add_ring(parts: HubParts, center: Vector3, tint: Color) -> void:
+	if HubParts.VILLAGE_NEW["rings"]:
+		# Low inlaid enamel, with a fine edge and the same activation studs.
+		parts.paint(Parts.cylinder(RADIUS + 0.20, RADIUS + 0.20, 0.025, 16), Color("fff0d0"), Parts.at(center + Vector3.UP * 0.032))
+		parts.paint(Parts.cylinder(RADIUS - 0.02, RADIUS - 0.02, 0.025, 16), tint.darkened(0.26), Parts.at(center + Vector3.UP * 0.048))
+		parts.paint(Parts.cylinder(RADIUS - 0.24, RADIUS - 0.24, 0.025, 16), tint.lerp(Color("fff0d0"), 0.36), Parts.at(center + Vector3.UP * 0.065))
+		return
 	parts.paint(Parts.cylinder(RADIUS + 0.24, RADIUS + 0.24, 0.03, RIM_SIDES), Color(1.0, 0.97, 0.90), Parts.at(center + Vector3.UP * 0.035))
 	parts.paint(Parts.cylinder(RADIUS + 0.08, RADIUS + 0.08, 0.03, RIM_SIDES), tint.darkened(0.45), Parts.at(center + Vector3.UP * 0.05))
 	parts.paint(Parts.cylinder(RADIUS - 0.20, RADIUS - 0.20, 0.03, RIM_SIDES), tint, Parts.at(center + Vector3.UP * 0.065))

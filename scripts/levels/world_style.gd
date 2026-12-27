@@ -1,9 +1,19 @@
 extends RefCounted
 ## Visual switches and palettes. The village uses the existing hub id.
 
+const VILLAGE_NEW := {
+	"land": true, "paving": true, "gates": true, "rings": true,
+	"houses": true, "fountain": true, "market": true, "lamps": true,
+	"boards": true, "planting": true, "horizon": true, "cloth": true, "sweep": true,
+}
+
 const V2 := {
 	"meadow": true, "snow": false, "forest": false, "desert": false,
-	"sky": false, "lantern": false, "hub": false,
+	"sky": true, "lantern": true, "hub": VILLAGE_NEW["land"],
+}
+
+const NEW_LOOK := {
+	"gate": true, "checkpoint": true, "crate": true, "spring": true, "goal": false,
 }
 
 ## Cliff depth is [upper tier, lower tier]. Crest radii describe the distant silhouette.
@@ -17,6 +27,7 @@ const ROWS := {
 		"lip_width": 0.37, "lip_tongues": Vector2(0.15, 0.5),
 		"path_stone": Color("a29489"), "path_slab": Vector2(0.72, 1.50), "path_relief": 0.072,
 		"crest": Vector3(0.55, 1.3, 0.75), "far_motif": &"canopy",
+		"gate_post": Color.WHITE, "gate_door": Color.WHITE,
 	},
 	"snow": {
 		"seed": 1502, "ground": Color("f4f8ff"), "ground_shade": Color("bfd3f2"), "lip": Color("fcfdff"),
@@ -24,6 +35,7 @@ const ROWS := {
 		"accent": Color("e5484d"), "crest_tint": Color("b5e9fa"), "horizon": Color("9bb8d2"),
 		"depth": Vector2(1.25, 4.6), "wedges": 6, "kerb_model": 1, "stone_density": 0.78,
 		"crest": Vector3(0.85, 0.48, 0.06), "far_motif": &"star",
+		"gate_post": Color("D5E1EF"), "gate_door": Color("B8C8D7"),
 	},
 	"forest": {
 		"seed": 1503, "ground": Color("2fa58a"), "ground_shade": Color("1e7f78"), "lip": Color("7fc89f"),
@@ -31,6 +43,7 @@ const ROWS := {
 		"accent": Color("7cf5d0"), "crest_tint": Color("b770a8"), "horizon": Color("79769f"),
 		"depth": Vector2(1.65, 5.2), "wedges": 8, "kerb_model": 0, "stone_density": 0.9,
 		"crest": Vector3(0.4, 1.4, 0.88), "far_motif": &"canopy",
+		"gate_post": Color("A695B2"), "gate_door": Color("B49A80"),
 	},
 	"desert": {
 		"seed": 1504, "ground": Color("f2c078"), "ground_shade": Color("dfab70"), "lip": Color("f8d399"),
@@ -38,26 +51,38 @@ const ROWS := {
 		"accent": Color("ffc933"), "crest_tint": Color("d6a27a"), "horizon": Color("ac8fa6"),
 		"depth": Vector2(1.9, 4.9), "wedges": 6, "kerb_model": 2, "stone_density": 0.84,
 		"crest": Vector3(1.05, 0.72, 0.43), "far_motif": &"sun",
+		"gate_post": Color("E0A47C"), "gate_door": Color("D6AB75"),
 	},
 	"sky": {
-		"seed": 1505, "ground": Color("ffffff"), "ground_shade": Color("f3d9ec"), "lip": Color("fff9f2"),
-		"rock": Color("ede3f2"), "rock_base": Color("b9a8d6"), "path": Color("f5c6c0"), "wood": Color("b58a81"),
-		"accent": Color("ffc94d"), "crest_tint": Color("ead0ba"), "horizon": Color("b1a6ca"),
-		"depth": Vector2(1.3, 3.7), "wedges": 5, "kerb_model": 0, "stone_density": 0.86,
+		"seed": 1505, "ground": Color("ab97d3"), "ground_shade": Color("9d89c6"), "lip": Color("efdcba"),
+		"rock": Color("bc9ecc"), "rock_base": Color("9677ad"), "path": Color("b49ac9"), "wood": Color("b58a81"),
+		"accent": Color("ffc94d"), "crest_tint": Color("cad9f1"), "horizon": Color("bac7e7"),
+		"depth": Vector2(1.45, 4.6), "wedges": 5, "kerb_model": 0, "stone_density": 0.92,
+		"cliff_rock_width": Vector2(2.5, 4.5), "cliff_bulge": Vector2(0.08, 0.20),
+		"kerb_color": Color("f3e0bd"),
+		"path_slab": Vector2(0.9, 1.65), "path_relief": 0.038, "path_stone": Color("d3c0e3"), "path_rim": 0.4,
 		"crest": Vector3(0.86, 0.73, 0.1), "far_motif": &"roof",
+		"gate_post": Color("E0D9EC"), "gate_door": Color("D8BFC4"),
 	},
 	"lantern": {
-		"seed": 1506, "ground": Color("2fa39a"), "ground_shade": Color("237870"), "lip": Color("a8a6e0"),
-		"rock": Color("7c73c8"), "rock_base": Color("4b3f8f"), "path": Color("e8c9ab"), "wood": Color("975258"),
+		"seed": 1506, "ground": Color("367c57"), "ground_shade": Color("235d50"), "lip": Color("3d8865"),
+		"rock": Color("8a7da4"), "rock_base": Color("47436e"), "path": Color("e8c9ab"), "wood": Color("b47a65"),
 		"accent": Color("ffd36b"), "crest_tint": Color("cf9294"), "horizon": Color("716ca9"),
-		"depth": Vector2(1.6, 4.5), "wedges": 7, "kerb_model": 1, "stone_density": 0.94,
+		"depth": Vector2(1.6, 6.8), "wedges": 5, "kerb_model": 1, "stone_density": 1.0,
+		"kerb_color": Color("b5a3c4"), "path_stone": Color("c4b5d0"),
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
+		"gate_post": Color("A6A0C5"), "gate_door": Color("BD9C87"),
 	},
 	"hub": {
-		"seed": 1507, "ground": Color("e9d9b8"), "ground_shade": Color("bfac90"), "lip": Color("fff1d6"),
-		"rock": Color("a29b9f"), "rock_base": Color("6f6e83"), "path": Color("eedcb6"), "wood": Color("8a5a3c"),
-		"accent": Color("fff1d6"), "crest_tint": Color("dac3a7"), "horizon": Color("8597b4"),
-		"depth": Vector2(1.4, 4.0), "wedges": 8, "kerb_model": 2, "stone_density": 0.9,
+		"seed": 15727, "ground": Color("83b74b"), "ground_shade": Color("709d47"), "lip": Color("86b64e"),
+		"rock": Color("b2a08e"), "rock_base": Color("97898a"), "path": Color("d5aa75"), "wood": Color("8a5a3c"),
+		"accent": Color("ed9e54"), "crest_tint": Color("98bf9e"), "horizon": Color("91afd0"),
+		"depth": Vector2(1.55, 4.5), "wedges": 5, "kerb_model": 2, "stone_density": 1.0,
+		"cliff_rock_width": Vector2(3.2, 5.2), "cliff_bulge": Vector2(0.18, 0.36),
+		"lip_width": 0.34, "lip_tongues": Vector2(0.16, 0.42),
+		"kerb_color": Color("b9a28f"), "far_islands_per_depth": 6,
+		"path_stone": Color("e4be97"), "path_slab": Vector2(0.87, 1.50), "path_relief": 0.049,
 		"crest": Vector3(0.86, 0.68, 0.38), "far_motif": &"sails",
+		"gate_post": Color.WHITE, "gate_door": Color.WHITE,
 	},
 }

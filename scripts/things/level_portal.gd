@@ -73,15 +73,24 @@ func _ready() -> void:
 		sign_scale = MIDDLE_SIGN
 	var theme := _theme()
 	var parts := HubParts.new(self, "Arch")
-	var arch := Parts.model(theme.arch)
+	var arch: ArrayMesh = Parts.model("village_gate_%s" % entry.id) if HubParts.VILLAGE_NEW["gates"] and THEMES.has(entry.id) else null
+	var village_gate := arch != null
+	if arch == null:
+		arch = Parts.model(theme.arch)
 	if arch:
 		parts._look(arch, &"", Transform3D.IDENTITY)
-	parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
+	if not village_gate:
+		parts.paint(Parts.box(Vector3(PICTURE_WIDTH + 0.2, PICTURE_HEIGHT + 0.1, 0.16)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(0, PICTURE_HEIGHT * 0.5, -0.34)))
 	var plate := Parts.model("hub_sign")
 	if plate:
 		parts._look(plate, &"", _on_sign() * Parts.at(Vector3(0, SIGN_HEIGHT, 0.1)))
 	for side: float in [-2.2, 2.2]:
-		parts.paint(Parts.box(Vector3(0.18, 0.7, 0.18)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(side, SIGN_HEIGHT - 1.0, -0.1)))
+		# The village arches are too narrow to carry the sign: its posts reach the ground, outside the
+		# arch and inside the solid at the side.
+		var reach := SIGN_HEIGHT - 0.65
+		var long := reach if village_gate else 0.7
+		var post_x := signf(side) * 2.6 if village_gate else side
+		parts.paint(Parts.box(Vector3(0.18, long, 0.18)), Color(0.60, 0.42, 0.30), Parts.at(Vector3(post_x, reach - long * 0.5, -0.1)))
 		parts.solid_box(Vector3(side * 1.05, 1.9, 0) * SIZE, Vector3(1.4, 3.8, 1.3) * SIZE)
 		parts._cast(Parts.box(Vector3(1.0, 3.4, 0.8)), Parts.at(Vector3(side * 1.05, 1.7, 0)))
 	parts.solid_box(Vector3(0, 1.9, -0.35) * SIZE, Vector3(PICTURE_WIDTH, 3.8, 0.5) * SIZE)
@@ -94,7 +103,7 @@ func _ready() -> void:
 	SpotScript.add_ring(parts, SPOT, theme.tint)
 	parts.give_shadows(shadows)
 	parts.finish()
-	_build_picture(theme)
+	_build_picture(theme, village_gate)
 	var name_label := HubParts.label(entry.name, 0.82 * SIZE * sign_scale, NAME_WIDTH * SIZE * sign_scale)
 	name_label.name = "NameLabel"
 	name_label.position = _on_sign() * Vector3(0, SIGN_HEIGHT + 0.42, 0.24) * SIZE
@@ -122,17 +131,31 @@ func _theme() -> Dictionary:
 
 
 ## The picture in the arch and the marks on the sign: one unshaded mesh.
-func _build_picture(theme: Dictionary) -> void:
+func _build_picture(theme: Dictionary, village_gate: bool) -> void:
 	var pieces: Array[Array] = []
-	var w := PICTURE_WIDTH * 0.5
-	var h := PICTURE_HEIGHT
+	var half_width := 1.66 if village_gate else PICTURE_WIDTH * 0.5
 	var z := -0.25
-	pieces.append([HubParts.face(PackedVector2Array([Vector2(-w, 0), Vector2(w, 0), Vector2(w, h), Vector2(-w, h)]),
-		PackedColorArray([theme.glow, theme.glow, theme.sky, theme.sky]), z), &"", Transform3D.IDENTITY])
-	pieces.append([HubParts.flat_disc(Vector2(0.75, 2.25), 0.42, theme.sun, z + 0.01), &"", Transform3D.IDENTITY])
-	pieces.append([_hills(1.35, 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
-	pieces.append([_hills(0.75, 0.22, 2.4, theme.near, z + 0.03), &"", Transform3D.IDENTITY])
-	if theme.prop != "":
+	var outline := PackedVector2Array([Vector2(-half_width, 0), Vector2(half_width, 0)])
+	var colors := PackedColorArray([theme.glow, theme.glow])
+	if village_gate:
+		# A slight overlap into the jambs keeps the recessed picture flush with the reveal.
+		var lower: Color = theme.glow
+		var upper: Color = theme.sky
+		for i in 9:
+			var angle := PI * i / 8.0
+			var rise := 1.31 * sin(angle)
+			outline.append(Vector2(half_width * cos(angle), 1.62 + rise))
+			colors.append(lower.lerp(upper, (1.62 + rise) / 2.93))
+	else:
+		outline.append(Vector2(half_width, PICTURE_HEIGHT))
+		outline.append(Vector2(-half_width, PICTURE_HEIGHT))
+		colors.append_array(PackedColorArray([theme.sky, theme.sky]))
+	pieces.append([HubParts.face(outline, colors, z), &"", Transform3D.IDENTITY])
+	var sun := Vector2(0.62, 2.14) if village_gate else Vector2(0.75, 2.25)
+	pieces.append([HubParts.flat_disc(sun, 0.42, theme.sun, z + 0.01), &"", Transform3D.IDENTITY])
+	pieces.append([_hills(half_width, 1.35, 0.28 if village_gate else 0.35, 0.6, theme.far, z + 0.02), &"", Transform3D.IDENTITY])
+	pieces.append([_hills(half_width, 0.75, 0.22, 2.4, theme.near, z + 0.03), &"", Transform3D.IDENTITY])
+	if theme.prop != "" and not village_gate:
 		var prop := HubParts.front(Parts.model(theme.prop))
 		if prop:
 			var flat := Vector3(1, 1, 0.05) * float(theme.size)
@@ -153,12 +176,12 @@ func _build_picture(theme: Dictionary) -> void:
 	add_child(node)
 
 
-func _hills(height: float, wave: float, start: float, color: Color, z: float) -> ArrayMesh:
-	var points := PackedVector2Array([Vector2(0, 0), Vector2(PICTURE_WIDTH * 0.5, 0)])
+func _hills(half_width: float, height: float, wave: float, start: float, color: Color, z: float) -> ArrayMesh:
+	var points := PackedVector2Array([Vector2(0, 0), Vector2(half_width, 0)])
 	for i in 13:
 		var t := 1.0 - i / 12.0
-		points.append(Vector2((t - 0.5) * PICTURE_WIDTH, height + wave * sin(start + t * 6.5)))
-	points.append(Vector2(-PICTURE_WIDTH * 0.5, 0))
+		points.append(Vector2((2.0 * t - 1.0) * half_width, height + wave * sin(start + t * 6.5)))
+	points.append(Vector2(-half_width, 0))
 	var colors := PackedColorArray()
 	colors.resize(points.size())
 	colors.fill(color)

@@ -4,6 +4,7 @@ extends Area3D
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
 
 var _egg: MeshInstance3D
 
@@ -26,7 +27,10 @@ func _ready() -> void:
 
 func _build_visual() -> void:
 	var nest := MeshInstance3D.new()
-	nest.mesh = Parts.model("nest")
+	if Style.NEW_LOOK["goal"]:
+		nest.mesh = Parts.model("nest_wa6")
+	if nest.mesh == null:
+		nest.mesh = Parts.model("nest")
 	if nest.mesh == null:
 		var ring := TorusMesh.new()
 		ring.inner_radius = 1.3
