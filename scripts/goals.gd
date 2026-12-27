@@ -9,9 +9,11 @@ extends Node
 
 signal changed
 signal completed(goal: Dictionary, coins: int)
+signal wish_changed
 
 const Challenges := preload("res://scripts/things/challenge_list.gd")
 const ACTIVE := 3
+const WISH_REWARD := 40
 ## Everything there is to choose from, in the order it is offered.
 ## task: text on the board (%d = need, %s = animal). coins: reward. need: how often.
 ## open: method that says whether the goal makes sense for a level now.
@@ -41,8 +43,10 @@ var hurt := false
 var stomps := 0
 ## Coins of the level: placed ones, in crates, from beetles and the boss. 0 = not in a level.
 var coins_there := 0
+var wish_date_source: Callable = func() -> String: return Time.get_date_string_from_system()
 
 var _hearts := 0
+var _wish_stomps := 0
 var _beetles: Array[Node] = []
 var _stats := {}
 ## Messages from the finish: the result screen covers them, so they come with the next scene.
@@ -55,6 +59,7 @@ func _ready() -> void:
 	Game.state_changed.connect(_on_state_changed)
 	Game.hearts_changed.connect(_on_hearts_changed)
 	Game.coins_changed.connect(_on_coins_changed)
+	Game.seconds_changed.connect(func(_seconds: int) -> void: daily_wish())
 	Game.level_completed.connect(_on_level_completed)
 	Game.treasure_collected.connect(func(_index: int, _count: int) -> void: _check("treasure"))
 	# A village coin is noted in the save right after it is paid.
@@ -72,6 +77,86 @@ func active() -> Array:
 ## Finished goals so far: the stamps on the board.
 func done_count() -> int:
 	return _state().done
+
+
+## The latest offered date is also the high-water mark. An older date can't replace the wish
+## or clear its paid flag. Only the local calendar date participates.
+func daily_wish(start := false) -> Dictionary:
+	var saved := clean_wish(Game.save.daily_wish)
+	if saved.is_empty() and not start:
+		return {}
+	var today: String = wish_date_source.call()
+	var previous: String = saved.get("date", "")
+	if today <= previous:
+		return saved if today == previous else {}
+	if not _valid_date(today):
+		return {}
+	var goal := _pick_wish(int(today.replace("-", "")))
+	if goal.is_empty():
+		return {}
+	saved = {"date": today, "goal": goal, "paid": false}
+	_wish_stomps = 0
+	Game.save.daily_wish = saved
+	Game._save()
+	if goal.kind == "stomps" and not _beetles.is_empty():
+		set_physics_process(true)
+	return saved.duplicate(true)
+
+
+func _pick_wish(seed: int) -> Dictionary:
+	var board: Array = active().map(func(goal: Dictionary) -> String: return goal.key)
+	var fallback: Dictionary = {}
+	for step: int in POOL.size():
+		var entry: Dictionary = POOL[(seed + step) % POOL.size()]
+		var goal := _offer(entry, {"done": seed, "seen": board})
+		if goal.is_empty():
+			goal = _offer(entry, {"done": seed, "seen": []})
+		if goal.is_empty():
+			continue
+		if goal.key not in board:
+			return goal
+		if fallback.is_empty():
+			fallback = goal
+	return fallback
+
+
+static func clean_wish(value: Variant) -> Dictionary:
+	if not value is Dictionary or not _valid_date(value.get("date")) or not value.get("paid") is bool:
+		return {}
+	var goal: Variant = value.get("goal")
+	if not goal is Dictionary:
+		return {}
+	for key: String in ["kind", "level", "animal"]:
+		if not goal.get(key) is String:
+			return {}
+	var entry := pool_entry(goal.kind)
+	if entry.is_empty() or (goal.level == "") != (entry.each == ""):
+		return {}
+	if not goal.level.is_empty() and not Game._level_exists(goal.level):
+		return {}
+	if (goal.animal != "") != (entry.each == "animal"):
+		return {}
+	if not goal.animal.is_empty() and Game.character_name(goal.animal).is_empty():
+		return {}
+	return {"date": value.date, "paid": value.paid, "goal": {
+		"key": ":".join([goal.kind, goal.level, goal.animal]), "kind": goal.kind,
+		"level": goal.level, "animal": goal.animal, "progress": clampi(_int(goal.get("progress")), 0, 10000),
+		"start": clampi(_int(goal.get("start")), 0, VILLAGE_COINS - 1) if goal.kind == "village" else 0,
+	}}
+
+
+static func _valid_date(date: Variant) -> bool:
+	if not date is String or date.length() != 10 or date[4] != "-" or date[7] != "-":
+		return false
+	var year: int = date.substr(0, 4).to_int()
+	var month: int = date.substr(5, 2).to_int()
+	var day: int = date.substr(8, 2).to_int()
+	if year < 1 or month < 1 or month > 12 or day < 1 or date != "%04d-%02d-%02d" % [year, month, day]:
+		return false
+	var days: Array[int] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	if month == 2 and year % 4 == 0 and (year % 100 != 0 or year % 400 == 0):
+		return day <= 29
+	return day <= days[month - 1]
 
 
 static func pool_entry(kind: String) -> Dictionary:
@@ -229,6 +314,7 @@ func _on_state_changed(state: int) -> void:
 ## Another progress was put in place: nothing of the old one is told any more.
 func forget_messages() -> void:
 	_late.clear()
+	_wish_stomps = 0
 
 
 func _tell_late() -> void:
@@ -247,6 +333,7 @@ func _start_run() -> void:
 	_leave_run()
 	hurt = false
 	stomps = 0
+	_wish_stomps = 0
 	_hearts = Game.max_hearts
 	if not is_instance_valid(Game.player) or Game.player.get_parent() == null:
 		return
@@ -268,7 +355,10 @@ func _start_run() -> void:
 			boss:
 				coins_there += boss.REWARD_COINS
 	Game.note_level_coins(Game.coins, coins_there)
-	set_physics_process(_active_of("stomp").size() > 0)
+	var wish := daily_wish()
+	var goal: Dictionary = wish.get("goal", {})
+	var wish_stomps: bool = not wish.get("paid", false) and goal.get("kind") == "stomps" and goal.level == Game.level_id()
+	set_physics_process(_active_of("stomp").size() > 0 or wish_stomps)
 
 
 func _on_hearts_changed(hearts: int, _most: int) -> void:
@@ -324,6 +414,7 @@ func _note_progress(kind: String, count: int) -> void:
 
 
 func _check(event: String) -> void:
+	_check_wish(event)
 	if event == "village" and _active_of(event).size() > 0:
 		_note_progress("village", _village_coins() - int(_active_of(event)[0].start))
 		changed.emit()
@@ -331,6 +422,33 @@ func _check(event: String) -> void:
 	for goal: Dictionary in _active_of(event):
 		if call(pool_entry(goal.kind).done, goal):
 			_complete(goal)
+
+
+func _check_wish(event: String) -> void:
+	if Game.brave or Game.state == Game.State.TITLE:
+		return
+	var wish := daily_wish()
+	if wish.is_empty() or wish.paid:
+		return
+	var goal: Dictionary = wish.goal
+	var entry := pool_entry(goal.kind)
+	if entry.on != event or goal.level != ("" if Game.in_hub else Game.level_id()):
+		return
+	if event == "stomp":
+		_wish_stomps += 1
+	var reached: bool = _wish_stomps >= _need(goal) if event == "stomp" else call(entry.done, goal)
+	if reached:
+		wish.paid = true
+		Game.save.daily_wish = wish
+		Game.reward_coins(WISH_REWARD)
+		wish_changed.emit()
+	elif goal.kind in ["stomps", "village"]:
+		var progress: int = _wish_stomps if goal.kind == "stomps" else _village_coins() - int(goal.start)
+		if progress > int(goal.progress):
+			goal.progress = progress
+			Game.save.daily_wish = wish
+			Game._save()
+			wish_changed.emit()
 
 
 func _complete(goal: Dictionary) -> void:

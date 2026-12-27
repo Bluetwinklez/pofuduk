@@ -6,6 +6,7 @@ extends RefCounted
 const Challenges := preload("res://scripts/things/challenge_list.gd")
 const Goals := preload("res://scripts/goals.gd")
 const Album := preload("res://scripts/album.gd")
+const Extras := preload("res://scripts/extras.gd")
 const VERSION := "PF1"
 const MAX_CODE := 24000
 const MAX_RAW := 48000
@@ -13,7 +14,7 @@ const MAX_BANK := 10000000
 const MAX_TIME := 604800.0
 const KEYS: Array[String] = ["best_time", "best_friends", "bank", "character", "level", "levels",
 	"hat", "hats", "face", "neck", "back", "accs", "hub_coins", "goals", "level_coins", "hub_party", "challenges", "brave",
-	"album"]
+	"album", "outfit_presets", "daily_wish", "trail", "village_treats"]
 
 
 ## Missing fields of older saves keep their defaults; the first single-level record migrates too.
@@ -28,6 +29,10 @@ static func progress(from: Dictionary) -> Dictionary:
 	var outfit: Dictionary = Game.clean_outfit(from)
 	for slot: String in Game.WEAR_SLOTS:
 		out[Game.WEAR_KEYS[slot]] = outfit[slot]
+	out.outfit_presets = Extras.presets(out.outfit_presets)
+	out.daily_wish = Goals.clean_wish(out.daily_wish)
+	out.trail = out.trail if out.trail is String and Extras.TRAILS.has(out.trail) else ""
+	out.village_treats = Extras.treat_states(out.village_treats)
 	return out
 
 
@@ -101,6 +106,14 @@ static func validate(data: Variant) -> Dictionary:
 	for key: String in ["hat", "acc", "face", "neck", "back"]:
 		if data.has(key) and not data[key] is String:
 			return {}
+	if data.has("outfit_presets") and (not data.outfit_presets is Array or data.outfit_presets.size() > Extras.PRESET_COUNT):
+		return {}
+	if data.has("trail") and (not data.trail is String or not Extras.TRAILS.has(data.trail)):
+		return {}
+	if data.has("village_treats") and (not _keys(data.village_treats, Extras.TREATS.keys()) or Extras.treat_states(data.village_treats) != data.village_treats):
+		return {}
+	if data.has("daily_wish") and (not data.daily_wish is Dictionary or (not data.daily_wish.is_empty() and Goals.clean_wish(data.daily_wish).is_empty())):
+		return {}
 	var out: Dictionary = progress(data)
 	for key: String in ["best_time", "best_friends", "bank", "hub_coins"]:
 		var high: float = MAX_TIME if key == "best_time" else (1048575.0 if key == "hub_coins" else (100.0 if key == "best_friends" else MAX_BANK))
@@ -318,6 +331,13 @@ static func _store(data: Dictionary, backup: Dictionary) -> bool:
 	var before: Dictionary = Game.save.duplicate(true)
 	for key in KEYS:
 		Game.save[key] = data[key]
+	# A code or progress backup from earlier today must not reopen a paid wish.
+	var local := Goals.clean_wish(before.daily_wish)
+	var imported: Dictionary = data.daily_wish
+	var local_date: String = local.get("date", "")
+	var imported_date: String = imported.get("date", "")
+	if local_date > imported_date or (local_date == imported_date and (local.get("paid", false) or not imported.get("paid", false))):
+		Game.save.daily_wish = local
 	Game.save.erase("acc")
 	Game.save.progress_backup = backup
 	if not Game._write_save():

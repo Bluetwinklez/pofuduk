@@ -19,6 +19,7 @@ const CoinsScript := preload("res://scripts/things/village_coins.gd")
 const Decor := preload("res://scripts/things/hub_decor.gd")
 const GoalsScript := preload("res://scripts/things/hub_goals.gd")
 const FireworksScript := preload("res://scripts/things/hub_fireworks.gd")
+const TreatsScript := preload("res://scripts/things/village_treats.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Motion := preload("res://scripts/motion.gd")
 
@@ -567,6 +568,10 @@ func _build_middle_end() -> void:
 	_middle = null
 	var mill := around(MILL.x, MILL.y)
 	_finish(parts)
+	var treats := TreatsScript.new()
+	treats.name = "VillageTreats"
+	treats.plaza = get_node("Middle/Looks") as MeshInstance3D
+	add_child(treats)
 	var water: MeshInstance3D = Decor.fountain_water()
 	add_child(water)
 	_water_material = water.material_override as ShaderMaterial

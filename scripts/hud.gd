@@ -1771,6 +1771,7 @@ func _refresh_sound_button() -> void:
 
 func _on_character_changed(_id: String) -> void:
 	if shop_screen.visible:
+		wardrobe.refresh()
 		wardrobe.refresh_preview()
 	var id := Game.shown_character_id()
 	var missing := Game.character_missing(id)

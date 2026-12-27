@@ -12,6 +12,8 @@ const Haptics := preload("res://scripts/haptics.gd")
 const Motion := preload("res://scripts/limb_motion.gd")
 const AttackPose := preload("res://scripts/things/attack_pose.gd")
 const LandingRing := preload("res://scripts/landing_ring.gd")
+const WearTrail := preload("res://scripts/things/wear_trail.gd")
+var _wear_trail: WearTrail
 
 # Ground and air movement
 const RUN_SPEED := 7.0
@@ -241,6 +243,10 @@ func _ready() -> void:
 	_build_visual()
 	_build_shadow()
 	_build_dust()
+	_wear_trail = WearTrail.new()
+	_wear_trail.top_level = true
+	add_child(_wear_trail)
+	_wear_trail.global_transform = Transform3D.IDENTITY
 	add_child(LandingRing.new())
 	_rebuild_model(Game.character_id())
 	Game.character_changed.connect(_rebuild_model)
@@ -362,6 +368,10 @@ func _physics_process(delta: float) -> void:
 	_face_heading(delta)
 	_animate(delta)
 	_update_shadow()
+	if Game.is_playing():
+		var moving: bool = _flat(velocity).length_squared() > 4.0 or not is_on_floor()
+		_wear_trail.sample(delta, global_position + Vector3.UP * 0.22 - _heading * 0.22,
+			moving and move != Move.LEDGE and move != Move.CLIMB)
 	if global_position.y < Game.kill_y:
 		Game.fall_out()
 
@@ -1036,6 +1046,7 @@ func _clear_buffers() -> void:
 
 
 func _respawn(xform: Transform3D) -> void:
+	_wear_trail.clear()
 	_heading = -_flat(xform.basis.z).normalized()
 	if _heading == Vector3.ZERO:
 		_heading = Vector3.FORWARD
@@ -1058,6 +1069,7 @@ func _respawn(xform: Transform3D) -> void:
 
 
 func _on_state_changed(state: int) -> void:
+	_wear_trail.clear()
 	if state == Game.State.WON:
 		_set_move(Move.NORMAL)
 		_show_mood(&"happy", 1.0)
