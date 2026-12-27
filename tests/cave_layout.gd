@@ -20,7 +20,7 @@ func _ready() -> void:
 	Game.save.levels.lantern = {"done": true, "best_time": 110.0, "medal": 2, "stars": 5, "treasures": 3}
 	Game._save()
 	Game._load()
-	_check(Game.LEVELS.size() == 7 and Game.max_stars() == 21 and Game.max_treasures() == 21, "7 levels, 21 stars, 21 treasures")
+	_check(Game.LEVELS.size() == 8 and Game.max_stars() == 24 and Game.max_treasures() == 24, "8 levels, 24 stars, 24 treasures")
 	_check(Game.level_record("lantern").stars == 5 and Game.level_record("cave").stars == 0 and not Game.level_record("cave").done,
 		"old save keeps its progress and cave starts new")
 	Game.save.level = "lantern"

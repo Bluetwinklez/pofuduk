@@ -34,17 +34,17 @@ const FOUNTAIN_SPLASH_INTERVAL: float = 0.37
 const FOUNTAIN_SPLASH_REACH: float = 12.0
 const DISTANCE_DETAIL: float = 17.0
 const DETAIL_HYSTERESIS: float = 1.0
-const GATE_REACH := 15.0
+const GATE_REACH := 16.6
 ## Angle between two gates, and the widest arc all of them may take. All gates stand on the north
 ## side: the arrival, its camera and the way to the islet need the south.
 const GATE_STEP := 30.0
-const GATE_ARC := 150.0
+const GATE_ARC := 159.0
 ## Houses: angle, distance.
 const HOUSES: Array[Vector2] = [Vector2(131, 14.6), Vector2(157, 14.8), Vector2(202, 14.8), Vector2(229, 14.6)]
 ## Far enough round and out that neither stands before the outer gates, from the arrival or from the
 ## ring of the gate, and still in the picture of the arrival.
 const STALL := Vector2(102, 13.4)
-const TENT := Vector2(-102, 13.4)
+const TENT := Vector2(-106, 13.4)
 ## Distance from the stall and the tent to their rings.
 const STALL_RING := 3.0
 ## Their name plates turn a little from the square toward the arrival.
@@ -55,9 +55,9 @@ const MILL := Vector2(0, 16.8)
 const BOARD := Vector3(-4.75, 0, 5.2)
 const BOARD_SIZE := 0.64
 const ISLET := Vector3(0, 0.4, 24.2)
-const TREES: Array[Vector2] = [Vector2(57, 17.7), Vector2(-57, 17.7), Vector2(46, 17.6), Vector2(-46, 17.7), Vector2(84, 17.4), Vector2(-84, 17.5),
+const TREES: Array[Vector2] = [Vector2(57, 17.7), Vector2(-57, 17.7), Vector2(23, 18.1), Vector2(-23, 18.1), Vector2(91, 17.4), Vector2(-91, 17.5),
 	Vector2(112, 17.6), Vector2(-111, 17.6), Vector2(140, 17.7), Vector2(-140, 17.6), Vector2(168, 17.2), Vector2(-168, 17.4)]
-const LAMPS: Array[Vector2] = [Vector2(28, 15.6), Vector2(-28, 15.6), Vector2(56, 15.2), Vector2(-56, 15.2), Vector2(120, 12.2), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
+const LAMPS: Array[Vector2] = [Vector2(23, 13.7), Vector2(-23, 13.7), Vector2(45.4, 17.2), Vector2(-45.4, 17.2), Vector2(120, 12.2), Vector2(-114, 11.0), Vector2(141, 11.2), Vector2(-141, 11.2)]
 const POLES: Array[Vector2] = [Vector2(45, 15.4), Vector2(86, 15.6), Vector2(117, 16.6), Vector2(147, 12.2), Vector2(171, 14.6), Vector2(-171, 14.6), Vector2(-146.5, 17.0), Vector2(-114, 16.8), Vector2(-86, 15.6), Vector2(-45, 15.4)]
 const POLE_HEIGHT := 5.6
 ## Places of the freed friends of each level: [stands, walks from, walks to]. The third one of a
@@ -70,6 +70,7 @@ const FRIEND_SPOTS: Array[Array] = [
 	[Vector3(6.9, 0, -4.6), Vector3(-5.5, 0, -0.9), Vector3(-5.3, 0, 1.5)],
 	[Vector3(8.2, 0, -0.9), Vector3(5.2, 0, 0.2), Vector3(4.9, 0, 2.6)],
 	[Vector3(-4.8, 0, 10.0), Vector3(6.7, 0, 7.0), Vector3(5.9, 0, 9.8)],
+	[Vector3(-8.4, 0, 1.0), Vector3(-7.8, 0, -2.0), Vector3(-9.6, 0, -3.4)],
 ]
 ## Lives here from the start, close to where the player arrives.
 const HOST_SPOT := Vector3(2.3, 0, 4.5)
@@ -848,7 +849,7 @@ func _menu_spot(parts: HubParts, spot_name: String, place: Transform3D, offset: 
 func _build_plants() -> void:
 	# Four quarters, so that trees behind the camera are not drawn.
 	var village_planting: bool = HubParts.VILLAGE_NEW["planting"]
-	var bloom: ArrayMesh = Parts.model("village_flowers") if village_planting else null
+	var bloom: ArrayMesh = HubParts._tops(Parts.model("village_flowers")) if village_planting else null
 	for quarter in 4:
 		var parts := HubParts.new(self, "Trees%d" % quarter)
 		var distant: Array[Array] = []

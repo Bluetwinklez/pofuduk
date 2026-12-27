@@ -116,7 +116,7 @@ func _list() -> void:
 	var words: Array[String] = []
 	for i in Album.PAGES.size():
 		var page: Dictionary = Album.PAGES[i]
-		_check(page.stickers.size() == (6 if i == 1 else 5), "%s: expected sticker count" % page.name)
+		_check(page.stickers.size() == (6 if i in [0, 1] else 5), "%s: expected sticker count" % page.name)
 		words.append(page.name)
 	for sticker in Album.all():
 		ids[sticker.id] = true
@@ -125,7 +125,7 @@ func _list() -> void:
 	for one: Dictionary in Album.wear("hat") + Album.wear("acc"):
 		words.append(one.name)
 		_check(Game.HATS.all(func(hat: Dictionary) -> bool: return hat.id != one.id) and Game.ACCS.all(func(acc: Dictionary) -> bool: return acc.id != one.id), "%s is not sold" % one.id)
-	_check(ids.size() == 31, "%d stickers, each once" % ids.size())
+	_check(ids.size() == 32, "%d stickers, each once" % ids.size())
 	var missing := words.filter(func(word: String) -> bool: return not I18n.EN.has(word))
 	_check(missing.is_empty(), "every text has its English one %s" % [missing])
 	_check(Album.earns(["snow", "forest", "desert", "sky", "lantern"], "dance", "sit"), "the old album still grants the same dance")
@@ -138,7 +138,7 @@ func _list() -> void:
 	var total := 0
 	for level in Game.LEVELS:
 		total += Challenges.of(level.id).size()
-	_check(total == 15 and Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
+	_check(total == 17 and Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
 			and Album.entry("animals").need == Game.CHARACTERS.size() and Album.entry("friends_6").need == Game.LEVELS.size()
 			and Album.entry("village_20").need == Game.goals.VILLAGE_COINS, "the highest numbers can be reached")
 
@@ -173,7 +173,7 @@ func _old_saves() -> void:
 		_check(Game.save.album is Dictionary and album.won().is_empty() and Game.bank() == 12, "file with %s" % text)
 	_everything()
 	album.check(true)
-	_check(album.won().size() == 29, "all but photo and dance from the save: %d" % album.won().size())
+	_check(album.won().size() == Album.all().size() - 2, "all but photo and dance from the save: %d" % album.won().size())
 	_fresh()
 
 
@@ -238,7 +238,7 @@ func _rewards() -> void:
 	Game.album.check(true)
 	Game.album.win("photo")
 	Game.album.win("dance")
-	_check(Game.album.won().size() == 31, "a full album")
+	_check(Game.album.won().size() == 32, "a full album")
 	Game.set_hat("nest")
 	Game.set_acc("medal")
 	_check(Game.hat_id() == "nest" and Game.acc_id() == "medal", "worn")
@@ -273,15 +273,25 @@ func _pages() -> void:
 	view.choose(5)
 	_check("Kristal Mağara" in view._task.text, "cave sticker has its own task")
 	view.prev_button.pressed.emit()
+	_check(view.stickers[5].visible and view._arts[5].id == "palm", "island sticker is reachable")
+	view.prev_button.pressed.emit()
 	_check(not view.stickers[5].visible, "shorter pages keep five buttons")
+	view.next_button.pressed.emit()
 	view.choose(4)
 	_check("İpucu" in view._task.text and view._names[4].text == "Sürpriz", "a hidden one shows a hint: %s" % view._task.text)
 	var long: Array[String] = []
-	var font: Font = view._names[0].get_theme_font("font")
-	for sticker in Album.all():
-		for word: String in [sticker.name, I18n.EN[sticker.name]]:
-			if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x > view._names[0].size.x:
-				long.append(word)
+	# A page of six has narrower buttons and a smaller font: measure each name on its own page.
+	for number in Album.PAGES.size():
+		for i: int in view._names.size():
+			if not view.stickers[i].visible:
+				continue
+			var label: Label = view._names[i]
+			var font: Font = label.get_theme_font("font")
+			var sticker: Dictionary = Album.PAGES[view.page].stickers[i]
+			for word: String in [sticker.name, I18n.EN[sticker.name]]:
+				if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x > label.size.x:
+					long.append(word)
+		view.turn(1)
 	_check(long.is_empty(), "every name fits on its button %s" % [long])
 	view.photos_button.pressed.emit()
 	await _ticks(3)

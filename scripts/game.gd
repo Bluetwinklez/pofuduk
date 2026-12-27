@@ -85,6 +85,7 @@ const LEVELS: Array[Dictionary] = [
 	{"id": "sky", "name": "Bulut Şatosu", "script": "res://scripts/levels/level_sky.gd", "needs": ""},
 	{"id": "lantern", "name": "Fener Vadisi", "script": "res://scripts/levels/level_lantern.gd", "needs": ""},
 	{"id": "cave", "name": "Kristal Mağara", "script": "res://scripts/levels/level_cave.gd", "needs": ""},
+	{"id": "palm", "name": "Palmiye Adası", "script": "res://scripts/levels/level_palm.gd", "needs": ""},
 ]
 
 ## The village between the levels. Not a level: no stars, treasures, timer, friends or medal.

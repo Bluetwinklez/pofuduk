@@ -18,6 +18,7 @@ const PAGES: Array[Dictionary] = [
 		{"id": "treasure", "name": "İlk hazine", "task": "Bir gizli hazine bul", "count": "_treasures"},
 		{"id": "photo", "name": "İlk fotoğraf", "task": "Oyunu duraklat ve bir fotoğraf çek"},
 		{"id": "dance", "name": "Dans arkadaşı", "task": "Köyde birinin yanında dans et", "hidden": true},
+		{"id": "palm", "name": "Palmiye izi", "task": "Palmiye Adası'nı bitir", "count": "_done", "of": "palm", "bonus": true},
 	]},
 	{"name": "Uzak yollar", "reward": ["dance", "sit"], "stickers": [
 		{"id": "snow", "name": "Kar kâşifi", "task": "Kar Tepeleri'ni bitir", "count": "_done", "of": "snow"},
@@ -30,14 +31,14 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Dostlar", "reward": ["hat", "nest"], "stickers": [
 		{"id": "friends_1", "name": "Kafes açan", "task": "Bir bölümde bütün dostları kurtar", "count": "_all_friends"},
 		{"id": "friends_3", "name": "Dost canlısı", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 3},
-		{"id": "friends_6", "name": "Herkesin dostu", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 7},
+		{"id": "friends_6", "name": "Herkesin dostu", "task": "%d bölümde bütün dostları kurtar", "count": "_all_friends", "need": 8},
 		{"id": "animals", "name": "Altı kafadar", "task": "Bütün hayvanları aç", "count": "_animals", "need": 6},
 		{"id": "party", "name": "Bayram var", "task": "Bütün bölümleri bitir, sonra köye uğra", "count": "_party", "hidden": true},
 	]},
 	{"name": "Hazine avı", "reward": ["dance", "wiggle"], "stickers": [
 		{"id": "treasure_4", "name": "Meraklı burun", "task": "%d gizli hazine bul", "count": "_treasures", "need": 4},
 		{"id": "treasure_9", "name": "Hazine avcısı", "task": "%d gizli hazine bul", "count": "_treasures", "need": 9},
-		{"id": "treasure_18", "name": "Hazine ustası", "task": "%d gizli hazine bul", "count": "_treasures", "need": 21},
+		{"id": "treasure_18", "name": "Hazine ustası", "task": "%d gizli hazine bul", "count": "_treasures", "need": 24},
 		{"id": "village_10", "name": "Köy kumbarası", "task": "Köyde %d gizli altın bul", "count": "_village_coins", "need": 10},
 		{"id": "village_20", "name": "Keskin göz", "task": "Köyde saklı altın kalmasın", "count": "_village_coins", "need": 20, "hidden": true},
 	]},
@@ -51,7 +52,7 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Şampiyonlar", "reward": ["acc", "medal"], "stickers": [
 		{"id": "challenge", "name": "Gözü pek", "task": "Bir meydan okuma kazan", "count": "_challenges"},
 		{"id": "challenge_6", "name": "Yarışçı", "task": "%d meydan okuma kazan", "count": "_challenges", "need": 6},
-		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 15},
+		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 17},
 		{"id": "challenge_gold", "name": "Altın yarışçı", "task": "Bir meydan okumada altın madalya al", "count": "_gold_challenges", "hidden": true},
 		{"id": "goals", "name": "Yardımsever", "task": "Köy panosunda %d hedef tamamla", "count": "_goals", "need": 10},
 	]},

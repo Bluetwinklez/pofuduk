@@ -276,7 +276,7 @@ func _game_saves() -> void:
 	Game.set_hat("nest")
 	Game.set_acc("medal")
 	_check(Game.album.won().size() == Album.all().size() and Game.save.hat == "nest" and Game.save.neck == "medal"
-			and not Game.save.hats.has("nest") and Game.save.character == "penguin" and Game.save.brave.size() == 7,
+			and not Game.save.hats.has("nest") and Game.save.character == "penguin" and Game.save.brave.size() == Game.LEVELS.size(),
 			"everything is reached and the earned things are worn")
 	_exports("finished")
 

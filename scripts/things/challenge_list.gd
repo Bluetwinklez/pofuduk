@@ -67,6 +67,14 @@ const LIST := {
 			"post": Vector3(8.6, 5, -41.6), "face": Vector3(6, 5, -44), "times": [8.0, 16.0, 50.0],
 			"marks": [Vector3(15.2, 5.2, -44), Vector3(18.4, 8.4, -45), Vector3(21.4, 6.4, -46), Vector3(24.6, 9.6, -45), Vector3(27.6, 7.6, -44), Vector3(31.0, 10.6, -44), Vector3(35.4, 9.0, -44)]},
 	],
+	"palm": [
+		{"id": "beach_loop", "name": "Kumsal turu", "goal": "Yıldızları sırayla topla", "look": "star", "order": true,
+			"post": Vector3(6, 0, 11), "face": Vector3(6, 0, 8), "times": [6.2, 14.0, 42.0],
+			"marks": [Vector3(4, 0, 7), Vector3(5, 0, 1), Vector3(0, 0, -2), Vector3(-4, 0, 0), Vector3(-4, 0, 8), Vector3(-2, 0, 12), Vector3(4, 0, 11)]},
+		{"id": "grass_loop", "name": "Çimen çemberi", "goal": "Yıldızları sırayla topla", "look": "ring", "order": true,
+			"post": Vector3(14, 4, -99), "face": Vector3(14, 4, -96), "times": [8.0, 17.0, 42.0],
+			"marks": [Vector3(11, 4, -93), Vector3(8, 4, -86), Vector3(13, 4, -80), Vector3(19, 4, -82), Vector3(21, 4, -90), Vector3(19, 4, -98), Vector3(14, 4, -100)]},
+	],
 	"cave": [
 		{"id": "crystal_circuit", "name": "Kristal turu", "goal": "Yıldızları sırayla topla", "look": "star", "order": true,
 			"post": Vector3(7.6, 0, 6.4), "face": Vector3(7.6, 0, 9.4), "times": [7.7, 16.0, 42.0],

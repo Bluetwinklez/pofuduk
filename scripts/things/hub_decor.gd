@@ -38,10 +38,10 @@ const GLOW := Color(1.0, 0.86, 0.42)
 const PAPER := Color(1.0, 0.96, 0.84)
 
 ## Fire place: distance of the seats from the fire and their height.
-const SEATS := 7
+const SEATS := 8
 ## The seats stand on this arc (degrees); the rest of the circle is open toward the arriving player.
 const SEAT_ARC := Vector2(128.0, 360.0)
-const SEAT_REACH := 1.65
+const SEAT_REACH := 1.94
 ## The paper lantern is as wide as its roof up to the top: its solid has that size (radius, height), so
 ## that the camera never looks through it.
 const PAPER_SIZE := 0.68
@@ -210,6 +210,9 @@ static func monument(parts: HubParts, level: String, foot: Vector3, yaw: float) 
 		"desert": _sun_stone(parts, top)
 		"sky": _cloud_banner(parts, top)
 		"lantern": _paper_lantern(parts, top.scaled_local(Vector3.ONE * PAPER_SIZE))
+		"palm":
+			parts.paint(Parts.cylinder(0.24, 0.46, 0.8, 8), Color("995859"), top.translated_local(Vector3.UP * 0.4))
+			parts.paint(Parts.cylinder(0.21, 0.24, 0.1, 8), Color("ffa33b"), top.translated_local(Vector3.UP * 0.84))
 		"cave": parts._look(preload("res://scripts/levels/parts_cave.gd").crystal(Vector3.ZERO, 0.28, 1.05, Color("82d8ec"), Vector3(0.17, 0, 0)), &"", top)
 		_: _star(parts, top)
 

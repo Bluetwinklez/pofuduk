@@ -811,7 +811,7 @@ func crate_step(foot: Vector3, yaw: float) -> void:
 func pole(foot: Vector3, height: float, color: Color) -> void:
 	solid_prism(foot + Vector3.UP * height, 0.16, 0.16, height)
 	paint(cylinder(0.09, 0.13, height, 7), color, at(foot + Vector3.UP * height * 0.5))
-	paint(ball(0.24, 6), Color(1.0, 0.80, 0.22), at(foot + Vector3.UP * (height + 0.12)))
+	paint(ball(0.24, 5), Color(1.0, 0.80, 0.22), at(foot + Vector3.UP * (height + 0.12)))
 	_cast(cylinder(0.08, 0.11, height, 5), at(foot + Vector3.UP * height * 0.5))
 
 
