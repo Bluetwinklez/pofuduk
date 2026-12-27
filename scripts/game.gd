@@ -7,6 +7,8 @@ signal friends_changed(rescued: int, total: int)
 signal hearts_changed(hearts: int, max_hearts: int)
 signal state_changed(state: int)
 signal preparing_saved_level
+## Something is about to be played: a title that still builds its world has to finish it now.
+signal world_wanted
 ## The player must move to this transform (after a fall or losing all hearts).
 signal respawn_requested(xform: Transform3D)
 ## The camera should go behind the player (double tap on the camera side, right stick pressed).
@@ -201,6 +203,8 @@ var skip_title := false
 var in_hub := false
 ## The village already built behind the opening picture, until either route leaves the title.
 var title_village: Node3D
+## Scripts that main.gd loaded ahead of their use.
+var kept_scripts: Array[Resource] = []
 ## Only this run; restarting keeps it, leaving the level clears it.
 var brave := false
 ## Saved between sessions. `levels` is level id -> {best_time, best_friends, medal, done, stars, treasures}.
@@ -318,6 +322,7 @@ func reset_run() -> void:
 
 func start_level() -> void:
 	if state == State.TITLE and not in_hub:
+		world_wanted.emit()
 		preparing_saved_level.emit()
 	cancel_preview()
 	_set_state(State.PLAYING)
@@ -687,6 +692,7 @@ func _has_title_village() -> bool:
 
 ## Reuses the village behind the title when available. Returns true for an in-place start.
 func enter_hub() -> bool:
+	world_wanted.emit()
 	var body: CharacterBody3D = player as CharacterBody3D if is_instance_valid(player) else null
 	var reuse := _has_title_village() and body != null and body.is_inside_tree()
 	brave = false

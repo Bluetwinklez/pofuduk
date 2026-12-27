@@ -434,8 +434,20 @@ func _ready() -> void:
 	_fill_treasures(treasure_slots)
 	_on_state_changed(Game.state)
 	# The player, connected earlier, has built the new animal by now.
-	Game.character_changed.connect(func(_id: String) -> void: _update_preview_light())
-	Game.hat_changed.connect(func(_id: String) -> void: _update_preview_light())
+	Game.character_changed.connect(_on_looks_changed)
+	Game.hat_changed.connect(_on_looks_changed)
+
+
+func _on_looks_changed(_id: String) -> void:
+	_update_preview_light()
+
+
+## The player came after the HUD: light it, and have it rebuild itself before this looks again.
+func world_ready() -> void:
+	for changed: Signal in [Game.character_changed, Game.hat_changed]:
+		changed.disconnect(_on_looks_changed)
+		changed.connect(_on_looks_changed)
+	_update_preview_light()
 
 
 func _notification(what: int) -> void:
@@ -1424,7 +1436,8 @@ func _step_animal(step: int) -> void:
 func _update_preview_light() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var shown: bool = Game.state == Game.State.TITLE or Game.state == Game.State.WON or photo_view.visible
-	if not shown or camera == null or not is_instance_valid(Game.player):
+	# The title can be on screen before there is a player: its picture is lit all the same.
+	if not shown or camera == null or not (is_instance_valid(Game.player) or is_instance_valid(diorama)):
 		if is_instance_valid(_preview_light):
 			_preview_light.queue_free()
 		_preview_light = null
@@ -1445,6 +1458,8 @@ func _update_preview_light() -> void:
 	_preview_light.light_energy = Look.PLACES.get(place, Look.PLACES.meadow).fill
 	if on_title:
 		diorama.light_front(PREVIEW_LAYER)
+	if not is_instance_valid(Game.player):
+		return
 	for part: VisualInstance3D in Game.player.find_children("*", "VisualInstance3D", true, false):
 		part.layers |= PREVIEW_LAYER
 

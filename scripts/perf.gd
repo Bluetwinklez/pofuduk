@@ -11,7 +11,6 @@ signal warmed
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
-const CoinField := preload("res://scripts/things/coin_field.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 const MIN_FPS := 40.0
@@ -289,7 +288,7 @@ func _runtime(holder: Node3D, quad: Mesh, seen: Dictionary) -> void:
 	_draw(holder, quad, Fx._soft_material(), Kind.PARTICLES, false, seen)
 	_draw(holder, quad, Parts._puff_mesh().surface_get_material(0), Kind.PARTICLES, false, seen)
 	# A collected or dropped coin is a single mesh, not a copy in the MultiMesh.
-	_draw(holder, quad, CoinField.coin_mesh().surface_get_material(0), Kind.MESH, false, seen)
+	_draw(holder, quad, load("res://scripts/things/coin_field.gd").coin_mesh().surface_get_material(0), Kind.MESH, false, seen)
 	# When no title was shown, the menus' light on the animal has not been drawn yet.
 	if Game.state != Game.State.TITLE and is_instance_valid(Game.player):
 		var light := DirectionalLight3D.new()
