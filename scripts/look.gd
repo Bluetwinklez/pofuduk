@@ -16,7 +16,7 @@ const DETAILS := {
 	"forest": preload("res://textures/detail_forest.png"),
 	"desert": preload("res://textures/detail_desert.png"),
 	"hub": preload("res://textures/detail_hub.png"),
-	"sky": preload("res://textures/detail_hub.png"),  # the castle shares the stone of the village
+	"sky": preload("res://textures/detail_sky.png"),
 	"lantern": preload("res://textures/detail_hub.png"),
 }
 ## The sky swings this far (degrees) to each side in one period (seconds): drifting clouds.
@@ -86,17 +86,17 @@ const PLACES := {
 		"haze": [-8.0, 0.008],
 	},
 	"sky": {
-		"world": {"broad": 0.36, "pale_soft": 0.55, "ground_amount": 0.10, "wall_amount": 0.30, "ground_size": 9.0, "wall_size": 4.0, "leafy": 0.0,
-			"dark_tint": Color(0.86, 0.86, 1.0), "light_tint": Color(1.0, 0.97, 0.88),
-			"under_tint": Color(0.80, 0.70, 0.92), "rim_color": Color(1.0, 0.82, 0.70)},
-		"sky": {"top_color": Color(0.22, 0.56, 1.0), "horizon_color": Color(1.0, 0.70, 0.68),
-			"bottom_color": Color(0.99, 0.70, 0.68), "glow_color": Color(1.0, 0.95, 0.76), "glow_amount": 0.75,
-			"cloud_light": Color(1.0, 0.90, 0.90), "cloud_shade": Color(0.92, 0.62, 0.76), "cloud_amount": 0.95},
+		"world": {"broad": 0.15, "pale_soft": 0.42, "ground_amount": 0.13, "detail_strength": 0.35, "wall_amount": 0.48, "ground_size": 8.0, "wall_size": 5.1, "leafy": 0.0,
+			"dark_tint": Color(0.94, 0.91, 1.0), "light_tint": Color(1.0, 0.98, 0.98),
+			"under_tint": Color(0.85, 0.73, 0.93), "rim_color": Color(0.19, 0.15, 0.23)},
+		"sky": {"top_color": Color("659fe6"), "horizon_color": Color("b4bceb"),
+			"bottom_color": Color("dcb2d7"), "glow_color": Color("ebc4c1"), "glow_amount": 0.28,
+			"cloud_light": Color("fde2ee"), "cloud_shade": Color("c6ade0"), "cloud_amount": 0.90},
 		"fill": 0.5,
-		"sun": [Color(1.0, 0.91, 0.74), 0.66],
-		"ambient": [Color(0.80, 0.78, 1.0), 0.54],
-		"fog": [Color(1.0, 0.78, 0.76), 0.0030],
-		"haze": [-6.0, 0.012],
+		"sun": [Color(1.0, 0.94, 0.91), 0.56],
+		"ambient": [Color(0.87, 0.83, 1.0), 0.52],
+		"fog": [Color("d6c3ea"), 0.00145],
+		"haze": [-18.0, 0.0035],
 	},
 	"lantern": {
 		"world": {"broad": 0.34, "pale_soft": 0.45, "ground_amount": 0.16, "wall_amount": 0.30, "ground_size": 6.0, "wall_size": 4.0, "leafy": 1.0,

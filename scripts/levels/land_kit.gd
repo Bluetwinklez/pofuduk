@@ -223,7 +223,18 @@ static func _rounded_cliff(edge: PackedVector2Array, y: float, style: Dictionary
 		_rock_row(out, upper, shoulder, toe, ends, tone, rng, not tip.is_empty())
 		upper = tip if not tip.is_empty() else toe
 		tier_top = tier_bottom
-	if not _indexed_cap(out, top, rock, true) or not _indexed_cap(out, upper, foot, false):
+	if not _indexed_cap(out, top, rock, true):
+		return ArrayMesh.new()
+	var keel: float = style.get("cliff_keel", 0.0)
+	if keel > 0.0:
+		var keel_tip := Vector3.ZERO
+		for point in upper:
+			keel_tip += point
+		keel_tip /= upper.size()
+		keel_tip.y = y - low - keel
+		for i in upper.size():
+			out.triangle(upper[(i + 1) % upper.size()], upper[i], keel_tip, foot, foot, foot.darkened(0.12))
+	elif not _indexed_cap(out, upper, foot, false):
 		return ArrayMesh.new()
 	return out.mesh()
 
@@ -376,7 +387,9 @@ static func lip(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMe
 	var out := Facets.new()
 	var color: Color = Color(style.lip, Parts.MODEL_ALPHA)
 	var brow := _at_height(outer, y - LIP_DROP)
-	var hem := _at_height(_offset_ring(edge, _filled(edge.size(), width * 0.7)), y - LIP_DROP - LIP_FACE)
+	var hem_offset: float = -style.get("lip_hem_inset", -width * 0.7)
+	var hem_depth: float = style.get("lip_hem_depth", LIP_DROP + LIP_FACE)
+	var hem := _at_height(_offset_ring(edge, _filled(edge.size(), hem_offset)), y - hem_depth)
 	for i in hem.size():
 		hem[i].y -= 0.0 if i % 2 == 0 else 0.16 + 0.12 * absf(sin(i * 2.3))
 	_band(out, _at_height(edge, y), brow, color, color.lightened(0.08))
@@ -427,11 +440,13 @@ static func _grass_edge(rim: PackedVector2Array, y: float, style: Dictionary) ->
 	return out.mesh()
 
 
-## Large rounded edge stones outside the rim, with gaps between them and at bridge approaches.
+## Large rounded edge stones, with gaps between them and at bridge approaches.
 ## Pass each route crossing as a continuous polyline in skip_route.
 static func kerbs(rim: PackedVector2Array, y: float, style: Dictionary, skip_route: Array[PackedVector3Array] = []) -> ArrayMesh:
 	var edge := _rim(rim)
 	var length := _perimeter(edge)
+	if style.get("flush_kerbs", false):
+		return _flush_kerbs(edge, y, style, length)
 	var group_spacing: float = style.get("kerb_group_spacing", 0.0)
 	if style.get("inset_kerbs", false):
 		return _inset_kerbs(edge, y, style, skip_route, group_spacing, length)
@@ -469,6 +484,45 @@ static func kerbs(rim: PackedVector2Array, y: float, style: Dictionary, skip_rou
 				_pillow(out, hull, center, low_y, top_y, Color(tint, Parts.MODEL_ALPHA))
 				break
 			half *= 0.68
+	return out.mesh()
+
+
+## Low coping follows the walkable outline. The gaps reveal the stone immediately below it.
+static func _flush_kerbs(edge: PackedVector2Array, y: float, style: Dictionary, length: float) -> ArrayMesh:
+	var out := Facets.new()
+	if edge.size() < 3 or length <= EPSILON:
+		return out.mesh()
+	var count := maxi(ceili(length / 2.5), 6)
+	var step := length / count
+	var color: Color = style.kerb_color
+	var inset := _offset_ring(edge, _filled(edge.size(), -0.82), 1.3)
+	var rng := _random(style, 1)
+	for i in count:
+		var start := i * step
+		var verts := PackedVector3Array()
+		var tones := PackedColorArray()
+		var normals := PackedVector3Array()
+		var order := PackedInt32Array()
+		var tint := Color(color.darkened(rng.randf_range(0.0, 0.045)), Parts.MODEL_ALPHA)
+		for along: float in [0.023, 0.16, 0.84, 0.977]:
+			var place := start + step * along
+			var outside := _along_rim(edge, place)
+			var toward := _along_rim(edge, place, inset)
+			var outward := (outside - toward).normalized()
+			var end := along < 0.05 or along > 0.95
+			var height := 0.035 if not end else 0.012
+			var bevel := 0.18 if not end else 0.35
+			for across: float in [0.0, bevel, 1.0 - bevel]:
+				var spot := outside.lerp(toward, across)
+				verts.append(Vector3(spot.x, y + (-0.14 if across == 0.0 else height), spot.y))
+				tones.append(tint.darkened(0.12) if across == 0.0 else tint)
+				var normal := Vector3(outward.x, 0.32, outward.y).normalized() if across == 0.0 else Vector3.UP
+				normals.append(normal)
+		for j in 3:
+			for lane in 2:
+				var a := j * 3 + lane
+				order.append_array(PackedInt32Array([a, a + 3, a + 1, a + 1, a + 3, a + 4]))
+		out.patch(verts, tones, order, normals)
 	return out.mesh()
 
 
@@ -608,7 +662,7 @@ static func _path_slab(out: Facets, start: Vector3, end: Vector3, offset: float,
 	var center := _xz(start) + along * offset + across * drift
 	var floor_y := lerpf(start.y, end.y, offset / run)
 	var turn := rng.randf_range(-0.36, 0.36)
-	var sides := rng.randi_range(5, 7)
+	var sides := maxi(rng.randi_range(5, 7), int(style.get("path_min_sides", 5)))
 	var rise: float = style.path_relief
 	var tone: Color = style.path_stone
 	var top := Color(tone.lightened(rng.randf_range(0.0, 0.085)), Parts.MODEL_ALPHA)
@@ -628,7 +682,7 @@ static func _path_slab(out: Facets, start: Vector3, end: Vector3, offset: float,
 			var spot := center + spread
 			var height := floor_y + spread.dot(along) * (end.y - start.y) / run
 			verts.append(Vector3(spot.x, height + (rise if row == 0 else 0.001), spot.y))
-			colors.append(top if row == 0 else top.darkened(0.20))
+			colors.append(top if row == 0 else top.darkened(style.get("path_rim", 0.20)))
 			normals.append(up if row == 0 else (up * 0.32 + Vector3(point.x, 0.0, point.y).normalized()).normalized())
 	for i in sides:
 		var next := (i + 1) % sides
@@ -850,15 +904,16 @@ static func _quad(out: Facets, top: PackedVector3Array, bottom: PackedVector3Arr
 	out.triangle(top[i], bottom[next], top[next], light, dark, light)
 
 
-static func _along_rim(edge: PackedVector2Array, distance: float) -> Vector2:
+static func _along_rim(edge: PackedVector2Array, distance: float, matched := PackedVector2Array()) -> Vector2:
 	var left := fposmod(distance, _perimeter(edge))
+	var ring := edge if matched.is_empty() else matched
 	for i in edge.size():
-		var next := edge[(i + 1) % edge.size()]
-		var run := edge[i].distance_to(next)
+		var next := (i + 1) % edge.size()
+		var run := edge[i].distance_to(edge[next])
 		if left <= run:
-			return edge[i].lerp(next, left / maxf(run, EPSILON))
+			return ring[i].lerp(ring[next], left / maxf(run, EPSILON))
 		left -= run
-	return edge[0]
+	return ring[0]
 
 
 static func _rim_distance(point: Vector2, edge: PackedVector2Array) -> float:

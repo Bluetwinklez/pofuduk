@@ -26,6 +26,7 @@ const HintScript := preload("res://scripts/things/hint.gd")
 const PlateScript := preload("res://scripts/things/crumble_plate.gd")
 const PadScript := preload("res://scripts/things/cloud_pad.gd")
 const WheelScript := preload("res://scripts/things/sail_wheel.gd")
+const DistanceShader := preload("res://shaders/distance.gdshader")
 
 # --- Layout data --------------------------------------------------------------------------------
 
@@ -194,6 +195,8 @@ static func main_path() -> Array[Array]:
 
 ## Billows of the sea of clouds far below.
 static func sea_height(x: float, z: float) -> float:
+	if SkyParts.SKY_NEW["clouds"]:
+		return -23.0 + sin(x * 0.037 + z * 0.018) * 0.7 + cos(z * 0.034) * 0.8
 	var big := absf(sin(x * 0.043 + 0.7 * sin(z * 0.031))) + absf(sin(z * 0.047 + 0.6 * sin(x * 0.037) + 1.0))
 	var small := absf(sin(x * 0.13 + z * 0.05)) + absf(sin(z * 0.12 - x * 0.06))
 	return -25.0 + big * 4.6 + small * 1.5 + smoothstep(-60.0, -200.0, z) * 9.0
@@ -308,13 +311,22 @@ func _section(keys: Array) -> void:
 	for i in range(1, path.size()):
 		if path[i][1] == "walk":
 			parts.route.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
+	if SkyParts.SKY_NEW["land"]:
+		# Short paving runs lead back from the shelf and through the high shortcut perch.
+		parts.route.append(PackedVector3Array([TREASURES[0], Vector3(-11.3, 1.2, -16.5)]))
+		parts.route.append(PackedVector3Array([Vector3(6.8, 11.8, -62.3), Vector3(10.0, 11.8, -62.3)]))
 	for key: String in keys:
 		var island: Array = ISLANDS[key]
+		var center: Vector3 = island[0]
 		parts.island(island[0], island[1], island[2])
 		parts.pave(island[0], island[1], island[2], [PADS[0][0]])
 		for entry in PROPS:
 			if _on_island(entry[1], island):
-				parts.thing(entry[0], entry[1], entry[2], entry[3])
+				var foot: Vector3 = entry[1]
+				var yaw: float = entry[3]
+				if SkyParts.SKY_NEW["court"] and entry[0] == "banner" and foot.x < center.x:
+					yaw += PI
+				parts.thing(entry[0], foot, entry[2], yaw)
 		for entry in TOWERS:
 			if _on_island(entry[0], island):
 				parts.keep_block(entry[0], entry[1])
@@ -329,13 +341,16 @@ func _section(keys: Array) -> void:
 func _build_castle(parts: SkyParts) -> void:
 	var look := MeshInstance3D.new()
 	look.name = "Castle"
-	look.mesh = ForestParts.model_mesh("sky_keep")
-	# The haze must not swallow the golden roof: it is what the player walks towards.
-	var gold := look.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
-	gold.disable_fog = true
-	look.mesh.surface_set_material(1, gold)
+	if SkyParts.SKY_NEW["castle"]:
+		look.mesh = Parts.model("sky_royal_keep")
+	if look.mesh == null:
+		look.mesh = ForestParts.model_mesh("sky_keep")
+		# Keep the gold roof readable through the haze.
+		var gold := look.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
+		gold.disable_fog = true
+		look.mesh.surface_set_material(1, gold)
+		look.scale = Vector3.ONE * CASTLE_SIZE
 	look.position = CASTLE
-	look.scale = Vector3.ONE * CASTLE_SIZE
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
 	parts.solid_box(CASTLE + Vector3(0, 4.2, -3.6), Vector3(14.6, 8.4, 8.4))
@@ -388,7 +403,14 @@ func _put(node: Node3D, node_name: String, pos: Vector3, yaw := 0.0) -> void:
 
 func _build_machines() -> void:
 	for i in PLATES.size():
-		_put(PlateScript.new(), "Plate%d" % i, PLATES[i])
+		var plate := PlateScript.new()
+		_put(plate, "Plate%d" % i, PLATES[i])
+		if SkyParts.SKY_NEW["machines"]:
+			# Reuse the mesh node driven by the plate's shake, fall and regrow phases.
+			for child: Node in plate.get_children():
+				if child is MeshInstance3D:
+					(child as MeshInstance3D).mesh = SkyParts.court_plate(plate.size, PlateScript.THICKNESS)
+					break
 	for i in PADS.size():
 		var pad := PadScript.new()
 		pad.name = "Pad%d" % i
@@ -472,23 +494,26 @@ func _ring(center: Vector3, radius: float, count: int) -> void:
 
 func _build_sky() -> void:
 	var sky_look := ProceduralSkyMaterial.new()
+	var clear_air: bool = SkyParts.SKY_NEW["clouds"]
+	var horizon := Color("cadbff") if clear_air else Color(1.0, 0.82, 0.72)
 	sky_look.sky_top_color = Color(0.36, 0.60, 0.92)
-	sky_look.sky_horizon_color = Color(1.0, 0.82, 0.72)
+	sky_look.sky_horizon_color = horizon
 	sky_look.sky_curve = 0.12
-	sky_look.ground_horizon_color = Color(1.0, 0.82, 0.72)
+	sky_look.ground_horizon_color = horizon
 	sky_look.ground_bottom_color = Color(0.96, 0.78, 0.80)
 	var env := Environment.new()
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.sky_material = sky_look
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.84, 0.80, 0.94)
-	env.ambient_light_energy = 0.58
+	env.ambient_light_energy = 0.52 if clear_air else 0.58
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_light_color = Color(1.0, 0.84, 0.80)
-	env.fog_density = 0.0022
+	env.fog_light_color = Color("c2d4fc") if clear_air else Color(1.0, 0.84, 0.80)
+	env.fog_density = 0.00165 if clear_air else 0.0022
 	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -498,7 +523,7 @@ func _build_sky() -> void:
 	sun.add_to_group("sun")
 	sun.rotation_degrees = Vector3(-40, -36, 0)
 	sun.light_color = Color(1.0, 0.92, 0.78)
-	sun.light_energy = 0.66
+	sun.light_energy = 0.56 if clear_air else 0.66
 	sun.shadow_enabled = true
 	sun.shadow_normal_bias = 2.0
 	# One shadow pass, close range: the cheapest setting for phones.
@@ -532,9 +557,10 @@ func _build_clouds() -> void:
 		var size := _rng.randf_range(5, 9)
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.4, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.4, 0.4) * size)
-			puffs.append(Parts.at(pos + offset, Vector3(1.9, 0.35, 1.0) * size * (1.0 if k == 1 else 0.7)))
-	var ball := Parts.ball(1.0, 6)
-	ball.material = SkyParts.unshaded(Color(1.0, 0.88, 0.88))
+			var profile := Vector3(1.55, 0.65, 1.0) if SkyParts.SKY_NEW["clouds"] else Vector3(1.9, 0.35, 1.0)
+			puffs.append(Parts.at(pos + offset, profile * size * (1.0 if k == 1 else 0.7)))
+	var ball := Parts.ball(1.0, 8 if SkyParts.SKY_NEW["clouds"] else 6)
+	ball.material = SkyParts.unshaded(Color("efc8de") if SkyParts.SKY_NEW["clouds"] else Color(1.0, 0.88, 0.88))
 	_multimesh("Clouds", ball, puffs)
 
 
@@ -544,14 +570,53 @@ func _build_clouds() -> void:
 ## of clouds, small floating towers, and towers of cloud on the horizon.
 func _build_world() -> void:
 	var pieces: Array[Array] = [[_sea(), &"", Transform3D.IDENTITY]]
-	_far_towers(pieces)
-	_far_castle(pieces)
-	_horizon(pieces)
+	if SkyParts.SKY_NEW["clouds"]:
+		_cloud_sea(pieces)
+	else:
+		_far_towers(pieces)
+		_far_castle(pieces)
+		_horizon(pieces)
 	var world := MeshInstance3D.new()
 	world.name = "World"
 	world.mesh = Parts.merge(pieces)
 	world.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if SkyParts.SKY_NEW["clouds"]:
+		var paint := ShaderMaterial.new()
+		paint.shader = DistanceShader
+		paint.set_shader_parameter("sun_direction", ($Sun as DirectionalLight3D).global_basis.z)
+		paint.set_shader_parameter("shade_tint", Color("e2cdf2"))
+		paint.set_shader_parameter("light_tint", Color("fff7f6"))
+		world.material_override = paint
 	add_child(world)
+
+
+func _cloud_sea(pieces: Array[Array]) -> void:
+	var puff := SkyParts.shaded(Parts.ball(1.0, 11), Color("dcbfec"), Color("ffecf2"))
+	var middle := Vector3(18, 0, -84)
+	# Separate banks rise from the sea around the route, leaving the gaps open under the jumps.
+	for i in 8:
+		var angle := TAU * (i + 0.4) / 8.0
+		var side := Vector3(cos(angle), 0, -sin(angle))
+		var inner := i % 2 == 1
+		var shelf := middle + Vector3(sin(angle) * (79.0 if inner else 105.0), -22.8,
+			cos(angle) * (109.0 if inner else 137.0))
+		var wide := 16.0 + 4.0 * sin(i * 1.4)
+		for k in 3:
+			var offset := side * (k - 1) * wide * 0.91
+			var lift := Vector3.UP * (wide * 0.34 if k == 1 else wide * 0.14)
+			var puff_size := Vector3(wide, wide * 0.78, wide * 0.92) * (1.0 if k == 1 else 0.72)
+			pieces.append([puff, &"", Parts.at(shelf + offset + lift, puff_size)])
+	# Distant little keeps sit up in the haze where their silhouettes are readable.
+	var stone := Color("bcb4df")
+	for shelf: Vector3 in [Vector3(-64, -1, -97), Vector3(82, 2, -121), Vector3(-53, 3, -193), Vector3(74, 6, -200)]:
+		pieces.append([SkyParts.shaded(Parts.ball(1.0, 10), Color("a99bc9"), Color("d9c4e5")), &"",
+			Parts.at(shelf + Vector3.DOWN * 0.8, Vector3(6.7, 1.65, 4.3))])
+		for i in 3:
+			var foot := shelf + Vector3((i - 1) * 2.15, 0, 0)
+			var high := 3.5 if i == 1 else 2.5
+			pieces.append([SkyParts.far_shaft(0.77, 0.93, high, 8, stone), &"", Parts.at(foot + Vector3.UP * high * 0.5)])
+			pieces.append([SkyParts.far_shaft(0.0, 1.03, 1.37, 8, Color("cb9fc5") if i == 1 else Color("9da9d8"), false), &"",
+				Parts.at(foot + Vector3.UP * (high + 0.685))])
 
 
 func _sea() -> ArrayMesh:
@@ -575,7 +640,11 @@ func _sea() -> ArrayMesh:
 			normals.append(slope)
 			# Lit peach tops, pink valleys.
 			var tone := clampf((here + 25.0 - smoothstep(-60.0, -200.0, z) * 9.0) / 11.0, 0.0, 1.0)
-			colors.append(Color(Color(0.82, 0.46, 0.58).lerp(Color(0.93, 0.59, 0.58), minf(tone * 2.0, 1.0)).lerp(Color(0.97, 0.76, 0.67), maxf(tone * 2.0 - 1.0, 0.0)), 1.0))  # painted: the broad patches of the look give it form
+			if SkyParts.SKY_NEW["clouds"]:
+				var wash := 0.5 + 0.5 * sin(x * 0.019 - z * 0.022)
+				colors.append(Color(Color("f6d3ec").lerp(Color("ffe2ef"), wash), Parts.MODEL_ALPHA))
+			else:
+				colors.append(Color(Color(0.82, 0.46, 0.58).lerp(Color(0.93, 0.59, 0.58), minf(tone * 2.0, 1.0)).lerp(Color(0.97, 0.76, 0.67), maxf(tone * 2.0 - 1.0, 0.0)), 1.0))
 	for k in zs.size() - 1:
 		for i in xs.size() - 1:
 			var a := k * xs.size() + i
@@ -663,7 +732,7 @@ func _build_dust() -> void:
 	_dust = CPUParticles3D.new()
 	_dust.name = "Dust"
 	_dust.mesh = grain
-	_dust.amount = 26
+	_dust.amount = 16 if SkyParts.SKY_NEW["clouds"] else 26
 	_dust.lifetime = 5.0
 	_dust.preprocess = 5.0
 	_dust.local_coords = false
