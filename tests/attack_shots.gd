@@ -94,7 +94,7 @@ func _dress(id: String) -> void:
 
 func _attacks(id: String, folder: String) -> void:
 	_dress(id)
-	var sheet := Image.create(4 * ATTACK_TILE.x, 6 * ATTACK_TILE.y, false, Image.FORMAT_RGB8)
+	var sheet := Image.create(4 * ATTACK_TILE.x, Game.CHARACTERS.size() * ATTACK_TILE.y, false, Image.FORMAT_RGB8)
 	_camera.fov = CameraRig.FOV
 	for angle in ATTACK_EYES.size():
 		_camera.position = ATTACK_EYES[angle]

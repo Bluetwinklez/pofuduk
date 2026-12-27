@@ -1,5 +1,5 @@
 extends Node3D
-## Pictures of the follow-through (six animals at a run, jump apex, landing and sharp turn, from the
+## Pictures of the follow-through (every animal at a run, jump apex, landing and sharp turn, from the
 ## side and from behind; bare and with cap and cape) and of the comfort settings and the offers.
 ## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/y_shots.tscn [-- motion|panels]
 

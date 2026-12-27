@@ -1,5 +1,5 @@
 extends Node3D
-## The picture behind the title: a small floating village and the six animals waving, the chosen
+## The picture behind the title: a small floating village and the animals waving, the chosen
 ## one in front. Made by main.gd for the title only and freed as soon as play starts; the HUD hides
 ## it while the hat shop shows the real player (set_shown). It stands far away from the level, which
 ## is not drawn meanwhile, and has its own sun, sky and camera, so it looks the same in every place.
@@ -19,8 +19,9 @@ const FOV := 30.0
 const PITCH := deg_to_rad(-7.0)
 ## The place in front, then the others. An animal is at home in one of them, see HOMES.
 const SPOTS: Array[Vector3] = [Vector3(0.05, 0.12, 1.0), Vector3(-1.38, 0, 0.1), Vector3(1.42, 0, 0.1),
-	Vector3(-1.45, 1.0, -1.9), Vector3(0.0, 1.0, -2.1), Vector3(1.5, 1.0, -1.9)]
-const HOMES: Array[String] = ["rabbit", "cat", "penguin", "frog", "chick", "fox"]
+	Vector3(-1.45, 1.0, -1.9), Vector3(0.0, 1.0, -2.1), Vector3(1.5, 1.0, -1.9),
+	Vector3(-0.65, 0, -0.98), Vector3(0.68, 0, -1.01)]
+const HOMES: Array[String] = ["rabbit", "cat", "penguin", "frog", "chick", "fox", "raccoon", "crocodile"]
 ## The chosen animal is this much bigger than the others.
 const FRONT_SIZE := 1.14
 ## Room an animal takes, for the framing and for the tests: half its width and its height.
@@ -499,10 +500,11 @@ func _dress(at_once: bool) -> void:
 	var worn: Dictionary = Game.worn()
 	for id in HOMES:
 		var wear: Dictionary = worn if id == chosen else {}
+		var alternate: bool = Game.has_coat(id)
 		var old: Node3D = animals.get(id)
-		if old and old.get_meta(&"wear") == wear:
+		if old and old.get_meta(&"wear") == wear and old.get_meta(&"alternate") == alternate:
 			continue
-		var node := _animal(id, wear)
+		var node := _animal(id, wear, alternate)
 		if old:
 			node.transform = old.transform
 			old.free()
@@ -527,8 +529,8 @@ func _dress(at_once: bool) -> void:
 
 ## The player's animal with fewer parts: what never moves on its own is joined to the body and the
 ## head. Moving wear keeps its own surface, as do the waving arm and lids.
-func _animal(id: String, wear: Dictionary) -> Node3D:
-	var node := PlayerModel.build(id, wear, "", false)
+func _animal(id: String, wear: Dictionary, alternate: bool) -> Node3D:
+	var node := PlayerModel.build(id, wear, "", false, true, alternate)
 	node.set_meta(&"wear", wear)
 	var body: MeshInstance3D = node.get_node("Body")
 	var head: MeshInstance3D = node.get_node("Head")

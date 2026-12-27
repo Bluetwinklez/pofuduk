@@ -98,6 +98,7 @@ var toast_label: Label
 
 var title_screen: Control
 var character_label: Label
+var coat_button: Button
 var prev_button: Button
 var next_button: Button
 var play_button: Button
@@ -934,12 +935,18 @@ func _build_title() -> void:
 	var animal_row := _row(animal, 8)
 	character_lock = _icon(animal_row, LockIcon.new(), Vector2(34, 40))
 	character_label = _label(animal_row, "", 34, Color.WHITE, true)
+	coat_button = _button(animal, "", Vector2(224, 54), func() -> void: Game.toggle_coat(Game.shown_character_id()))
+	coat_button.add_theme_font_size_override("font_size", 23)
+	coat_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	character_need_row = _row(animal, 6)
 	_treasure(character_need_row, 28.0).set_filled(true)
 	character_need = _label(character_need_row, "", 24, ACCENT)
 	next_button = _arrow_button(picker, 1, Vector2(96, 88), func() -> void: _step_animal(1))
 	animals_done_button = _button(title_picker, "Tamam", Vector2(290, 96), close_overlay)
 	animals_done_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	coat_button.focus_neighbor_left = coat_button.get_path_to(prev_button)
+	coat_button.focus_neighbor_right = coat_button.get_path_to(next_button)
+	coat_button.focus_neighbor_bottom = coat_button.get_path_to(animals_done_button)
 	_make_primary(animals_done_button)
 	animals_heading = _heading(title_screen, "Hayvanını seç", 56)
 	animals_heading.add_theme_constant_override("outline_size", 18)
@@ -1775,6 +1782,10 @@ func _on_character_changed(_id: String) -> void:
 	var id := Game.shown_character_id()
 	var missing := Game.character_missing(id)
 	character_label.text = Game.character_name(id)
+	coat_button.text = Game.coat_label(id)
+	coat_button.visible = missing == 0 and not Game.coat_name(id).is_empty()
+	for button: Button in [prev_button, next_button, animals_done_button]:
+		button.focus_neighbor_top = button.get_path_to(coat_button) if coat_button.visible else NodePath()
 	if _animal_step != 0:
 		_slide_card(_animal_lines, _animal_step)
 	character_label.add_theme_color_override("font_color", Color.WHITE if missing == 0 else Color("b8c2d6"))

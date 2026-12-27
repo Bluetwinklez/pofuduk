@@ -6,7 +6,7 @@ extends Node
 ## With a window it also checks what the view costs.
 
 const SIZES: Array[Vector2i] = [Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1334, 750), Vector2i(932, 430), Vector2i(390, 844)]
-const ANIMALS: Array[String] = ["chick", "cat", "rabbit", "frog", "fox", "penguin"]
+var _animals: Array = Game.CHARACTERS.map(func(entry: Dictionary) -> String: return entry.id)
 const MOST_TRIANGLES := 80000
 const MOST_DRAWS := 80
 
@@ -42,6 +42,7 @@ func _ready() -> void:
 	await _open()
 	await _layouts()
 	await _choosing()
+	await _coats()
 	await _shop()
 	await _cost()
 	await _leaving()
@@ -89,7 +90,7 @@ func _layouts() -> void:
 					for i in Game.LEVELS.size():
 						hud._level_shown = i
 						hud._refresh_level()
-						if locked and Game.shown_character_id() != "penguin":
+						if locked and Game.shown_character_id() != _animals[-1]:
 							Game.cycle_character(-1)
 							await frames(35)  # they change places
 						await frames(3)
@@ -126,14 +127,14 @@ func _layout(what: String) -> void:
 		for k in range(i + 1, keys.size()):
 			check(not boxes[keys[i]].grow(-1.0).intersects(boxes[keys[k]].grow(-1.0)), "%s: %s over %s" % [what, keys[i], keys[k]])
 	var picture := _picture()
-	for id in ANIMALS:
+	for id in _animals:
 		var box := _seen(picture.animals[id])
 		check(safe.encloses(box), "%s: %s %s inside the safe area" % [what, id, box])
 		check(box.size.y > view.y * (0.13 if view.x > view.y else 0.07), "%s: %s is big enough, %s" % [what, id, box.size])
 		for key: String in boxes:
 			check(not box.intersects(boxes[key]), "%s: %s %s over %s %s" % [what, key, boxes[key], id, box])
 	var front := _seen(picture.front()).get_area()
-	for id in ANIMALS:
+	for id in _animals:
 		check(front >= _seen(picture.animals[id]).get_area(), "%s: the chosen animal is the biggest" % what)
 
 
@@ -154,16 +155,16 @@ func _seen(animal: Node3D) -> Rect2:
 
 func _choosing() -> void:
 	Game.save.levels = {}
-	for id: String in ANIMALS:
+	for id: String in _animals:
 		Game.save.character = id
 		Game.character_changed.emit(id)
 		await frames(50)
 		var picture := _picture()
 		check(picture.front() == picture.animals[id], id + " stands in front")
-		check(picture.animals.size() == 6, "six animals")
+		check(picture.animals.size() == _animals.size(), "every animal appears")
 		check(picture.front().position.distance_to(picture.SPOTS[0]) < 0.2, id + " has arrived")
 		var used := []
-		for other in ANIMALS:
+		for other in _animals:
 			for old: Vector3 in used:
 				check(old.distance_to(picture.animals[other].position) > 0.6, "every animal has a place of its own")
 			used.append(picture.animals[other].position)
@@ -196,6 +197,31 @@ func _shop() -> void:
 	hud.close_overlay()
 	await frames()
 	check(get_viewport().get_camera_3d() == _picture().camera and not main.get_node("Level").visible, "back on the title")
+
+
+func _coats() -> void:
+	Game.save.coats = {}
+	Game.save.reduce_motion = true
+	Game.character_changed.emit("chick")
+	hud._open_overlay("animals")
+	await frames()
+	hud.animals_done_button.grab_focus()
+	check(hud.animals_done_button.find_valid_focus_neighbor(SIDE_TOP) == hud.coat_button, "coat can be reached from Done")
+	hud.coat_button.grab_focus()
+	for pressed: bool in [true, false]:
+		var accept := InputEventAction.new()
+		accept.action = &"ui_accept"
+		accept.pressed = pressed
+		get_viewport().push_input(accept)
+		await frames()
+	check(Game.has_coat("chick") and _picture().front().get_meta(&"alternate"), "focused coat applies to the title model")
+	hud.close_overlay()
+	hud._open_overlay("shop")
+	await frames()
+	check(hud.wardrobe._animal.get_meta(&"alternate"), "the wardrobe preview wears the chosen coat")
+	hud.close_overlay()
+	Game.toggle_coat("chick")
+	Game.save.reduce_motion = false
 
 
 func _cost() -> void:

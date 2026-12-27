@@ -6,8 +6,10 @@ const ADJECTIVES: Array[String] = [
 	"Çevik", "Sakin", "Oyuncu", "Zıpır", "Parlak", "Sevimli", "Benekli", "Çizgili",
 	"Pırıltılı", "Yumuşak", "Kıvırcık", "Gülümseyen",
 ]
-const ANIMALS: Array[String] = ["Civciv", "Kedi", "Tavşan", "Kurbağa", "Tilki", "Penguen"]
-const ANIMAL_IDS: Array[String] = ["chick", "cat", "rabbit", "frog", "fox", "penguin"]
+const ANIMALS: Array[String] = ["Civciv", "Kedi", "Tavşan", "Kurbağa", "Tilki", "Penguen", "Rakun", "Timsah"]
+const ANIMAL_IDS: Array[String] = ["chick", "cat", "rabbit", "frog", "fox", "penguin", "raccoon", "crocodile"]
+const FIRST_COAT := 8
+const MAX_APPEARANCE := 13
 
 
 static func roll() -> Vector2i:
@@ -15,10 +17,11 @@ static func roll() -> Vector2i:
 
 
 static func display(adj: int, animal: int, translate: Callable = Callable()) -> String:
-	if adj < 0 or adj >= ADJECTIVES.size() or animal < 0 or animal >= ANIMALS.size():
+	var species := animal_index(animal)
+	if adj < 0 or adj >= ADJECTIVES.size() or species < 0:
 		return ""
 	var first: String = ADJECTIVES[adj]
-	var last: String = ANIMALS[animal]
+	var last: String = ANIMALS[species]
 	if translate.is_valid():
 		first = translate.call(first)
 		last = translate.call(last)
@@ -26,4 +29,16 @@ static func display(adj: int, animal: int, translate: Callable = Callable()) -> 
 
 
 static func animal_id(animal: int) -> String:
-	return ANIMAL_IDS[animal] if animal >= 0 and animal < ANIMAL_IDS.size() else ""
+	var species := animal_index(animal)
+	return ANIMAL_IDS[species] if species >= 0 else ""
+
+
+static func animal_index(appearance: int) -> int:
+	if appearance < 0 or appearance > MAX_APPEARANCE:
+		return -1
+	return appearance - FIRST_COAT if appearance >= FIRST_COAT else appearance
+
+
+static func appearance_of(id: String, alternate: bool) -> int:
+	var index: int = ANIMAL_IDS.find(id)
+	return index + FIRST_COAT if alternate and index >= 0 and index <= MAX_APPEARANCE - FIRST_COAT else index

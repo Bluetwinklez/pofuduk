@@ -1160,7 +1160,7 @@ func _rebuild_model(id: String) -> void:
 	if _model:
 		_spin.remove_child(_model)
 		_model.queue_free()
-	_model = PlayerModel.build(id, Game.worn()) as ModelFace
+	_model = PlayerModel.build(id, Game.worn(), "", true, true, Game.has_coat(id)) as ModelFace
 	_model.bake_looks()
 	_model.position.y = -HEIGHT * 0.5
 	_spin.add_child(_model)

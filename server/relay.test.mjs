@@ -392,11 +392,12 @@ test('room life: empty time and maximum age', async (t) => {
 
 test('largest room message stays within 256 bytes', async (t) => {
   const r = await relay(t);
-  const look = { adj: 19, animal: 5, wear: [255, 255, 255, 255], trail: 63 };
+  const look = { adj: 19, animal: 13, wear: [255, 255, 255, 255], trail: 63 };
   const a = await client(t, r, look);
   const { code } = await a.ask({ t: 'create', place: 'a'.repeat(16) });
   let last;
   for (let i = 0; i < 3; i++) last = await (await client(t, r, look)).ask({ t: 'join', code });
+  assert.ok(last.p.every((profile) => profile[2] === 13));
   assert.ok(Buffer.byteLength(JSON.stringify(last)) <= 256);
 });
 

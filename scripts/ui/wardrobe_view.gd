@@ -235,7 +235,7 @@ func _warm() -> void:
 	_warm_wait = -1
 	# The preview's first picture compiles its shaders and uploads the outfit: draw it once now.
 	if not is_visible_in_tree():
-		_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false) as ModelFace
+		_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false, true, Game.has_coat(Game.character_id())) as ModelFace
 		_turntable.add_child(_animal)
 		_world.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
@@ -341,7 +341,7 @@ func refresh_preview() -> void:
 		return
 	if is_instance_valid(_animal):
 		_animal.free()
-	_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false) as ModelFace
+	_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false, true, Game.has_coat(Game.character_id())) as ModelFace
 	_turntable.add_child(_animal)
 
 

@@ -51,7 +51,7 @@ const BIN_BEETLE_HEAD_LEN = 2; // tag + place counter
 const BIN_BEETLE_ITEM_LEN = 6;
 
 const MAX_ADJ = 19;
-const MAX_ANIMAL = 5;
+const MAX_ANIMAL = 13;
 const MAX_WEAR_ID = 255;
 const MAX_TRAIL_ID = 63;
 const MAX_EMOTE_ID = 7;

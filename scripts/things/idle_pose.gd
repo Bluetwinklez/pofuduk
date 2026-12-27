@@ -19,7 +19,8 @@ const ACTS: Array[Array] = [[5.0, 8.4, &"look"], [9.6, 12.2, &"stretch"], [13.6,
 const STILL_STEP := 0.001
 ## How far each animal sinks when it sits. The feet go forward with the toes up; a tail stays
 ## above the ground (TAIL_CLEAR) and may sink less.
-const SIT := {"chick": 0.085, "cat": 0.10, "rabbit": 0.085, "frog": 0.105, "fox": 0.10, "penguin": 0.055}
+const SIT := {"chick": 0.085, "cat": 0.10, "rabbit": 0.085, "frog": 0.105, "fox": 0.10, "penguin": 0.055,
+	"raccoon": 0.085, "crocodile": 0.082}
 const TAIL_CLEAR := 0.012
 const FOOT_SIT := Vector3(0, 0.035, -0.13)
 const FOOT_TURN := 1.05

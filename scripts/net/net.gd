@@ -103,6 +103,7 @@ var _address := ""
 var _build := BUILD
 var _proto := PROTOCOL
 var _profile: Dictionary = {}
+var _profile_override := false
 var _seat_key := ""
 var _pending: Dictionary = {}
 var _pending_n := -1
@@ -150,7 +151,7 @@ func configure(address: String, build: String = BUILD, transport: Transport = nu
 	_proto = proto
 	if _profile.is_empty():
 		var pick := Names.roll()
-		set_profile(pick.x, pick.y, PackedInt32Array([0, 0, 0, 0]), 0)
+		_profile = {"adj": pick.x, "animal": pick.y, "wear": [0, 0, 0, 0], "trail": 0}
 	var usable := (address.begins_with("ws://") or address.begins_with("wss://")) \
 		and Codec.valid_build(build) and Codec.integer(proto, 1, Codec.MAX_NUMBER)
 	_set_state(State.IDLE if usable else State.OFF)
@@ -178,6 +179,7 @@ func set_profile(adj: int, animal: int, wear: PackedInt32Array, trail: int) -> b
 	if not Codec.valid_profile(adj, animal, wear, trail):
 		return false
 	_profile = {"adj": adj, "animal": animal, "wear": Array(wear), "trail": trail}
+	_profile_override = true
 	return true
 
 
@@ -241,6 +243,13 @@ func _enter(request: Dictionary) -> bool:
 		return false
 	if is_inside_tree():
 		room.advance(Time.get_ticks_msec())
+	if not _profile_override:
+		var id: String = Game.character_id()
+		_profile.animal = Names.appearance_of(id, Game.has_coat(id))
+		var outfit: Array[int] = []
+		for slot: String in Game.WEAR_SLOTS:
+			outfit.append(Game.wear_number(slot, Game.wear_id(slot)))
+		_profile.wear = outfit
 	_pending = request
 	if state == State.IDLE:
 		_connect()

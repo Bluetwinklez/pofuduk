@@ -1,6 +1,7 @@
 extends RefCounted
 ## Wire validation and little-endian encoding for relay protocol 1.
 
+const Names := preload("res://scripts/net/net_names.gd")
 const MAX_BYTES := 256
 const MAX_NUMBER := 2147483647
 const CODE_CHARS := "BCDFGHJKLMNPRSTVWXZ23456789"
@@ -22,7 +23,8 @@ const REQUESTS := ["hello", "create", "join", "place", "leave", "emote", "stomp"
 const ERRORS := ["bad_message", "bad_type", "no_hello", "not_in_room", "already_in_room",
 	"not_host", "create_rate_limit", "bad_code", "room_not_found", "version_mismatch",
 	"room_full", "server_full", "bad_key", "join_rate_limit", "room_expired"]
-const ROSTER_MAX := [3, 19, 5, 255, 255, 255, 255, 63, 1]
+const MAX_APPEARANCE := Names.MAX_APPEARANCE
+const ROSTER_MAX := [3, 19, MAX_APPEARANCE, 255, 255, 255, 255, 63, 1]
 
 
 static func integer(value: Variant, low: int, high: int) -> bool:
@@ -63,7 +65,7 @@ static func normalize_code(value: String) -> String:
 
 
 static func valid_profile(adj: int, animal: int, wear: PackedInt32Array, trail: int) -> bool:
-	if not integer(adj, 0, 19) or not integer(animal, 0, 5) or not integer(trail, 0, 63) or wear.size() != 4:
+	if not integer(adj, 0, 19) or not integer(animal, 0, MAX_APPEARANCE) or not integer(trail, 0, 63) or wear.size() != 4:
 		return false
 	for item: int in wear:
 		if not integer(item, 0, 255):

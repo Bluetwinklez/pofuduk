@@ -44,7 +44,7 @@ func _check(id: String, hat: String) -> void:
 	var triangles := 0
 	var surfaces := 0
 	var wanted := PARTS + ARMS
-	if id in ["cat", "rabbit", "fox"]:
+	if id in ["cat", "rabbit", "fox", "raccoon"]:
 		wanted += EARS
 	for part in wanted:
 		var node := model.get_node_or_null(part) as MeshInstance3D

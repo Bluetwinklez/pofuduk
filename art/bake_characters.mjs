@@ -230,7 +230,7 @@ function farBlobs(things) {
     .map((t, i) => ball(t.box.mid, t.box.size.map((x) => Math.max(x, 0.03) * (/_belly/.test(t.name) ? 1.08 : 1)), t.col[0], i < 2 ? 7 : 6, i < 2 ? 5 : 4)));
 }
 
-function writeGlb(path, meshes) {
+function writeGlb(path, meshes, linear) {
   const doc = {
     asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [],
     accessors: [], bufferViews: [], buffers: [{}],
@@ -252,7 +252,9 @@ function writeGlb(path, meshes) {
       attributes: {
         POSITION: add(new Float32Array(mesh.pos.flat()), 34962, { count, componentType: 5126, type: "VEC3", min: box.low.map(Math.fround), max: box.high.map(Math.fround) }),
         NORMAL: add(new Float32Array(mesh.nor.flat()), 34962, { count, componentType: 5126, type: "VEC3" }),
-        COLOR_0: add(new Uint8Array(mesh.col.flatMap((c) => [...c.map((x) => Math.round(clamp(x) * 255)), 255])), 34962, { count, componentType: 5121, type: "VEC4", normalized: true }),
+        COLOR_0: linear
+          ? add(new Float32Array(mesh.col.flatMap((c) => [...c.map((x) => srgbToLinear(clamp(x))), 1])), 34962, { count, componentType: 5126, type: "VEC4" })
+          : add(new Uint8Array(mesh.col.flatMap((c) => [...c.map((x) => Math.round(clamp(x) * 255)), 255])), 34962, { count, componentType: 5121, type: "VEC4", normalized: true }),
       },
       indices: add(new Uint16Array(mesh.tri.flat()), 34963, { count: mesh.tri.length * 3, componentType: 5123, type: "SCALAR" }),
       material: 0,
@@ -271,6 +273,7 @@ function writeGlb(path, meshes) {
 }
 
 const [source, target, ...options] = process.argv.slice(2);
+const srgbToLinear = (value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 const option = (name) => options.includes(name) ? options[options.indexOf(name) + 1] : undefined;
 const one = option("--one"), farLimit = Number(option("--far") ?? 12);
 const things = readGlb(source);
@@ -284,7 +287,7 @@ for (const group of Object.values(groups)) dropHidden(group);
 shade(things);
 const meshes = Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, join(group.map((t) => t.small))]));
 if (one) meshes.Far = farBlobs(things);
-writeGlb(target, meshes);
+writeGlb(target, meshes, options.includes("--linear"));
 const count = Object.entries(meshes).map(([name, m]) => `${name} ${m.tri.length}`);
 const near = Object.entries(meshes).reduce((sum, [name, m]) => sum + (name === "Far" ? 0 : m.tri.length), 0);
 console.log(`${target.split(/[\\/]/).pop()}: ${near} triangles (${count.join(", ")})`);

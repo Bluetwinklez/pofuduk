@@ -444,7 +444,7 @@ func _test_expiry_and_timeout() -> void:
 func _test_remote() -> void:
 	var view := Remote.new()
 	add_child(view)
-	for animal: int in 6:
+	for animal: int in range(Codec.MAX_APPEARANCE + 1):
 		var built := view.set_appearance(animal)
 		_check(built and view.mesh.get_surface_count() == 1 and
 			view.mesh.get_faces().size() <= Remote.MAX_TRIANGLES * 3, "animal fits a single surface")
@@ -457,6 +457,7 @@ func _test_remote() -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.UP, Vector3.ONE, Vector3(0, 2, 0)])
 	outfit.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	view.set_appearance(5)
 	var base_faces := view.mesh.get_faces().size()
 	_check(view.set_appearance(5, outfit) and view.mesh.get_surface_count() == 1 and
 		view.mesh.get_faces().size() == base_faces + 3, "outfit merges into the same surface")

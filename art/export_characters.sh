@@ -9,6 +9,8 @@ mkdir -p build/art
 work=build/art/_raw.glb
 baked=build/art/_baked_wear.glb
 for name in "$@"; do
+  linear=()
+  case $name in animal_raccoon|animal_crocodile) linear=(--linear);; esac
   case $name in
     hat_astronaut|hat_detective|hat_snail) python art/wear_custom.py "$name" || exit 1; continue;;
   esac
@@ -23,7 +25,7 @@ for name in "$@"; do
           python art/wear_geometry.py "$baked" "models/$name.glb" 252 || exit 1;;
         *) python art/wear_geometry.py "$baked" "models/$name.glb" 196 || exit 1;;
       esac;;
-    *) node art/bake_characters.mjs "$work" "models/$name.glb" || exit 1;;
+    *) node art/bake_characters.mjs "$work" "models/$name.glb" "${linear[@]}" || exit 1;;
   esac
   if [[ $name == animal_* ]]; then
     friend=friend_${name#animal_}
@@ -31,7 +33,7 @@ for name in "$@"; do
     case $name in animal_chick) far=10;; animal_frog) far=8;; *) far=12;; esac
     sed 's/^Q = .*/Q = 0.42/' "art/$name.sculta" > build/art/_friend.sculta
     node $SCULTA eval --strict --scene --out $work build/art/_friend.sculta > build/art/_raw.log 2>&1 || { echo "$friend failed:"; cat build/art/_raw.log; exit 1; }
-    node art/bake_characters.mjs $work "models/$friend.glb" --one Near --far "$far" || exit 1
+    node art/bake_characters.mjs $work "models/$friend.glb" --one Near --far "$far" "${linear[@]}" || exit 1
   fi
 done
 rm -f "$work" "$baked" build/art/_friend.sculta build/art/_raw.log
