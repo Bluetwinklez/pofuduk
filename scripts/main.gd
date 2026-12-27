@@ -33,10 +33,15 @@ const PLAY_SCRIPTS: Array[String] = ["fx", "haptics", "limb_motion", "landing_ri
 ## Single steps of about a frame or more: each starts a frame of its own.
 const HEAVY_SCRIPTS: Array[String] = ["player", "levels/level_hub", "things/boss", "perf"]
 ## Time the steps get in a frame. Small while the title is being touched, more while it is left
-## alone, most while somebody is waiting for the world.
+## alone, most while somebody is waiting for the world. Where frames are slow anyway (a weak GPU)
+## the last two grow with them, up to the *_MOST values: a step may have to wait for the frame before
+## it to be drawn, so one step a frame would take as many frames as there are steps.
 const TOUCHED_BUDGET_MS := 8
 const IDLE_BUDGET_MS := 24
 const WAIT_BUDGET_MS := 100
+const IDLE_MOST_MS := 150
+const WAIT_MOST_MS := 250
+const WARM_MOST_FRAMES := 60
 ## For this long after an input the title counts as being touched.
 const TOUCHED_MS := 1500
 ## Frames the title gets before the first step: the menu icons are drawn over the first two.
@@ -59,10 +64,16 @@ var _quiet := QUIET_FRAMES
 var _waiting := Callable()
 var _left := 0
 var _total := 0
+var _wait_for_warmth := false
 var _progress := 0.0
 var _touched_ms := -TOUCHED_MS
 ## The script a thread is compiling while somebody plays, "" = none.
 var _threaded := ""
+var _frame_ms := 0
+## False while the performance helper still draws its warm-up: the village is not entered meanwhile,
+## or the shaders of both would be compiled in the same frame.
+var _warmed := true
+var _warm_frames := 0
 ## True while the title goes on screen before the world.
 var _staged := false
 
@@ -163,6 +174,9 @@ func _puff() -> void:
 func _add_perf(title: bool) -> void:
 	_perf = load("res://scripts/perf.gd").new()
 	_perf.set(&"draw_title_first", title and not _staged)
+	if _staged:
+		_warmed = false
+		_perf.connect(&"warmed", func() -> void: _warmed = true)
 	add_child(_perf)
 
 
@@ -239,12 +253,16 @@ func _process(_delta: float) -> void:
 	if _quiet > 0:
 		_quiet -= 1
 		return
+	var now := Time.get_ticks_msec()
+	var frame := now - _frame_ms if _frame_ms > 0 else 0
+	_frame_ms = now
 	if _load_aside():
 		return
-	var budget := TOUCHED_BUDGET_MS if Time.get_ticks_msec() - _touched_ms < TOUCHED_MS else IDLE_BUDGET_MS
+	var budget := TOUCHED_BUDGET_MS if now - _touched_ms < TOUCHED_MS \
+			else clampi(frame / 2, IDLE_BUDGET_MS, IDLE_MOST_MS)
 	if _waiting.is_valid():
-		budget = WAIT_BUDGET_MS
-	var began := Time.get_ticks_msec()
+		budget = clampi(frame, WAIT_BUDGET_MS, WAIT_MOST_MS)
+	var began := now
 	var first := true
 	while not _steps.is_empty() and (first or Time.get_ticks_msec() - began < budget):
 		if not first and _heavy(_steps[0]):
@@ -253,13 +271,20 @@ func _process(_delta: float) -> void:
 		_step()
 		if heavy:
 			break
+		# The first step of a frame may have waited for the drawing: its time does not count.
+		if first:
+			began = Time.get_ticks_msec()
 		first = false
-	if _waiting.is_valid() and _left <= 0:
+	if _waiting.is_valid() and _steps.is_empty() and not _warmed:
+		# Never stuck behind it, should it not come.
+		_warm_frames += 1
+		_warmed = _warm_frames > WARM_MOST_FRAMES
+	if _waiting.is_valid() and _left <= 0 and (_warmed or not _wait_for_warmth):
 		var then := _waiting
 		_waiting = Callable()
 		# After this frame is drawn with the full bar.
 		then.call_deferred()
-	if _steps.is_empty():
+	if _steps.is_empty() and not _waiting.is_valid():
 		set_process(false)
 
 
@@ -318,9 +343,10 @@ func finish_world() -> void:
 ## For a button that needs the world: false if it is there. Otherwise the remaining steps get the
 ## larger budget and `then` is called when they are done.
 func wait_for_world(then: Callable) -> bool:
-	if _needed == 0:
+	if _needed == 0 and _warmed:
 		return false
 	_wait(then, _needed)
+	_wait_for_warmth = true
 	return true
 
 
@@ -361,6 +387,7 @@ func wait_progress() -> float:
 
 
 func _wait(then: Callable, steps: int) -> void:
+	_wait_for_warmth = false
 	_waiting = then
 	_left = steps
 	_total = steps
