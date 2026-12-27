@@ -886,7 +886,7 @@ func _build_far() -> void:
 	var pieces: Array[Array] = []
 	var puff: SphereMesh = Parts.ball(1.0, 7)
 	puff.rings = 1
-	var cloud: ArrayMesh = HubParts.painted(puff, Color(1.0, 0.98, 0.96))
+	var cloud: ArrayMesh = HubParts.painted(puff, Color(1.0, 0.98, 0.96, 0.5))
 	# The clouds below the village are the sky's own (shaders/sky.gdshader).
 	for i in 13:
 		var pos := around(i * 27.7 + 249.3, _rng.randf_range(120, 160), _rng.randf_range(22, 62))

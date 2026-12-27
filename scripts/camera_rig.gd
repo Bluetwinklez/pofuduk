@@ -32,6 +32,45 @@ const LIFT_FROM := 0.75  ## only when less than this share of the arm is free
 const LIFT_RATE := 3.5
 const LIFT_HIGH := 1.9  ## times LIFT: nearly from above, when that is still too near
 
+## Back to a wall or in a corner the view goes up and looks down on the animal, so that the arm
+## never gets shorter than NEAR_ARM where there is any room above. Nothing is turned by this.
+const NEAR_ARM := 3.0
+const STEEP_ARM := 3.2  ## a steep view is not longer than this: farther up the animal gets small
+const STEEP_PITCHES: Array[float] = [-34.0, -48.0, -60.0, -70.0, -78.0, -84.0, -88.0]
+const STEEP_FULL := deg_to_rad(50.0)  ## this much extra counts as fully steep
+const OVERHEAD_FROM := deg_to_rad(62.0)  ## from this steepness on the camera moves over the animal
+const OVERHEAD_TO := deg_to_rad(80.0)
+const STEEP_AIM := deg_to_rad(5.0)  ## then the animal stands this far under the middle of the picture
+## A turning view also asks the directions it is about to reach, so that the camera starts to move
+## before the view arrives at a wall. A view that does not turn only asks its own.
+const LEAD_SECONDS := 0.25
+const LEAD_STEPS := 6
+## The directions ahead are fixed ones, this far apart, and each answer is kept while it is still
+## true enough. Only LEAD_ASKS new ones are asked in one
+## picture: all of them at once would be felt on a phone.
+const LEAD_BIN := deg_to_rad(10.0)
+const LEAD_ASKS := 1
+const LEAD_MOVED := 0.35  ## metres
+const LEAD_TILTED := deg_to_rad(4.0)
+const LEAD_AGE := 0.5  ## seconds
+const LEAD_FADE := 0.1  ## each step farther ahead counts this much less
+const LEAD_MOST := deg_to_rad(62.0)
+const TURN_RATE_EASE := 14.0
+## Snow caps, ledges and crowns of scenery have no collision. When the view goes up next to a
+## wall it looks for them in the drawn meshes of the level and stays underneath.
+const SCENERY_STEEP := deg_to_rad(20.0)  ## only steeper than this, extra pitch
+const SCENERY_FROM := 1.4  ## metres above the feet: lower things have collision
+const SCENERY_GAP := 0.45
+const SCENERY_LEAST := 1.3  ## arm
+const SCENERY_LARGEST := 250.0  ## the sky and the far ground are left out
+const RISE_RATE := 12.0
+const FALL_RATE := 3.0
+## Where there is no room at all (a low roof) the opening gets wider as the camera comes near.
+const NEAR_FOV := 76.0
+const NEAR_FOV_FROM := 3.8  ## metres to the middle of the body
+const NEAR_FOV_TO := 1.8
+const NEAR_FOV_RATE := 8.0
+
 ## Lamp posts, poles and trunks up to this wide do not pull the camera in, it stands behind them.
 const THIN := 0.56
 const THIN_STEP := 0.15
@@ -47,6 +86,11 @@ const SWING_PACE := 2.0  ## m/s; a running player is left to _auto_turn
 const SWING_RATE := 4.5
 const SWING_LEAST := 0.5  ## radians/s, so that the end does not creep
 const SWING_GAIN := 1.2  ## metres it must win when no direction is really free
+const SWING_MOST := 3.5  ## radians/s
+## With less arm than this (a low roof) the camera turns out even while the player walks or runs.
+const CROWDED := 1.4
+const CROWDED_AFTER := 0.25
+const CROWDED_PACE := 7.5
 const SWING_ANGLES: Array[float] = [12.0, 25.0, 40.0, 60.0, 80.0, 105.0, 130.0, 155.0, 180.0]
 const SWING_RETRY := 2.0  ## seconds before trying again when no direction won
 const SWING_MOVE := 0.5  ## metres moved to try again sooner
@@ -104,10 +148,10 @@ const LOOK_AHEAD_RATE := 2.2
 const DRAG_HOLD := 0.4  ## seconds after a drag before the camera moves ahead again
 
 ## Pushed close to the player's back by a wall, the camera rises to look over the head.
-const CLOSE_FROM := 1.4
-const CLOSE_TO := 0.7
-const CLOSE_LIFT := 0.9
-const CLOSE_TILT := deg_to_rad(12.0)
+const CLOSE_FROM := 1.8
+const CLOSE_TO := 0.9
+const CLOSE_LIFT := 1.5
+const CLOSE_TILT := deg_to_rad(22.0)
 ## Near the animal the view tips just so far that its feet stay in the picture, or its middle is in
 ## the middle when it does not fit.
 const BODY_HEIGHT := 1.1
@@ -156,6 +200,19 @@ var _intro_time := INTRO_EASE
 var _intro_frames := 0
 var _last_usec := 0
 var _landmark := Vector3.ZERO
+var _steep := 0.0  ## extra pitch over a wall, radians
+var _length := DISTANCE  ## most arm the walls around allow
+var _near_wide := 0.0  ## 0..1, wider opening close to the animal
+var _cut := true  ## the next picture goes straight to its place
+var _crowded_time := 0.0
+var _drawn: Array[MeshInstance3D] = []  ## the level's scenery, collected when first needed
+var _drawn_of := 0  ## instance id of that level: the saved level can replace it under this rig
+var _solids := {}  ## Mesh -> TriangleMesh
+var _under := DISTANCE * 2.0  ## most arm the scenery overhead allows
+var _turn := 0.0  ## radians/s of the view
+var _last_yaw := 0.0
+var _ahead_views := {}  ## number of the direction -> [pivot, pitch, distance, seconds, answer]
+var _view_time := 0.0
 var _probe := SphereShape3D.new()
 var _feeler := SphereShape3D.new()
 var _lift := 0.0  ## times LIFT, 0..LIFT_HIGH
@@ -420,11 +477,40 @@ func _update_view(delta: float) -> void:
 	var pivot := _focus + Vector3.UP * lerpf(lerpf(TITLE_HEIGHT, TITLE_WIDE_HEIGHT, wide), FOCUS_HEIGHT, t) + _ahead * t
 	pivot = start + (pivot - start) * _free_fraction(start, pivot)
 	view_pitch = _look_over(pivot, view_pitch, view_yaw, distance, delta, t)
-	var look := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
+	var cut := delta <= 0.0 or t < 1.0 or _cut
+	_view_time += delta
+	if cut:
+		_ahead_views.clear()
+	_cut = delta <= 0.0
+	var turned := 0.0 if cut else angle_difference(_last_yaw, view_yaw) / delta
+	_turn = 0.0 if cut else lerpf(_turn, turned, 1.0 - exp(-TURN_RATE_EASE * delta))
+	_last_yaw = view_yaw
+	var wanted := _make_room(pivot, view_pitch, view_yaw, distance) if t >= 1.0 and _intro <= 0.0 else Vector2(0.0, distance)
+	_steep = wanted.x if cut else lerpf(_steep, wanted.x, 1.0 - exp(-(RISE_RATE if wanted.x > _steep else FALL_RATE) * delta))
+	_length = wanted.y if cut else lerpf(_length, wanted.y, 1.0 - exp(-(RISE_RATE if wanted.y < _length else EASE_OUT_RATE) * delta))
+	var arm_pitch := view_pitch - _steep
+	var back := Basis.from_euler(Vector3(arm_pitch, view_yaw, 0.0)).z
+	# A steep view stands over the animal, not over the place ahead of it.
+	var steepness := clampf(_steep / STEEP_FULL, 0.0, 1.0)
+	if steepness > 0.001:
+		var above := Vector3(feet.x, pivot.y, feet.z)
+		# Nearly from above, the camera itself comes over the animal: a ledge that sticks out of
+		# the wall behind then stays out of the line of sight.
+		var overhead := smoothstep(OVERHEAD_FROM, OVERHEAD_TO, -arm_pitch)
+		above -= Vector3(back.x, 0.0, back.z) * minf(distance, _length) * overhead
+		pivot = pivot.lerp(start + (above - start) * _free_fraction(start, above), steepness)
+	var look := Basis.from_euler(Vector3(arm_pitch + STEEP_AIM * steepness, view_yaw, 0.0))
 	var posts: Array[Vector2] = []
-	var room := _room(pivot, look.z, distance, posts)
+	var room := _room(pivot, back, minf(distance, _length), posts)
+	var under := DISTANCE * 2.0
+	if _steep > SCENERY_STEEP:
+		under = _under_scenery(feet, pivot, back, room)
+		if under < room:  # the shorter line is another line: ask once more
+			under = minf(under, _under_scenery(feet, pivot, back, under))
+	_under = under if cut else lerpf(_under, under, 1.0 - exp(-(RISE_RATE if under < _under else EASE_OUT_RATE) * delta))
+	room = minf(room, _under)
 	var free := maxf(room, MIN_DISTANCE)
-	if delta <= 0.0 or t < 1.0:
+	if cut:
 		_arm = free
 	else:
 		_arm = lerpf(_arm, free, 1.0 - exp(-(EASE_IN_RATE if free < _arm else EASE_OUT_RATE) * delta))
@@ -432,16 +518,18 @@ func _update_view(delta: float) -> void:
 	for post in posts:
 		if _arm > post.x and _arm < post.y:
 			_arm = post.y if free >= post.y else post.x
-	if _arm > room and not _in_the_open(pivot, pivot + look.z * _arm):
+	if _arm > room and not _in_the_open(pivot, pivot + back * _arm):
 		_arm = free
-	var place := pivot + look.z * (_arm if _arm > free else minf(_arm, room))
+	var place := pivot + back * (_arm if _arm > free else minf(_arm, room))
 	_covered_time = _covered_time + delta if not posts.is_empty() and _is_covered(pivot, place) else 0.0
 	var close := smoothstep(CLOSE_FROM, CLOSE_TO, _arm) * t
-	_close = close if delta <= 0.0 else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
+	_close = close if cut else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
+	_crowded_time = _crowded_time + delta if t >= 1.0 and _arm < CROWDED else 0.0
 	if _close > 0.001:
 		var up := Vector3.UP * CLOSE_LIFT * _close
 		place += up * _free_fraction(place, place + up)
-		look = Basis.from_euler(Vector3(maxf(view_pitch - CLOSE_TILT * _close, PITCH_MIN), view_yaw, 0.0))
+		var aim := look.get_euler().x
+		look = Basis.from_euler(Vector3(minf(aim, maxf(aim - CLOSE_TILT * _close, PITCH_MIN)), view_yaw, 0.0))
 	look = Basis.from_euler(Vector3(_keep_whole(feet, place, look.get_euler().x, t), view_yaw, 0.0))
 	if _intro > 0.0:
 		var to := _landmark - place
@@ -449,6 +537,8 @@ func _update_view(delta: float) -> void:
 		var up_there := clampf(atan2(to.y, Vector2(to.x, to.z).length()), INTRO_PITCH_MIN, INTRO_PITCH_MAX)
 		look = Basis.from_euler(Vector3(lerpf(view_pitch, up_there, share), lerp_angle(view_yaw, atan2(-to.x, -to.z), share), 0.0))
 	global_transform = Transform3D(look, place)
+	var near := smoothstep(NEAR_FOV_FROM, NEAR_FOV_TO, place.distance_to(feet + Vector3.UP * BODY_HEIGHT * 0.5)) * t
+	_near_wide = near if cut else lerpf(_near_wide, near, 1.0 - exp(-NEAR_FOV_RATE * delta))
 	_update_fov()
 	_update_shake(delta)
 
@@ -467,6 +557,92 @@ func _keep_whole(feet: Vector3, place: Vector3, now: float, t: float) -> float:
 	if high - low > half * 2.0:
 		return clampf((high + low) * 0.5, -PI * 0.49, PI * 0.49)
 	return clampf(now, high - half, low + half)
+
+
+## Extra pitch (x) and most arm (y) that the walls in and ahead of the view ask for.
+func _make_room(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> Vector2:
+	var out := _from_above(pivot, view_pitch, view_yaw, distance)
+	var lead := clampf(_turn * LEAD_SECONDS, -LEAD_MOST, LEAD_MOST)
+	if absf(lead) < deg_to_rad(2.0):
+		return out
+	var side := signf(lead)
+	var first := floori(view_yaw * side / LEAD_BIN) + 1
+	var last := maxi(floori((view_yaw * side + absf(lead)) / LEAD_BIN), first)
+	var asks := LEAD_ASKS
+	for i in range(first, last + 1):
+		var ahead := i * LEAD_BIN - view_yaw * side
+		var share := clampf(1.0 - LEAD_FADE * (ahead / absf(lead) * LEAD_STEPS - 1.0), 0.0, 1.0)
+		var id := posmod(i * int(side), roundi(TAU / LEAD_BIN))
+		var known: Array = _ahead_views.get(id, [])
+		var good: bool = not known.is_empty() and pivot.distance_to(known[0]) < LEAD_MOVED and absf(view_pitch - known[1]) < LEAD_TILTED and absf(distance - known[2]) < LEAD_MOVED and _view_time - known[3] < LEAD_AGE
+		if not good:
+			if asks == 0:
+				continue
+			asks -= 1
+			known = [pivot, view_pitch, distance, _view_time, _from_above(pivot, view_pitch, i * LEAD_BIN * side, distance)]
+			_ahead_views[id] = known
+		var got: Vector2 = known[4]
+		out.x = maxf(out.x, got.x * share)
+		out.y = minf(out.y, lerpf(distance, got.y, share))
+	return out
+
+
+## Most arm that keeps the camera under drawn scenery between it and the animal.
+func _under_scenery(feet: Vector3, pivot: Vector3, back: Vector3, arm: float) -> float:
+	var head := feet + Vector3.UP * BODY_HEIGHT
+	var eye := pivot + back * arm
+	var floor_y := feet.y + SCENERY_FROM
+	if eye.y <= floor_y or back.y <= 0.1:
+		return DISTANCE * 2.0
+	var from := head.lerp(eye, clampf((floor_y - head.y) / (eye.y - head.y), 0.0, 1.0))
+	var level := get_parent().get_node_or_null(^"Level")
+	if level == null:
+		return DISTANCE * 2.0
+	if level.get_instance_id() != _drawn_of:
+		_drawn_of = level.get_instance_id()
+		_drawn.clear()
+		_solids.clear()
+		for node: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
+			if node.mesh and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				_drawn.append(node)
+	var lowest := INF
+	for node in _drawn:
+		if not is_instance_valid(node) or not node.is_visible_in_tree() or node.mesh == null:
+			continue
+		var box := node.global_transform * node.mesh.get_aabb()
+		if box.size.x > SCENERY_LARGEST or box.end.y < floor_y or box.intersects_segment(from, eye) == null:
+			continue
+		if not _solids.has(node.mesh):
+			_solids[node.mesh] = node.mesh.generate_triangle_mesh()
+		var solid: TriangleMesh = _solids[node.mesh]
+		if solid == null:
+			continue
+		var into := node.global_transform.affine_inverse()
+		var hit := solid.intersect_segment(into * from, into * eye)
+		if not hit.is_empty():
+			lowest = minf(lowest, (node.global_transform * (hit.position as Vector3)).y)
+	if lowest == INF:
+		return DISTANCE * 2.0
+	return maxf((lowest - SCENERY_GAP - pivot.y) / back.y, SCENERY_LEAST)
+
+
+## The least extra pitch in this direction that leaves NEAR_ARM, else the one with the most room.
+func _from_above(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> Vector2:
+	var need := minf(NEAR_ARM, distance)
+	var room := _room(pivot, Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0)).z, distance)
+	var best := Vector2(0.0, room)
+	if room >= need:
+		return best
+	for degrees: float in STEEP_PITCHES:
+		var steeper := deg_to_rad(degrees)
+		if steeper >= view_pitch:
+			continue
+		room = _room(pivot, Basis.from_euler(Vector3(steeper, view_yaw, 0.0)).z, distance)
+		if room >= need:
+			return Vector2(view_pitch - steeper, minf(room, STEEP_ARM))
+		if room > best.y + 0.15:
+			best = Vector2(view_pitch - steeper, room)
+	return best
 
 
 ## Raises the view over something that takes most of the arm, if there is more room up there.
@@ -528,6 +704,7 @@ func _run_swing(delta: float) -> void:
 		_swing_high = _room(target.global_position + Vector3.UP * FOCUS_HEIGHT, there, distance) < distance * LIFT_FROM
 	var left := angle_difference(yaw, _swing)
 	var step := maxf(absf(left) * (1.0 - exp(-SWING_RATE * Motion.turn() * delta)), SWING_LEAST * Motion.turn() * delta)
+	step = minf(step, SWING_MOST * delta)
 	yaw = wrapf(yaw + signf(left) * minf(step, absf(left)), -PI, PI)
 	if absf(angle_difference(yaw, _swing)) < 0.001:
 		_swing = NAN
@@ -535,7 +712,8 @@ func _run_swing(delta: float) -> void:
 
 func _can_swing() -> bool:
 	var body := target as CharacterBody3D
-	var still := body == null or Vector2(body.velocity.x, body.velocity.z).length() < SWING_PACE
+	var most := CROWDED_PACE if _crowded_time > CROWDED_AFTER else SWING_PACE
+	var still := body == null or Vector2(body.velocity.x, body.velocity.z).length() < most
 	return Game.is_playing() and still and not _boss and _recentre <= 0.0 and _intro <= 0.0 and _since_look >= AUTO_TURN_DELAY and Game.setting("cam_assist")
 
 
@@ -691,7 +869,8 @@ func _update_fov() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
 	var needed := rad_to_deg(2.0 * atan(tan(deg_to_rad(lerpf(MIN_HORIZONTAL_FOV, _least_across, smoothstep(0.0, 1.0, _blend))) * 0.5) / aspect))
-	camera.fov = clampf(needed, FOV, MAX_FOV) * lerpf(1.0, INTRO_FOV if Motion.camera_move() > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
+	var open := clampf(needed, FOV, MAX_FOV)
+	camera.fov = lerpf(open, maxf(open, NEAR_FOV), _near_wide) * lerpf(1.0, INTRO_FOV if Motion.camera_move() > 0.0 else 1.0, smoothstep(0.0, 1.0, _intro))
 
 
 func _update_shake(delta: float) -> void:
@@ -753,6 +932,12 @@ func _on_respawn(xform: Transform3D) -> void:
 	_ahead = Vector3.ZERO
 	_close = 0.0
 	_lift = 0.0
+	_steep = 0.0
+	_length = _reach()
+	_near_wide = 0.0
+	_under = DISTANCE * 2.0
+	_cut = true
+	_crowded_time = 0.0
 	_tight_time = 0.0
 	_covered_time = 0.0
 	_swing = NAN

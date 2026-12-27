@@ -22,6 +22,8 @@ const WALL_HEIGHT := 4.3
 const DUNE := Color(0.92, 0.70, 0.52)
 const DUNE_LIGHT := Color(0.96, 0.79, 0.60)
 const DUNE_LOW := Color(0.78, 0.53, 0.50)
+## Marks water in the merged section mesh (see shaders/world_grass.gdshader).
+const WATER_ALPHA := 251.0 / 255.0
 ## Corners of the outline of a table of rock.
 const EDGE := 36
 ## The stone mouth of a ball lane is the model at this size, 2 m deep.
@@ -379,8 +381,8 @@ func door_wall(foot: Vector3, left: float, right: float) -> void:
 ## Shallow pond with a rim of stones; the player can walk through it.
 func pond(center: Vector3, rx: float, rz: float) -> void:
 	paint(cylinder(1.0, 1.0, 0.04, 18), STONE_LOW, at(center + Vector3.UP * 0.005, Vector3(rx + 0.35, 1, rz + 0.35)))
-	paint(cylinder(1.0, 1.0, 0.04, 18), Color(0.16, 0.66, 0.74), at(center + Vector3.UP * 0.025, Vector3(rx, 1, rz)))
-	paint(cylinder(1.0, 1.0, 0.04, 14), Color(0.34, 0.82, 0.84), at(center + Vector3(-0.3, 0.035, 0.2), Vector3(rx * 0.72, 1, rz * 0.66)))
+	paint(cylinder(1.0, 1.0, 0.04, 18), Color(0.16, 0.66, 0.74, WATER_ALPHA), at(center + Vector3.UP * 0.025, Vector3(rx, 1, rz)))
+	paint(cylinder(1.0, 1.0, 0.04, 14), Color(0.34, 0.82, 0.84, WATER_ALPHA), at(center + Vector3(-0.3, 0.035, 0.2), Vector3(rx * 0.72, 1, rz * 0.66)))
 	for i in 11:
 		var angle := TAU * i / 11.0
 		paint(box(Vector3(0.75, 0.22, 0.42)), STONE if i % 2 else STONE_LIGHT, at(center + Vector3(sin(angle) * (rx + 0.2), 0.08, cos(angle) * (rz + 0.2)), Vector3.ONE, Vector3(0, angle, 0)))
@@ -434,7 +436,7 @@ func stairs(from: Vector3, to: Vector3, width: float) -> void:
 
 ## Water that runs from the pond over the edge and down the cliff.
 func waterfall(from: Vector3, lip: Vector3, bottom: Vector3, width: float) -> void:
-	const WATER := Color(0.16, 0.66, 0.74)
+	const WATER := Color(0.16, 0.66, 0.74, WATER_ALPHA)
 	var mid := (from + lip) * 0.5
 	paint(box(Vector3(width + 0.5, 0.05, from.distance_to(lip))), STONE_LOW, at(mid + Vector3.UP * 0.01))
 	paint(box(Vector3(width, 0.05, from.distance_to(lip) + 0.3)), WATER, at(mid + Vector3.UP * 0.03 + (lip - from).normalized() * 0.15))
@@ -442,8 +444,8 @@ func waterfall(from: Vector3, lip: Vector3, bottom: Vector3, width: float) -> vo
 	for i in 5:
 		var x := (i - 2) * width / 5.0
 		var out := 0.12 * (i % 2)
-		paint(box(Vector3(width / 5.0 + 0.02, high, 0.14)), [WATER, Color(0.45, 0.86, 0.90), Color(0.78, 0.96, 0.98)][(i * 2) % 3], at(Vector3(lip.x + x, lip.y - high * 0.5 + 0.03, lip.z + 0.34 + out)))
-	paint(cylinder(1.0, 1.2, 0.12, 12), Color(0.86, 0.98, 1.0), at(bottom + Vector3(0, 0.05, 0.5), Vector3(width * 0.62, 1, 0.6)))
+		paint(box(Vector3(width / 5.0 + 0.02, high, 0.14)), [WATER, Color(0.45, 0.86, 0.90, WATER_ALPHA), Color(0.78, 0.96, 0.98, WATER_ALPHA)][(i * 2) % 3], at(Vector3(lip.x + x, lip.y - high * 0.5 + 0.03, lip.z + 0.34 + out)))
+	paint(cylinder(1.0, 1.2, 0.12, 12), Color(0.86, 0.98, 1.0, WATER_ALPHA), at(bottom + Vector3(0, 0.05, 0.5), Vector3(width * 0.62, 1, 0.6)))
 
 
 ## Cracked sandstone plate for crumble_plate.gd, the top at y = 0.

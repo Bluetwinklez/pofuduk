@@ -224,7 +224,11 @@ func _inputs() -> void:
 	await _ticks(2)
 	_check(not _idle().dozing and _p._model.mood == &"hurt", "a hit wakes it, with the face of a hit")
 	Game.hearts = 3
-	await _ticks(120)
+	var dizzy := false
+	for i in 120:
+		await _ticks(1)
+		dizzy = dizzy or _p._model.mood == &"dizzy"
+	_check(dizzy, "hurt is followed by a dizzy face")
 
 
 func _stoppers() -> void:

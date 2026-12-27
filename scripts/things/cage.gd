@@ -4,11 +4,15 @@ extends StaticBody3D
 const Parts := preload("res://scripts/level_parts.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
+const Motion := preload("res://scripts/motion.gd")
 const PlayerModel := preload("res://scripts/player_model.gd")
 const SIZE := 1.6
 ## Beyond this the friend (one mesh, about 1,100 triangles) is drawn as a few soft blobs.
 const FRIEND_RANGE := 22.0
 const RANGE_MARGIN := 1.5
+const FRIEND_FLOOR := 0.16
+const HOP_PERIOD := 6.0
+const HOP_LENGTH := 0.45
 
 static var _mesh: ArrayMesh
 
@@ -19,6 +23,7 @@ var broken := false
 var _look: MeshInstance3D
 var _friend: Node3D
 var _friend_id := ""
+var _idle_time := 0.0
 
 
 func _ready() -> void:
@@ -34,9 +39,26 @@ func _ready() -> void:
 	_look = MeshInstance3D.new()
 	_look.mesh = cage_mesh()
 	add_child(_look)
+	_idle_time = friend_index * 2.7
 	_build_friend()
 	Game.character_changed.connect(_on_character_changed)
 	Game.register_friend()
+
+
+func _process(delta: float) -> void:
+	if broken:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or global_position.distance_squared_to(camera.global_position) > FRIEND_RANGE * FRIEND_RANGE:
+		return
+	_idle_time = fposmod(_idle_time + delta, HOP_PERIOD)
+	var calm := Motion.reduced()
+	var strength := 0.5 if calm else 1.0
+	var hop := 0.0
+	if not calm and _idle_time > HOP_PERIOD - HOP_LENGTH:
+		hop = 0.18 * sin(PI * (_idle_time - (HOP_PERIOD - HOP_LENGTH)) / HOP_LENGTH)
+	_friend.position.y = FRIEND_FLOOR + strength * 0.06 * sin(_idle_time * TAU * 2.0 / HOP_PERIOD) + hop
+	_friend.rotation.y = PI + strength * 0.4 * sin(_idle_time * TAU * 1.0 / HOP_PERIOD)
 
 
 static func cage_mesh() -> ArrayMesh:
@@ -66,6 +88,9 @@ func hit(_from: Node3D, _kind: StringName) -> void:
 	if broken:
 		return
 	broken = true
+	set_process(false)
+	_friend.position.y = FRIEND_FLOOR
+	_friend.rotation.y = PI
 	set_deferred("collision_layer", 0)
 	# Before rescue_friend(), so that the gate's "open" message comes last.
 	Game.toast.emit(tr("Arkadaşını kurtardın! %d/%d") % [Game.friends_rescued + 1, Game.friends_total])
@@ -98,6 +123,12 @@ func _burst() -> void:
 
 ## Happy hops with spins, then the friend floats off home.
 func _celebrate() -> void:
+	var smile := PlayerModel.make_lids()
+	smile.mesh = PlayerModel.greeting_mesh(_friend_id)
+	smile.visibility_range_end = FRIEND_RANGE
+	smile.visibility_range_end_margin = RANGE_MARGIN
+	smile.show()
+	_friend.add_child(smile)
 	var tween := create_tween()
 	tween.tween_interval(0.2)
 	tween.tween_callback(Sfx.play.bind(&"friend"))
@@ -123,7 +154,7 @@ func _build_friend() -> void:
 		_friend.queue_free()
 	_friend = Node3D.new()
 	_friend.scale = Vector3.ONE * 0.6
-	_friend.position.y = 0.16
+	_friend.position.y = FRIEND_FLOOR
 	_friend.rotation.y = PI
 	_dress_friend(id)
 	add_child(_friend)

@@ -118,6 +118,7 @@ const CAPE_FITS := {"cat": {"drop": 0.8, "flare": 0.3}, "fox": {"drop": 0.62, "f
 ## Glasses that do not follow from FACES alone: size and shift.
 const GLASSES_FITS := {"frog": {"size": Vector3(1.12, 1.24, 1.0), "move": Vector3(0, 0, -0.02)}}
 const INK_LINE := Color(0.12, 0.09, 0.17)
+const LOOKS: Array[StringName] = [&"blink", &"happy", &"hurt", &"sleepy", &"surprise", &"effort", &"wink", &"dizzy"]
 
 static var _material: ShaderMaterial
 ## Animal id -> Array of { name, pivot, mesh }.
@@ -285,40 +286,74 @@ static func _attach_lids(root: Node3D, id: String) -> void:
 	var head := root.get_node_or_null("Head") as Node3D
 	if head == null:
 		return
+	var face: Dictionary = FACES[id] if _cache[id].size() > PARTS.size() else _simple_face(id)
 	if not _lids.has(id):
-		var face: Dictionary = FACES[id] if _cache[id].size() > PARTS.size() else _simple_face(id)
 		_lids[id] = {}
-		for look: StringName in [&"blink", &"happy", &"hurt", &"sleepy"]:
-			_lids[id][look] = _lid_mesh(face, look, head.position)
-	var node := MeshInstance3D.new()
-	node.name = "Lids"
-	node.mesh = _lids[id][&"blink"]
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visible = false
+	var node := make_lids()
 	head.add_child(node)
 	root.set("lids", node)
 	root.set("looks", _lids[id])
+	root.set("look_names", LOOKS)
+	var pivot := head.position
+	root.set("make_look", func(look: StringName) -> Mesh: return _lid_mesh(look, face, pivot))
+
+
+static func make_lids() -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = "Lids"
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visible = false
+	return node
+
+
+## Friends have a baked head, so their look uses the feet as its origin.
+static func greeting_mesh(id: String) -> Mesh:
+	var key := id + "/friend"
+	if not _lids.has(key):
+		_lids[key] = _lid_mesh(&"happy", FACES[id], Vector3.ZERO)
+	return _lids[key]
 
 
 ## A lid over each eye with a dark line on it: a closed eye, a laughing arch, a squeezed > <, or
 ## the low, wide curve of an eye asleep.
-static func _lid_mesh(face: Dictionary, look: StringName, pivot: Vector3) -> ArrayMesh:
+static func _lid_mesh(look: StringName, face: Dictionary, pivot: Vector3) -> ArrayMesh:
 	var part := Part.new("Lids", pivot)
 	var size: float = face.size
 	for side: float in [-1.0, 1.0]:
+		if look == &"wink" and side < 0.0:
+			continue
 		var at := Vector3(face.at.x * side, face.at.y, face.at.z)
 		var turn := Basis.from_euler(Vector3(deg_to_rad(face.pitch), -deg_to_rad(face.yaw) * side, 0))
 		var depth: float = float(face.far) * size
-		part.ball(at, Vector3(size * 1.12, size * 1.34, depth * 2.0), face.lid, turn.get_euler(), 14)
+		var white := look == &"surprise"
+		part.ball(at, Vector3(size * 1.12, size * 1.34, depth * 2.0), Color.WHITE if white else face.lid, turn.get_euler(), 14)
+		if white:
+			# A dark ring, so wide eyes also show on the white and pale animals.
+			part.ball(at + turn * Vector3(0, 0, depth * 0.25), Vector3(size * 1.36, size * 1.6, depth * 1.4),
+					INK_LINE, turn.get_euler(), 10)
+			part.ball(at + turn * Vector3(0, size * 0.02, -depth), Vector3(size * 0.42, size * 0.48, size * 0.15),
+					INK_LINE, turn.get_euler(), 8)
+			continue
 		var line: Array[Vector2] = []
 		match look:
+			&"effort":
+				line = [Vector2(-0.37 * side, -0.23), Vector2(0, 0.02), Vector2(0.40 * side, 0.28)]
+			&"dizzy":
+				var width := size * 0.22
+				for tilt: float in [-0.73, 0.73]:
+					part.ball(at + turn * Vector3(0, 0, -depth * 0.93),
+							Vector3(width, size * 0.94, size * 0.23), INK_LINE,
+							(turn * Basis(Vector3.BACK, tilt)).get_euler(), 8)
+				continue
 			&"happy": line = [Vector2(-0.40, -0.14), Vector2(-0.22, 0.10), Vector2(0, 0.18), Vector2(0.22, 0.10), Vector2(0.40, -0.14)]
 			&"hurt": line = [Vector2(0.34 * side, 0.32), Vector2(-0.30 * side, 0.0), Vector2(0.34 * side, -0.32)]
 			&"sleepy": line = [Vector2(-0.44, -0.12), Vector2(-0.24, -0.27), Vector2(0, -0.32), Vector2(0.24, -0.27), Vector2(0.44, -0.12)]
 			_: line = [Vector2(-0.40, 0.04), Vector2(-0.22, -0.13), Vector2(0, -0.19), Vector2(0.22, -0.13), Vector2(0.40, 0.04)]
 		if look == &"hurt":  # more points, to follow the round lid
 			line = [line[0], line[0].lerp(line[1], 0.5), line[1], line[1].lerp(line[2], 0.5), line[2]]
-		var out := size * (0.04 if look == &"hurt" else 0.0)
+		var out := size * (0.04 if look in [&"hurt", &"effort", &"wink"] else 0.0)
+		# Thick enough to read on a phone, where an eye is a few pixels across.
+		var ink := size * (0.24 if look in [&"effort", &"wink"] else 0.18)
 		for i in line.size() - 1:
 			var ends: Array[Vector3] = []
 			for point: Vector2 in [line[i], line[i + 1]]:
@@ -327,7 +362,7 @@ static func _lid_mesh(face: Dictionary, look: StringName, pivot: Vector3) -> Arr
 				ends.append(at + turn * Vector3(point.x * size, point.y * size, -depth * bulge - out))
 			var way := ends[1] - ends[0]
 			var flat := atan2(-(turn.inverse() * way).x, (turn.inverse() * way).y)
-			part.ball((ends[0] + ends[1]) * 0.5, Vector3(size * 0.11, way.length() + size * 0.09, size * 0.11), INK_LINE,
+			part.ball((ends[0] + ends[1]) * 0.5, Vector3(ink, way.length() + size * 0.09, ink), INK_LINE,
 				(turn * Basis(Vector3.BACK, flat)).get_euler(), 6)
 	return part.to_mesh(_shared_material())
 
