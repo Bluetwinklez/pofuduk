@@ -521,6 +521,28 @@ const EN := {
 	"Varsayılan": "Default",
 	"Geri al": "Undo",
 	"Kaydet": "Save",
+	# Playing together: the made-up names and the version message
+	"Neşeli": "Cheerful",
+	"Meraklı": "Curious",
+	"Uykucu": "Sleepy",
+	"Tüylü": "Fluffy",
+	"Minik": "Tiny",
+	"Cesur": "Brave",
+	"Tatlı": "Sweet",
+	"Şen": "Merry",
+	"Çevik": "Nimble",
+	"Sakin": "Calm",
+	"Oyuncu": "Playful",
+	"Zıpır": "Bouncy",
+	"Parlak": "Bright",
+	"Sevimli": "Cute",
+	"Benekli": "Spotted",
+	"Çizgili": "Striped",
+	"Pırıltılı": "Sparkly",
+	"Yumuşak": "Soft",
+	"Kıvırcık": "Curly",
+	"Gülümseyen": "Smiling",
+	"Oyunu güncelle": "Update the game",
 }
 
 
