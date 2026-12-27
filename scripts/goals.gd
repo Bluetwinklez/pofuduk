@@ -160,7 +160,7 @@ func _offer(entry: Dictionary, state: Dictionary) -> Dictionary:
 	if entry.each == "animal":
 		animals.clear()
 		for character in Game.CHARACTERS:
-			if Game.character_free(character.id) and character.id != Game.character_id():
+			if Game.character_earned(character.id) and character.id != Game.character_id():
 				animals.append(character.id)
 	var first: int = state.done if entry.get("again", false) else 0
 	for i in Game.LEVELS.size() * animals.size():

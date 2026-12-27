@@ -23,4 +23,4 @@ static func entry(id: String) -> Dictionary:
 ## The player may do this dance.
 static func owned(id: String) -> bool:
 	var one := entry(id)
-	return not one.is_empty() and (one.free or (Game.album != null and Game.album.has_reward("dance", id)))
+	return not one.is_empty() and (one.free or Game.everything_open or (Game.album != null and Game.album.has_reward("dance", id)))
