@@ -116,7 +116,7 @@ const PLACES := {
 	"palm": {
 		"world": {"broad": 0.24, "pale_soft": 0.24, "detail_strength": 0.34, "ground_amount": 0.24, "wall_amount": 0.32, "ground_size": 4.8, "wall_size": 5.2, "leafy": 1.0,
 			"dark_tint": Color("e9d8dc"), "light_tint": Color("fff9e4"),
-			"under_tint": Color("c7bdd9"), "rim_color": Color("ffd896")},
+			"under_tint": Color("d4c4d0"), "rim_color": Color("ffd896")},
 		"sky": {"top_color": Color("6da8ec"), "horizon_color": Color("ffd5aa"),
 			"bottom_color": Color("f0b4a2"), "glow_color": Color("fff3b8"), "glow_amount": 0.55,
 			"cloud_light": Color("fff5e4"), "cloud_shade": Color("d9b8cc"), "cloud_amount": 0.80},

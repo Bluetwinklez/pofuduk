@@ -85,10 +85,10 @@ const ROWS := {
 	"palm": {
 		"seed": 1508, "ground": Color("6bb83a"), "ground_shade": Color("529b2d"), "lip": Color("4a8c28"),
 		"lip_shade": Color("397222"),
-		"rock": Color("876b73"), "rock_base": Color("764d3b"), "path": Color("f6c366"), "wood": Color("c4753c"),
+		"rock": Color("825f5b"), "rock_base": Color("593c32"), "path": Color("f6c366"), "wood": Color("c4753c"),
 		"accent": Color("ff5c40"), "crest_tint": Color("72a452"), "horizon": Color("d49ea8"),
 		"depth": Vector2(2.0, 3.8), "wedges": 2, "kerb_model": 0, "stone_density": 0.0,
-		"lip_width": 0.12, "lip_drop": 0.06, "lip_face": 0.22, "lip_sag": 0.18,
+		"lip_width": 0.16, "lip_drop": 0.06, "lip_face": 0.26, "lip_sag": 0.22,
 		"gate_post": Color("e9a657"), "gate_door": Color("21b6a4"),
 	},
 	"cave": {

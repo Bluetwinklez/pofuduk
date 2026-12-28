@@ -93,8 +93,7 @@ func beach() -> void:
 	bridge()
 	Plants.decorate_beach(self)
 
-	var shallow: Array[Rect2] = [Rect2(-9.5, -17.0, 19.0, 33.0), Rect2(12.0, -3.5, 12.0, 13.0)]
-	_look(Land.water_sheet(Rect2(-68.0, -24.0, 136.0, 68.0), -1.1, shallow, NAN, Vector2.ZERO, 8.5), &"", Transform3D.IDENTITY)
+	# The sea round the beach and the first bank is one sheet, drawn by the first current().
 
 
 func bridge() -> void:
@@ -123,8 +122,6 @@ func bank(top: Vector3, depth: float, index: int) -> void:
 
 	if index == 0:
 		_look(Land.shore_foam(rim, -1.1), &"", Transform3D.IDENTITY)
-		var shallow0: Array[Rect2] = [Rect2(-24.0, top.z - 12.0, 48.0, 24.0)]
-		_look(Land.water_sheet(Rect2(-68.0, top.z - 22.0, 136.0, 44.0), -1.1, shallow0, NAN, Vector2.ZERO, 9.0), &"", Transform3D.IDENTITY)
 	else:
 		var prev_water := -1.1 if index == 1 else (4.0 * (index - 1) - 0.72)
 		_look(Land.shore_foam(rim, prev_water, top.z - 1.5, INF), &"", Transform3D.IDENTITY)
@@ -149,8 +146,9 @@ func current(a: Vector3, b: Vector3) -> void:
 	var z_max := maxf(a.z, b.z) + 4.0
 	var mid_z := (a.z + b.z) * 0.5
 	if a.y <= 2.0:
-		var bounds := Rect2(-68.0, z_min, 136.0, z_max - z_min)
-		var shallow_ch0: Array[Rect2] = [Rect2(a.x - 14.0, z_min, 28.0, z_max - z_min)]
+		# One sheet from behind the first bank to behind the beach: overlapping sheets show their edges.
+		var bounds := Rect2(-68.0, z_min - 30.0, 136.0, z_max - z_min + 88.0)
+		var shallow_ch0: Array[Rect2] = [Rect2(12.0, -3.5, 12.0, 13.0)]
 		_look(Land.water_sheet(bounds, water_y, shallow_ch0, a.x, Vector2(z_min + 2.0, z_max - 2.0), 8.5), &"", Transform3D.IDENTITY)
 		var ch0_rocks: Array[Array] = [
 			[Vector3(-19.5, water_y, mid_z + 6.0), 1.45, 1.6, 0.7],
