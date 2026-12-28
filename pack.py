@@ -3,7 +3,7 @@
 import gzip, json, os, re, shutil, sys
 from pathlib import Path
 
-TITLE = 'Pofuduk'
+TITLE = 'Pawhop'
 THEME_COLOR = '#78c2f5'
 
 
@@ -119,7 +119,7 @@ with open(os.path.join(out, 'manifest.webmanifest'), 'w', encoding='utf-8') as f
 s = open(W + 'index.html', encoding='utf-8').read()
 s = re.sub(r'<title>.*?</title>',
            f'<title>{TITLE}</title>\n<meta name="claude:search" content="A 3D platformer for phones. Pick an animal, '
-           'run and jump across floating meadow, snow, mushroom forest and desert ruin islands, free caged friends, beat the boss, earn stars, buy hats and stroll through the village. '
+           'run and jump across eight floating worlds, free caged friends, beat the bosses, earn stars, dress up and stroll through the village. '
            'Touch stick and three buttons; play in landscape.">',
            s, count=1, flags=re.S)
 s = re.sub(r'<link[^>]*icon[^>]*>', '', s)
