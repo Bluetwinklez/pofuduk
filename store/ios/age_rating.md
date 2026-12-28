@@ -24,9 +24,10 @@ Apple'ın tablosuna göre "Infrequent" 9+, "Frequent" 13+ verir. Düşmanlara he
 
 - "Do you or your third-party partners collect data from this app?": **No** -> mağazada "Data Not Collected" görünür.
 - İzleme (tracking): yok. Üçüncü taraf reklam ya da ölçüm kütüphanesi yok.
-- Dayanak: `scripts/` içinde HTTPRequest, HTTPClient, WebSocket, StreamPeer, JavaScriptBridge ve OS.shell_open aramaları sonuç vermedi. Kayıt dosyası yalnız cihazda, uygulamanın kendi klasöründe durur.
-- Yine de bir **gizlilik politikası adresi** gerekir. Kısa bir sayfa yeter: "Pofuduk kişisel veri toplamaz, göndermez, paylaşmaz. Oyun ilerlemesi yalnız cihazınızda saklanır."
+- Dayanak: Kayıt dosyası yalnız cihazda durur. İnternet yalnız "Birlikte" odalarında kullanılır. O sırada oda sunucusuna hazır listeden seçilen ad, hayvan, kıyafet ve oyundaki konum gider; bunlar yalnız oda açıkken bellekte tutulur, dosyaya ya da günlüğe yazılmaz. IP adresi yalnız bağlantı ve bağlantı sınırı için kullanılır, saklanmaz.
+- Odalarda serbest yazı, ses ya da fotoğraf gönderilmez; bu yüzden "messaging and chat" ve "user-generated content" yanıtı No kalır.
+- Yine de bir **gizlilik politikası adresi** gerekir. Kısa bir sayfa yeter: "Pofuduk kişisel veri toplamaz ve paylaşmaz. Oyun ilerlemesi yalnız cihazınızda saklanır. Birlikte oynarken hazır ad, hayvan, kıyafet ve oyundaki konum anlık olarak oda sunucusundan geçer ve saklanmaz."
 
 ## Şifreleme (Export Compliance)
 
-Oyun şifreleme kullanmaz. Info.plist içinde `ITSAppUsesNonExemptEncryption = false` yazılıdır; bu yüzden her yüklemede soru sorulmaz.
+Oyun yalnız işletim sisteminin de kullandığı türden standart HTTPS/TLS bağlantısı kurar (oda sunucusu); kendi şifrelemesi yoktur. Info.plist içinde `ITSAppUsesNonExemptEncryption = false` yazılıdır; bu yüzden her yüklemede soru sorulmaz.

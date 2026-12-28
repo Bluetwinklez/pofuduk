@@ -17,25 +17,28 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 
 **Alt başlık (en çok 30):** Sevimli 3B platform macerası
 
-**Tanıtım metni (en çok 170):** Zıpla, yuvarlan, dal: Pofuduk ve arkadaşlarıyla renkli dünyaları keşfet, saklı hazineleri bul, dostlarını kurtar. Reklam yok, satın alma yok, internet gerekmez.
+**Tanıtım metni (en çok 170):** Zıpla, yuvarlan, dal: sekiz renkli dünyayı tek başına ya da kısa bir kodla arkadaşlarınla keşfet, dostlarını kurtar. Reklam yok, satın alma yok.
 
-**Anahtar kelimeler (en çok 100):** platform,macera,3d,zıplama,hayvan,civciv,çocuk,aile,çevrimdışı,hazine,sevimli,koleksiyon
+**Anahtar kelimeler (en çok 100):** platform,3d,zıplama,hayvan,civciv,aile,birlikte,arkadaş,çevrimdışı,hazine,koleksiyon,şapka,keşif
 
 **Açıklama:**
 
 Pofuduk küçük, tombul ve çok cesur bir civciv. Arkadaşları kafeslere kapatılmış. Onları kurtarmak için adadan adaya zıpla, engelleri aş ve saklı köşeleri ara.
 
-ALTI DÜNYA, BİR KÖY
-Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu ve Fener Vadisi: her birinin kendi engelleri ve düşmanları var. Pofuduk Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
+SEKİZ DÜNYA, BİR KÖY
+Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu, Fener Vadisi, Kristal Mağara ve Palmiye Adası: her birinin kendi engelleri ve düşmanları var. Pofuduk Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
 
 KOLAY ÖĞRENİLİR
 Parmağınla yürü, zıpla, yuvarlan, havada dal. Düşmanların üstünden sek. Duvardan duvara sıçra, gizli yolları bul.
 
-ALTI SEVİMLİ HAYVAN
-Civciv, kedi, tavşan, kurbağa, tilki ve penguen. Bazıları saklı hazineleri bulunca açılır.
+SEKİZ SEVİMLİ HAYVAN
+Civciv, kedi, tavşan, kurbağa, tilki, penguen, rakun ve timsah. Dilediğini seç, şapkalar, gözlükler, atkılar, kanatlar ve pelerinlerle giydir.
 
-ALTIN TOPLA, GİYİN
-Topladığın altınlarla şapka, papyon, atkı, gözlük, sırt çantası ve pelerin al. Altın yalnız oynayarak kazanılır.
+ARKADAŞLARINLA BİRLİKTE
+Bir oda kur, kısa kodu paylaş ve aynı dünyada en çok dört kişi birlikte oynayın. Sohbet yok: oyuncular hazır adlar ve hareketler kullanır. Birlikte oynamak için internet gerekir.
+
+FOTOĞRAF VE ÇIKARTMA ALBÜMÜ
+Oyunu duraklatıp poz ver, fotoğraf çek. Çıkartma albümünün sayfalarını doldur.
 
 TEKRAR OYNAMAYA DEĞER
 Her bölümde üç yıldız, üç saklı hazine ve süreye göre madalya var. En iyi süreni geç, bütün dostlarını kurtar.
@@ -44,7 +47,7 @@ AİLELER İÇİN
 - Reklam yok
 - Uygulama içi satın alma yok
 - Hesap yok, veri toplanmaz
-- İnternet olmadan oynanır
+- Tek başına oynarken internet gerekmez
 - Solak düzeni, düğme boyu ve kamera hızı ayarları
 - Türkçe ve İngilizce
 - iPhone ve iPad, yatay ekran
