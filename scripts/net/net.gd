@@ -6,7 +6,9 @@ const Room := preload("res://scripts/net/net_room.gd")
 const Names := preload("res://scripts/net/net_names.gd")
 const Ghost := preload("res://scripts/things/ghost.gd")
 
-const DEFAULT_RELAY := ""
+## Project setting with the relay's wss:// address. Empty in the repository, so rooms stay hidden;
+## the release build fills it in from the secret RELAY_ADDRESS.
+const RELAY_SETTING := "pofuduk/relay_address"
 const PROTOCOL := 2
 const BUILD := "16.0.0"
 const PLAYER_MS := 100
@@ -143,7 +145,7 @@ static func relay_address() -> String:
 	for arg: String in OS.get_cmdline_args():
 		if arg.begins_with("--relay="):
 			return arg.substr(8)
-	return DEFAULT_RELAY
+	return str(ProjectSettings.get_setting(RELAY_SETTING, ""))
 
 
 static func pose_of(player: Node3D) -> int:

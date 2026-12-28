@@ -108,6 +108,7 @@ jobs:
       - name: Fill in the preset
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RELAY_ADDRESS: ${{ secrets.RELAY_ADDRESS }}
         run: |
           python3 - <<'PY'
           import os, re
@@ -124,6 +125,15 @@ jobs:
               text, n = re.subn(r'(?m)^%s=".*"$' % re.escape(key), lambda m: '%s="%s"' % (key, value), text)
               assert n == 1, "%s found %d times" % (key, n)
           open(path, "w", encoding="utf-8", newline="\n").write(text)
+          # Without an address the rooms button stays hidden.
+          relay = os.environ["RELAY_ADDRESS"].strip()
+          if os.environ["MODE"] == "release" and relay:
+              assert re.fullmatch(r"wss://[A-Za-z0-9.-]+", relay), "RELAY_ADDRESS is not a wss:// address"
+              text = open("project.godot", encoding="utf-8").read()
+              text, n = re.subn(r'(?m)^relay_address=""$', lambda m: 'relay_address="%s"' % relay, text)
+              assert n == 1, "relay_address found %d times" % n
+              open("project.godot", "w", encoding="utf-8", newline="\n").write(text)
+          print("rooms:", "on" if relay else "off")
           PY
 
       - name: Export the Xcode project

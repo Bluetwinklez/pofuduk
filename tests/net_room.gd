@@ -1007,7 +1007,7 @@ func _test_stomp_while_reconnecting() -> void:
 
 
 func _test_wait_hint() -> void:
-	_check(Net.DEFAULT_RELAY == "", "default relay stays empty")
+	_check(str(ProjectSettings.get_setting(Net.RELAY_SETTING, "")) == "", "no relay address in the repository")
 	var saved := Game.save.duplicate(true)
 	var saved_unsaved := Game._unsaved
 	var prev_active := Game.room_active
