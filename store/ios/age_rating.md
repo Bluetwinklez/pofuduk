@@ -7,7 +7,8 @@ App Store Connect'teki sorular zamanla değişir. Aşağıdakiler oyunun bugünk
 | Bölüm | Soru | Öneri |
 |---|---|---|
 | In-App Controls | Parental controls, age assurance | No |
-| Capabilities | Unrestricted web access, user-generated content, social media, messaging and chat, advertising | No |
+| Capabilities | Unrestricted web access, user-generated content, social media, messaging and chat | No |
+| Capabilities | **Advertising** | **Yes** (AdMob eklenince) |
 | Mature Themes | Profanity or crude humor, horror or fear themes, alcohol, tobacco or drug use | None |
 | Medical or Wellness | Medical or treatment information, health topics | None / No |
 | Sexuality or Nudity | Hepsi | None |
@@ -22,11 +23,12 @@ Apple'ın tablosuna göre "Infrequent" 9+, "Frequent" 13+ verir. Düşmanlara he
 
 ## Uygulama gizliliği (App Privacy)
 
-- "Do you or your third-party partners collect data from this app?": **No** -> mağazada "Data Not Collected" görünür.
-- İzleme (tracking): yok. Üçüncü taraf reklam ya da ölçüm kütüphanesi yok.
+- **Karar (28 Aralık 2026): oyun ücretsiz, gelir Google AdMob reklamından.** Reklam kütüphanesi eklenince "veri toplanıyor mu" yanıtı **Yes** olur. Hangi veri türlerinin seçileceği, eklenen sürümün gizlilik bildirimine ve AdMob ayarlarına göre doldurulur.
+- İzleme (tracking) yanıtı, reklamların kişiselleştirilip kişiselleştirilmeyeceğine bağlıdır. Reklam eklenmeden kesin yanıt verilmez.
+- Aşağıdaki maddeler oyunun reklam dışındaki kısmını anlatır.
 - Dayanak: Kayıt dosyası yalnız cihazda durur. İnternet yalnız "Birlikte" odalarında kullanılır. O sırada oda sunucusuna hazır listeden seçilen ad, hayvan, kıyafet ve oyundaki konum gider; bunlar yalnız oda açıkken bellekte tutulur, dosyaya ya da günlüğe yazılmaz. IP adresi yalnız bağlantı ve bağlantı sınırı için kullanılır, saklanmaz.
 - Odalarda serbest yazı, ses ya da fotoğraf gönderilmez; bu yüzden "messaging and chat" ve "user-generated content" yanıtı No kalır.
-- Yine de bir **gizlilik politikası adresi** gerekir. Kısa bir sayfa yeter: "Pofuduk kişisel veri toplamaz ve paylaşmaz. Oyun ilerlemesi yalnız cihazınızda saklanır. Birlikte oynarken hazır ad, hayvan, kıyafet ve oyundaki konum anlık olarak oda sunucusundan geçer ve saklanmaz."
+- Yine de bir **gizlilik politikası adresi** gerekir. Kısa bir sayfa yeter: (reklam kütüphanesinin topladıkları ayrıca yazılmalıdır) "Oyun ilerlemesi yalnız cihazınızda saklanır. Birlikte oynarken hazır ad, hayvan, kıyafet ve oyundaki konum anlık olarak oda sunucusundan geçer ve saklanmaz."
 
 ## Şifreleme (Export Compliance)
 

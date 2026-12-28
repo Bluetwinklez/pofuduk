@@ -6,7 +6,7 @@ The Turkish texts and the shared fields (category, price, addresses, copyright) 
 
 **Subtitle (max 30):** Cute 3D platform adventure
 
-**Promotional text (max 170):** Jump, roll and dive through eight colourful worlds, alone or with friends using a short code, and set the animals free. No ads, no purchases.
+**Promotional text (max 170):** Jump, roll and dive through eight colourful worlds, alone or with friends using a short code, and set the animals free. Free to play!
 
 **Keywords (max 100):** platformer,jump,animals,chick,bird,family,together,friends,offline,treasure,hats,collect,run,village
 
@@ -33,9 +33,8 @@ WORTH PLAYING AGAIN
 Every level has three stars, three hidden treasures and a medal for your time. Beat your best time and rescue every friend.
 
 MADE FOR FAMILIES
-- No ads
 - No in-app purchases
-- No account, no data collected
+- No account needed
 - No internet needed when you play alone
 - Left-handed layout, button size and camera speed settings
 - English and Turkish

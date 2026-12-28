@@ -17,8 +17,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().size = Vector2i(1688, 780)
 	var saved := Game.save.duplicate(true)
-	Game.save.merge({"level": "meadow", "character": "chick", "hat": "", "hats": [], "bank": 60, "hub_coins": 0,
+	Game.save.merge({"level": "meadow", "character": "chick", "hat": "", "hats": [], "bank": 60, "hub_coins": 0, "daily_wish": {},
 		"levels": {"meadow": {"best_time": 100.0, "best_friends": 5, "medal": 2, "done": true, "stars": 7, "treasures": 5}}}, true)
+	# Goals an earlier test left on the board would pay into the wallet counted below.
+	Game.save.goals = {}
 	Game.toast.connect(func(text: String) -> void: _toasts.append(text))
 	await _frames(1)
 	var main: Node = load("res://main.tscn").instantiate()

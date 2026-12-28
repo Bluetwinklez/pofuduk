@@ -80,7 +80,7 @@ Telefonda bakılacaklar: ses, dokunmatik düğmeler çentik ve ana ekran çizgis
 - Ekran görüntüleri: `store/ios/screens/iphone_6_9` (2868 x 1320) iPhone 6.9" bölümüne, `store/ios/screens/ipad_13` (2752 x 2064) iPad 13" bölümüne. Bunlar bilgisayarda çekildi; telefondan çekilenlerle değiştirmek daha iyidir.
 - Destek adresi ve gizlilik politikası adresi zorunludur; ikisi de size aittir.
 - Fiyat ve ülkeler, telif satırı, inceleme için iletişim bilgisi. "Sign-in required": hayır.
-- İnceleme notu önerisi: "The game works offline, has no account, no ads and no purchases. All text is Turkish. Tap 'Oyna' to play."
+- İnceleme notu önerisi: "The game works offline, has no account and no purchases. It follows the device language (English or Turkish). Tap Play to start."
 - Build bölümünden derlemeyi seçin > Add for Review > Submit.
 
 ## Açık riskler

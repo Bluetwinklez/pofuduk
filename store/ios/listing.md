@@ -5,7 +5,7 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 | Alan / Field | Değer / Value |
 |---|---|
 | Birincil kategori / Primary category | Games: Adventure + Family |
-| Fiyat / Price | (sahibi karar verir / owner decides) |
+| Fiyat / Price | Ücretsiz; gelir reklamdan (AdMob) / Free, with ads (AdMob) |
 | Uygulama içi satın alma / In-app purchases | Yok / None |
 | Destek adresi / Support URL | CHANGEME (zorunlu / required) |
 | Gizlilik politikası adresi / Privacy policy URL | CHANGEME (zorunlu / required) |
@@ -17,7 +17,7 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 
 **Alt başlık (en çok 30):** Sevimli 3B platform macerası
 
-**Tanıtım metni (en çok 170):** Zıpla, yuvarlan, dal: sekiz renkli dünyayı tek başına ya da kısa bir kodla arkadaşlarınla keşfet, dostlarını kurtar. Reklam yok, satın alma yok.
+**Tanıtım metni (en çok 170):** Zıpla, yuvarlan, dal: sekiz renkli dünyayı tek başına ya da kısa bir kodla arkadaşlarınla keşfet, dostlarını kurtar, saklı hazineleri bul. Ücretsiz!
 
 **Anahtar kelimeler (en çok 100):** platform,3d,zıplama,hayvan,civciv,aile,birlikte,arkadaş,çevrimdışı,hazine,koleksiyon,şapka,keşif
 
@@ -44,9 +44,8 @@ TEKRAR OYNAMAYA DEĞER
 Her bölümde üç yıldız, üç saklı hazine ve süreye göre madalya var. En iyi süreni geç, bütün dostlarını kurtar.
 
 AİLELER İÇİN
-- Reklam yok
 - Uygulama içi satın alma yok
-- Hesap yok, veri toplanmaz
+- Hesap açmak gerekmez
 - Tek başına oynarken internet gerekmez
 - Solak düzeni, düğme boyu ve kamera hızı ayarları
 - Türkçe ve İngilizce
