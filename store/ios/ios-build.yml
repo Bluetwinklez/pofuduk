@@ -12,6 +12,16 @@ on:
         type: choice
         options: [check, release]
         default: check
+      ads:
+        description: "off, test (simulator or TestFlight), live (store only)"
+        type: choice
+        options: ["off", test, live]
+        default: "off"
+      store_build:
+        description: "Release for store review (false for TestFlight only)"
+        type: boolean
+        required: true
+        default: false
       simulator:
         description: "check only: also start the game in the iPhone simulator and take pictures"
         type: boolean
@@ -52,12 +62,21 @@ jobs:
         shell: bash
     env:
       MODE: ${{ inputs.mode }}
+      ADS: ${{ inputs.ads }}
+      STORE_BUILD: ${{ inputs.store_build }}
+      PRIVACY_URL: ${{ vars.PRIVACY_URL }}
       BUNDLE_ID: ${{ inputs.bundle_id }}
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check the inputs
         env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -66,16 +85,16 @@ jobs:
           [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::Bundle id may hold letters, digits, dots and hyphens only"; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Version must look like 1.0.0"; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Build number must be a whole number"; exit 1; }
+          python3 ios/add_ads.py validate
+          if [ "$MODE" = release ] && [ "$ADS" = test ]; then
+            echo "TEST ADS: not for the store" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$MODE" = release ]; then
             [[ "$BUNDLE_ID" != *CHANGEME* ]] || { echo "::error::Give the real bundle id"; exit 1; }
             for name in TEAM_ID KEY_ID ISSUER_ID KEY_P8; do
               [ -n "${!name}" ] || { echo "::error::Secret for $name is missing, see BUILD_IOS.md"; exit 1; }
             done
           fi
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
       - name: Godot from the cache
         id: godot
@@ -105,9 +124,38 @@ jobs:
           unzip -q -j Godot_v4.7.2-stable_export_templates.tpz templates/ios.zip templates/version.txt -d "$HOME/$GODOT_TEMPLATES"
           rm -rf "$RUNNER_TEMP/dl"
 
+      - name: AdMob from the cache
+        if: inputs.ads != 'off'
+        id: admob
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/admob-dl
+          key: admob-5.1.0-ios-4.7.2
+
+      - name: Download AdMob and check it
+        if: inputs.ads != 'off' && steps.admob.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/admob-dl
+          cd ~/admob-dl
+          base="$GITHUB_SERVER_URL/poingstudios/godot-admob-plugin/releases/download/v5.1.0"
+          for file in poing-godot-admob-v5.1.0.zip ios-template-v4.7.2.zip; do
+            curl --fail --location --silent --show-error --retry 3 --remote-name "$base/$file"
+          done
+          shasum -a 256 -c - <<'SUMS'
+          8c53ff52719edf6a81cc7d32a9cdaad2d9e11693c85faca25008a1c19355726f  poing-godot-admob-v5.1.0.zip
+          6e7f1c807761f9c0ad45d335ac4c74acd4bba7a31f9e1c7cd16a5220010cce71  ios-template-v4.7.2.zip
+          SUMS
+
+      - name: Prepare ads settings
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: python3 ios/add_ads.py
+
       - name: Fill in the preset
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RELAY_ADDRESS: ${{ secrets.RELAY_ADDRESS }}
         run: |
           python3 - <<'PY'
           import os, re
@@ -124,6 +172,15 @@ jobs:
               text, n = re.subn(r'(?m)^%s=".*"$' % re.escape(key), lambda m: '%s="%s"' % (key, value), text)
               assert n == 1, "%s found %d times" % (key, n)
           open(path, "w", encoding="utf-8", newline="\n").write(text)
+          # Without an address the rooms button stays hidden.
+          relay = os.environ["RELAY_ADDRESS"].strip()
+          if os.environ["MODE"] == "release" and relay:
+              assert re.fullmatch(r"wss://[A-Za-z0-9.-]+", relay), "RELAY_ADDRESS is not a wss:// address"
+              text = open("project.godot", encoding="utf-8").read()
+              text, n = re.subn(r'(?m)^relay_address=""$', lambda m: 'relay_address="%s"' % relay, text)
+              assert n == 1, "relay_address found %d times" % n
+              open("project.godot", "w", encoding="utf-8", newline="\n").write(text)
+          print("rooms:", "on" if relay else "off")
           PY
 
       - name: Export the Xcode project
@@ -140,6 +197,19 @@ jobs:
           plutil -lint build/ios/Pofuduk/Pofuduk-Info.plist build/ios/PrivacyInfo.xcprivacy
           if [ "$MODE" = release ] && grep -rl CHANGEME build/ios/Pofuduk.xcodeproj; then echo "::error::A placeholder is left"; exit 1; fi
 
+      - name: Check the export
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: python3 ios/check_ads.py export
+
+      - name: Swift packages from the cache
+        if: inputs.ads != 'off'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/spm
+          key: ios-spm-13.9.0-3.1.0
+
       # Unsigned on purpose, in both modes: signing at this point would ask for a development profile and
       # with it a registered iPhone. The release export below signs for the App Store.
       - name: Build for a real device
@@ -151,7 +221,9 @@ jobs:
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           export DEVELOPER_DIR="$xcode/Contents/Developer"
           xcodebuild -version
+          xcodebuild -version | python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.readline().split()[1].split("."))) < (26, 2))'
           xcodebuild archive -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
+            -clonedSourcePackagesDirPath build/spm \
             -destination "generic/platform=iOS" -archivePath build/Pofuduk.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 \
             | tee build/logs/xcodebuild.log | grep -E "error:|warning: .*(deprecated|privacy)|ARCHIVE" || true
@@ -162,13 +234,20 @@ jobs:
           plutil -p "$app/Info.plist" | tee build/logs/info.txt
           du -sh "$app"
 
+      - name: Check the app
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: python3 ios/check_ads.py app
+
       - name: Start it in the simulator
         if: inputs.mode == 'check' && inputs.simulator
-        continue-on-error: true
+        continue-on-error: ${{ inputs.ads == 'off' }}
         timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
+            -clonedSourcePackagesDirPath build/spm \
             -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO EXCLUDED_ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO > build/logs/simulator_build.log 2>&1 || { tail -60 build/logs/simulator_build.log; exit 1; }
           app=$(find build/sim -name Pofuduk.app -type d | head -1)
@@ -179,12 +258,33 @@ jobs:
           print(found[0]["udid"])')
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" "$app"
+          if [ "$ADS" = test ]; then
+            # Ads start with the second session, so there has to be a first one.
+            xcrun simctl launch "$phone" "$BUNDLE_ID"
+            sleep 45
+            xcrun simctl terminate "$phone" "$BUNDLE_ID"
+          fi
           xcrun simctl launch --stdout="$PWD/build/logs/game.log" --stderr="$PWD/build/logs/game_errors.log" "$phone" "$BUNDLE_ID"
           for second in 10 30 50; do
             sleep 20
             xcrun simctl io "$phone" screenshot "build/logs/simulator_$second.png"
           done
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
+          if [ "$ADS" = test ]; then
+            # Nobody can tap the ad away here: closing it is covered by tests/ads_flow.gd.
+            for try in 1 2 3 4 5 6; do
+              { cat build/logs/game.log build/logs/game_errors.log
+                xcrun simctl spawn "$phone" log show --last 10m --predicate 'process == "Pofuduk"'; } 2>/dev/null \
+                | grep -oE "ads: (loaded|shown|closed)" | sort -u > build/logs/ads.txt || true
+              if grep -q shown build/logs/ads.txt; then break; fi
+              sleep 15
+            done
+            xcrun simctl io "$phone" screenshot build/logs/simulator_ad.png
+            cat build/logs/ads.txt
+            for event in loaded shown; do
+              grep -Fq "ads: $event" build/logs/ads.txt || { echo "::error::No test ad $event"; exit 1; }
+            done
+          fi
           xcrun simctl shutdown "$phone"
 
       - name: Sign for the App Store and send to TestFlight
