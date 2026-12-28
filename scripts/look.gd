@@ -15,7 +15,7 @@ const DETAILS := {
 	"snow": preload("res://textures/detail_snow.png"),
 	"forest": preload("res://textures/detail_forest.png"),
 	"desert": preload("res://textures/detail_desert.png"),
-	"hub": preload("res://textures/detail_village.png") if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["land"] else preload("res://textures/detail_hub.png"),
+	"hub": preload("res://textures/detail_village.png"),
 	"sky": preload("res://textures/detail_sky.png"),
 	"lantern": preload("res://textures/detail_lantern.png"),
 	"palm": preload("res://textures/detail_meadow.png"),
