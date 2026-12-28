@@ -5,7 +5,7 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 | Alan / Field | Değer / Value |
 |---|---|
 | Birincil kategori / Primary category | Games: Adventure + Family |
-| Fiyat / Price | Ücretsiz; gelir reklamdan (AdMob) / Free, with ads (AdMob) |
+| Fiyat / Price | Ücretsiz; ilk sürüm reklamsız, reklam sonraki sürümde / Free; no ads in the first version |
 | Uygulama içi satın alma / In-app purchases | Yok / None |
 | Destek adresi / Support URL | https://bluetwinklez.github.io/pofuduk-support/ |
 | Gizlilik politikası adresi / Privacy policy URL | https://bluetwinklez.github.io/pofuduk-support/privacy.html |
@@ -44,7 +44,6 @@ TEKRAR OYNAMAYA DEĞER
 Her bölümde üç yıldız, üç saklı hazine ve süreye göre madalya var. En iyi süreni geç, bütün dostlarını kurtar.
 
 AİLELER İÇİN
-- Reklam içerir
 - Uygulama içi satın alma yok
 - Hesap açmak gerekmez
 - Tek başına oynarken internet gerekmez
