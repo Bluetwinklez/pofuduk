@@ -157,6 +157,10 @@ func _look(what: String, tops: Array) -> void:
 		_collect(top, seen)
 	if seen.size() < 3:
 		problems.append("only %d controls" % seen.size())
+	# Rows of the settings that are scrolled away are clipped: they cover nothing.
+	var list: ScrollContainer = _hud.settings_view.scroll
+	seen = seen.filter(func(control: Control) -> bool:
+		return not list.is_ancestor_of(control) or list.get_global_rect().grow(1.0).encloses(control.get_global_rect()))
 	for i in seen.size():
 		var control := seen[i]
 		var rect := control.get_global_rect()
@@ -177,7 +181,11 @@ func _look(what: String, tops: Array) -> void:
 				_text(label, problems)
 		for button: Button in top.find_children("*", "Button", true, false):
 			if button.is_visible_in_tree() and button.text != "":
-				var wide := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+				# A name that may wrap has to fit word by word; its height is in the minimum size.
+				var parts := [button.text] if button.autowrap_mode == TextServer.AUTOWRAP_OFF else Array(button.atr(button.text).split(" "))
+				var wide := 0.0
+				for part: String in parts:
+					wide = maxf(wide, button.get_theme_font("font").get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x)
 				if wide > button.size.x - 8.0 or button.get_combined_minimum_size().x > maxf(button.custom_minimum_size.x, 1.0) + 0.5:
 					problems.append("'%s' too wide: %.0f in %s" % [button.text, wide, button.size])
 				if button.get_theme_font_size("font_size") * POINTS < 11.0:

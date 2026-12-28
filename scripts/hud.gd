@@ -1093,7 +1093,7 @@ func _lay_title() -> void:
 	else:
 		var width := minf(right - left, 690.0) if upright else clampf(root.size.x * 0.39, 540, 590)
 		if title_room_button:
-			width = maxf(width, 564)
+			width = maxf(width, 548)
 		if not upright:
 			width = minf(width, right - left - 530)
 		var high := clampf((bottom - top) * 0.97, 630, 760)

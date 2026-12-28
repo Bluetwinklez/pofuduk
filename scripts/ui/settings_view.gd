@@ -163,7 +163,8 @@ func explain(key: String) -> void:
 
 func _add_room_group(grid: GridContainer) -> void:
 	var title: Label = _hud._heading(grid, "Birlikte", 30)
-	title.custom_minimum_size = ROW
+	# The ribbon around the name has edges of its own: it, not the name, is as large as a row.
+	(title.get_parent() as Control).custom_minimum_size = ROW
 	_room_name = _hud._button(grid, "", ROW, Game.reroll_room_name)
 	_room_name.add_theme_font_size_override("font_size", 25)
 	_room_name.icon = Atlas.piece(&"restart")
@@ -305,6 +306,9 @@ func _centre(tab: Button) -> void:
 func refresh() -> void:
 	if is_instance_valid(_room_name):
 		_room_name.text = _room_name.tr("Yeni ad: %s") % Game.room_display_name()
+		# A long name gets a smaller font, or the row would push the page out of the screen.
+		var wide := _text_width(_room_name.text)
+		_room_name.add_theme_font_size_override("font_size", mini(25, floori(26.0 * (ROW.x - 90.0) / wide)))
 	for tab in tabs:
 		_centre(tab)
 	for key: String in bars:
