@@ -30,4 +30,5 @@ Apple'ın tablosuna göre "Infrequent" 9+, "Frequent" 13+ verir. Düşmanlara he
 
 ## Şifreleme (Export Compliance)
 
-Oyun yalnız işletim sisteminin de kullandığı türden standart HTTPS/TLS bağlantısı kurar (oda sunucusu); kendi şifrelemesi yoktur. Info.plist içinde `ITSAppUsesNonExemptEncryption = false` yazılıdır; bu yüzden her yüklemede soru sorulmaz.
+Oyun yalnız oda sunucusuna bağlanırken standart TLS (`wss://`) kullanır; kendi geliştirdiği bir şifreleme yoktur. TLS'i işletim sistemi değil, Godot'nun içindeki açık kaynak kütüphane (mbedTLS) yapar.
+Yüklenen paketlerde Apple'da görünen yanıt "muaf olmayan şifreleme: hayır" (build 9 ve 10'da görüldü); bu yüzden her yüklemede soru sorulmaz. Odalar açıldığı için hesap sahibi mağazaya göndermeden önce bu yanıtı Apple'ın güncel sorularıyla bir kez doğrulamalıdır.
