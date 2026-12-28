@@ -7,9 +7,9 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 | Birincil kategori / Primary category | Games: Adventure + Family |
 | Fiyat / Price | Ücretsiz; gelir reklamdan (AdMob) / Free, with ads (AdMob) |
 | Uygulama içi satın alma / In-app purchases | Yok / None |
-| Destek adresi / Support URL | CHANGEME (zorunlu / required) |
-| Gizlilik politikası adresi / Privacy policy URL | CHANGEME (zorunlu / required) |
-| Telif / Copyright | 2026 CHANGEME |
+| Destek adresi / Support URL | https://bluetwinklez.github.io/pofuduk-support/ |
+| Gizlilik politikası adresi / Privacy policy URL | https://bluetwinklez.github.io/pofuduk-support/privacy.html |
+| Telif / Copyright | 2026 Bluetwinklez |
 
 ## Türkçe
 

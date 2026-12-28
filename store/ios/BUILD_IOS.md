@@ -78,9 +78,9 @@ Telefonda bakılacaklar: ses, dokunmatik düğmeler çentik ve ana ekran çizgis
 
 - Metinler: `store/ios/listing.md`. Yaş ve gizlilik yanıtları: `store/ios/age_rating.md`.
 - Ekran görüntüleri: `store/ios/screens/iphone_6_9` (2868 x 1320) iPhone 6.9" bölümüne, `store/ios/screens/ipad_13` (2752 x 2064) iPad 13" bölümüne. Bunlar bilgisayarda çekildi; telefondan çekilenlerle değiştirmek daha iyidir.
-- Destek adresi ve gizlilik politikası adresi zorunludur; ikisi de size aittir.
+- Destek ve gizlilik sayfaları `pofuduk-support` deposundadır; adresleri `listing.md` içinde. Reklam eklenen sürümden önce gizlilik sayfası güncellenmelidir.
 - Fiyat ve ülkeler, telif satırı, inceleme için iletişim bilgisi. "Sign-in required": hayır.
-- İnceleme notu önerisi: "The game works offline, has no account and no purchases. It follows the device language (English or Turkish). Tap Play to start."
+- İnceleme notu önerisi: "The levels work offline; only the optional Play together rooms need the internet (join by code, up to 4 players, no chat). There is no account and there are no purchases. It follows the device language (English or Turkish). Tap Play to start."
 - Build bölümünden derlemeyi seçin > Add for Review > Submit.
 
 ## Açık riskler
