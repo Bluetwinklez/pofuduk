@@ -2,30 +2,30 @@ extends RefCounted
 ## Shared portraits and the painted surfaces of the title.
 
 const ISLANDS := {
-	"meadow": preload("res://art/title/island_meadow.png"),
-	"snow": preload("res://art/title/island_snow.png"),
-	"forest": preload("res://art/title/island_forest.png"),
-	"desert": preload("res://art/title/island_desert.png"),
-	"sky": preload("res://art/title/island_sky.png"),
-	"lantern": preload("res://art/title/island_lantern.png"),
-	"cave": preload("res://art/title/island_cave.png"),
-	"palm": preload("res://art/title/island_palm.png"),
+	"meadow": preload("res://textures/title/island_meadow.png"),
+	"snow": preload("res://textures/title/island_snow.png"),
+	"forest": preload("res://textures/title/island_forest.png"),
+	"desert": preload("res://textures/title/island_desert.png"),
+	"sky": preload("res://textures/title/island_sky.png"),
+	"lantern": preload("res://textures/title/island_lantern.png"),
+	"cave": preload("res://textures/title/island_cave.png"),
+	"palm": preload("res://textures/title/island_palm.png"),
 }
 const ICONS := {
-	"coin": preload("res://art/title/icon_coin.png"),
-	"star": preload("res://art/title/icon_star.png"),
-	"acorn": preload("res://art/title/icon_acorn.png"),
-	"brave": preload("res://art/title/icon_brave.png"),
-	"outfits": preload("res://art/title/icon_outfits.png"),
-	"album": preload("res://art/title/icon_album.png"),
-	"help": preload("res://art/title/icon_help.png"),
-	"settings": preload("res://art/title/icon_settings.png"),
-	"map": preload("res://art/title/icon_map.png"),
-	"together": preload("res://art/title/icon_together.png"),
+	"coin": preload("res://textures/title/icon_coin.png"),
+	"star": preload("res://textures/title/icon_star.png"),
+	"acorn": preload("res://textures/title/icon_acorn.png"),
+	"brave": preload("res://textures/title/icon_brave.png"),
+	"outfits": preload("res://textures/title/icon_outfits.png"),
+	"album": preload("res://textures/title/icon_album.png"),
+	"help": preload("res://textures/title/icon_help.png"),
+	"settings": preload("res://textures/title/icon_settings.png"),
+	"map": preload("res://textures/title/icon_map.png"),
+	"together": preload("res://textures/title/icon_together.png"),
 }
-const EMBLEM := preload("res://art/title/logo_emblem.png")
-const RIBBON := preload("res://art/title/ribbon.png")
-const PLAY := preload("res://art/title/play_plate.png")
+const EMBLEM := preload("res://textures/title/logo_emblem.png")
+const RIBBON := preload("res://textures/title/ribbon.png")
+const PLAY := preload("res://textures/title/play_plate.png")
 const FocusLook := preload("res://scripts/ui/focus_look.gd")
 const SoftBox := preload("res://scripts/ui/soft_box.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")

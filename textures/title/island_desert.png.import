@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bq057ebx8vx3o"
-path="res://.godot/imported/island_snow.png-e835a85ef6e7d67e22f192fa548e15cb.ctex"
+uid="uid://ckw64amybfgf2"
+path="res://.godot/imported/island_desert.png-9feb78fca86f6559e45bedbdbe30fb7c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/island_snow.png"
-dest_files=["res://.godot/imported/island_snow.png-e835a85ef6e7d67e22f192fa548e15cb.ctex"]
+source_file="res://textures/title/island_desert.png"
+dest_files=["res://.godot/imported/island_desert.png-9feb78fca86f6559e45bedbdbe30fb7c.ctex"]
 
 [params]
 

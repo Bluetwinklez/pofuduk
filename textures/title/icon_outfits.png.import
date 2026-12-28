@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgcscjtncun3y"
-path="res://.godot/imported/icon_acorn.png-6dbabdcdc8c8039d98afbcbf87c05434.ctex"
+uid="uid://bcdjkvho7wcfd"
+path="res://.godot/imported/icon_outfits.png-f6925a661167e6256817a214aeeaff44.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/icon_acorn.png"
-dest_files=["res://.godot/imported/icon_acorn.png-6dbabdcdc8c8039d98afbcbf87c05434.ctex"]
+source_file="res://textures/title/icon_outfits.png"
+dest_files=["res://.godot/imported/icon_outfits.png-f6925a661167e6256817a214aeeaff44.ctex"]
 
 [params]
 

@@ -10,7 +10,7 @@ metadata={
 
 [deps]
 
-source_file="res://art/title/ribbon.png"
+source_file="res://textures/title/ribbon.png"
 dest_files=["res://.godot/imported/ribbon.png-e60d1417d5400f659d51f93dea21a71b.ctex"]
 
 [params]

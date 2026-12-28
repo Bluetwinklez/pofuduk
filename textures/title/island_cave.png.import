@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cytlg2wg8540k"
-path="res://.godot/imported/icon_map.png-43193fb472837931374d3a75da208ad4.ctex"
+uid="uid://beqk5irjvvxi3"
+path="res://.godot/imported/island_cave.png-68f57c9d348531cb174473958d5ed4a4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/icon_map.png"
-dest_files=["res://.godot/imported/icon_map.png-43193fb472837931374d3a75da208ad4.ctex"]
+source_file="res://textures/title/island_cave.png"
+dest_files=["res://.godot/imported/island_cave.png-68f57c9d348531cb174473958d5ed4a4.ctex"]
 
 [params]
 

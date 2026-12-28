@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ckw64amybfgf2"
-path="res://.godot/imported/island_desert.png-9feb78fca86f6559e45bedbdbe30fb7c.ctex"
+uid="uid://bkg7lc8bn8qug"
+path="res://.godot/imported/icon_brave.png-daed84ff190bdc4df3b96d72e32e647d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/island_desert.png"
-dest_files=["res://.godot/imported/island_desert.png-9feb78fca86f6559e45bedbdbe30fb7c.ctex"]
+source_file="res://textures/title/icon_brave.png"
+dest_files=["res://.godot/imported/icon_brave.png-daed84ff190bdc4df3b96d72e32e647d.ctex"]
 
 [params]
 

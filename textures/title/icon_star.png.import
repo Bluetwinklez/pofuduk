@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuoev0ux40hcv"
-path="res://.godot/imported/play_plate.png-445a41ae2ecb4dee08c647cba13834a4.ctex"
+uid="uid://mafwhtcoujif"
+path="res://.godot/imported/icon_star.png-22b6d832bea286ff8280911a7e1686ce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/play_plate.png"
-dest_files=["res://.godot/imported/play_plate.png-445a41ae2ecb4dee08c647cba13834a4.ctex"]
+source_file="res://textures/title/icon_star.png"
+dest_files=["res://.godot/imported/icon_star.png-22b6d832bea286ff8280911a7e1686ce.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbiq30deelyct"
-path="res://.godot/imported/island_forest.png-cd08fc7088761eaadaa0089d4ebcba9b.ctex"
+uid="uid://djwh8gdke82j0"
+path="res://.godot/imported/island_meadow.png-6391189d4c2faf593dd05f2dfce4313d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/island_forest.png"
-dest_files=["res://.godot/imported/island_forest.png-cd08fc7088761eaadaa0089d4ebcba9b.ctex"]
+source_file="res://textures/title/island_meadow.png"
+dest_files=["res://.godot/imported/island_meadow.png-6391189d4c2faf593dd05f2dfce4313d.ctex"]
 
 [params]
 

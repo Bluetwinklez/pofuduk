@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbowd7nm03llr"
-path="res://.godot/imported/island_sky.png-74cfc27669b309284115906a9343aaae.ctex"
+uid="uid://d02s6wk32kw4f"
+path="res://.godot/imported/island_lantern.png-0a291e6fb8308b1ec480d51cdb51df9b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/title/island_sky.png"
-dest_files=["res://.godot/imported/island_sky.png-74cfc27669b309284115906a9343aaae.ctex"]
+source_file="res://textures/title/island_lantern.png"
+dest_files=["res://.godot/imported/island_lantern.png-0a291e6fb8308b1ec480d51cdb51df9b.ctex"]
 
 [params]
 
