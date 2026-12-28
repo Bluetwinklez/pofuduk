@@ -2,16 +2,18 @@ extends Node
 ## Pictures for the App Store, drawn off screen at the exact size (a window cannot be larger than the desktop):
 ## bash tools_g.sh --rendering-driver opengl3_angle --quit-after 900000 res://tests/x_store.tscn -- store/ios/screens/iphone_6_9 2868x1320
 ## bash tools_g.sh --rendering-driver opengl3_angle --quit-after 900000 res://tests/x_store.tscn -- store/ios/screens/ipad_13 2752x2064
-## Add 1 to 6 for one picture only.
+## Add 1 to 8 for one picture only.
 ## With "scout" and a level id at the end: many spots of that level, to pick from.
 
-const LAND := ["meadow", "snow", "forest", "desert"]
+const LAND := ["meadow", "palm", "cave", "snow", "forest", "desert"]
 ## Per level: index in main_path, step ahead to look at, camera lift, animal, hat, accessory.
 const SPOTS := {
 	"meadow": [12, 2, 60.0, "chick", "straw", "bandana"],
 	"snow": [0, 2, 60.0, "penguin", "pompom", "scarf"],
 	"forest": [2, 2, 60.0, "frog", "mushroom", "backpack"],
 	"desert": [30, 2, 60.0, "fox", "explorer", "glasses"],
+	"palm": [0, 2, 0.0, "crocodile", "straw", "glasses"],
+	"cave": [10, 2, 0.0, "raccoon", "explorer", "scarf"],
 }
 
 var _folder := ""
@@ -28,8 +30,10 @@ func _ready() -> void:
 	var saved := Game.save.duplicate(true)
 	var done := {"best_time": 95.0, "best_friends": 5, "medal": 3, "done": true, "stars": 7, "treasures": 7}
 	Game.save.merge({"quality": 2, "hat": "", "hats": ["cap", "straw", "flowers"], "face": "", "neck": "", "back": "", "accs": ["bandana"],
-			"character": "chick", "level": "meadow", "bank": 248, "hub_coins": 0, "muted": true}, true)
-	Game.save.levels = {"meadow": done.duplicate(), "snow": done.duplicate(), "forest": done.duplicate(), "desert": done.duplicate()}
+			"character": "chick", "level": "meadow", "bank": 248, "hub_coins": 0, "muted": true, "language": "en"}, true)
+	Game.apply_language()
+	Game.save.levels = {"meadow": done.duplicate(), "snow": done.duplicate(), "forest": done.duplicate(), "desert": done.duplicate(),
+			"palm": done.duplicate(), "cave": done.duplicate()}
 	# The room an iPhone keeps free at the sides, so the pictures show the buttons where they will be.
 	var wanted := args[1].split("x")
 	var size := Vector2(wanted[0].to_int(), wanted[1].to_int())
@@ -59,6 +63,7 @@ func _ready() -> void:
 	Game.save = saved
 	Game._save()
 	Game.apply_settings()
+	Game.apply_language()
 	print("RESULT x_store: ok, pictures %s" % _view.size)
 	get_tree().quit()
 
@@ -79,16 +84,16 @@ func _pictures() -> void:
 		for slot: String in Game.BODY_WEAR_ORDER:
 			Game.save[slot] = spot[5] if Game.wear_slot(spot[5]) == slot else ""
 		await _start(level, true)
-		await _play(spot[0], spot[1], spot[2], 24 + 31 * i, i + 1)
+		await _play(spot[0], spot[1], spot[2], 24 + 31 * i, mini(i + 1, 4))
 		await _shot("%d_%s" % [i + 2, level])
-	if only not in [0, 6]:
+	if only not in [0, 8]:
 		return
 	Game.save.merge({"character": "rabbit", "hat": "flowers", "face": "", "neck": "", "back": ""}, true)
 	await _start("meadow", false)
 	_hud._open_overlay("shop")
 	_hud.wardrobe.cell_for("straw").grab_focus()
 	await _wait(1.0)
-	await _shot("6_shop")
+	await _shot("8_shop")
 
 
 func _scout(level: String) -> void:
