@@ -82,7 +82,15 @@ const ROWS := {
 		"crest": Vector3(1.05, 0.85, 0.35), "far_motif": &"eaves",
 		"gate_post": Color("A6A0C5"), "gate_door": Color("BD9C87"),
 	},
-	"palm": {"gate_post": Color("e9a657"), "gate_door": Color("21b6a4")},
+	"palm": {
+		"seed": 1508, "ground": Color("6bb83a"), "ground_shade": Color("529b2d"), "lip": Color("4a8c28"),
+		"lip_shade": Color("397222"),
+		"rock": Color("876b73"), "rock_base": Color("764d3b"), "path": Color("f6c366"), "wood": Color("c4753c"),
+		"accent": Color("ff5c40"), "crest_tint": Color("72a452"), "horizon": Color("d49ea8"),
+		"depth": Vector2(2.0, 3.8), "wedges": 2, "kerb_model": 0, "stone_density": 0.0,
+		"lip_width": 0.12, "lip_drop": 0.06, "lip_face": 0.22, "lip_sag": 0.18,
+		"gate_post": Color("e9a657"), "gate_door": Color("21b6a4"),
+	},
 	"cave": {
 		"gate_post": Color("a9b4dc"), "gate_door": Color("8a76ba"),
 	},

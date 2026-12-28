@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the title in every screen shape and language, and what they cost. Needs a window:
-## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/title_shots.tscn -- <folder> [all|quick|bare|animals|menus|toast]
+## bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --quit-after 20000 res://tests/title_shots.tscn -- <folder> [all|quick|bare|animals|menus|map|toast]
 
 const SIZES: Array[Vector2i] = [Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1334, 750), Vector2i(932, 430), Vector2i(390, 844)]
 
@@ -39,6 +39,11 @@ func _ready() -> void:
 			await _shot("bare_tablet")
 		"toast":
 			await _toasts(main)
+		"map":
+			hud._open_overlay("map")
+			await _shot("map")
+			get_window().size = SIZES[4]
+			await _shot("map_upright")
 		"menus":
 			hud._open_overlay("shop")
 			await _shot("shop")

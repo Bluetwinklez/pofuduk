@@ -107,7 +107,16 @@ func _ready() -> void:
 	_build_mechanics()
 	_build_things()
 	_place_coins()
+	_build_horizon()
 	Challenges.add_to(self, "palm")
+
+
+func _build_horizon() -> void:
+	var horizon := MeshInstance3D.new()
+	horizon.name = "Horizon"
+	horizon.mesh = Parts.horizon_mesh()
+	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(horizon)
 
 
 func _process(delta: float) -> void:
@@ -154,6 +163,8 @@ func _build_sections() -> void:
 		elif i == 6:
 			depth = 52.0
 		parts.bank(center, depth, i)
+		if i == 1 or i == 2:
+			_water_paint = parts.finish_cascades(_water_paint)
 		parts.finish()
 		parts._root.get_node("Looks").visibility_range_end = 125.0
 	for i in CHANNELS.size():
@@ -162,7 +173,7 @@ func _build_sections() -> void:
 		if i == 0:
 			channel.cascade(Vector3(-11, 6, -38))
 			channel.cascade(Vector3(11, 6, -38))
-			_water_paint = channel.finish_cascades()
+			_water_paint = channel.finish_cascades(_water_paint)
 		if i == 1:
 			channel.volcano(Vector3(0, 3, -129))
 		channel.finish()

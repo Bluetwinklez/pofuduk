@@ -31,7 +31,7 @@ func build(hud: CanvasLayer) -> void:
 	hud._heading(column, "Dünya haritası", 42)
 	var sea := PanelContainer.new()
 	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var inset := ToyBox.plate(Color("2879a5"), 25, Color("a9d7dc"))
+	var inset := Island.Art.plate(Color("2879a5"), 25)
 	inset.set_content_margin_all(8)
 	sea.add_theme_stylebox_override("panel", inset)
 	column.add_child(sea)
@@ -68,11 +68,13 @@ func build(hud: CanvasLayer) -> void:
 
 func _apply_card_style(card: Button) -> void:
 	for look: Array in [["normal", ToyBox.PAPER], ["hover", Color("fffbec")], ["pressed", Color("ffdf9f")]]:
-		var style := ToyBox.card(24.0, 12.0)
-		style.face = look[1]
+		var style := Island.Art.plate(look[1], 24)
+		style.content_margin_left = 12.0
+		style.content_margin_right = 12.0
 		style.content_margin_top = 114.0
 		style.content_margin_bottom = 40.0
 		card.add_theme_stylebox_override(look[0], style)
+	card.add_theme_stylebox_override("focus", Island.Art.FocusLook.make(24))
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		card.add_theme_color_override(state, ToyBox.PAPER_INK)
 
@@ -177,4 +179,6 @@ func _draw_route() -> void:
 			continue
 		var start := line[i - 1]
 		var end := line[i]
-		_grid.draw_dashed_line(start, end, Color("ffce64"), 5.0, 9.0)
+		# A trail of soft dots between the cards.
+		for step in range(1, 4):
+			_grid.draw_circle(start.lerp(end, 0.5) + Vector2((step - 2) * 8.0, 0), 3.0, Color("ffce64"), true, -1.0, true)

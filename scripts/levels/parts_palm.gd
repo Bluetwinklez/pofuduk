@@ -1,27 +1,26 @@
 extends "res://scripts/level_parts.gd"
-## One painted surface per reach. The shore and dock edges stay square for footing.
+## One painted surface per reach. Irregular natural shores, curved paths, calm water,
+## lush tropical plants, waterfalls, and volcano landmark.
 
 const Kit := preload("res://scripts/levels/land_kit.gd")
+const Land := preload("res://scripts/levels/palm_land.gd")
+const Plants := preload("res://scripts/levels/palm_plants.gd")
 const FallShader := preload("res://shaders/fountain.gdshader")
 
-const SAND := Color("ffcf72")
-const GRASS_TOP := Color("a6d438")
-const BASALT := Color("835962")
-const FOAM := Color("c5fffa")
+const SAND := Land.SAND_MAIN
+const GRASS_TOP := Land.GRASS_MAIN
+const BASALT := Land.BASALT_TOP
+const FOAM := Land.WATER_FOAM
 
 var curtains: SurfaceTool
 
 
 static func tint(mesh: Mesh, color: Color) -> ArrayMesh:
-	var arrays := mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var colors := PackedColorArray()
-	colors.resize(vertices.size())
-	colors.fill(color)
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return result
+	return Land.tint(mesh, color)
+
+
+static func horizon_mesh() -> ArrayMesh:
+	return Land.horizon_mesh()
 
 
 func paint_block(center: Vector3, size: Vector3, color: Color) -> void:
@@ -39,33 +38,69 @@ func terrace(top: Vector3, size: Vector2, color: Color) -> void:
 
 
 func beach() -> void:
-	terrace(Vector3(0, 0, 5), Vector2(16, 20), SAND)
-	terrace(Vector3(18, 0, 3), Vector2(10, 12), GRASS_TOP)
-	terrace(Vector3(0, 1.2, -13), Vector2(14, 6), GRASS_TOP)
+	var main_pieces: Array[PackedVector2Array] = [
+		PackedVector2Array([
+			Vector2(-3.5, -5.0), Vector2(3.5, -5.0), Vector2(6.8, -4.4),
+			Vector2(8.0, -1.2), Vector2(8.0, 0.8), Vector2(8.0, 5.2),
+			Vector2(7.8, 10.6), Vector2(6.8, 13.6), Vector2(2.5, 14.8),
+			Vector2(-3.6, 14.2), Vector2(-7.2, 10.8), Vector2(-8.0, 4.5),
+			Vector2(-7.4, -1.5), Vector2(-5.8, -4.2),
+		]),
+		PackedVector2Array([
+			Vector2(-7.5, 5.5), Vector2(-4.0, 13.8), Vector2(-7.6, 12.2), Vector2(-9.0, 8.2),
+		]),
+	]
+	var main_rim := Land.build_terrace(self, main_pieces, 0.0, 3.0, [], &"sand", false, 3.2, 1)
+	_look(Land.shore_foam(main_rim, -1.1), &"", Transform3D.IDENTITY)
+
+	var east_pieces: Array[PackedVector2Array] = [
+		PackedVector2Array([
+			Vector2(13.0, 0.8), Vector2(13.0, 5.2), Vector2(14.2, 7.6),
+			Vector2(17.6, 8.8), Vector2(21.4, 7.4), Vector2(23.0, 3.6),
+			Vector2(22.4, -0.8), Vector2(19.4, -2.8), Vector2(15.4, -2.0),
+		]),
+	]
+	var east_curve := Land.smooth_curve([Vector2(13.0, 3.0), Vector2(16.0, 2.7), Vector2(19.0, 3.0)], 10)
+	var east_rim := Land.build_terrace(self, east_pieces, 0.0, 3.0, [east_curve], &"grass", true, 3.2, 2)
+	_look(Land.shore_foam(east_rim, -1.1), &"", Transform3D.IDENTITY)
+
+	var upper_pieces: Array[PackedVector2Array] = [
+		PackedVector2Array([
+			Vector2(-3.5, -16.0), Vector2(3.5, -16.0), Vector2(6.4, -15.2),
+			Vector2(7.2, -12.6), Vector2(5.8, -10.4), Vector2(3.5, -10.0),
+			Vector2(-3.5, -10.0), Vector2(-6.2, -10.5), Vector2(-7.0, -13.2),
+			Vector2(-5.8, -15.3),
+		]),
+	]
+	var upper_curve := Land.smooth_curve([Vector2(0.0, -10.0), Vector2(0.2, -13.0), Vector2(0.0, -16.0)], 10)
+	var upper_rim := Land.build_terrace(self, upper_pieces, 1.2, 4.2, [upper_curve], &"grass", true, 4.4, 3)
+	_look(Land.shore_foam(upper_rim, -1.1), &"", Transform3D.IDENTITY)
+
 	for i in 6:
 		var h := (i + 1) * 0.2
 		var center := Vector3(0, h * 0.5, -5.0 - (i + 0.5) * 5.0 / 6.0)
 		var size := Vector3(6, h, 5.0 / 6.0)
-		paint_block(center, size, Color("d78240"))
-		paint_block(center + Vector3.UP * (h * 0.5 - 0.04), Vector3(6.1, 0.08, size.z), Color("ffad59"))
-	# The player cannot climb a step: the way up is a slope under the painted treads.
+		paint_block(center, size, Color("c4753c"))
+		paint_block(center + Vector3.UP * (h * 0.5 - 0.04), Vector3(6.1, 0.08, size.z), Color("e6964e"))
 	var slope := atan2(1.2, 5.0)
 	var turn := Basis(Vector3.RIGHT, slope)
 	solid_box(Vector3(0, 0.6, -7.5) - turn.y * 0.25, Vector3(6, 0.5, Vector2(5.0, 1.2).length()))
 	(_body.get_child(-1) as Node3D).basis = turn
 	for side: float in [-1.0, 1.0]:
-		palm(Vector3(side * 6.6, 0, 8), 1.15)
-		palm(Vector3(side * 5.8, 1.2, -12), 0.82)
-		paint_block(Vector3(side * 3.1, 0.8, -7.5), Vector3(0.28, 1.6, 5.0), Color("994d29"))
-	palm(Vector3(21, 0, -1), 0.92)
+		_look(tint(box(Vector3(0.28, 1.6, 5.0)), Color("874528", MODEL_ALPHA)), &"", at(Vector3(side * 3.1, 0.8, -7.5)))
+		_look(tint(cylinder(0.28, 0.34, 1.4, 6), Color("874528", MODEL_ALPHA)), &"", at(Vector3(side * 3.1, 0.7, -4.9)))
+
 	bridge()
-	paint_block(Vector3(0, -1.3, 1), Vector3(140, 0.1, 34), Color("16bebe"))
+	Plants.decorate_beach(self)
+
+	var shallow: Array[Rect2] = [Rect2(-9.5, -17.0, 19.0, 33.0), Rect2(12.0, -3.5, 12.0, 13.0)]
+	_look(Land.water_sheet(Rect2(-68.0, -24.0, 136.0, 68.0), -1.1, shallow, NAN, Vector2.ZERO, 8.5), &"", Transform3D.IDENTITY)
 
 
 func bridge() -> void:
 	solid_box(Vector3(10.5, -0.15, 3), Vector3(5, 0.3, 3.6))
 	for i in 10:
-		paint_block(Vector3(8.25 + i * 0.5, -0.1, 3), Vector3(0.47, 0.2, 3.6), Color("e38e46"))
+		paint_block(Vector3(8.25 + i * 0.5, -0.1, 3), Vector3(0.47, 0.2, 3.6), Color("d6803e"))
 	for side: float in [-1.0, 1.0]:
 		var z := 3.0 + side * 1.7
 		for x: float in [8.0, 13.0]:
@@ -77,106 +112,115 @@ func bridge() -> void:
 
 
 func bank(top: Vector3, depth: float, index: int) -> void:
-	terrace(top, Vector2(48, depth), GRASS_TOP)
-	for side: float in [-1.0, 1.0]:
-		for j in 2:
-			var foot := top + Vector3(side * 21.2, 0, (j - 0.5) * depth * 0.7)
-			palm(foot, 0.85 + 0.15 * ((j + index) % 3))
-			_look(tint(cylinder(0.45, 1.1, 1.1, 6), Color("9c7771")), &"", at(foot + Vector3(0, 0.45, 2)))
-	# The sandy track crosses the terrace from the last mooring to the next one.
-	var start := top + Vector3(0, 0.018, depth * 0.5 - 1.0)
-	var finish_at := top + Vector3(0, 0.018, 1.0 - depth * 0.5)
-	if index > 1:
-		start.x = -16.0 if index % 2 == 0 else 16.0
-	if index > 0 and index < 5:
-		finish_at.x = -16.0 if index % 2 == 1 else 16.0
-	var bend := top + Vector3(0, 0.018, 0)
-	for leg: Array in [[start, bend], [bend, finish_at]]:
-		var a: Vector3 = leg[0]
-		var b: Vector3 = leg[1]
-		var offset := (b - a).normalized().cross(Vector3.UP) * 3.0
-		var strip := Kit.Facets.new()
-		strip.triangle(a - offset, b + offset, a + offset, SAND, SAND, SAND)
-		strip.triangle(a - offset, b - offset, b + offset, SAND, SAND, SAND)
-		_look(strip.mesh(), &"", Transform3D.IDENTITY)
-	paint_block(top + Vector3(0, -0.72 if index > 0 else -1.1, 0), Vector3(140, 0.08, depth), Color("16bebe"))
+	var pieces := Land.bank_shore_pieces(top, depth, index)
+	var curve := Land.bank_curve(top, depth, index)
+	var curves: Array[PackedVector2Array] = [curve]
+	if index == 6:
+		curves.append(Land.smooth_curve([Vector2(-1.5, -474.0), Vector2(-9.5, -482.0), Vector2(-18.0, -486.0)], 10))
+	var mode := &"lava" if index == 5 else &"grass"
+	var cliff_limit := 4.4 if index == 0 else 7.4
+	var rim := Land.build_terrace(self, pieces, top.y, depth + 3.0, curves, mode, index != 5, cliff_limit, 10 + index * 7)
+
+	if index == 0:
+		_look(Land.shore_foam(rim, -1.1), &"", Transform3D.IDENTITY)
+		var shallow0: Array[Rect2] = [Rect2(-24.0, top.z - 12.0, 48.0, 24.0)]
+		_look(Land.water_sheet(Rect2(-68.0, top.z - 22.0, 136.0, 44.0), -1.1, shallow0, NAN, Vector2.ZERO, 9.0), &"", Transform3D.IDENTITY)
+	else:
+		var prev_water := -1.1 if index == 1 else (4.0 * (index - 1) - 0.72)
+		_look(Land.shore_foam(rim, prev_water, top.z - 1.5, INF), &"", Transform3D.IDENTITY)
+		if index < 6:
+			var next_water := 4.0 * index - 0.72
+			_look(Land.shore_foam(rim, next_water, -INF, top.z + 1.5), &"", Transform3D.IDENTITY)
+		else:
+			_look(Land.shore_foam(rim, -1.1, -INF, top.z - 2.0), &"", Transform3D.IDENTITY)
+
+	Plants.decorate_bank(self, top, index)
 
 
 func palm(foot: Vector3, size: float) -> void:
-	solid_prism(foot + Vector3.UP * 3.7 * size, 0.36, 0.36, 3.7 * size)
-	var tree := model("desert_palm")
-	if tree:
-		var scale_factor := 5.4 * size / tree.get_aabb().size.y
-		_look(tree, &"", at(foot, Vector3.ONE * scale_factor, Vector3(0, foot.z * 0.3, 0)))
-	else:
-		_look(cylinder(0.22, 0.4, 4, 6), &"wood", at(foot + Vector3.UP * 2))
-		_look(ball(1.5, 7), &"leaf", at(foot + Vector3.UP * 4))
-	if size < 1.0:
-		return
-	for i in 5:
-		var angle := i * TAU / 5.0
-		var petal := foot + Vector3(cos(angle) * 0.28, 0.18, sin(angle) * 0.28)
-		_look(ball(0.21, 5), &"red", at(petal, Vector3(1, 0.55, 1)))
-	_look(ball(0.18, 5), &"gold", at(foot + Vector3.UP * 0.23))
+	Plants.palm_group(self, [[foot, size, foot.z * 0.3, Vector2(0.06, 0.08)]], true)
+	if size >= 1.0:
+		Plants.hibiscus_cluster(self, foot + Vector3(0.45, 0.0, 0.3), 0.9, foot.x)
 
 
 func current(a: Vector3, b: Vector3) -> void:
-	var middle := (a + b) * 0.5
-	middle.y = a.y - 0.72 if a.y > 2.0 else -1.1
-	var length_m := a.distance_to(b) + 4.0
-	paint_block(middle, Vector3(140, 0.1, length_m), Color("12b6bf"))
-	middle.y += 0.08
-	paint_block(middle, Vector3(7.4, 0.05, length_m), Color("24dacf"))
-	for i in 9:
-		var p := middle + Vector3(0, 0.045, (i - 4) * 4)
-		for side: float in [-1.0, 1.0]:
-			var bar := box(Vector3(1.4, 0.02, 0.12))
-			_look(tint(bar, FOAM), &"", at(p + Vector3(side * 2.65, 0, 0), Vector3(1, 1, 1), Vector3(0, -side * 0.52, 0)))
+	var water_y := a.y - 0.72 if a.y > 2.0 else -1.1
+	var z_min := minf(a.z, b.z) - 4.0
+	var z_max := maxf(a.z, b.z) + 4.0
+	var mid_z := (a.z + b.z) * 0.5
+	if a.y <= 2.0:
+		var bounds := Rect2(-68.0, z_min, 136.0, z_max - z_min)
+		var shallow_ch0: Array[Rect2] = [Rect2(a.x - 14.0, z_min, 28.0, z_max - z_min)]
+		_look(Land.water_sheet(bounds, water_y, shallow_ch0, a.x, Vector2(z_min + 2.0, z_max - 2.0), 8.5), &"", Transform3D.IDENTITY)
+		var ch0_rocks: Array[Array] = [
+			[Vector3(-19.5, water_y, mid_z + 6.0), 1.45, 1.6, 0.7],
+			[Vector3(19.0, water_y, mid_z - 5.0), 1.5, 1.7, 2.1],
+			[Vector3(-7.0, water_y, mid_z + 11.5), 0.95, 1.0, 1.3],
+			[Vector3(7.2, water_y, mid_z - 10.5), 0.95, 1.0, 2.8],
+		]
+		for wb: Array in ch0_rocks:
+			Plants.water_boulder(self, wb[0] as Vector3, wb[1] as float, wb[2] as float, wb[3] as float)
+	else:
+		var half_w := 30.0 if absf(a.x) < 1.0 else 28.0
+		var x_left := minf(a.x - half_w, -25.0)
+		var x_right := maxf(a.x + half_w, 25.0)
+		var bounds := Rect2(x_left, z_min - 6.0, x_right - x_left, z_max - z_min + 8.0)
+		var reef_center := (x_left + x_right) * 0.5
+		var reef_half := (x_right - x_left) * 0.5
+		var shallow_ch: Array[Rect2] = [Rect2(a.x - 12.0, z_min, 24.0, z_max - z_min)]
+		_look(Land.water_sheet(bounds, water_y, shallow_ch, a.x, Vector2(z_min + 2.0, z_max - 2.0), 8.0), &"", Transform3D.IDENTITY)
+		_look(Land.lagoon_reef(reef_center, z_min + 2.0, z_max - 2.0, reef_half, water_y, roundi(absf(mid_z)) + 17), &"", Transform3D.IDENTITY)
+		Plants.water_boulder(self, Vector3(a.x + (11.5 if a.x <= 0.0 else -11.5), water_y, mid_z + 4.5), 1.3, 1.4, 0.9)
+		Plants.water_boulder(self, Vector3(a.x + (-10.0 if a.x <= 0.0 else 10.0), water_y, mid_z - 6.0), 1.15, 1.25, 2.4)
 
 
-func cascade(top: Vector3) -> void:
+func cascade(top: Vector3, width := 5.8, drop := 7.1, yaw := 0.0) -> void:
 	if curtains == null:
 		curtains = SurfaceTool.new()
 		curtains.begin(Mesh.PRIMITIVE_TRIANGLES)
-	solid_prism(top, 4.0, 4.0, 8.0)
-	var base := top - Vector3.UP * 4
-	_look(tint(cylinder(4, 6, 8, 9), BASALT), &"", at(base))
-	_look(tint(cylinder(4.05, 4.2, 0.4, 9), GRASS_TOP), &"", at(top))
-	palm(top + Vector3(1.5, 0, 0), 0.86)
-	for i in 6:
-		var x := (i - 2.5) * 0.58
-		var height_m := 7.2 + 0.1 * (i % 3)
-		var p := top + Vector3(x, -height_m * 0.5, 4.5)
-		var left := p + Vector3(-0.34, height_m * 0.5, 0)
-		var right := left + Vector3.RIGHT * 0.68
-		var low := Vector3(0, -height_m, 0.48)
-		var vertices: Array[Vector3] = [left, right, right + low, left, right + low, left + low]
-		var uv: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1.3),
-			Vector2(0, 0), Vector2(1, 1.3), Vector2(0, 1.3)]
-		for j in vertices.size():
-			curtains.set_color(Color.RED)
-			curtains.set_uv(uv[j] + Vector2(0, 0.07 * i))
-			curtains.add_vertex(vertices[j])
-		_look(tint(ball(0.7, 6), FOAM), &"", at(p + Vector3(0, -height_m * 0.5, 0.6)))
+	Land.waterfall_curtain(curtains, top, width, drop, yaw)
+	Land.waterfall_framing(self, top, width, drop, yaw, roundi(absf(top.x * 7.0 + top.z * 3.0)))
+	if width > 4.0:
+		# The broad falls stay solid, as the old cliffs there were.
+		solid_prism(top + Vector3(0.0, 0.0, -0.8), 5.0, 1.8, 8.0)
+		var side_sign := -1.0 if top.x < 0.0 else 1.0
+		Plants.palm_group(self, [
+			[top + Vector3(side_sign * 2.2, 0.2, -1.2), 0.92, 0.9 if side_sign < 0.0 else 2.6, Vector2(0.06, side_sign * 0.10)],
+		], false)
+		Plants.bush(self, top + Vector3(-side_sign * 1.6, 0.2, -1.0), 0.95, 1.1)
+		Plants.hibiscus_cluster(self, top + Vector3(side_sign * 1.2, 0.25, -0.7), 0.95, 0.5)
 
 
-func finish_cascades() -> ShaderMaterial:
-	var paint := ShaderMaterial.new()
-	paint.shader = FallShader
-	paint.set_shader_parameter("wavelength", 0.36)
-	var falls := MeshInstance3D.new()
-	falls.name = "Falls"
-	falls.mesh = curtains.commit()
-	falls.material_override = paint
-	falls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_root.add_child(falls)
+func finish_cascades(shared_paint: ShaderMaterial = null) -> ShaderMaterial:
+	var paint := shared_paint
+	if paint == null:
+		paint = ShaderMaterial.new()
+		paint.shader = FallShader
+		paint.set_shader_parameter("wavelength", 0.62)
+	if curtains != null:
+		var falls := MeshInstance3D.new()
+		falls.name = "Falls"
+		falls.mesh = curtains.commit()
+		falls.material_override = paint
+		falls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_root.add_child(falls)
+		curtains = null
 	return paint
 
 
 func volcano(foot: Vector3) -> void:
-	solid_prism(foot + Vector3.UP * 10, 6.0, 6.0, 10.0)
-	_look(tint(cylinder(4, 13, 12, 12), BASALT), &"", at(foot + Vector3.UP * 6))
-	_look(tint(cylinder(4.2, 5, 1.5, 12), Color("cf6750")), &"", at(foot + Vector3.UP * 11.7))
-	_look(tint(cylinder(3.7, 3.7, 0.25, 12), Color("ffae38")), &"", at(foot + Vector3.UP * 12.5))
-	for i in 3:
-		_look(tint(ball(1.4, 7), Color("fff0de")), &"", at(foot + Vector3(i * 0.85, 13.8 + i * 1.5, 0)))
+	solid_prism(foot + Vector3.UP * 12.0, 6.8, 6.8, 14.0)
+	var built := Land.build_volcano(foot)
+	var near := MeshInstance3D.new()
+	near.name = "Volcano"
+	near.mesh = built["near"] as Mesh
+	near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	near.visibility_range_end = 158.0
+	_root.add_child(near)
+	var far := MeshInstance3D.new()
+	far.name = "VolcanoFar"
+	far.mesh = built["far"] as Mesh
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.visibility_range_begin = 152.0
+	_root.add_child(far)
+	_look(Land.water_rock_foam(Vector3(foot.x, 3.28, foot.z), 12.2), &"", Transform3D.IDENTITY)
