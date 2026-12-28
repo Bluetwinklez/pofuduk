@@ -1,0 +1,19 @@
+# Cave rubble cluster: 4 angular split stones (1 large split boulder, 1 flat slab, 1 wedge, 1 small chip).
+# Origin at floor centre (z=0). Footprint ~2.1 x 1.6 m, tallest 0.88 m.
+# Crystal Cave palette (sRGB): rock_top #4A4063, rock #3B3358, ground_shade #2A2440, rock_dark #1B1730.
+
+def _st6(cx, cy, rx, ry) = [(cx+rx*1.05, cy+ry*0.10), (cx+rx*0.35, cy+ry*0.95), (cx-rx*0.65, cy+ry*0.80), (cx-rx*1.00, cy-ry*0.15), (cx-rx*0.30, cy-ry*0.95), (cx+rx*0.75, cy-ry*0.65)]
+def _st6b(cx, cy, rx, ry) = [(cx+rx*0.95, cy+ry*0.25), (cx+rx*0.15, cy+ry*1.00), (cx-rx*0.80, cy+ry*0.65), (cx-rx*0.95, cy-ry*0.30), (cx-rx*0.15, cy-ry*0.95), (cx+rx*0.78, cy-ry*0.55)]
+def _st5(cx, cy, rx, ry) = [(cx+rx*1.00, cy+ry*0.05), (cx+rx*0.20, cy+ry*0.95), (cx-rx*0.85, cy+ry*0.55), (cx-rx*0.65, cy-ry*0.75), (cx+rx*0.55, cy-ry*0.80)]
+
+# Large angular split boulder (widest at base, strong sideways shear to an off-center chisel ridge)
+stone_big = loft([(0.0, _st6(-0.36, 0.14, 0.64, 0.50)), (0.28, _st6(-0.32, 0.18, 0.58, 0.45)), (0.62, _st6(-0.20, 0.24, 0.40, 0.30)), (0.88, _st6(-0.10, 0.28, 0.18, 0.14))]) | mat("rock", color=(0.231, 0.200, 0.345))
+
+# Flat cleaved slab stone (broad flat top at z=0.25 m, angled split edges)
+stone_flat = loft([(0.0, _st6b(0.56, -0.24, 0.50, 0.40)), (0.16, _st6b(0.55, -0.23, 0.52, 0.42)), (0.25, _st6b(0.54, -0.22, 0.44, 0.35))]) | mat("rock_top", color=(0.290, 0.251, 0.388))
+
+# Medium angular leaning wedge stone
+stone_wedge = loft([(0.0, _st5(0.24, 0.56, 0.36, 0.30)), (0.22, _st5(0.20, 0.52, 0.30, 0.25)), (0.42, _st5(0.14, 0.48, 0.19, 0.16)), (0.54, _st5(0.10, 0.45, 0.10, 0.08))]) | mat("ground_shade", color=(0.165, 0.141, 0.251))
+
+# Small split stone chip
+stone_chip = loft([(0.0, _st5(-0.80, -0.48, 0.26, 0.22)), (0.16, _st5(-0.76, -0.45, 0.21, 0.18)), (0.34, _st5(-0.72, -0.42, 0.10, 0.09))]) | mat("rock_dark", color=(0.106, 0.090, 0.188))

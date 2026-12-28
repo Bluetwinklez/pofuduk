@@ -6,18 +6,17 @@ const CaveStyle := preload("res://scripts/levels/world_style.gd")
 const CaveDecor := preload("res://scripts/levels/cave_decor.gd")
 const CaveGlow := preload("res://shaders/night_lights.gdshader")
 
-const CYAN := Color("67efef")
-const VIOLET := Color("ae82ff")
-const AMBER := Color("ffd184")
-const ROCK := Color("4b4179")
-const FLOOR := Color("ab939f")
-const RIM := Color("9b8bb8")
-const FLOOR_LIGHT := Color("b6a0ab")
-const FLOOR_SHADE := Color("9a8494")
-const PATH_COLOR := Color("d8c8cc")
-const MOSS_PATCH := Color("55883a")
-const KERB_TOP := Color("a998ca")
-const KERB_SIDE := Color("76679d")
+const CYAN := Color("4ee3e0")
+const VIOLET := Color("aa8be8")
+const AMBER := Color("ffad51")
+const ROCK := Color("574e73")
+const FLOOR := Color("555069")
+const RIM := Color("414058")
+const FLOOR_SHADE := Color("3a394e")
+const PATH_COLOR := Color("856e64")
+const MOSS_PATCH := Color("3e8f86")
+const KERB_TOP := Color("615b77")
+const KERB_SIDE := Color("574e73")
 
 static var _cave_glow: ShaderMaterial
 var _glowing: Array[Array] = []
@@ -99,6 +98,7 @@ func shelf(top: Vector3, size: Vector2, depth: float, bridge: bool, extra := {})
 		CaveDecor.pier(_pieces, top - Vector3.UP * (depth * 0.6), minf(size.x, size.y) * 0.17)
 	var glow_hints: PackedVector2Array = extra.get("glow_hints", PackedVector2Array())
 	_look(_shelf_top(rim, top.y, path_points, glow_hints, int(style.seed)), &"", Transform3D.IDENTITY)
+	_worn_track(path_points, rim, top.y, int(style.seed))
 	if not extra.get("no_moss", false):
 		CaveDecor.moss_and_leaves(_pieces, rim, top.y, path_points, keep_inside, int(style.seed) + 91)
 
@@ -196,7 +196,7 @@ func _shelf_top(rim: PackedVector2Array, y: float, path_points: PackedVector2Arr
 		var a := rim[i]
 		var b := rim[(i + 1) % rim.size()]
 		var seg := a.distance_to(b)
-		var steps := maxi(1, roundi(seg / 3.8))
+		var steps := maxi(1, roundi(seg / 1.85))
 		for k in steps:
 			pts.append(a.lerp(b, float(k) / float(steps)))
 
@@ -204,20 +204,32 @@ func _shelf_top(rim: PackedVector2Array, y: float, path_points: PackedVector2Arr
 	for p in rim:
 		bounds = bounds.expand(p)
 
-	var step := 3.6
+	var step := 1.86
 	var cols := maxi(2, floori(bounds.size.x / step))
 	var rows := maxi(2, floori(bounds.size.y / step))
 	for ix in range(1, cols):
 		for iz in range(1, rows):
-			var jx := rng.randf_range(-0.85, 0.85)
-			var jz := rng.randf_range(-0.85, 0.85)
+			var jx := rng.randf_range(-0.21, 0.21)
+			var jz := rng.randf_range(-0.21, 0.21)
 			var cand := Vector2(
 				bounds.position.x + bounds.size.x * (float(ix) / float(cols)) + jx,
 				bounds.position.y + bounds.size.y * (float(iz) / float(rows)) + jz
 			)
-			if _rim_clearance(cand, rim) > 0.9:
+			if _rim_clearance(cand, rim) > 0.42:
 				pts.append(cand)
 
+	# Retain dense samples along the track even on the coarser outer floor.
+	for leg in range(1, path_points.size()):
+		var a := path_points[leg - 1]
+		var b := path_points[leg]
+		var across := (b - a).normalized().orthogonal()
+		var count := maxi(1, roundi(a.distance_to(b) / 1.6))
+		for i in count:
+			var middle := a.lerp(b, (i + 0.5) / count)
+			for side: float in [-1.0, 1.0]:
+				var sample := middle + across * side * 1.65
+				if _rim_clearance(sample, rim) > 0.45:
+					pts.append(sample)
 	for gh in glow_hints:
 		if _rim_clearance(gh, rim) > 0.7:
 			pts.append(gh)
@@ -237,7 +249,7 @@ func _shelf_top(rim: PackedVector2Array, y: float, path_points: PackedVector2Arr
 		var mid := (a2 + b2 + c2) / 3.0
 		if not Geometry2D.is_point_in_polygon(mid, rim):
 			continue
-		var tri_col := _facet_floor_color(mid, rim, path_points, rng)
+
 		var va := Vector3(a2.x, y, a2.y)
 		var vb := Vector3(b2.x, y, b2.y)
 		var vc := Vector3(c2.x, y, c2.y)
@@ -247,21 +259,24 @@ func _shelf_top(rim: PackedVector2Array, y: float, path_points: PackedVector2Arr
 		else:
 			verts.append_array(PackedVector3Array([va, vc, vb]))
 		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
-		colors.append_array(PackedColorArray([tri_col, tri_col, tri_col]))
+		var ca := _floor_color(a2, rim, path_points)
+		var cb := _floor_color(b2, rim, path_points)
+		var cc := _floor_color(c2, rim, path_points)
+		colors.append_array(PackedColorArray([ca, cb, cc] if turn > 0.0 else [ca, cc, cb]))
 		indices.append_array(PackedInt32Array([base_idx, base_idx + 1, base_idx + 2]))
 	return _colored_mesh(verts, normals, colors, indices)
 
 
-func _facet_floor_color(mid: Vector2, rim: PackedVector2Array, path_points: PackedVector2Array, rng: RandomNumberGenerator) -> Color:
-	var shade := rng.randf_range(-0.045, 0.045)
-	var base := FLOOR_LIGHT.lerp(FLOOR, 0.5) if shade > 0.0 else FLOOR.lerp(FLOOR_SHADE, 0.65)
-	base = base.lightened(absf(shade) * 0.8) if shade > 0.0 else base.darkened(absf(shade) * 0.8)
+func _floor_color(mid: Vector2, rim: PackedVector2Array, path_points: PackedVector2Array) -> Color:
 	var edge_dist := _rim_clearance(mid, rim)
+	var base := FLOOR_SHADE.lerp(FLOOR, smoothstep(0.0, 2.2, edge_dist))
 	var path_dist := _polyline_distance(mid, path_points)
 	if path_points.size() >= 2:
-		var path_w := 1.0 - smoothstep(1.3, 3.1, path_dist)
-		var path_tone := PATH_COLOR.lightened(0.03) if shade > 0.0 else PATH_COLOR.darkened(0.025)
-		base = base.lerp(path_tone, path_w * 0.92)
+		var sway := 0.22 * sin(mid.x * 1.4 + mid.y * 0.7)
+		var path_w := 1.0 - smoothstep(1.1, 2.65, path_dist + sway)
+		var border := 1.0 - smoothstep(0.0, 1.15, absf(path_dist - 2.8))
+		base = base.lerp(Color("364c4c"), 0.65 * border)
+		base = base.lerp(PATH_COLOR, path_w)
 	if edge_dist < 2.2 and path_dist > 3.2:
 		var moss_noise := sin(mid.x * 0.42 + mid.y * 0.31) + cos(mid.y * 0.53 - mid.x * 0.27)
 		if moss_noise > -0.05:
@@ -269,6 +284,43 @@ func _facet_floor_color(mid: Vector2, rim: PackedVector2Array, path_points: Pack
 			base = base.lerp(MOSS_PATCH, moss_w * 0.92)
 	base.a = 1.0
 	return base
+
+
+func _worn_track(path: PackedVector2Array, rim: PackedVector2Array, y: float, seed_val: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var faces := CaveKit.Facets.new()
+	for leg in range(1, path.size()):
+		var start := path[leg - 1]
+		var end := path[leg]
+		var across := (end - start).normalized().orthogonal()
+		var count := maxi(1, roundi(start.distance_to(end) / 1.58))
+		for i in count:
+			var center := start.lerp(end, (i + 0.5) / count)
+			for side: int in [-1, 1]:
+				var pos := center + across * (side * rng.randf_range(0.48, 0.75))
+				if _rim_clearance(pos, rim) < 0.95:
+					continue
+				var tone := PATH_COLOR.lerp(Color("998071"), rng.randf_range(0.05, 0.36))
+				var foot := Vector3(pos.x, y + 0.014, pos.y)
+				var ring := PackedVector3Array()
+				for j in 6:
+					var angle := TAU * j / 6.0
+					var d := Vector2(cos(angle), sin(angle)) * rng.randf_range(0.46, 0.68)
+					ring.append(foot + Vector3(d.x, 0, d.y))
+				for j in 6:
+					faces.triangle(foot, ring[j], ring[(j + 1) % 6], tone, tone.darkened(0.09), tone.darkened(0.09))
+			if i % 3 == 0:
+				var edge := center + across * (3.2 if i % 6 == 0 else -3.2)
+				if _rim_clearance(edge, rim) > 0.5:
+					var foot := Vector3(edge.x, y, edge.y)
+					CaveDecor._leaf_cluster(faces, foot, rng)
+					for j in 3:
+						var p := foot + Vector3(j * 0.16, 0.008, 0.3)
+						var tint := Color("736a68")
+						faces.triangle(p, p + Vector3(0.09, 0.03, 0.1), p + Vector3(0.15, 0, 0), tint, tint.lightened(0.3), tint)
+	if not faces.points.is_empty():
+		_look(faces.mesh(), &"", Transform3D.IDENTITY)
 
 
 static func _rim_clearance(point: Vector2, rim: PackedVector2Array) -> float:
@@ -312,19 +364,19 @@ func _build_bridge(top: Vector3, size: Vector2, depth: float, extra: Dictionary)
 		var p10 := top + along * l1 - across * (width_m * 0.5)
 		var p11 := top + along * l1 + across * (width_m * 0.5)
 		var mid0 := top + along * ((l0 + l1) * 0.5) + across * rng.randf_range(-0.35, 0.35)
-		var c0 := PATH_COLOR.lightened(0.02) if i % 2 == 0 else PATH_COLOR.darkened(0.03)
-		var c1 := FLOOR.lightened(0.03) if i % 2 == 0 else FLOOR.darkened(0.04)
+		var c0 := PATH_COLOR
+		var c1 := FLOOR
 		c0.a = 1.0
 		c1.a = 1.0
 		if along_x:
-			faces.triangle(p00, p10, mid0, c0, c0, c0)
+			faces.triangle(p00, p10, mid0, c1, c1, c0)
 			faces.triangle(p10, p11, mid0, c1, c1, c0)
-			faces.triangle(p11, p01, mid0, c0, c0, c0)
+			faces.triangle(p11, p01, mid0, c1, c1, c0)
 			faces.triangle(p01, p00, mid0, c1, c1, c0)
 		else:
-			faces.triangle(p00, mid0, p10, c0, c0, c0)
+			faces.triangle(p00, mid0, p10, c1, c0, c1)
 			faces.triangle(p10, mid0, p11, c1, c0, c1)
-			faces.triangle(p11, mid0, p01, c0, c0, c0)
+			faces.triangle(p11, mid0, p01, c1, c0, c1)
 			faces.triangle(p01, mid0, p00, c1, c0, c1)
 
 	# Low rounded kerb stones on both sides, outside walking width, <= 0.30 m high
@@ -382,7 +434,7 @@ func _add_bridge_arch(faces: CaveKit.Facets, top: Vector3, along: Vector3, acros
 	var hw := width_m * 0.49
 	var flip := along.cross(across).y > 0.0
 	var rock_hi := Color(ROCK, 1.0)
-	var rock_lo := Color(Color("28244d"), 1.0)
+	var rock_lo := Color(Color("342f50"), 1.0)
 	var pier_drop := depth + (3.4 if deep_piers else 0.8)
 	var crown_drop := 0.65 if deep_piers else 0.95
 	for i in SEG:
@@ -441,8 +493,8 @@ func geode_lining(center: Vector3, size: Vector2) -> void:
 	CaveDecor.geode_lining(_pieces, _glowing, _glow_sources, center, size)
 
 
-func cavern_shell() -> void:
-	CaveDecor.cavern_shell(_pieces, _glowing)
+func cavern_shell(kit := false) -> void:
+	CaveDecor.cavern_shell(_pieces, _glowing, kit)
 
 
 func waterfall() -> ShaderMaterial:

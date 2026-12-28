@@ -1,0 +1,23 @@
+# 3 m leaning timber lamp post with a hanging amber lamp. Origin at floor centre (z=0).
+# All parts >= 0.12 m thick. Arm extends toward +X.
+# Crystal Cave palette (sRGB): timber #8E7B5E, timber_dark #5A4A3A, rock_dark #1B1730; amber glow #FFB84D.
+
+def _oct(cx, cy, s, b) = [(cx-s+b,cy-s), (cx+s-b,cy-s), (cx+s,cy-s+b), (cx+s,cy+s-b), (cx+s-b,cy+s), (cx-s+b,cy+s), (cx-s,cy+s-b), (cx-s,cy-s+b)]
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# Chunky bevelled base collar
+base = loft([(0.0, _oct(0, 0, 0.30, 0.06)), (0.28, _oct(0, 0, 0.28, 0.06)), (0.40, _oct(0, 0, 0.21, 0.05))]) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+
+# Leaning tapered timber post (~4.5 deg lean toward +X, rising to 2.98 m)
+post = loft([(0.30, _oct(0.0, 0.0, 0.14, 0.035)), (1.60, _oct(0.11, 0.0, 0.125, 0.03)), (2.98, _oct(0.22, 0.0, 0.11, 0.03))]) | mat("timber", color=(0.557, 0.482, 0.369))
+cap = loft([(2.94, _oct(0.22, 0.0, 0.15, 0.035)), (3.08, _oct(0.22, 0.0, 0.12, 0.03))]) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+
+# Horizontal top arm and diagonal support brace
+arm = extrude2d([(-0.08, -0.09), (0.08, -0.09), (0.09, 0.09), (-0.09, 0.09)], 0.06, 0.94, plane="yz") | rot(0, -3, 0) | move(0.0, 0.0, 2.74) | mat("timber", color=(0.557, 0.482, 0.369))
+brace = loft([(2.18, _oct(0.20, 0.0, 0.075, 0.02)), (2.72, _oct(0.62, 0.0, 0.07, 0.02))]) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+
+# Hanging amber lantern suspended at x = 0.78 (every part >= 0.14 m wide)
+hanger = loft([(2.46, _hex(0.78, 0.0, 0.07)), (2.72, _hex(0.78, 0.0, 0.075))]) | mat("iron", color=(0.106, 0.090, 0.188))
+hood = loft([(2.26, _hex(0.78, 0.0, 0.28)), (2.48, _hex(0.78, 0.0, 0.11))]) | mat("iron", color=(0.106, 0.090, 0.188))
+lantern = loft([(1.88, _hex(0.78, 0.0, 0.15)), (2.16, _hex(0.78, 0.0, 0.22)), (2.28, _hex(0.78, 0.0, 0.20))]) | mat("glow_lamp", color=(1.0, 0.722, 0.302))
+cup = loft([(1.74, _hex(0.78, 0.0, 0.10)), (1.89, _hex(0.78, 0.0, 0.16))]) | mat("iron", color=(0.106, 0.090, 0.188))

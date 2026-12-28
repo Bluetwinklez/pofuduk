@@ -1,0 +1,21 @@
+# Timber A-frame mine gate: inner opening >= 5.2 m wide and >= 4.2 m high, thick bevelled beams, slightly crooked.
+# Origin at floor centre (z=0). Path passes along Y (Godot Z).
+# Crystal Cave palette (sRGB): structure_light #8E7B5E, structure_dark #5A4A3A, ground_shade #2A2440.
+
+def _oct(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+def _beam_z(x_bot, x_top, y0, hw, hd, z0, z1, b) = loft([(z0, _oct(x_bot-hw, x_bot+hw, y0-hd, y0+hd, b)), (z0+0.25, _oct(x_bot-hw*1.04, x_bot+hw*1.04, y0-hd*1.04, y0+hd*1.04, b)), (z1, _oct(x_top-hw*0.92, x_top+hw*0.92, y0-hd*0.92, y0+hd*0.92, b))])
+
+# Chunky dark foot collars at z = 0..0.42 (clear inner width at base ~6.7 m)
+foot_l = _beam_z(-3.68, -3.62, 0.0, 0.36, 0.40, 0.0, 0.44, 0.08) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+foot_r = _beam_z(3.74, 3.68, 0.05, 0.35, 0.39, 0.0, 0.42, 0.08) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+
+# Leaning A-frame posts (inner clear width at top = 5.87 m >= 5.2 m; slightly crooked heights & offsets)
+post_l = _beam_z(-3.64, -3.18, 0.0, 0.30, 0.34, 0.34, 5.36, 0.07) | mat("timber", color=(0.557, 0.482, 0.369))
+post_r = _beam_z(3.70, 3.28, 0.05, 0.29, 0.33, 0.32, 5.34, 0.07) | mat("timber", color=(0.557, 0.482, 0.369))
+
+# Heavy overhanging top lintel beam (bottom >= 4.67 m > 4.2 m, slight 1.5 deg crooked tilt)
+lintel = loft([(4.78, _oct(-4.18, 4.25, -0.34, 0.36, 0.08)), (4.92, _oct(-4.28, 4.35, -0.38, 0.40, 0.08)), (5.34, _oct(-4.24, 4.31, -0.37, 0.39, 0.08)), (5.46, _oct(-4.14, 4.21, -0.33, 0.35, 0.08))]) | rot(0, -1.5, 0) | mat("timber", color=(0.557, 0.482, 0.369))
+
+# Diagonal knee braces kept outside the 5.2 x 4.2 m inner clearance rectangle (|x| >= 2.62, z >= 3.65)
+brace_l = loft([(3.65, _oct(-3.36, -3.02, -0.22, 0.22, 0.06)), (5.06, _oct(-2.98, -2.62, -0.22, 0.22, 0.06))]) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+brace_r = loft([(3.72, _oct(3.08, 3.42, -0.17, 0.27, 0.06)), (5.02, _oct(2.66, 3.02, -0.17, 0.27, 0.06))]) | mat("timber_dark", color=(0.353, 0.290, 0.227))

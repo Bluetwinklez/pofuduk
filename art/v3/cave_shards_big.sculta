@@ -1,0 +1,14 @@
+# Big crystal shard cluster: 5.0 m tallest crystal and three smaller companions in a wide staggered fan.
+# All crystals lean together toward (-X, -Y) with a lighter core face. Origin at floor centre (z=0).
+# Crystal Cave palette (sRGB): crystal #4EE3E0, lighter core #B8FAF8.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _core_tri(cx, cy, r) = [(cx - 0.45*r, cy - 0.89*r), (cx + 0.45*r, cy - 0.89*r), (cx, cy)]
+
+def _crystal(cx, cy, r, h, dx, dy) = loft([(0.0, _hex(cx, cy, r*0.86)), (h*0.68, _hex(cx + dx*0.68, cy + dy*0.68, r)), (h, _hex(cx + dx, cy + dy, 0.035))])
+def _core(cx, cy, r, h, dx, dy) = loft([(0.0, _core_tri(cx, cy, r*0.86)), (h*0.68, _core_tri(cx + dx*0.68, cy + dy*0.68, r)), (h, _core_tri(cx + dx, cy + dy, 0.038))])
+
+# Different asymmetric arrangement: tall spire right-centre, stepped ridge sweeping forward-left
+shards = _crystal(0.38, 0.12, 0.78, 5.00, -0.80, -0.36) | add([_crystal(-0.92, -0.32, 0.56, 3.35, -0.54, -0.24), _crystal(-1.68, 0.42, 0.42, 2.35, -0.38, -0.17), _crystal(1.28, -0.52, 0.34, 1.55, -0.25, -0.11)]) | mat("glow_crystal", color=(0.306, 0.890, 0.878))
+
+core_faces = _core(0.38, 0.12, 0.78, 5.00, -0.80, -0.36) | add([_core(-0.92, -0.32, 0.56, 3.35, -0.54, -0.24), _core(-1.68, 0.42, 0.42, 2.35, -0.38, -0.17), _core(1.28, -0.52, 0.34, 1.55, -0.25, -0.11)]) | mat("glow_core", color=(0.722, 0.980, 0.973))

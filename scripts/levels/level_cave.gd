@@ -2,6 +2,7 @@ extends Node3D
 ## Kristal Mağara: safe practice, an echo crossing, a mushroom crossing, then both at the chasm.
 ## The overlook and the geode room branch off the main route.
 
+const CavePilot := preload("res://scripts/levels/cave_pilot.gd")
 const Parts := preload("res://scripts/levels/parts_cave.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Resonator := preload("res://scripts/things/cave_resonator.gd")
@@ -97,6 +98,7 @@ const COIN_LINES: Array[Array] = [
 	[Vector3(16.5, 0, -49), Vector3(27, 0, -49), 5],
 ]
 
+var light_only := false
 var landmark_position := Vector3(0, 5.7, -28)
 var camera_view := {"across": 76.0}
 var resonators: Array[Node3D] = []
@@ -153,14 +155,14 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	env.sky = Sky.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("232550")
+	env.background_color = Color("26233e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b4bbf0")
-	env.ambient_light_energy = 0.78
+	env.ambient_light_color = Color("d5e3ff")
+	env.ambient_light_energy = 1.08
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_light_color = Color("2b2f64")
-	env.fog_density = 0.0072
+	env.fog_light_color = Color("26233e")
+	env.fog_density = 0.006
 	env.fog_height = -6.0
 	env.fog_height_density = 0.022
 	world.environment = env
@@ -168,8 +170,8 @@ func _build_environment() -> void:
 	# The same scene fill as the other levels. All local colour is baked into the meshes.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, -23, 0)
-	sun.light_color = Color("efe6ff")
-	sun.light_energy = 0.52
+	sun.light_color = Color("e0efff")
+	sun.light_energy = 0.76
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.add_to_group("sun")
@@ -178,7 +180,9 @@ func _build_environment() -> void:
 
 func _build_sections() -> void:
 	var shell := Parts.new(self, "Cavern")
-	shell.cavern_shell()
+	var kit := CavePilot.new()
+	var ready_kit: bool = Parts.CaveStyle.V2["cave"] and not light_only and kit.load_kit()
+	shell.cavern_shell(ready_kit)
 	_water_paint = shell.waterfall()
 	shell.cave_finish()
 
@@ -191,9 +195,16 @@ func _build_sections() -> void:
 		var parts := Parts.new(self, "Shelf%d" % i)
 		var extra := _shelf_extra(i, top, size, is_bridge, all_keep)
 		parts.shelf(top, size, row[2], is_bridge, extra)
-		if not is_bridge:
+		if not is_bridge and not ready_kit:
 			_decorate_shelf(parts, i, top, size)
 		parts.cave_finish()
+		if ready_kit:
+			var looks := get_node("Shelf%d/Looks" % i) as MeshInstance3D
+			looks.visibility_range_end = 54.0
+	if not light_only:
+		kit.build(self, ready_kit)
+	else:
+		kit.free()
 
 
 func _gather_gameplay_points() -> PackedVector2Array:
@@ -407,7 +418,7 @@ func _build_things() -> void:
 	_put(Gate.new(), "Gate", GATE)
 	_put(Goal.new(), "Goal", GOAL)
 	for child in get_children():
-		if String(child.name).begins_with("Shelf") or child.name == &"Cavern":
+		if String(child.name).begins_with("Shelf") or child.name == &"Cavern" or child is CavePilot:
 			continue
 		for piece: GeometryInstance3D in child.find_children("*", "GeometryInstance3D", true, false):
 			var distance := 55.0 if child.name in [&"Goal", &"Gate"] else 36.0
@@ -431,6 +442,7 @@ func _place_coins() -> void:
 	var field := CoinField.new()
 	_put(field, "Coins", Vector3.ZERO)
 	field.place(positions)
+	field.set_instance_shader_parameter("coin_brightness", 0.88)
 
 
 func _put(node: Node3D, node_name: String, at: Vector3) -> void:

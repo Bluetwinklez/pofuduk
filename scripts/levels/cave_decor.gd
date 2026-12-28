@@ -6,19 +6,19 @@ const Kit := preload("res://scripts/levels/land_kit.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 const WaterShader := preload("res://shaders/fountain.gdshader")
 
-const CYAN := Color("67efef")
-const VIOLET := Color("ae82ff")
-const AMBER := Color("ffd184")
-const DEEP_VIOLET := Color("8d6ef0")
-const MOSS := Color("5e9a48")
-const MOSS_LIGHT := Color("8ccb66")
-const MOSS_DARK := Color("3f7440")
-const WALL_DARK := Color("2a2458")
-const WALL_MID := Color("4a3a86")
-const WALL_HIGH := Color("6a50ac")
-const WALL_BLUE := Color("323c82")
-const FALL_ROCK := Color("7a68b8")
-const FALL_TOP := Color("9d8ccc")
+const CYAN := Color("4ee3e0")
+const VIOLET := Color("aa8be8")
+const AMBER := Color("ffad51")
+const DEEP_VIOLET := Color("1c8c9a")
+const MOSS := Color("3e8f86")
+const MOSS_LIGHT := Color("66b6a9")
+const MOSS_DARK := Color("27645f")
+const WALL_DARK := Color("26233e")
+const WALL_MID := Color("574e73")
+const WALL_HIGH := Color("574e73")
+const WALL_BLUE := Color("342f50")
+const FALL_ROCK := Color("574e73")
+const FALL_TOP := Color("615b77")
 
 
 static func _hash_f(x: float, z: float, salt: int = 0) -> float:
@@ -51,8 +51,8 @@ static func crystal_mesh(foot: Vector3, radius: float, height: float, color: Col
 
 
 ## Rounded 3-ring, 10-sided faceted mushroom dome with a drooping rim and paler underside.
-static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Color) -> Array[Array]:
-	const SIDES := 10
+static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Color, compact := false) -> Array[Array]:
+	var sides := 6 if compact else 10
 	var faces := Kit.Facets.new()
 	var apex := top + Vector3.UP * (height_m * 0.05)
 	var r2 := PackedVector3Array()
@@ -60,8 +60,8 @@ static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Colo
 	var r0 := PackedVector3Array()
 	var u1 := PackedVector3Array()
 	var u2 := PackedVector3Array()
-	for i in SIDES:
-		var ang := TAU * i / float(SIDES)
+	for i in sides:
+		var ang := TAU * i / float(sides)
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		r2.append(top + dir * (radius * 0.48) - Vector3.UP * (height_m * 0.22))
 		r1.append(top + dir * (radius * 0.85) - Vector3.UP * (height_m * 0.60))
@@ -71,8 +71,8 @@ static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Colo
 	var c_apex := color.lerp(Color.WHITE, 0.26)
 	var c_u1 := color.lerp(Color.WHITE, 0.52)
 	var c_u2 := color.lerp(Color.WHITE, 0.64)
-	for i in SIDES:
-		var next := (i + 1) % SIDES
+	for i in sides:
+		var next := (i + 1) % sides
 		var wobble := 0.06 if i % 2 == 0 else -0.06
 		var c_r2 := color.lerp(Color.WHITE, 0.10 + wobble * 0.5)
 		var c_r1 := color.lightened(wobble) if wobble > 0.0 else color.darkened(-wobble)
@@ -89,7 +89,7 @@ static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Colo
 		faces.triangle(u1[i], u2[i], u2[next], c_u1, c_u2, c_u2)
 	# Subtle bright pale spots on the crown
 	var spot_color := color.lerp(Color.WHITE, 0.80)
-	for i in 5:
+	for i in (0 if compact else 5):
 		var ang := TAU * (i + 0.35) / 5.0
 		var center := top + Vector3(cos(ang) * radius * 0.42, -height_m * 0.24, sin(ang) * radius * 0.42)
 		var out := Vector3(cos(ang), 0.72, sin(ang)).normalized()
@@ -102,8 +102,8 @@ static func cap_pieces(top: Vector3, radius: float, height_m: float, color: Colo
 
 
 ## Tapered stem with a gentle inner glow for decorative cave mushrooms.
-static func tapered_stem(foot: Vector3, size: float, color: Color) -> ArrayMesh:
-	const SIDES := 7
+static func tapered_stem(foot: Vector3, size: float, color: Color, compact := false) -> ArrayMesh:
+	var sides := 5 if compact else 7
 	var faces := Kit.Facets.new()
 	var h := size * 0.90
 	var r_bot := size * 0.23
@@ -116,14 +116,14 @@ static func tapered_stem(foot: Vector3, size: float, color: Color) -> ArrayMesh:
 	var ring_bot := PackedVector3Array()
 	var ring_mid := PackedVector3Array()
 	var ring_top := PackedVector3Array()
-	for i in SIDES:
-		var ang := TAU * i / float(SIDES)
+	for i in sides:
+		var ang := TAU * i / float(sides)
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		ring_bot.append(foot + dir * r_bot)
 		ring_mid.append(foot + dir * r_mid + Vector3.UP * (h * 0.54))
 		ring_top.append(foot + dir * r_top + Vector3.UP * h)
-	for i in SIDES:
-		var next := (i + 1) % SIDES
+	for i in sides:
+		var next := (i + 1) % sides
 		var shade := 0.05 * ((i % 3) - 1)
 		var ct := c_top.lightened(shade) if shade > 0.0 else c_top.darkened(-shade)
 		var cm := c_mid.lightened(shade) if shade > 0.0 else c_mid.darkened(-shade)
@@ -135,10 +135,10 @@ static func tapered_stem(foot: Vector3, size: float, color: Color) -> ArrayMesh:
 	return faces.mesh()
 
 
-static func add_single_mushroom(glowing: Array[Array], foot: Vector3, size: float, color: Color, tilt := Vector3.ZERO) -> void:
+static func add_single_mushroom(glowing: Array[Array], foot: Vector3, size: float, color: Color, tilt := Vector3.ZERO, compact := false) -> void:
 	var xform := Transform3D(Basis.from_euler(tilt), foot)
-	glowing.append([tapered_stem(Vector3.ZERO, size, color), &"", xform])
-	for piece: Array in cap_pieces(Vector3.UP * (size * 1.12), size * 0.59, size * 0.39, color):
+	glowing.append([tapered_stem(Vector3.ZERO, size, color, compact), &"", xform])
+	for piece: Array in cap_pieces(Vector3.UP * (size * 1.12), size * 0.59, size * 0.39, color, compact):
 		glowing.append([piece[0], &"", xform * (piece[2] as Transform3D)])
 
 
@@ -147,7 +147,7 @@ static func mushroom_group(glowing: Array[Array], glow_sources: Array[Array], fo
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var main_tilt := Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(0.0, TAU), rng.randf_range(-0.06, 0.06))
-	add_single_mushroom(glowing, foot, size, color, main_tilt)
+	add_single_mushroom(glowing, foot, size, color, main_tilt, size < 1.3)
 	if add_glow:
 		glow_sources.append([foot + Vector3.UP * (size * 0.45), color, maxf(4.8, size * 2.1), 0.42])
 	var base_ang := rng.randf_range(0.0, TAU)
@@ -157,7 +157,7 @@ static func mushroom_group(glowing: Array[Array], glow_sources: Array[Array], fo
 		var sub_size := size * rng.randf_range(0.36, 0.58)
 		var sub_foot := foot + Vector3(cos(ang) * dist, -0.04, sin(ang) * dist)
 		var tilt := Vector3(sin(ang) * 0.11, ang, -cos(ang) * 0.11)
-		add_single_mushroom(glowing, sub_foot, sub_size, color, tilt)
+		add_single_mushroom(glowing, sub_foot, sub_size, color, tilt, true)
 
 
 ## Crystal cluster with primary colour and optional accent crystals.
@@ -290,7 +290,7 @@ static func _leaf_cluster(faces: Kit.Facets, foot: Vector3, rng: RandomNumberGen
 static func crystal_ring_gate(pieces: Array[Array], glowing: Array[Array], glow_sources: Array[Array], center: Vector3, yaw: float) -> void:
 	var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 1.2), center)
 	var plinth := Kit.Facets.new()
-	var step_colors := [Color("8e7db0"), Color("a595c6"), Color("bfb0da")]
+	var step_colors := [Color("574e73"), Color("615b77"), Color("98816f")]
 	for s in 3:
 		var r := 4.3 - float(s) * 0.55
 		var y_top := 0.03 * float(s + 1)
@@ -406,7 +406,7 @@ static func geode_lining(pieces: Array[Array], glowing: Array[Array], glow_sourc
 
 
 ## Builds the surrounding cavern walls, ceiling vault, ledges, stalactites, columns and distant crystals.
-static func cavern_shell(pieces: Array[Array], glowing: Array[Array]) -> void:
+static func cavern_shell(pieces: Array[Array], glowing: Array[Array], kit := false) -> void:
 	var rim := PackedVector2Array([
 		Vector2(-32, 30), Vector2(18, 32), Vector2(68, 28), Vector2(110, 12),
 		Vector2(114, -36), Vector2(112, -88), Vector2(114, -142), Vector2(96, -166),
@@ -416,7 +416,7 @@ static func cavern_shell(pieces: Array[Array], glowing: Array[Array]) -> void:
 	var faces := Kit.Facets.new()
 	var levels := PackedFloat32Array([-24.0, -7.0, 9.0, 23.0, 35.0])
 	var push := PackedFloat32Array([4.0, 0.5, -2.5, -1.0, 7.5])
-	var tones := PackedColorArray([WALL_DARK, WALL_BLUE, WALL_MID, WALL_HIGH, WALL_DARK])
+	var tones := PackedColorArray([WALL_DARK, Color("464160"), WALL_MID, WALL_HIGH, WALL_DARK])
 	var rings: Array[PackedVector3Array] = []
 	var center_2d := Vector2(38.0, -68.0)
 	for li in levels.size():
@@ -443,6 +443,9 @@ static func cavern_shell(pieces: Array[Array], glowing: Array[Array]) -> void:
 		faces.triangle(rings[4][i], rings[4][next], roof_center, WALL_DARK, WALL_MID, WALL_DARK)
 		faces.triangle(rings[0][next], rings[0][i], floor_center, WALL_DARK, WALL_BLUE, WALL_DARK)
 
+	if kit:
+		pieces.append([faces.mesh(), &"", Transform3D.IDENTITY])
+		return
 	# Big diagonal rock wedges along the cavern walls
 	for i in rim.size():
 		var p2 := rim[i]
@@ -610,7 +613,7 @@ static func _add_ledge(faces: Kit.Facets, top: Vector3, size: Vector2, depth: fl
 	for i in SIDES:
 		var next := (i + 1) % SIDES
 		var shade := 0.09 * float((i + idx) % 3 - 1)
-		var c_edge := Color("8b7aa8").lightened(maxf(shade, 0.0)).darkened(maxf(-shade, 0.0))
+		var c_edge := Color("574e73").lightened(maxf(shade, 0.0)).darkened(maxf(-shade, 0.0))
 		var c_rock := WALL_HIGH.lightened(maxf(shade, 0.0)).darkened(maxf(-shade, 0.0))
 		var c_mid := WALL_MID.lightened(maxf(shade, 0.0)).darkened(maxf(-shade, 0.0))
 		faces.triangle(r_top[i], r_lip[i], r_lip[next], c_edge, c_edge, c_edge)
@@ -619,7 +622,7 @@ static func _add_ledge(faces: Kit.Facets, top: Vector3, size: Vector2, depth: fl
 		faces.triangle(r_lip[i], r_mid[next], r_lip[next], c_rock, c_mid, c_rock)
 		faces.triangle(r_mid[i], tip, r_mid[next], c_mid, WALL_DARK, c_mid)
 	# Mossy tops, like the ledges of the design.
-	var moss := Color("5f8f68")
+	var moss := Color("3e8f86")
 	for i in range(1, SIDES - 1):
 		faces.triangle(r_top[0], r_top[i], r_top[i + 1], moss, moss, moss)
 
@@ -652,7 +655,7 @@ static func waterfall(root: Node3D, pieces: Array[Array], glowing: Array[Array])
 		var mid0 := pool_center.lerp(p0, 0.55)
 		var mid1 := pool_center.lerp(p1, 0.55)
 		var c_in := CYAN.lerp(Color("a4f9ff"), 0.35)
-		var c_mid := Color("43a4d6")
+		var c_mid := Color("1c8c9a")
 		var c_out := Color("2e6098")
 		pool.triangle(pool_center, mid0, mid1, c_in, c_mid, c_mid)
 		pool.triangle(mid0, p0, p1, c_mid, c_out, c_out)

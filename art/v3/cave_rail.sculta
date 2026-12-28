@@ -1,0 +1,12 @@
+# 4 m straight mine rail segment with chunky sleepers, along Godot Z (Sculta Y: -2.0..+2.0).
+# Maximum height 0.058 m (<= 6 cm) so it never disturbs walking. Origin at floor centre (z=0).
+# Crystal Cave palette (sRGB): timber_dark #5A4A3A, timber #8E7B5E, rock #3B3358.
+
+# 5 chunky bevelled sleepers across X, max height 0.032 m
+def _sleeper(y, w) = extrude2d([(y-0.13, 0.0), (y+0.13, 0.0), (y+0.11, 0.032), (y-0.11, 0.032)], -w, w, plane="yz")
+sleepers_a = _sleeper(-1.60, 0.74) | add([_sleeper(0.0, 0.76), _sleeper(1.60, 0.73)]) | mat("timber_dark", color=(0.353, 0.290, 0.227))
+sleepers_b = _sleeper(-0.80, 0.72) | add(_sleeper(0.80, 0.75)) | mat("timber", color=(0.557, 0.482, 0.369))
+
+# 2 straight bevelled rails along Sculta Y (Godot Z), height 0.024..0.058 m
+def _rail(x) = extrude2d([(x-0.075, 0.024), (x+0.075, 0.024), (x+0.055, 0.058), (x-0.055, 0.058)], -2.0, 2.0, plane="xz")
+rails = _rail(-0.48) | add(_rail(0.48)) | mat("rail", color=(0.231, 0.200, 0.345))

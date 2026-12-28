@@ -127,16 +127,18 @@ const PLACES := {
 		"haze": [-11.0, 0.007],
 	},
 	"cave": {
-		"world": {"broad": 0.16, "pale_soft": 0.34, "ground_amount": 0.10, "detail_strength": 0.24,
-			"wall_amount": 0.30, "ground_size": 5.5, "wall_size": 8.0, "leafy": 0.0,
+		"world": {"broad": 0.0, "pale_soft": 0.34, "ground_amount": 0.0, "detail_strength": 0.24,
+			"wall_amount": 0.0, "ground_size": 5.5, "wall_size": 8.0, "leafy": 0.0,
 			"dark_tint": Color("c4c8f5"), "light_tint": Color("fff2f8"),
-			"under_tint": Color("7470b4"), "rim_color": Color("9ac4ff")},
-		"sky": {"top_color": Color("1c1e44"), "horizon_color": Color("2e3268"),
-			"bottom_color": Color("191c3c"), "cloud_amount": 0.0, "sea_amount": 0.0},
+			"top_tint": Color("f0fbff"), "top_strength": 0.28,
+			"side_tint": Color("e0dafa"), "side_strength": 0.34,
+			"under_tint": Color("bcb5d4"), "rim_color": Color("8ab9ea")},
+		"sky": {"top_color": Color("26233e"), "horizon_color": Color("26233e"),
+			"bottom_color": Color("26233e"), "cloud_amount": 0.0, "sea_amount": 0.0},
 		"fill": 0.62,
-		"sun": [Color("efe6ff"), 0.52],
-		"ambient": [Color("c4b8ea"), 0.68],
-		"fog": [Color("34367a"), 0.0064],
+		"sun": [Color("e0efff"), 0.76],
+		"ambient": [Color("d5e3ff"), 1.08],
+		"fog": [Color("26233e"), 0.006],
 		"haze": [-6.0, 0.022],
 	},
 	"hub": {
@@ -331,6 +333,12 @@ func _on_settings() -> void:
 	var low := int(Game.setting("quality")) == 0
 	var world := Parts.vertex_material()
 	world.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
+	# The world material survives level and quality changes.
+	for key: String in ["top_strength", "side_strength"]:
+		world.set_shader_parameter(key, PLACES[place].world.get(key, 0.0))
+	if place == "cave":
+		for key: String in ["top_tint", "side_tint", "under_tint"]:
+			world.set_shader_parameter(key, PLACES[place].world[key])
 	world.set_shader_parameter("detail_strength", PLACES[place].world.get("detail_strength", 1.0))
 	if _cloud_paint:
 		var drift := 18.0 if place == "sky" else 10.0

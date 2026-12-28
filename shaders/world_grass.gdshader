@@ -19,6 +19,10 @@ uniform float leafy = 0.0; // 1: ground that is not green (a path) gets only a t
 uniform vec3 dark_tint : source_color = vec3(1.0);
 uniform vec3 light_tint : source_color = vec3(1.0);
 uniform vec3 under_tint : source_color = vec3(1.0);
+uniform vec3 top_tint : source_color = vec3(1.0);
+uniform vec3 side_tint : source_color = vec3(1.0);
+uniform float top_strength = 0.0;
+uniform float side_strength = 0.0;
 uniform vec3 rim_color : source_color = vec3(0.0);
 uniform float broad = 0.0; // large warm and cool patches on the ground, they also hide the repeats
 uniform float pale_soft = 0.4; // how much less sun pale surfaces take, so that they keep their form
@@ -92,6 +96,8 @@ void fragment() {
 		float band = smoothstep(0.35, 0.95, sin(phase));
 		color = mix(color, vec3(0.79, 0.97, 1.0), band * 0.24 * wind_amount);
 	}
+	color *= mix(vec3(1.0), top_tint, up * top_strength);
+	color *= mix(vec3(1.0), side_tint, (1.0 - up) * side_strength);
 	ALBEDO = color;
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION = rim_color * (color + 0.08) * edge * edge * edge * (1.0 - up);
