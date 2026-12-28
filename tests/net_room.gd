@@ -770,6 +770,7 @@ func _test_cold_start() -> void:
 	short_c.tick(1199)
 	_check(pipe_s.starts == 1, "respects settable retry interval")
 	short_c.tick(1200)
+	short_c.tick(1200)
 	_check(short_c.state == Net.State.HANDSHAKE and pipe_s.starts == 2, "retries and opens with settable times")
 	short_c.free()
 
@@ -805,7 +806,7 @@ func _test_cold_start() -> void:
 	refused_hello.tick(0)
 	var hello_msg: Dictionary = JSON.parse_string(pipe_rh.texts[-1])
 	pipe_rh.control({"t": "error", "code": "bad_message", "re": "hello", "n": int(hello_msg.n)})
-	pipe_rh.abort()
+	pipe_rh.up = false  # the relay closes, its last message can still be read
 	refused_hello.tick(0)
 	refused_hello.tick(80000)
 	_check(refused_hello.state == Net.State.IDLE and errors_rh == ["bad_message"] and pipe_rh.starts == 1,
@@ -841,13 +842,13 @@ func _test_bad_key_rejoin() -> void:
 	guest.configure("ws://loopback", Net.BUILD, relay.pipes[1])
 	guest.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors.append(code))
 	guest.place_changed.connect(func(place: String, _pc: int, _from: int) -> void: places.append(place))
-	var now := 0
+	var clock: Array[int] = [0]  # a lambda keeps its own copy of a plain number
 	var run := func(ms: int) -> void:
-		now += ms
+		clock[0] += ms
 		for round_index: int in 6:
-			host.tick(now)
-			guest.tick(now)
-			relay.pump(now)
+			host.tick(clock[0])
+			guest.tick(clock[0])
+			relay.pump(clock[0])
 	host.create_room("hub")
 	run.call(0)
 	guest.join_room(CODE)
