@@ -44,6 +44,7 @@ TEKRAR OYNAMAYA DEĞER
 Her bölümde üç yıldız, üç saklı hazine ve süreye göre madalya var. En iyi süreni geç, bütün dostlarını kurtar.
 
 AİLELER İÇİN
+- Reklam içerir
 - Uygulama içi satın alma yok
 - Hesap açmak gerekmez
 - Tek başına oynarken internet gerekmez

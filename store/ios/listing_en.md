@@ -33,6 +33,7 @@ WORTH PLAYING AGAIN
 Every level has three stars, three hidden treasures and a medal for your time. Beat your best time and rescue every friend.
 
 MADE FOR FAMILIES
+- Contains ads
 - No in-app purchases
 - No account needed
 - No internet needed when you play alone

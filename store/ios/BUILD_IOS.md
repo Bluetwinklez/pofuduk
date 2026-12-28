@@ -94,3 +94,19 @@ Telefonda bakılacaklar: ses, dokunmatik düğmeler çentik ve ana ekran çizgis
 - **Xcode 26'da kalın.** Godot 4.7.2'nin yazdığı Info.plist'te sahne tanımı (`UIApplicationSceneManifest`) var, ama iOS 27 SDK'nın UIScene zorunluluğuyla çalıştığı doğrulanmadı. İş akışı makinedeki en yeni Xcode 26'yı kendisi seçer.
 - **İlk açılış:** Gölgelendiriciler ilk açılışta derlenir. Bir forum yazısında başka bir oyunun "açılışta yanıt vermiyor" diye geri çevrildiği anlatılıyor (doğrulanmadı). Eski bir iPhone'da ilk açılış süresine bakın.
 - Bulutta imzalama (`release`) hiç çalıştırılmadı; ancak Apple hesabı ve gizli değerlerle sınanabilir.
+
+## Reklamlar (AdMob)
+
+Eklenti depoda durmaz ve bu bilgisayarda açılmaz; iş akışı onu yalnız Mac'te, sabit sürüm ve SHA-256 ile ekler.
+
+| `ads` | `store_build` | Ne zaman |
+|---|---|---|
+| `off` | true / false | Reklamsız sürüm; reklam kütüphanesi pakete girmez |
+| `test` | false | Deneme ve TestFlight; Google'ın deneme reklamı, ekranda "TEST AD" yazar. Mağazaya gönderilmez |
+| `live` | true | Mağaza sürümü; gerçek kimlikler ister |
+
+- Gizli değerler: `ADMOB_APP_ID` (`~` işaretli) ve `ADMOB_INTERSTITIAL_ID` (`/` işaretli). Yalnız `live` için gerekir.
+- Değişken: `PRIVACY_URL`, gizlilik sayfasının adresi. `release` onsuz başlamaz.
+- Reklamlı sürüm çıkmadan önce gizlilik sayfası reklamları anlatacak şekilde güncellenir.
+- Canlı reklama ekipten kimse dokunmaz; AdMob hesabı kapanabilir.
+- Kurallar `scripts/ads.gd` başındaki sabitlerdedir: ilk oturumda reklam yok, iki bölümde bir, en az 3 dakika arayla, oturumda 4, günde 8. Odalarda, cesur modda ve "Tekrar oyna"da reklam yok.
