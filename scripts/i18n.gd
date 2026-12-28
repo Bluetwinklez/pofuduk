@@ -696,6 +696,7 @@ const EN := {
 	"Koda katıl": "Join with a code",
 	"Katıl": "Join",
 	"Bağlanıyor…": "Connecting…",
+	"Sunucu uyanıyor olabilir, bir dakika sürebilir.": "The server may be waking up, this can take a minute.",
 	"Yeniden bağlanıyor…": "Reconnecting…",
 	"Oyunu güncelle.": "Update the game.",
 	"Bu kodla oda bulunamadı.": "No room has that code.",

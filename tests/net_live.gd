@@ -16,8 +16,10 @@ const TOTAL_TIMEOUT := 60000
 
 class DropLink extends Net.SocketTransport:
 	var refused := 0
+	var starts := 0
 
 	func start(url: String) -> Error:
+		starts += 1
 		if refused > 0:
 			refused -= 1
 			return ERR_CONNECTION_ERROR
@@ -261,7 +263,7 @@ func _launch_child() -> bool:
 
 
 func _test_version() -> void:
-	var wrong := _client("15.0.1")
+	var wrong := _client("16.0.1")
 	var errors: Array[Array] = []
 	wrong.error_received.connect(func(code: String, request: String, n: int) -> void:
 		errors.append([code, request, n]))
@@ -302,6 +304,17 @@ func _test_cancel_join() -> void:
 	_check(await _wait_for(func() -> bool: return guest.state == Net.State.LOBBY and seated[0] and \
 		not host.room.roster().has(1)), "a join cancelled on the way leaves no held seat")
 	guest.free()
+	var retry_link := DropLink.new()
+	retry_link.refused = 2
+	var waking := _client(Net.BUILD, retry_link)
+	waking.connect_retry_ms = 150
+	waking.connect_ms = 3000
+	waking.join_room(host.room.code)
+	_check(await _wait_for(func() -> bool: return waking.state == Net.State.IN_ROOM) and \
+		retry_link.starts == 3, "first connection retries refused attempts and joins")
+	waking.leave_room()
+	await _wait_for(func() -> bool: return waking.state == Net.State.LOBBY)
+	waking.free()
 	host.free()
 
 

@@ -8,7 +8,7 @@ const Ghost := preload("res://scripts/things/ghost.gd")
 
 const DEFAULT_RELAY := ""
 const PROTOCOL := 2
-const BUILD := "15.0.0"
+const BUILD := "16.0.0"
 const PLAYER_MS := 100
 const BEETLES_MS := 250
 const KEEPALIVE_MS := 750
@@ -16,6 +16,8 @@ const KEEPALIVE_MS := 750
 const PROBE_MS := 2000
 const SILENT_MS := 8000
 const HANDSHAKE_MS := 4000
+const CONNECT_MS := 75000
+const CONNECT_RETRY_MS := 3000
 const RETRY_WINDOW_MS := 30000
 const RETRY_FIRST_MS := 1000
 const RETRY_MAX_MS := 8000
@@ -98,6 +100,12 @@ class SocketTransport extends Transport:
 
 var state: State = State.OFF
 var room := Room.new()
+var handshake_ms := HANDSHAKE_MS
+var connect_ms := CONNECT_MS
+var connect_retry_ms := CONNECT_RETRY_MS
+var retry_window_ms := RETRY_WINDOW_MS
+var retry_first_ms := RETRY_FIRST_MS
+var retry_max_ms := RETRY_MAX_MS
 var _transport: Transport
 var _address := ""
 var _build := BUILD
@@ -111,9 +119,11 @@ var _pending_n := -1
 var _request_n := 0
 var _deadline := 0
 var _closing_since := -1
+var _connect_until := 0
 var _retry_until := 0
 var _retry_at := 0
 var _retry_delay := RETRY_FIRST_MS
+var _rejoining := false
 var _hello_n := -1
 var _last_send := 0
 var _heard_ms := 0
@@ -232,7 +242,7 @@ func leave_room() -> void:
 	if state == State.IN_ROOM or state == State.ENTERING:
 		if _control({"t": "leave"}) >= 0:
 			_pending_n = _request_n
-			_deadline = room.clock_ms + HANDSHAKE_MS
+			_deadline = room.clock_ms + handshake_ms
 			_set_state(State.LEAVING)
 			return
 	if state != State.OFF and state != State.IDLE and state != State.LOBBY:
@@ -269,7 +279,9 @@ func _enter(request: Dictionary) -> bool:
 			outfit.append(Game.wear_number(slot, Game.wear_id(slot)))
 		_profile.wear = outfit
 	_pending = request
+	_rejoining = false
 	if state == State.IDLE:
+		_connect_until = room.clock_ms + connect_ms
 		_connect()
 	else:
 		_send_entry()
@@ -277,7 +289,7 @@ func _enter(request: Dictionary) -> bool:
 
 
 func _connect() -> void:
-	_deadline = room.clock_ms + HANDSHAKE_MS
+	_deadline = _connect_until if _seat_key.is_empty() else room.clock_ms + handshake_ms
 	_closing_since = -1
 	if _transport.start(_address) != OK:
 		_disconnected(-1)
@@ -300,9 +312,13 @@ func _send_entry() -> void:
 	_sent_appearance = _profile.animal
 	_pending_n = _control(msg)
 	if _pending_n < 0:
-		_disconnected(-1)
+		if state == State.LOBBY and _seat_key.is_empty():
+			_connect_until = room.clock_ms + connect_ms
+			_connect()
+		else:
+			_disconnected(-1)
 		return
-	_deadline = room.clock_ms + HANDSHAKE_MS
+	_deadline = room.clock_ms + handshake_ms
 	_set_state(State.ENTERING)
 
 
@@ -324,7 +340,8 @@ func tick(now_ms: int) -> void:
 	if state == State.OFF or state == State.IDLE:
 		return
 	if state == State.RETRY_WAIT:
-		if room.clock_ms >= _retry_until:
+		var limit := _connect_until if _seat_key.is_empty() else _retry_until
+		if room.clock_ms >= limit:
 			_end_with_error("connection_lost", "", -1)
 		elif room.clock_ms >= _retry_at:
 			_connect()
@@ -339,6 +356,7 @@ func tick(now_ms: int) -> void:
 		if _hello_n < 0:
 			_disconnected(-1)
 			return
+		_deadline = room.clock_ms + handshake_ms
 		_set_state(State.HANDSHAKE)
 	for i: int in MAX_PACKETS_PER_POLL:
 		if state == State.IDLE or state == State.OFF or state == State.RETRY_WAIT:
@@ -365,12 +383,15 @@ func tick(now_ms: int) -> void:
 	elif link_state == WebSocketPeer.STATE_CLOSING:
 		if _closing_since < 0:
 			_closing_since = room.clock_ms
-		if room.clock_ms - _closing_since >= HANDSHAKE_MS:
+		if room.clock_ms - _closing_since >= handshake_ms:
 			_disconnected(_transport.close_code())
 	elif state == State.IN_ROOM:
 		_send_room_updates()
 	elif state != State.LOBBY and room.clock_ms >= _deadline:
-		_disconnected(_transport.close_code())
+		if state == State.HANDSHAKE and _seat_key.is_empty():
+			_end_with_error("connection_lost", "", -1)
+		else:
+			_disconnected(_transport.close_code())
 
 
 func _send_room_updates() -> void:
@@ -409,6 +430,7 @@ func _receive_control(msg: Dictionary) -> void:
 	match msg.t:
 		"hello":
 			if state == State.HANDSHAKE and msg.proto == _proto and msg.build == _build:
+				_connect_until = 0
 				_send_entry()
 		"room":
 			_receive_room(msg)
@@ -449,6 +471,7 @@ func _unsupported_place() -> void:
 func _receive_room(msg: Dictionary) -> void:
 	var private_reply := msg.has("you")
 	var first_seat := _seat_key.is_empty()
+	var fresh_room := room.code.is_empty()
 	var old_host := room.host
 	var old_place := room.place
 	var old_pc := room.pc
@@ -469,7 +492,9 @@ func _receive_room(msg: Dictionary) -> void:
 		_seat_key = msg.key
 		_pending.clear()
 		_pending_n = -1
+		_connect_until = 0
 		_retry_until = 0
+		_rejoining = false
 		_clear_local()
 		_cut = true
 		_set_state(State.IN_ROOM)
@@ -482,7 +507,7 @@ func _receive_room(msg: Dictionary) -> void:
 	roster_changed.emit()
 	if state == State.IN_ROOM and old_host != room.host:
 		host_changed.emit(room.host)
-	if state == State.IN_ROOM and (first_seat or old_pc != room.pc or old_place != room.place):
+	if state == State.IN_ROOM and (fresh_room or old_pc != room.pc or old_place != room.place):
 		place_changed.emit(room.place, room.pc, room.host)
 
 
@@ -497,10 +522,20 @@ func _receive_error(msg: Dictionary) -> void:
 		return
 	elif state == State.ENTERING and msg.re == _pending.t and msg.n == _pending_n:
 		if not _seat_key.is_empty():
+			if code == "bad_key" and _pending.has("key"):
+				_seat_key = ""
+				_retry_until = 0
+				_rejoining = true
+				_pending = {"t": "join", "code": room.code}
+				_send_entry()
+				return
 			if STOP_RETRY.has(code):
 				_end_with_error(code, msg.re, msg.n)
 			else:
 				_disconnected(-1)
+			return
+		if _rejoining:
+			_end_with_error(code, msg.re, msg.n)
 			return
 		_pending.clear()
 		_pending_n = -1
@@ -515,20 +550,34 @@ func _receive_error(msg: Dictionary) -> void:
 
 
 func _disconnected(code: int) -> void:
-	if _seat_key.is_empty() or state == State.LEAVING or code == 4001:
+	if state == State.LOBBY or state == State.LEAVING:
+		_go_solo()
+		return
+	if _seat_key.is_empty():
+		var can_retry := _connect_until > 0 and room.clock_ms < _connect_until \
+			and code != 4001 and not _rejoining \
+			and state in [State.IDLE, State.CONNECTING, State.HANDSHAKE, State.RETRY_WAIT]
+		if can_retry:
+			_transport.abort()
+			_retry_at = room.clock_ms + connect_retry_ms
+			_set_state(State.RETRY_WAIT)
+			return
 		var reason := "seat_taken" if code == 4001 else "connection_lost"
 		_end_with_error(reason, "", -1)
+		return
+	if code == 4001:
+		_end_with_error("seat_taken", "", -1)
 		return
 	_transport.abort()
 	room.clear_players()
 	_clear_local()
 	if _retry_until == 0:
-		_retry_until = room.clock_ms + RETRY_WINDOW_MS
-		_retry_delay = RETRY_FIRST_MS
+		_retry_until = room.clock_ms + retry_window_ms
+		_retry_delay = retry_first_ms
 	_pending = {"t": "join", "code": room.code, "key": _seat_key}
 	_pending_n = -1
 	_retry_at = room.clock_ms + _retry_delay
-	_retry_delay = mini(_retry_delay * 2, RETRY_MAX_MS)
+	_retry_delay = mini(_retry_delay * 2, retry_max_ms)
 	_set_state(State.RETRY_WAIT)
 
 
@@ -544,7 +593,10 @@ func _forget() -> void:
 	_pending.clear()
 	_pending_n = -1
 	_seat_key = ""
+	_connect_until = 0
 	_retry_until = 0
+	_retry_at = 0
+	_rejoining = false
 	_seq = 0
 	_clear_local()
 	room.clear()

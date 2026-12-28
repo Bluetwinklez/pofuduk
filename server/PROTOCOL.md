@@ -111,7 +111,7 @@ No free-text field exists anywhere in the protocol. Client-to-server JSON object
 5. **Seat key & reconnect**:
    - `create` and fresh `join` return a random 64-bit `key` (16 hex chars) in the unicast `room` reply. The relay never sends a player's `key` to any other client.
    - On unexpected drop (no `leave`), the slot remains reserved for `60 s` with `on = 0` in the roster.
-   - The client reconnects using backoff `1 s`, `2 s`, `4 s`, `8 s` (up to `30 s`), connects, sends `hello`, then sends `join` with `code` and `key`. It stops retrying on `bad_key`, `room_not_found`, `version_mismatch` or close code `4001`.
+   - The client reconnects using backoff `1 s`, `2 s`, `4 s`, `8 s` (up to `30 s`), connects, sends `hello`, then sends `join` with `code` and `key`. It stops retrying on `room_not_found`, `version_mismatch` or close code `4001`. On `bad_key`, it drops the key and tries one fresh `join` with the same `code`.
    - Play continues locally while disconnected and never blocks waiting for the relay.
    - Explicit `leave` frees the seat immediately (no `60 s` hold).
 6. **Expiry**:
@@ -129,7 +129,7 @@ Every JSON message is an object with string discriminator `"t"`.
 
 **Client -> Server** (required before `create` or `join`):
 ```json
-{ "t": "hello", "proto": 2, "build": "15.0.0", "adj": 4, "animal": 1, "wear": [3, 0, 12, 0], "trail": 2 }
+{ "t": "hello", "proto": 2, "build": "16.0.0", "adj": 4, "animal": 1, "wear": [3, 0, 12, 0], "trail": 2 }
 ```
 - Required: `t` (`"hello"`), `proto` (int), `build` (string).
 Appearance indices 0?7 are chick, cat, rabbit, frog, fox, penguin, raccoon, and crocodile. Indices 8?13 are the alternate coats for indices 0?5 in the same order. The roster name uses the species for either coat.
@@ -139,7 +139,7 @@ Appearance indices 0?7 are chick, cat, rabbit, frog, fox, penguin, raccoon, and 
 
 **Server -> Client**:
 ```json
-{ "t": "hello", "ok": true, "proto": 2, "build": "15.0.0" }
+{ "t": "hello", "ok": true, "proto": 2, "build": "16.0.0" }
 ```
 
 ### 4.2 `create`
@@ -411,12 +411,12 @@ Relay behavior: checks room membership and `(length - 2) > 0 && (length - 2) % 6
 `A >` is sent by A, `A <` is received by A. Text lines are JSON text frames; hex lines are binary frames. `A2` is A's new connection. Room code and keys are random in real use.
 
 ```text
-A > {"t":"hello","proto":2,"build":"15.0.0","n":1}
-A < {"t":"hello","ok":true,"proto":2,"build":"15.0.0"}
+A > {"t":"hello","proto":2,"build":"16.0.0","n":1}
+A < {"t":"hello","ok":true,"proto":2,"build":"16.0.0"}
 A > {"t":"create","place":"hub","n":2}
 A < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1]],"you":0,"key":"83383077d51cbdef"}
-B > {"t":"hello","proto":2,"build":"15.0.0","n":1}
-B < {"t":"hello","ok":true,"proto":2,"build":"15.0.0"}
+B > {"t":"hello","proto":2,"build":"16.0.0","n":1}
+B < {"t":"hello","ok":true,"proto":2,"build":"16.0.0"}
 B > {"t":"join","code":"G6DD","n":2}
 B < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]],"you":1,"key":"be65b42f683f7eb8"}
 A < {"t":"room","code":"G6DD","place":"hub","host":0,"pc":0,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]]}
@@ -433,8 +433,8 @@ B > 0101000180024000c0ff00400100
 B < {"t":"room","code":"G6DD","place":"meadow","host":0,"pc":1,"p":[[0,0,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0,1]]}
 B < {"t":"room","code":"G6DD","place":"meadow","host":1,"pc":1,"p":[[0,0,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0,1]]}
 B < {"t":"host","host":1}
-A2 > {"t":"hello","proto":1,"build":"15.0.0","n":1}
-A2 < {"t":"hello","ok":true,"proto":1,"build":"15.0.0"}
+A2 > {"t":"hello","proto":1,"build":"16.0.0","n":1}
+A2 < {"t":"hello","ok":true,"proto":1,"build":"16.0.0"}
 A2 > {"t":"join","code":"G6DD","key":"83383077d51cbdef","n":2}
 A2 < {"t":"room","code":"G6DD","place":"meadow","host":1,"pc":1,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]],"you":0,"key":"83383077d51cbdef"}
 B < {"t":"room","code":"G6DD","place":"meadow","host":1,"pc":1,"p":[[0,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1]]}

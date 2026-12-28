@@ -9,6 +9,8 @@ const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 enum Page { START, JOIN, WAIT, ERROR, ROOM }
 
+const WAIT_HINT_MS := 5000
+
 var screen: Control
 var column: VBoxContainer
 var pages: Array[VBoxContainer]
@@ -23,10 +25,13 @@ var join_button: Button
 var delete_button: Button
 var invite: Label
 var notice: Label
+var wait_hint: Label
+var wait_hint_ms := WAIT_HINT_MS
 var travel: PanelContainer
 var travel_label: Label
 var travel_now: Button
 var reconnect: Label
+var _wait_started := -1
 var _travel_allowed := false
 var _return_page := Page.START
 var _hud: CanvasLayer
@@ -163,6 +168,8 @@ func _build_join() -> void:
 func _build_wait() -> void:
 	var view: VBoxContainer = pages[Page.WAIT]
 	_hud._heading(view, "Bağlanıyor…", 36)
+	wait_hint = _hud._label(view, "Sunucu uyanıyor olabilir, bir dakika sürebilir.", 24)
+	wait_hint.hide()
 	_key(view, "Vazgeç", Vector2(240, 86), _cancel)
 
 
@@ -268,6 +275,7 @@ func _cancel() -> void:
 func _leave() -> void:
 	_flow.leave()
 	code = ""
+	_return_page = Page.START
 	_update_code()
 	_show(Page.START)
 
@@ -292,7 +300,7 @@ func _state(next: int) -> void:
 		Client.State.CONNECTING, Client.State.HANDSHAKE, Client.State.ENTERING, Client.State.RETRY_WAIT:
 			_show(Page.ROOM if Game.room_active else Page.WAIT)
 		_:
-			if page != Page.ERROR:
+			if page == Page.WAIT or page == Page.ROOM:
 				_show(_return_page)
 
 
@@ -325,12 +333,23 @@ func refresh() -> void:
 
 
 func _show(next: Page) -> void:
+	var was := page
 	page = next
 	for i: int in pages.size():
 		pages[i].visible = i == page
+	if page == Page.WAIT:
+		if was != Page.WAIT:
+			_wait_started = Time.get_ticks_msec()
+			wait_hint.hide()
+	else:
+		_wait_started = -1
+		if wait_hint != null:
+			wait_hint.hide()
 	if page == Page.ROOM:
 		refresh()
-	_focus_page()
+	_update_process()
+	if was != page or page == Page.ROOM:
+		_focus_page()
 
 
 func _buttons() -> Array[Button]:
@@ -362,10 +381,15 @@ func allow_signs(allowed: bool) -> void:
 	_follow()
 
 
+func _update_process() -> void:
+	var waiting_hint := page == Page.WAIT and wait_hint != null and not wait_hint.visible
+	set_process((travel != null and travel.visible) or waiting_hint)
+
+
 func _follow() -> void:
 	travel.visible = _travel_allowed and _flow.follow_until > 0 and _client.state == Client.State.IN_ROOM
 	reconnect.visible = _travel_allowed and Game.room_active and _client.state != Client.State.IN_ROOM
-	set_process(travel.visible)
+	_update_process()
 	_lay_signs()
 
 
@@ -378,10 +402,19 @@ func _lay_signs() -> void:
 	reconnect.position = Vector2((width - reconnect.size.x) * 0.5, top)
 
 
+func update_wait_hint(now_ms: int = Time.get_ticks_msec()) -> void:
+	if page == Page.WAIT and _wait_started >= 0 and now_ms - _wait_started >= wait_hint_ms:
+		wait_hint.show()
+		_update_process()
+
+
 func _process(_delta: float) -> void:
-	var place := tr(Game.HUB.name) if _flow.pending_place == Game.HUB.id else Game.level_name(_flow.pending_place)
-	var seconds := maxi(1, ceili(float(_flow.follow_until - Time.get_ticks_msec()) / 1000.0))
-	var text := tr("%s · %d sn") % [place, seconds]
-	if travel_label.text != text:
-		travel_label.text = text
-		_lay_signs()
+	if travel.visible:
+		var place := tr(Game.HUB.name) if _flow.pending_place == Game.HUB.id else Game.level_name(_flow.pending_place)
+		var seconds := maxi(1, ceili(float(_flow.follow_until - Time.get_ticks_msec()) / 1000.0))
+		var text := tr("%s · %d sn") % [place, seconds]
+		if travel_label.text != text:
+			travel_label.text = text
+			_lay_signs()
+	if page == Page.WAIT and not wait_hint.visible:
+		update_wait_hint(Time.get_ticks_msec())

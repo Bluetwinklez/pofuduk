@@ -7,12 +7,14 @@ const Ghost := preload("res://scripts/things/ghost.gd")
 const World := preload("res://scripts/net/room_world.gd")
 const Enemy := preload("res://scripts/things/enemy.gd")
 const Flow := preload("res://scripts/net/room_flow.gd")
+const RoomView := preload("res://scripts/ui/room_view.gd")
 
 const CODE := "BCDF"
 
 
 class Pipe extends Net.Transport:
 	var up := false
+	var connecting := false
 	var reason := -1
 	var starts := 0
 	var refused := 0
@@ -28,11 +30,13 @@ class Pipe extends Net.Transport:
 		if refused > 0:
 			refused -= 1
 			return ERR_CONNECTION_ERROR
-		up = true
+		up = not connecting
 		return OK
 
 	func status() -> int:
-		return WebSocketPeer.STATE_OPEN if up else WebSocketPeer.STATE_CLOSED
+		if up:
+			return WebSocketPeer.STATE_OPEN
+		return WebSocketPeer.STATE_CONNECTING if connecting else WebSocketPeer.STATE_CLOSED
 
 	func close_code() -> int:
 		return reason
@@ -52,6 +56,7 @@ class Pipe extends Net.Transport:
 
 	func abort() -> void:
 		up = false
+		connecting = false
 		inbox.clear()
 		outbox.clear()
 
@@ -76,6 +81,9 @@ class StandIn:
 	var now := 0
 	var keepalives := 0
 	var reclaimed := 0
+	var reject_keys: Array[bool] = [false, false]
+	var room_full := false
+	var new_joins := 0
 
 	func pump(ms: int) -> void:
 		now = ms
@@ -115,10 +123,15 @@ class StandIn:
 					host = slot
 					place = msg.place
 				elif msg.has("key"):
-					if msg.key != _key(slot):
+					if reject_keys[slot] or msg.key != _key(slot):
 						pipes[slot].control({"t": "error", "code": "bad_key", "re": "join", "n": msg.n})
 						return
 					reclaimed += 1
+				else:
+					if room_full:
+						pipes[slot].control({"t": "error", "code": "room_full", "re": "join", "n": msg.n})
+						return
+					new_joins += 1
 				var wear: Array = msg.wear
 				profiles[slot] = [slot, msg.adj, msg.animal, wear[0], wear[1], wear[2], wear[3], msg.trail]
 				online[slot] = true
@@ -207,6 +220,11 @@ func _ready() -> void:
 	_test_leave_while_entering()
 	_test_unknown_place()
 	_test_expiry_and_timeout()
+	_test_cold_start()
+	_test_bad_key_rejoin()
+	_test_lobby_and_leaving_disconnect()
+	_test_stomp_while_reconnecting()
+	_test_wait_hint()
 	_test_remote()
 	_a.free()
 	_b.free()
@@ -577,3 +595,446 @@ func _test_remote() -> void:
 	_check(not view.visible and view.get_child_count() == 0 and
 		view.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "purely visual and budget gated")
 	view.free()
+
+
+class StubHud extends CanvasLayer:
+	var root: Control
+
+	func _ready() -> void:
+		root = Control.new()
+		add_child(root)
+
+	func _build_dialog(_margin := 26.0) -> Array:
+		var screen := Control.new()
+		root.add_child(screen)
+		var panel := PanelContainer.new()
+		screen.add_child(panel)
+		var col := VBoxContainer.new()
+		panel.add_child(col)
+		return [screen, panel, col]
+
+	func _column(parent: Node, separation: int) -> VBoxContainer:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", separation)
+		parent.add_child(col)
+		return col
+
+	func _row(parent: Node, separation: int) -> HBoxContainer:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", separation)
+		parent.add_child(row)
+		return row
+
+	func _grid(parent: Node, across: int, down: int) -> GridContainer:
+		var grid := GridContainer.new()
+		grid.add_theme_constant_override("h_separation", across)
+		grid.add_theme_constant_override("v_separation", down)
+		parent.add_child(grid)
+		return grid
+
+	func _card(parent: Node, min_size: Vector2) -> PanelContainer:
+		var card := PanelContainer.new()
+		card.custom_minimum_size = min_size
+		parent.add_child(card)
+		return card
+
+	func _label(parent: Node, text: String, _font_size: int, _color := Color.WHITE, _display := false) -> Label:
+		var label := Label.new()
+		label.text = text
+		parent.add_child(label)
+		return label
+
+	func _heading(parent: Node, text: String, font_size: int) -> Label:
+		return _label(parent, text, font_size)
+
+	func _button(parent: Node, text: String, min_size: Vector2, action: Callable) -> Button:
+		var button := Button.new()
+		button.text = text
+		button.custom_minimum_size = min_size
+		button.pressed.connect(action)
+		parent.add_child(button)
+		return button
+
+	func close_overlay() -> void:
+		pass
+
+	func _focus_later(_button: Variant) -> void:
+		pass
+
+
+func _test_cold_start() -> void:
+	# 1. Slow socket open up to 73 s, then hello gets its own full HANDSHAKE_MS past 75 s.
+	var slow := Net.new()
+	var relay := StandIn.new()
+	var pipe: Pipe = relay.pipes[0]
+	var errors: Array[String] = []
+	slow.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors.append(code))
+	pipe.connecting = true
+	slow.configure("ws://loopback", Net.BUILD, pipe)
+	_check(slow.create_room("hub") and slow.state == Net.State.CONNECTING, "slow connect starts")
+	slow.tick(73000)
+	_check(slow.state == Net.State.CONNECTING and pipe.starts == 1 and errors.is_empty(),
+		"holds open during cold start")
+	pipe.connecting = false
+	pipe.up = true
+	slow.tick(73000)
+	_check(slow.state == Net.State.HANDSHAKE, "sends hello once socket opens")
+	slow.tick(76999)
+	_check(slow.state == Net.State.HANDSHAKE and errors.is_empty(),
+		"hello gets its full HANDSHAKE_MS even past 75 s")
+	for round_index: int in 4:
+		relay.pump(76999)
+		slow.tick(76999)
+	_check(slow.state == Net.State.IN_ROOM and slow.is_host(), "late cold start enters room")
+	slow.free()
+
+	# 2. If hello never answers after opening late, it times out after HANDSHAKE_MS without retrying.
+	var silent_hello := Net.new()
+	var pipe_h := Pipe.new()
+	var errors_h: Array[String] = []
+	silent_hello.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_h.append(code))
+	pipe_h.connecting = true
+	silent_hello.configure("ws://loopback", Net.BUILD, pipe_h)
+	silent_hello.create_room("hub")
+	silent_hello.tick(73000)
+	pipe_h.connecting = false
+	pipe_h.up = true
+	silent_hello.tick(73000)
+	_check(silent_hello.state == Net.State.HANDSHAKE, "hello timeout setup")
+	silent_hello.tick(76999)
+	_check(silent_hello.state == Net.State.HANDSHAKE, "hello still waiting before HANDSHAKE_MS")
+	silent_hello.tick(77000)
+	_check(silent_hello.state == Net.State.IDLE and errors_h == ["connection_lost"] and pipe_h.starts == 1,
+		"hello timeout ends without retry")
+	silent_hello.tick(87000)
+	_check(pipe_h.starts == 1, "no retry after hello timeout")
+	silent_hello.free()
+
+	# 3. Immediate refusals (502/503) retry every 3 s up to 75 s, and succeed when server wakes.
+	var wake := Net.new()
+	var relay_w := StandIn.new()
+	var pipe_w: Pipe = relay_w.pipes[0]
+	var errors_w: Array[String] = []
+	wake.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_w.append(code))
+	pipe_w.refused = 3
+	wake.configure("ws://loopback", Net.BUILD, pipe_w)
+	wake.create_room("hub")
+	_check(wake.state == Net.State.RETRY_WAIT and pipe_w.starts == 1, "first refusal enters retry wait")
+	var t := 0
+	for step_i: int in 3:
+		t += 2999
+		wake.tick(t)
+		_check(pipe_w.starts == step_i + 1, "waits 3 s before retrying first connect")
+		t += 1
+		wake.tick(t)
+		_check(pipe_w.starts == step_i + 2, "retries every 3 s")
+	for round_index: int in 4:
+		relay_w.pump(t)
+		wake.tick(t)
+	_check(wake.state == Net.State.IN_ROOM and errors_w.is_empty(), "waking host succeeds on 4th try")
+	wake.free()
+
+	# 4. Immediate refusals stop after 75 s.
+	var giveup := Net.new()
+	var pipe_g := Pipe.new()
+	var errors_g: Array[String] = []
+	giveup.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_g.append(code))
+	pipe_g.refused = 99
+	giveup.configure("ws://loopback", Net.BUILD, pipe_g)
+	giveup.create_room("hub")
+	for step_i: int in 24:
+		giveup.tick((step_i + 1) * 3000)
+	_check(giveup.state == Net.State.RETRY_WAIT and pipe_g.starts == 25 and errors_g.is_empty(),
+		"retries through 72 s")
+	giveup.tick(74999)
+	_check(giveup.state == Net.State.RETRY_WAIT and errors_g.is_empty(), "still waiting before 75 s")
+	giveup.tick(75000)
+	_check(giveup.state == Net.State.IDLE and errors_g == ["connection_lost"] and pipe_g.starts == 25,
+		"first connection gives up at 75 s")
+	giveup.tick(90000)
+	_check(pipe_g.starts == 25, "nothing connects after 75 s timeout")
+	giveup.free()
+
+	# 5. Socket closing mid-connect (502/503 after start) retries using settable times.
+	var short_c := Net.new()
+	var pipe_s := Pipe.new()
+	short_c.connect_ms = 5000
+	short_c.connect_retry_ms = 1000
+	short_c.handshake_ms = 800
+	short_c.configure("ws://loopback", Net.BUILD, pipe_s)
+	pipe_s.connecting = true
+	short_c.create_room("hub")
+	pipe_s.connecting = false
+	short_c.tick(200)
+	_check(short_c.state == Net.State.RETRY_WAIT and pipe_s.starts == 1, "502 close enters retry wait")
+	short_c.tick(1199)
+	_check(pipe_s.starts == 1, "respects settable retry interval")
+	short_c.tick(1200)
+	_check(short_c.state == Net.State.HANDSHAKE and pipe_s.starts == 2, "retries and opens with settable times")
+	short_c.free()
+
+	# 6. Cancel at any moment (during CONNECTING or RETRY_WAIT) and nothing connects afterwards.
+	for in_retry: bool in [false, true]:
+		var cancelled := Net.new()
+		var pipe_c := Pipe.new()
+		var errors_c: Array[String] = []
+		cancelled.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_c.append(code))
+		if in_retry:
+			pipe_c.refused = 10
+		else:
+			pipe_c.connecting = true
+		cancelled.configure("ws://loopback", Net.BUILD, pipe_c)
+		cancelled.create_room("hub")
+		cancelled.tick(1000)
+		var starts_before := pipe_c.starts
+		cancelled.leave_room()
+		_check(cancelled.state == Net.State.IDLE and not pipe_c.up and errors_c.is_empty(),
+			"cancel stops immediately")
+		cancelled.tick(80000)
+		_check(cancelled.state == Net.State.IDLE and pipe_c.starts == starts_before and
+			pipe_c.texts.is_empty() and errors_c.is_empty(), "nothing connects after cancel")
+		cancelled.free()
+
+	# 7. Refused hello and wrong version do not retry.
+	var refused_hello := Net.new()
+	var pipe_rh := Pipe.new()
+	var errors_rh: Array[String] = []
+	refused_hello.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_rh.append(code))
+	refused_hello.configure("ws://loopback", Net.BUILD, pipe_rh)
+	refused_hello.join_room(CODE)
+	refused_hello.tick(0)
+	var hello_msg: Dictionary = JSON.parse_string(pipe_rh.texts[-1])
+	pipe_rh.control({"t": "error", "code": "bad_message", "re": "hello", "n": int(hello_msg.n)})
+	pipe_rh.abort()
+	refused_hello.tick(0)
+	refused_hello.tick(80000)
+	_check(refused_hello.state == Net.State.IDLE and errors_rh == ["bad_message"] and pipe_rh.starts == 1,
+		"refused hello does not retry")
+	refused_hello.free()
+
+	var wrong_ver := Net.new()
+	var pipe_wv := Pipe.new()
+	var errors_wv: Array[String] = []
+	wrong_ver.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors_wv.append(code))
+	wrong_ver.configure("ws://loopback", Net.BUILD, pipe_wv)
+	wrong_ver.join_room(CODE)
+	wrong_ver.tick(0)
+	pipe_wv.control({"t": "hello", "ok": true, "proto": Net.PROTOCOL, "build": Net.BUILD})
+	wrong_ver.tick(0)
+	var join_msg: Dictionary = JSON.parse_string(pipe_wv.texts[-1])
+	pipe_wv.control({"t": "error", "code": "version_mismatch", "re": "join", "n": int(join_msg.n)})
+	wrong_ver.tick(0)
+	wrong_ver.tick(80000)
+	_check(wrong_ver.state == Net.State.LOBBY and errors_wv == ["version_mismatch"] and pipe_wv.starts == 1,
+		"wrong version does not retry")
+	wrong_ver.free()
+
+
+func _test_bad_key_rejoin() -> void:
+	# 1. Expired seat (bad_key) drops seat key and succeeds with one keyless join, even in a new slot/place.
+	var relay := StandIn.new()
+	var host := Net.new()
+	var guest := Net.new()
+	var errors: Array[String] = []
+	var places: Array[String] = []
+	host.configure("ws://loopback", Net.BUILD, relay.pipes[0])
+	guest.configure("ws://loopback", Net.BUILD, relay.pipes[1])
+	guest.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors.append(code))
+	guest.place_changed.connect(func(place: String, _pc: int, _from: int) -> void: places.append(place))
+	var now := 0
+	var run := func(ms: int) -> void:
+		now += ms
+		for round_index: int in 6:
+			host.tick(now)
+			guest.tick(now)
+			relay.pump(now)
+	host.create_room("hub")
+	run.call(0)
+	guest.join_room(CODE)
+	run.call(0)
+	places.clear()
+	relay.pipes[1].abort()
+	run.call(0)
+	_check(guest.state == Net.State.RETRY_WAIT, "guest enters retry")
+	relay.reject_keys[1] = true
+	var joins_before := relay.new_joins
+	run.call(1000)
+	_check(guest.state == Net.State.IN_ROOM and relay.new_joins == joins_before + 1 and
+		errors.is_empty() and places.is_empty(),
+		"bad_key falls back to one keyless join and rejoins same place cleanly")
+
+	# 2. If place changed while away, fallback join emits place_changed and accepts a new slot/key.
+	var pipe := Pipe.new()
+	var solo_rejoin := Net.new()
+	var r_errors: Array[String] = []
+	var r_places: Array[String] = []
+	solo_rejoin.configure("ws://loopback", Net.BUILD, pipe)
+	solo_rejoin.error_received.connect(func(code: String, _re: String, _n: int) -> void: r_errors.append(code))
+	solo_rejoin.place_changed.connect(func(place: String, _pc: int, _from: int) -> void: r_places.append(place))
+	solo_rejoin.create_room("hub")
+	solo_rejoin.tick(0)
+	pipe.control({"t": "hello", "ok": true, "proto": Net.PROTOCOL, "build": Net.BUILD})
+	solo_rejoin.tick(0)
+	pipe.control({"t": "room", "code": CODE, "place": "hub", "pc": 0, "host": 0,
+		"p": [[0, 0, 0, 0, 0, 0, 0, 0, 1]], "you": 0, "key": "0".repeat(16)})
+	solo_rejoin.tick(0)
+	r_places.clear()
+	pipe.abort()
+	solo_rejoin.tick(0)
+	solo_rejoin.tick(1000)
+	pipe.control({"t": "hello", "ok": true, "proto": Net.PROTOCOL, "build": Net.BUILD})
+	solo_rejoin.tick(1000)
+	var keyed_join: Dictionary = JSON.parse_string(pipe.texts[-1])
+	_check(keyed_join.has("key"), "reconnect sends key first")
+	pipe.control({"t": "error", "code": "bad_key", "re": "join", "n": int(keyed_join.n)})
+	solo_rejoin.tick(1000)
+	var keyless_join: Dictionary = JSON.parse_string(pipe.texts[-1])
+	_check(keyless_join.t == "join" and keyless_join.code == CODE and not keyless_join.has("key"),
+		"drops key and sends keyless join with same code")
+	pipe.control({"t": "room", "code": CODE, "place": "forest", "pc": 1, "host": 0,
+		"p": [[0, 0, 0, 0, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 0, 0, 0, 1]], "you": 2, "key": "2".repeat(16)})
+	solo_rejoin.tick(1000)
+	_check(solo_rejoin.state == Net.State.IN_ROOM and solo_rejoin.room.you == 2 and
+		r_places == ["forest"] and r_errors.is_empty(),
+		"fallback join accepts new slot, new key and new place")
+	solo_rejoin.free()
+
+	# 3. If the keyless fallback join also fails, behave as today (IDLE + error, no more retries).
+	relay.room_full = true
+	relay.pipes[1].abort()
+	run.call(0)
+	run.call(1000)
+	_check(guest.state == Net.State.IDLE and guest.room.you == -1 and guest.room.code.is_empty() and
+		errors == ["room_full"], "failed fallback join ends room cleanly with error")
+	var starts_after := relay.pipes[1].starts
+	run.call(35000)
+	_check(relay.pipes[1].starts == starts_after, "no further retries after failed fallback join")
+	host.free()
+	guest.free()
+
+
+func _test_lobby_and_leaving_disconnect() -> void:
+	# 1. Disconnect while in LOBBY goes solo quietly with no error.
+	var lobby := Net.new()
+	var pipe := Pipe.new()
+	var errors: Array[String] = []
+	lobby.error_received.connect(func(code: String, _re: String, _n: int) -> void: errors.append(code))
+	lobby.configure("ws://loopback", Net.BUILD, pipe)
+	lobby.join_room(CODE)
+	lobby.tick(0)
+	pipe.control({"t": "hello", "ok": true, "proto": Net.PROTOCOL, "build": Net.BUILD})
+	lobby.tick(0)
+	var join_msg: Dictionary = JSON.parse_string(pipe.texts[-1])
+	pipe.control({"t": "error", "code": "room_not_found", "re": "join", "n": int(join_msg.n)})
+	lobby.tick(0)
+	_check(lobby.state == Net.State.LOBBY and errors == ["room_not_found"], "entered lobby after room_not_found")
+	errors.clear()
+	pipe.abort()
+	lobby.tick(1000)
+	_check(lobby.state == Net.State.IDLE and errors.is_empty(), "idle lobby disconnect shows no error")
+	lobby.free()
+
+	# 2. Disconnect/timeout while in LEAVING goes solo quietly with no error.
+	var leaving := Net.new()
+	var relay := StandIn.new()
+	var l_pipe: Pipe = relay.pipes[0]
+	var l_errors: Array[String] = []
+	leaving.error_received.connect(func(code: String, _re: String, _n: int) -> void: l_errors.append(code))
+	leaving.configure("ws://loopback", Net.BUILD, l_pipe)
+	leaving.create_room("hub")
+	for round_index: int in 4:
+		leaving.tick(0)
+		relay.pump(0)
+	_check(leaving.state == Net.State.IN_ROOM, "leaving test setup")
+	l_pipe.deaf = true
+	leaving.leave_room()
+	_check(leaving.state == Net.State.LEAVING, "leave sent on half-open link")
+	leaving.tick(leaving.handshake_ms)
+	_check(leaving.state == Net.State.IDLE and leaving.room.you == -1 and l_errors.is_empty(),
+		"leaving timeout ends quietly with no error")
+	leaving.free()
+
+
+func _test_stomp_while_reconnecting() -> void:
+	var relay := StandIn.new()
+	var host := Net.new()
+	var guest := Net.new()
+	host.configure("ws://loopback", Net.BUILD, relay.pipes[0])
+	guest.configure("ws://loopback", Net.BUILD, relay.pipes[1])
+	host.create_room("hub")
+	for round_index: int in 4:
+		host.tick(0)
+		guest.tick(0)
+		relay.pump(0)
+	guest.join_room(CODE)
+	for round_index: int in 4:
+		host.tick(0)
+		guest.tick(0)
+		relay.pump(0)
+	var world := World.new()
+	world.client = guest
+	world.flow = Flow.new()
+	world.flow.loaded_pc = guest.room.pc
+	world.flow.scene_place = guest.room.place
+	var container := Node3D.new()
+	add_child(container)
+	var enemy := Enemy.new()
+	enemy.name = "Enemy9"
+	container.add_child(enemy)
+	world.beetles[9] = enemy
+	enemy.room_stomp = world._local_stomp.bind(9)
+	var prev_active := Game.room_active
+	Game.room_active = true
+	_check(world._local_stomp(10), "in room local stomp stays networked")
+	relay.pipes[1].abort()
+	guest.tick(10)
+	_check(guest.state == Net.State.RETRY_WAIT and not world._local_stomp(9),
+		"reconnecting guest does not hold stomp for host confirmation")
+	enemy._defeat()
+	_check(enemy.defeated and enemy._prediction_until == 0 and container.get_child_count() > 1,
+		"reconnecting stomp defeats beetle locally and drops coin")
+	Game.room_active = prev_active
+	container.free()
+	world.flow.free()
+	world.free()
+	host.free()
+	guest.free()
+
+
+func _test_wait_hint() -> void:
+	_check(Net.DEFAULT_RELAY == "", "default relay stays empty")
+	var saved := Game.save.duplicate(true)
+	var saved_unsaved := Game._unsaved
+	var prev_active := Game.room_active
+	var pipe := Pipe.new()
+	pipe.connecting = true
+	Game.net.configure("ws://loopback", Net.BUILD, pipe)
+	Game._enable_room_controls()
+	var stub := StubHud.new()
+	add_child(stub)
+	var rv := RoomView.new()
+	stub.add_child(rv)
+	rv.build(stub)
+	rv._create()
+	_check(rv.page == RoomView.Page.WAIT and not rv.wait_hint.visible,
+		"extra waiting line is hidden at first")
+	var t0: int = rv._wait_started
+	rv._state(Net.State.RETRY_WAIT)
+	rv._state(Net.State.CONNECTING)
+	_check(rv._wait_started == t0 and not rv.wait_hint.visible,
+		"retry state changes do not reset wait hint timer")
+	rv.update_wait_hint(t0 + rv.wait_hint_ms - 1)
+	_check(not rv.wait_hint.visible, "extra waiting line stays hidden before 5 s")
+	rv.update_wait_hint(t0 + rv.wait_hint_ms)
+	_check(rv.wait_hint.visible, "extra waiting line appears after 5 s")
+	rv._cancel()
+	_check(Game.net.state == Net.State.IDLE and rv.page == RoomView.Page.START and not rv.wait_hint.visible,
+		"cancel hides waiting line and returns cleanly")
+	stub.free()
+	if Game.room_flow != null:
+		Game.room_flow.free()
+		Game.room_flow = null
+	Game.net.configure("")
+	Game.room_active = prev_active
+	Game.save = saved
+	Game._unsaved = saved_unsaved

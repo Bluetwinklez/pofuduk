@@ -249,7 +249,7 @@ func _restore_beetles() -> void:
 
 
 func _local_stomp(id: int) -> bool:
-	if not Game.room_active or flow.loaded_pc != client.room.pc:
+	if not Game.room_active or client.state != Client.State.IN_ROOM or flow.loaded_pc != client.room.pc:
 		return false
 	if client.is_host():
 		_owned_defeats[id] = true
