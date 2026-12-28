@@ -420,6 +420,9 @@ func lay_out(upright: bool) -> void:
 	wait_hint.custom_minimum_size.x = 640.0 if upright else 0.0
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if upright else TextServer.AUTOWRAP_OFF
 	notice.custom_minimum_size.x = 540.0 if upright else 0.0
+	# Lying down, the host's page with all places is as high as the safe area.
+	pages[Page.ROOM].add_theme_constant_override("separation", 10 if upright else 4)
+	invite.add_theme_font_size_override("font_size", 58 if upright else 50)
 	_seats.columns = 1 if upright else 2
 	var seat_width: float = 620.0 if upright else 465.0
 	for plate: PanelContainer in _seat_plates:

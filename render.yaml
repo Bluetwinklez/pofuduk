@@ -1,0 +1,16 @@
+# Hosts the room relay (server/relay.mjs) on Render. The game itself is not hosted here.
+# The free plan sleeps after 15 minutes without traffic and needs about a minute to wake.
+# The relay keeps nothing on disk and logs no addresses.
+services:
+  - type: web
+    name: room-relay
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: "true"
+    # Render's docs do not name the client address header. Check it on the first deployment:
+    # if it is missing, all players count as one address and the fifth is refused.
+    startCommand: node relay.mjs --bind 0.0.0.0 --trusted-proxy-header cf-connecting-ip
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
