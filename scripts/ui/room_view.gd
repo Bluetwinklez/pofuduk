@@ -31,6 +31,14 @@ var travel: PanelContainer
 var travel_label: Label
 var travel_now: Button
 var reconnect: Label
+var _panel: PanelContainer
+var _pad: GridContainer
+var _seats: GridContainer
+var _choices: GridContainer
+var _start_buttons: Array[Button] = []
+var _pad_buttons: Array[Button] = []
+var _join_back_button: Button
+var _seat_plates: Array[PanelContainer] = []
 var _wait_started := -1
 var _travel_allowed := false
 var _return_page := Page.START
@@ -106,6 +114,7 @@ func build(hud: CanvasLayer) -> void:
 	var parts: Array = hud._build_dialog(24)
 	screen = parts[0]
 	screen.name = "RoomScreen"
+	_panel = parts[1]
 	column = parts[2]
 	column.custom_minimum_size.x = 994
 	for i: int in Page.size():
@@ -140,8 +149,8 @@ func _key(parent: Node, title: String, size_hint: Vector2, action: Callable) -> 
 func _build_start() -> void:
 	var view: VBoxContainer = pages[Page.START]
 	var row: HBoxContainer = _hud._row(view, 18)
-	_key(row, "Oda kur", Vector2(340, 100), _create)
-	_key(row, "Koda katıl", Vector2(340, 100), _show.bind(Page.JOIN))
+	_start_buttons.append(_key(row, "Oda kur", Vector2(340, 100), _create))
+	_start_buttons.append(_key(row, "Koda katıl", Vector2(340, 100), _show.bind(Page.JOIN)))
 	_key(view, "Geri", Vector2(180, 80), _hud.close_overlay)
 
 
@@ -153,13 +162,13 @@ func _build_join() -> void:
 		var box: Label = _hud._label(plate, "", 50, Color("fff3b0"), true)
 		box.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		code_boxes.append(box)
-	var pad: GridContainer = _hud._grid(view, 10, 9)
-	pad.columns = 9
-	pad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pad = _hud._grid(view, 10, 9)
+	_pad.columns = 9
+	_pad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for letter: String in Codec.CODE_CHARS:
-		_key(pad, letter, Vector2(97, 83), _append.bind(letter))
+		_pad_buttons.append(_key(_pad, letter, Vector2(97, 83), _append.bind(letter)))
 	var foot: HBoxContainer = _hud._row(view, 12)
-	_key(foot, "Geri", Vector2(214, 85), _show.bind(Page.START))
+	_join_back_button = _key(foot, "Geri", Vector2(214, 85), _show.bind(Page.START))
 	delete_button = _key(foot, "Sil", Vector2(214, 85), _delete)
 	join_button = _key(foot, "Katıl", Vector2(250, 85), _join)
 	_update_code()
@@ -182,11 +191,12 @@ func _build_error() -> void:
 func _build_roster() -> void:
 	var view: VBoxContainer = pages[Page.ROOM]
 	invite = _hud._heading(view, "", 58)
-	var seats: GridContainer = _hud._grid(view, 12, 8)
-	seats.columns = 2
-	seats.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_seats = _hud._grid(view, 12, 8)
+	_seats.columns = 2
+	_seats.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for i: int in 4:
-		var plate: PanelContainer = _hud._card(seats, Vector2(465, 66))
+		var plate: PanelContainer = _hud._card(_seats, Vector2(465, 66))
+		_seat_plates.append(plate)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		plate.add_child(row)
@@ -202,12 +212,12 @@ func _build_roster() -> void:
 		seat_labels.append(label)
 	place_chooser = _hud._column(view, 6)
 	_hud._heading(place_chooser, "Yer seç", 25)
-	var choices: GridContainer = _hud._grid(place_chooser, 8, 7)
-	choices.columns = 5
-	choices.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_choices = _hud._grid(place_chooser, 8, 7)
+	_choices.columns = 5
+	_choices.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for place: Dictionary in [Game.HUB] + Game.LEVELS:
 		var id: String = place.id
-		var button := _key(choices, place.name, Vector2(190, 76), _choose.bind(id))
+		var button := _key(_choices, place.name, Vector2(190, 76), _choose.bind(id))
 		button.add_theme_font_size_override("font_size", 20)
 		button.set_meta(&"place", id)
 		place_buttons.append(button)
@@ -390,6 +400,35 @@ func _follow() -> void:
 	travel.visible = _travel_allowed and _flow.follow_until > 0 and _client.state == Client.State.IN_ROOM
 	reconnect.visible = _travel_allowed and Game.room_active and _client.state != Client.State.IN_ROOM
 	_update_process()
+	_lay_signs()
+
+
+func lay_out(upright: bool) -> void:
+	_hud._fit_safe_dialog(screen)
+	column.custom_minimum_size.x = 680.0 if upright else 994.0
+	var start_width: float = 328.0 if upright else 340.0
+	for button: Button in _start_buttons:
+		button.custom_minimum_size.x = start_width
+	_pad.columns = 6 if upright else 9
+	var key_width: float = 104.0 if upright else 97.0
+	for button: Button in _pad_buttons:
+		button.custom_minimum_size.x = key_width
+	_join_back_button.custom_minimum_size.x = 206.0 if upright else 214.0
+	delete_button.custom_minimum_size.x = 206.0 if upright else 214.0
+	join_button.custom_minimum_size.x = 244.0 if upright else 250.0
+	wait_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if upright else TextServer.AUTOWRAP_OFF
+	wait_hint.custom_minimum_size.x = 640.0 if upright else 0.0
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if upright else TextServer.AUTOWRAP_OFF
+	notice.custom_minimum_size.x = 540.0 if upright else 0.0
+	_seats.columns = 1 if upright else 2
+	var seat_width: float = 620.0 if upright else 465.0
+	for plate: PanelContainer in _seat_plates:
+		plate.custom_minimum_size.x = seat_width
+	_choices.columns = 3 if upright else 5
+	var place_width: float = 220.0 if upright else 190.0
+	for button: Button in place_buttons:
+		button.custom_minimum_size.x = place_width
+	_panel.reset_size()
 	_lay_signs()
 
 
