@@ -39,6 +39,11 @@ var page := -1
 var bars: Dictionary = {}
 ## key of Rows.ACTIONS -> Button
 var actions: Dictionary = {}
+var privacy_screen: Control
+var privacy_panel: PanelContainer
+var privacy_text: Label
+var privacy_options: Button
+var privacy_back: Button
 
 var _hud: CanvasLayer
 var _more: Control  ## arrow at the lower edge while there is more below
@@ -230,6 +235,26 @@ func _action(grid: GridContainer, key: String) -> Control:
 		button.theme_type_variation = &"Danger"
 	actions[key] = button
 	return button
+
+
+func open_privacy() -> Button:
+	if not privacy_screen:
+		var parts: Array = _hud._build_dialog(30.0)
+		privacy_screen = parts[0]
+		privacy_panel = parts[1]
+		var column: VBoxContainer = parts[2]
+		privacy_text = _hud._label(column, "Bu oyun ücretsizdir ve Google reklamları gösterir. Reklamlar kişiye göre seçilmez. Uygunsuz bir reklam görürseniz reklamın köşesindeki bilgi işaretine dokunup bildirebilirsiniz.", 27)
+		privacy_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		privacy_text.custom_minimum_size = Vector2(660, 150)
+		privacy_options = _hud._button(column, "Reklam tercihleri", Vector2(320, 86), func() -> void:
+			Ads.backend.show_privacy_options())
+		var row: HBoxContainer = _hud._row(column, 16)
+		privacy_back = _hud._back_button(row)
+		_hud._button(row, "Gizlilik politikası", Vector2(340, 92), func() -> void:
+			OS.shell_open(Rows.privacy_url()))
+	privacy_text.visible = OS.get_name() == "iOS" and Ads.mode() in ["test", "live"]
+	privacy_options.visible = privacy_text.visible and Ads.backend != null and Ads.backend.privacy_options_needed()
+	return privacy_back
 
 
 func _switch(grid: GridContainer, key: String) -> Control:

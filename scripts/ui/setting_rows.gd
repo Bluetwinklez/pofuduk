@@ -38,6 +38,7 @@ const COMFORT_STEPS := {
 }
 ## Rows that do something when they are pressed: name and icon.
 const ACTIONS := {
+	"ads_info": {"name": "Reklamlar ve gizlilik", "icon": &"globe"},
 	"show_code": {"name": "Kodu göster", "icon": &"data"},
 	"enter_code": {"name": "Kod gir", "icon": &"data"},
 	"undo_code": {"name": "Geri al", "icon": &"restart"},
@@ -56,7 +57,7 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Kamera", "icon": &"camera", "rows": ["sensitivity", "cam_assist", "sensitivity_y", "invert_x", "pad_sensitivity", "invert_y", "cam_distance"]},
 	{"name": "Görüntü", "icon": &"picture", "rows": ["quality", "auto_quality", "fps_limit", "shadows", "particles", "show_fps", "reduce_motion"]},
 	{"name": "Ses", "icon": &"sound_on", "rows": ["master", "music", "sound", "ui_sound", "muted"]},
-	{"name": "Veri", "icon": &"data", "rows": ["show_code", "enter_code", "undo_code", "reset_all", "erase_progress"]},
+	{"name": "Veri", "icon": &"data", "rows": ["ads_info", "show_code", "enter_code", "undo_code", "reset_all", "erase_progress"]},
 ]
 const ICONS := {"language": &"globe", "sensitivity": &"camera", "cam_assist": &"eye", "music": &"music", "shake": &"shake",
 	"sound": &"sparkle", "quality": &"picture", "button_size": &"size", "button_opacity": &"button", "fixed_stick": &"stick",
@@ -67,6 +68,7 @@ const ICONS := {"language": &"globe", "sensitivity": &"camera", "cam_assist": &"
 	"particles": &"sparkle", "show_fps": &"bars", "master": &"sound_on", "ui_sound": &"button", "muted": &"sound_off",
 	"room_name": &"restart", "room_players": &"paw", "room_emotes": &"motion"}
 const NOTES := {
+	"ads_info": "Gizlilik politikası",
 	"room_players": "Odada diğer oyuncuları gör.",
 	"room_emotes": "Oyuncuların gönderdiği hareketleri gör.",
 	"room_name": "Oyunun senin için seçtiği oda adı.",
@@ -128,8 +130,14 @@ static func name_of(key: String) -> String:
 	return TOGGLES[key] if TOGGLES.has(key) else step_info(key).name
 
 
+static func privacy_url() -> String:
+	return String(ProjectSettings.get_setting("pofuduk/privacy_url", "")).strip_edges()
+
+
 ## False for a row that would do nothing on this device.
 static func useful(key: String) -> bool:
+	if key == "ads_info":
+		return not privacy_url().is_empty()
 	if key in ROOM_KEYS:
 		return Game.room_flow != null
 	return key != "haptic_strength" or Haptics.supported() or Haptics.backend.is_valid()
