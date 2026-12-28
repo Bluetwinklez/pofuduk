@@ -224,7 +224,7 @@ const SETTING_DEFAULTS := {"sensitivity": 1.0, "quality": 1, "music": 1.0, "soun
 ## Setting "fps_limit": frames per second, 0 = as many as the screen shows.
 const FPS_LIMITS: Array[int] = [30, 60, 0]
 ## Parts of the save that are neither settings nor progress: they outlive erase_progress().
-const KEPT: Array[String] = ["muted", "compass"]
+const KEPT: Array[String] = ["muted", "compass", "ads"]
 const GAME_SPEEDS: Array[float] = [1.0, 0.85, 0.7]
 ## Falls (or lost lives) since the last checkpoint after which help is offered.
 const SHIELD_FALLS := 3
@@ -294,6 +294,7 @@ var brave := false
 ## `hub_coins` has one bit for every village coin found; each is found once, for good.
 ## `bank` is the coin wallet. `best_time` is the current level's best, kept for older code.
 var save := {
+	"ads": {},
 	"best_time": 0.0, "best_friends": 0, "bank": 0, "muted": false, "character": "chick",
 	"level": "meadow", "levels": {}, "hat": "", "hats": [], "face": "", "neck": "", "back": "", "accs": [], "hub_coins": 0,
 	"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0,

@@ -11,6 +11,7 @@ boot_splash/show_image=false
 [autoload]
 Sfx="*res://scripts/sfx.gd"
 Game="*res://scripts/game.gd"
+Ads="*res://scripts/ads.gd"
 Native="*res://scripts/native.gd"
 
 [display]
@@ -32,6 +33,10 @@ pointing/emulate_touch_from_mouse=true
 3d_physics/layer_5="hittable"
 
 [pofuduk]
+ads_mode="off"
+ads_interstitial=""
+ads_selftest=false
+privacy_url="https://bluetwinklez.github.io/pofuduk-support/privacy.html"
 relay_address=""
 
 [physics]

@@ -951,6 +951,10 @@ func _build_toast() -> void:
 
 func _build_title() -> void:
 	title_screen = _full(Control.new(), root)
+	if Ads.mode() == "test":
+		var mark := _label(title_screen, "TEST REKLAM", 24)
+		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		mark.position.y -= 32
 	title_top = _title_group(title_screen)
 	Art.picture(title_top, Art.EMBLEM).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_name = _label(title_top, "Pawhop", 64, Color("ffda59"), true)
@@ -1614,6 +1618,12 @@ func _open_overlay(overlay: String) -> void:
 ## A row of the settings that opens something else: "place_buttons", "reset_all", "erase_progress".
 func settings_action(key: String) -> void:
 	_sub_from = settings_view.actions[key]
+	if key == "ads_info":
+		_overlay = key
+		var back := settings_view.open_privacy()
+		_show_screens()
+		_focus_later.call_deferred(back)
+		return
 	if key in ["show_code", "enter_code", "undo_code"]:
 		_overlay = "save_code"
 		save_code_view.open(key)
@@ -1664,7 +1674,7 @@ func close_overlay() -> void:
 		_cancel_wait()
 	if from != "":
 		Sfx.play(&"ui_close")
-	if from in ["confirm", "place", "save_code"]:
+	if from in ["confirm", "place", "save_code", "ads_info"]:
 		_overlay = "settings"
 		_show_screens()
 		_focus_later.call_deferred(_sub_from)
@@ -1718,6 +1728,8 @@ func _show_screens() -> void:
 	if is_instance_valid(room_view):
 		dialogs[room_view.screen] = _overlay == "room"
 		room_view.allow_signs(state == Game.State.PLAYING and _overlay == "")
+	if settings_view.privacy_screen:
+		dialogs[settings_view.privacy_screen] = _overlay == "ads_info"
 	_show_dialogs(dialogs)
 	place_view.set_open(_overlay == "place")
 	photo_view.set_open(_overlay == "photo" or (_overlay == "photos" and _photos_from == "photo"))
@@ -1832,12 +1844,32 @@ func _step_level(step: int) -> void:
 
 
 func _change_level(id: String, start: bool) -> void:
-	if not _leaving:
-		if not start and (Game.room_active or not Game.room_place.is_empty()):
-			_leaving = true
-			Game.return_to_title()
-			return
-		_leaving = Game.set_level(id, start)
+	if _leaving:
+		return
+	if Game.state == Game.State.WON:
+		_leave_result(_load_level.bind(id, start))
+	else:
+		_load_level(id, start)
+
+
+func _leave_result(next: Callable) -> void:
+	_leaving = true
+	var buttons := [next_level_button, result_hub_button, again_button, result_map_button, menu_button]
+	Ads.level_break(func() -> void:
+		for button: Button in buttons:
+			button.disabled = false
+		next.call())
+	if Ads.showing:
+		for button: Button in buttons:
+			button.disabled = true
+
+
+func _load_level(id: String, start: bool) -> void:
+	if not start and (Game.room_active or not Game.room_place.is_empty()):
+		_leaving = true
+		Game.return_to_title()
+		return
+	_leaving = Game.set_level(id, start)
 
 
 ## A button of the title that needs what is still being built (`loader`, main.gd): it says so, shows
@@ -1894,6 +1926,16 @@ func _cancel_wait() -> void:
 
 
 func _go_to_village() -> void:
+	if _leaving:
+		return
+	if Game.state == Game.State.WON:
+		_leave_result(_enter_village)
+	else:
+		_enter_village()
+
+
+func _enter_village() -> void:
+	_leaving = false
 	if Game.room_active:
 		Game.room_flow.choose(Game.HUB.id)
 		return
