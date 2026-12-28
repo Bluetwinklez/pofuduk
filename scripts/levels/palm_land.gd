@@ -15,19 +15,24 @@ const GRASS_MAIN := Color("56a032")
 const GRASS_LIGHT := Color("68b03a")
 const GRASS_SHADE := Color("428827")
 const GRASS_EDGE := Color("39741f")
-const BASALT_TOP := Color("876b73")
-const BASALT_MID := Color("785c63")
-const BASALT_LOW := Color("764d3b")
-const LAVA_BASE := Color("453941")
-const LAVA_DARK := Color("332930")
-const LAVA_PATH := Color("765e54")
+const BASALT_TOP := Color("825f5b")
+const BASALT_MID := Color("6e4e47")
+const BASALT_LOW := Color("593c32")
+const CLIFF_GRASS_BAND := Color("a68064")
+const CLIFF_WET_TOP := Color("452d25")
+const CLIFF_WET_LOW := Color("311e18")
+const LAVA_BASE := Color("463840")
+const LAVA_DARK := Color("2d232a")
+const LAVA_PATH := Color("7d5f50")
 
-const WATER_FOAM := Color("e6fffb")
-const WATER_SHALLOW := Color("1ea6ad")
-const WATER_MID := Color("127e98")
-const WATER_DEEP := Color("0a5878")
-const WATER_LANE := Color("2fbcbc")
-const WATER_CHEVRON := Color("bdeeea")
+const WATER_FOAM := Color("e8fffc")
+const WATER_SHALLOW := Color("20b2b5")
+const WATER_MID := Color("12859e")
+const WATER_DEEP := Color("0a5b7c")
+const WATER_LANE := Color("26baba")
+const WATER_CHEVRON := Color("c6f3ef")
+
+static var _water_noise_cache: FastNoiseLite
 
 
 static func tint(mesh: Mesh, color: Color) -> ArrayMesh:
@@ -281,10 +286,27 @@ static func build_terrace(
 		style["lip_shade"] = SAND_EDGE
 
 	parts._look(_terrace_top(rim, y, route_curves, surface_mode, seed_offset), &"", Transform3D.IDENTITY)
-	parts._look(_cliff(rim, y, cliff_limit, rock, foot, seed_offset), &"", Transform3D.IDENTITY)
+	parts._look(_cliff(rim, y, cliff_limit, rock, foot, surface_mode, center.y, seed_offset), &"", Transform3D.IDENTITY)
 	if has_lip:
 		parts._look(Kit.lip(rim, y, style), &"", Transform3D.IDENTITY)
 	return rim
+
+
+static func _lava_crack_lines(z_center: float) -> Array[PackedVector2Array]:
+	return [
+		PackedVector2Array([Vector2(-19.5, z_center + 4.0), Vector2(-15.0, z_center + 1.5), Vector2(-11.5, z_center - 2.0), Vector2(-7.5, z_center - 3.5)]),
+		PackedVector2Array([Vector2(-15.0, z_center + 1.5), Vector2(-14.2, z_center + 6.0), Vector2(-16.5, z_center + 9.0)]),
+		PackedVector2Array([Vector2(-17.5, z_center - 8.5), Vector2(-13.5, z_center - 10.5), Vector2(-9.0, z_center - 12.5)]),
+		PackedVector2Array([Vector2(10.5, z_center + 3.0), Vector2(14.5, z_center + 0.5), Vector2(18.5, z_center - 2.5), Vector2(21.0, z_center - 5.5)]),
+		PackedVector2Array([Vector2(14.5, z_center + 0.5), Vector2(16.0, z_center - 5.0), Vector2(14.0, z_center - 9.0)]),
+		PackedVector2Array([Vector2(8.5, z_center - 11.5), Vector2(12.5, z_center - 13.0), Vector2(16.0, z_center - 11.0)]),
+		PackedVector2Array([Vector2(-7.0, z_center + 12.0), Vector2(-3.5, z_center + 8.5), Vector2(-4.5, z_center + 4.5), Vector2(-2.5, z_center + 2.0)]),
+		PackedVector2Array([Vector2(11.0, z_center - 2.0), Vector2(7.5, z_center - 4.0), Vector2(8.0, z_center - 7.5), Vector2(5.5, z_center - 9.0)]),
+		PackedVector2Array([Vector2(20.0, z_center + 10.0), Vector2(17.0, z_center + 8.0), Vector2(16.5, z_center + 5.0)]),
+		PackedVector2Array([Vector2(-11.0, z_center - 5.0), Vector2(-6.5, z_center - 7.5), Vector2(-4.0, z_center - 11.5), Vector2(-1.5, z_center - 14.5)]),
+		PackedVector2Array([Vector2(-2.5, z_center - 2.5), Vector2(-5.5, z_center - 0.5), Vector2(-8.0, z_center + 2.5)]),
+		PackedVector2Array([Vector2(4.5, z_center - 12.5), Vector2(6.5, z_center - 15.5), Vector2(9.5, z_center - 17.0)]),
+	]
 
 
 static func _terrace_top(
@@ -319,7 +341,26 @@ static func _terrace_top(
 					points.append(spot)
 
 	var box := _bounds(rim)
-	var grid := 2.8 if box.size.x * box.size.y > 500.0 else 1.9
+	var crack_lines: Array[PackedVector2Array] = []
+	if surface_mode == &"lava":
+		crack_lines = _lava_crack_lines(box.get_center().y)
+		for line: PackedVector2Array in crack_lines:
+			for i in range(line.size() - 1):
+				var a := line[i]
+				var b := line[i + 1]
+				var seg := b - a
+				var len_m := seg.length()
+				if len_m < 0.1:
+					continue
+				var dir := seg / len_m
+				var side := Vector2(-dir.y, dir.x)
+				var mid := (a + b) * 0.5
+				for off: float in [0.0, -0.75, 0.75]:
+					var spot := mid + side * off
+					if _inside_dist(rim, spot) > 0.55 and _far_from(points, spot, 0.55):
+						points.append(spot)
+
+	var grid := 2.2 if surface_mode == &"lava" else (2.8 if box.size.x * box.size.y > 500.0 else 1.9)
 	var cols := int(box.size.x / grid) + 1
 	var rows := int(box.size.y / grid) + 1
 	for ix in cols:
@@ -328,19 +369,20 @@ static func _terrace_top(
 				ix + 0.45 * (iz % 2) + 0.22 * sin(ix * 2.9 + iz * 1.7 + seed_offset),
 				iz + 0.22 * cos(ix * 1.4 + iz * 3.7)
 			) * grid
-			if _inside_dist(rim, spot) > 1.0 and _far_from(points, spot, 1.05):
+			if _inside_dist(rim, spot) > 1.0 and _far_from(points, spot, 0.9 if surface_mode == &"lava" else 1.05):
 				points.append(spot)
 
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var z_center := box.get_center().y
 	for i in points.size():
 		var p := points[i]
 		verts.append(Vector3(p.x, y, p.y))
 		normals.append(Vector3.UP)
 		var edge_dist := 0.0 if i < border_count else clampf(_inside_dist(rim, p) / 2.8, 0.0, 1.0)
 		var reach := 1.0 - edge_dist
-		colors.append(_surface_color(noise, p, reach, route_curves, surface_mode))
+		colors.append(_surface_color(noise, p, reach, route_curves, surface_mode, crack_lines, z_center))
 
 	var net := Geometry2D.triangulate_delaunay(points)
 	var indices := PackedInt32Array()
@@ -371,7 +413,9 @@ static func _surface_color(
 	p: Vector2,
 	reach: float,
 	route_curves: Array,
-	surface_mode: StringName
+	surface_mode: StringName,
+	crack_lines: Array[PackedVector2Array] = [],
+	z_center := 0.0
 ) -> Color:
 	var n1 := noise.get_noise_2d(p.x * 0.75, p.y * 0.75)
 	var n2 := noise.get_noise_2d(p.x * 2.1 + 19.0, p.y * 2.1 - 13.0)
@@ -390,9 +434,28 @@ static func _surface_color(
 	var path_w := 1.0 - smoothstep(0.75, 1.85, nearest)
 
 	if surface_mode == &"lava":
-		var rock := LAVA_BASE.lerp(LAVA_DARK, smoothstep(-0.2, 0.35, n1))
-		rock = rock.lerp(LAVA_PATH, path_w * 0.9)
-		return Color(rock, Parts.MODEL_ALPHA)
+		var volcano_t := smoothstep(0.0, 1.0, clampf((z_center + 16.0 - p.y) / 34.0, 0.0, 1.0))
+		var n_broad := noise.get_noise_2d(p.x * 0.25 + 31.0, p.y * 0.25 - 17.0)
+		var rock := LAVA_BASE.lerp(LAVA_DARK, smoothstep(-0.18, 0.32, n1))
+		var warm_patch := Color("694338").lerp(Color("914a30"), volcano_t * 0.75)
+		rock = rock.lerp(warm_patch, smoothstep(-0.02, 0.30, n_broad) * (0.45 + 0.35 * volcano_t))
+		rock = rock.lerp(Color("312836"), smoothstep(0.05, 0.34, -n_broad) * 0.45)
+		rock = rock.lerp(Color("7d3d29"), volcano_t * 0.28)
+		var path_col := LAVA_PATH.lerp(Color("99694c"), volcano_t * 0.55)
+		rock = rock.lerp(path_col, path_w * 0.88)
+		var d_crack := INF
+		for line: PackedVector2Array in crack_lines:
+			for i in range(line.size() - 1):
+				var near := Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])
+				d_crack = minf(d_crack, p.distance_to(near))
+		if d_crack < 1.35:
+			var halo_w := 1.0 - smoothstep(0.15, 1.35, d_crack)
+			var core_w := 1.0 - smoothstep(0.04, 0.45, d_crack)
+			var halo_col := Color("6b3226").lerp(Color("9e3d21"), volcano_t)
+			var core_col := Color("c44720").lerp(Color("ff9e34"), volcano_t)
+			rock = rock.lerp(halo_col, halo_w * 0.65)
+			rock = rock.lerp(core_col, core_w * 0.82)
+		return Color(rock, 1.0)
 
 	var grass := GRASS_MAIN.lerp(GRASS_LIGHT, smoothstep(0.08, 0.34, n1) * 0.8)
 	grass = grass.lerp(GRASS_SHADE, smoothstep(0.06, 0.34, -n1) * 0.85)
@@ -401,10 +464,18 @@ static func _surface_color(
 	return Color(grass.lerp(sand, path_w * 0.94), 1.0)
 
 
-## Broken basalt under a terrace: two uneven rows and a foot drawn in under the water. Every face
-## has its own shade, so the wall never reads as pleats or bricks. Nothing reaches further than
-## 0.14 m past the walking edge.
-static func _cliff(rim: PackedVector2Array, y: float, depth: float, rock: Color, foot: Color, seed_val: int) -> ArrayMesh:
+## Broken basalt under a terrace: warm lighter band under grass, bold sculpted facets getting darker
+## and browner towards the water, and a wet dark line just above the foam.
+static func _cliff(
+	rim: PackedVector2Array,
+	y: float,
+	depth: float,
+	rock: Color,
+	foot: Color,
+	surface_mode: StringName,
+	mid_z: float,
+	seed_val: int
+) -> ArrayMesh:
 	var edge := _even(rim, 2.9)
 	if _signed_area(edge) < 0.0:
 		edge.reverse()
@@ -416,30 +487,82 @@ static func _cliff(rim: PackedVector2Array, y: float, depth: float, rock: Color,
 		var a := (edge[i] - edge[(i + n - 1) % n]).normalized()
 		var b := (edge[(i + 1) % n] - edge[i]).normalized()
 		outs.append(Vector2(a.y + b.y, -a.x - b.x).normalized())
-	# Depth as a share of the whole, then the least and the most each point stands out.
-	var steps: Array[Vector3] = [
-		Vector3(0.0, -0.04, -0.04), Vector3(0.26, -0.55, 0.14), Vector3(0.62, -0.9, 0.1), Vector3(1.0, -1.3, -0.6),
-	]
+
 	var rows: Array[PackedVector3Array] = []
-	for r in steps.size():
-		var row := PackedVector3Array()
-		for i in n:
-			var p := edge[i] + outs[i] * rng.randf_range(steps[r].y, steps[r].z)
-			var drop := depth * steps[r].x
-			if r == 1 or r == 2:
-				drop += rng.randf_range(-0.12, 0.12) * depth
-			row.append(Vector3(p.x, y - 0.06 - drop, p.y))
-		rows.append(row)
+	for r in 5:
+		rows.append(PackedVector3Array())
+	for i in n:
+		var p := edge[i]
+		var wd := 1.1
+		if y >= 3.5:
+			var is_front := p.y > mid_z - 1.5
+			if is_front:
+				wd = 5.1 if y < 5.0 else 4.72
+			else:
+				wd = 0.72 if y < 22.0 else 25.1
+		elif y > 0.5:
+			wd = 2.3
+
+		var pillar := 0.48 * sin(i * 1.15 + seed_val) + 0.28 * cos(i * 0.62 - seed_val * 0.7)
+		var vis_h := minf(wd, depth)
+		var drops: PackedFloat32Array
+		var offs: PackedFloat32Array
+		if wd <= 1.4:
+			drops = PackedFloat32Array([
+				0.0,
+				wd * 0.44 + rng.randf_range(-0.06, 0.06),
+				maxf(wd - 0.24, wd * 0.68),
+				wd + 0.04,
+				depth,
+			])
+			offs = PackedFloat32Array([
+				-0.04,
+				clampf(-0.18 + pillar * 0.28 + rng.randf_range(-0.10, 0.08), -0.45, 0.09),
+				clampf(-0.24 + pillar * 0.34 + rng.randf_range(-0.12, 0.08), -0.52, 0.10),
+				clampf(-0.22 + pillar * 0.26 + rng.randf_range(-0.08, 0.06), -0.46, 0.08),
+				rng.randf_range(-1.2, -0.65),
+			])
+		else:
+			var band1_drop := minf(0.88, vis_h * 0.24) + rng.randf_range(-0.10, 0.10)
+			var mid_drop := (vis_h - 0.42) if wd < depth else vis_h * 0.68
+			mid_drop = clampf(mid_drop + rng.randf_range(-0.15, 0.15), band1_drop + 0.4, vis_h - 0.22)
+			var wet_drop := (wd + 0.04) if wd < depth else depth * 0.92
+			drops = PackedFloat32Array([0.0, band1_drop, mid_drop, wet_drop, depth])
+			offs = PackedFloat32Array([
+				-0.04,
+				clampf(-0.28 + pillar * 0.48 + rng.randf_range(-0.12, 0.10), -0.82, 0.12),
+				clampf(-0.34 + pillar * 0.62 + rng.randf_range(-0.16, 0.12), -0.98, 0.13),
+				clampf(-0.28 + pillar * 0.40 + rng.randf_range(-0.10, 0.08), -0.62, 0.10),
+				rng.randf_range(-1.35, -0.75),
+			])
+
+		for r in 5:
+			var pt := p + outs[i] * offs[r]
+			rows[r].append(Vector3(pt.x, y - 0.06 - drops[r], pt.y))
+
+	var band_top := PackedColorArray([CLIFF_GRASS_BAND, rock, CLIFF_WET_TOP, CLIFF_WET_LOW])
+	var band_bot := PackedColorArray([Color("8f6a5a"), foot, CLIFF_WET_LOW, Color("241612")])
+	if surface_mode == &"lava":
+		band_top = PackedColorArray([Color("5e4b4f"), Color("48383d"), Color("2e2120"), Color("241918")])
+		band_bot = PackedColorArray([Color("4a3a3f"), Color("362829"), Color("241918"), Color("1e1514")])
+	elif surface_mode == &"sand":
+		band_top = PackedColorArray([Color("c99156"), Color("9e6b4c"), Color("4f3328"), Color("38231b")])
+		band_bot = PackedColorArray([Color("ad784c"), Color("6e4738"), Color("38231b"), Color("2c1b15")])
+
 	var out := Kit.Facets.new()
-	for r in rows.size() - 1:
-		var high := rock.lerp(foot, float(r) / 3.0)
-		var low := rock.lerp(foot, float(r + 1) / 3.0)
+	for r in 4:
+		var high := band_top[r]
+		var low := band_bot[r]
+		var contrast := 0.06 if r >= 2 else 0.15
 		for i in n:
 			var next := (i + 1) % n
 			var quad: Array[Vector3] = [rows[r][i], rows[r + 1][i], rows[r + 1][next], rows[r][next]]
 			var turn := rng.randi() % 2
-			for half: Array in ([[0, 1, 2], [0, 2, 3]] if turn == 0 else [[0, 1, 3], [1, 2, 3]]):
-				var shade := rng.randf_range(-0.07, 0.08)
+			var halves: Array = [[0, 1, 2], [0, 2, 3]] if turn == 0 else [[0, 1, 3], [1, 2, 3]]
+			for h_idx in 2:
+				var half: Array = halves[h_idx]
+				var alt := 0.05 if (i + h_idx) % 2 == 0 else -0.05
+				var shade := rng.randf_range(-contrast, contrast) + (alt if r < 2 else 0.0)
 				var top_tone := Color(high.lightened(shade) if shade > 0.0 else high.darkened(-shade), Parts.MODEL_ALPHA)
 				var low_tone := Color(low.lightened(shade) if shade > 0.0 else low.darkened(-shade), Parts.MODEL_ALPHA)
 				var colors: Array[Color] = [top_tone, low_tone, low_tone, top_tone]
@@ -450,7 +573,28 @@ static func _cliff(rim: PackedVector2Array, y: float, depth: float, rock: Color,
 	return out.mesh()
 
 
-## Thin soft foam ring hugging the irregular shore at water_y.
+static func _water_noise() -> FastNoiseLite:
+	if _water_noise_cache == null:
+		_water_noise_cache = FastNoiseLite.new()
+		_water_noise_cache.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_water_noise_cache.seed = 411
+		_water_noise_cache.frequency = 0.036
+		_water_noise_cache.fractal_octaves = 2
+	return _water_noise_cache
+
+
+static func _water_wave(x: float, z: float) -> float:
+	return 0.032 * sin(x * 0.17 + z * 0.13) + 0.022 * cos(x * 0.11 - z * 0.21)
+
+
+static func _foam_outer_color(x: float, z: float, noise: FastNoiseLite) -> Color:
+	var n_large := noise.get_noise_2d(x, z)
+	var col := WATER_SHALLOW.lerp(Color("29c0be"), smoothstep(0.04, 0.34, n_large) * 0.28)
+	col = col.lerp(Color("0d6e8c"), smoothstep(0.06, 0.36, -n_large) * 0.16)
+	return Color(col, Parts.MODEL_ALPHA)
+
+
+## Variable-width soft foam ring hugging the irregular shore at water_y and fading smoothly outward.
 static func shore_foam(rim: PackedVector2Array, water_y: float, z_min := -INF, z_max := INF) -> ArrayMesh:
 	var edge := _even(rim, 2.2)
 	if edge.size() < 3:
@@ -458,6 +602,7 @@ static func shore_foam(rim: PackedVector2Array, water_y: float, z_min := -INF, z
 	if _signed_area(edge) < 0.0:
 		edge.reverse()
 	var out := Kit.Facets.new()
+	var noise := _water_noise()
 	var n := edge.size()
 	var normals := PackedVector2Array()
 	for i in n:
@@ -467,29 +612,42 @@ static func shore_foam(rim: PackedVector2Array, water_y: float, z_min := -INF, z
 		var bis := raw.normalized() if raw.length_squared() > 0.0001 else Vector2(b.y, -b.x)
 		normals.append(bis)
 
+	var w_mid := PackedFloat32Array()
+	var w_out := PackedFloat32Array()
+	for i in n:
+		var p := edge[i]
+		var swell := clampf(0.5 + noise.get_noise_2d(p.x * 1.9 + 13.0, p.y * 1.9 - 7.0) * 1.35 + 0.25 * sin(i * 0.85), 0.0, 1.0)
+		w_mid.append(lerpf(0.14, 0.56, swell))
+		w_out.append(lerpf(0.58, 1.95, swell))
+
 	for i in n:
 		var nxt := (i + 1) % n
 		var mid := (edge[i] + edge[nxt]) * 0.5
 		if mid.y < z_min or mid.y > z_max:
 			continue
-		var w0 := 0.48 + 0.12 * sin(i * 1.9)
-		var w1 := 0.48 + 0.12 * sin(nxt * 1.9)
-		var w2 := 1.15 + 0.22 * cos(i * 1.5)
-		var w3 := 1.15 + 0.22 * cos(nxt * 1.5)
-		var p_in0 := Vector3(edge[i].x - normals[i].x * 0.25, water_y + 0.014, edge[i].y - normals[i].y * 0.25)
-		var p_in1 := Vector3(edge[nxt].x - normals[nxt].x * 0.25, water_y + 0.014, edge[nxt].y - normals[nxt].y * 0.25)
-		var p_f0 := Vector3(edge[i].x + normals[i].x * w0, water_y + 0.012, edge[i].y + normals[i].y * w0)
-		var p_f1 := Vector3(edge[nxt].x + normals[nxt].x * w1, water_y + 0.012, edge[nxt].y + normals[nxt].y * w1)
-		var p_s0 := Vector3(edge[i].x + normals[i].x * w2, water_y + 0.004, edge[i].y + normals[i].y * w2)
-		var p_s1 := Vector3(edge[nxt].x + normals[nxt].x * w3, water_y + 0.004, edge[nxt].y + normals[nxt].y * w3)
+		var in0 := edge[i] - normals[i] * 0.85
+		var in1 := edge[nxt] - normals[nxt] * 0.85
+		var f0 := edge[i] + normals[i] * w_mid[i]
+		var f1 := edge[nxt] + normals[nxt] * w_mid[nxt]
+		var s0 := edge[i] + normals[i] * w_out[i]
+		var s1 := edge[nxt] + normals[nxt] * w_out[nxt]
+
+		var p_in0 := Vector3(in0.x, water_y + _water_wave(in0.x, in0.y) + 0.030, in0.y)
+		var p_in1 := Vector3(in1.x, water_y + _water_wave(in1.x, in1.y) + 0.030, in1.y)
+		var p_f0 := Vector3(f0.x, water_y + _water_wave(f0.x, f0.y) + 0.024, f0.y)
+		var p_f1 := Vector3(f1.x, water_y + _water_wave(f1.x, f1.y) + 0.024, f1.y)
+		var p_s0 := Vector3(s0.x, water_y + _water_wave(s0.x, s0.y) + 0.010, s0.y)
+		var p_s1 := Vector3(s1.x, water_y + _water_wave(s1.x, s1.y) + 0.010, s1.y)
 
 		var cf := Color(WATER_FOAM, Parts.MODEL_ALPHA)
-		var cm := Color(WATER_FOAM.lerp(WATER_SHALLOW, 0.45), Parts.MODEL_ALPHA)
-		var cs := Color(WATER_SHALLOW, Parts.MODEL_ALPHA)
-		out.triangle(p_in0, p_f0, p_f1, cf, cm, cm)
-		out.triangle(p_in0, p_f1, p_in1, cf, cm, cf)
-		out.triangle(p_f0, p_s0, p_s1, cm, cs, cs)
-		out.triangle(p_f0, p_s1, p_f1, cm, cs, cm)
+		var cs0 := _foam_outer_color(s0.x, s0.y, noise)
+		var cs1 := _foam_outer_color(s1.x, s1.y, noise)
+		var cm0 := cf.lerp(cs0, 0.56)
+		var cm1 := cf.lerp(cs1, 0.56)
+		out.triangle(p_in0, p_f0, p_f1, cf, cm0, cm1)
+		out.triangle(p_in0, p_f1, p_in1, cf, cm1, cf)
+		out.triangle(p_f0, p_s0, p_s1, cm0, cs0, cs1)
+		out.triangle(p_f0, p_s1, p_f1, cm0, cs1, cm1)
 	return out.mesh()
 
 
@@ -500,7 +658,54 @@ static func _signed_area(poly: PackedVector2Array) -> float:
 	return a
 
 
-## Calm large-faceted water surface with deep teal far out, clear turquoise near land, and optional gentle raft lane.
+static func _water_color_at(
+	pos: Vector2,
+	adjusted_rects: Array[Rect2],
+	lane_x: float,
+	lane_z: Vector2,
+	bounds: Rect2,
+	water_y: float,
+	noise: FastNoiseLite
+) -> Color:
+	var d := 0.0
+	if is_nan(lane_x):
+		d = _dist_to_rects(pos, adjusted_rects)
+	else:
+		var d_ends := maxf(0.0, minf(pos.y - (lane_z.x + 1.5), (lane_z.y - 1.5) - pos.y))
+		if water_y > 0.0:
+			var d_sides := maxf(0.0, minf(pos.x - (bounds.position.x + 2.5), (bounds.end.x - 2.5) - pos.x))
+			d = minf(d_ends, d_sides * 1.15)
+			if absf(water_y - 3.28) < 0.2:
+				d = minf(d, maxf(0.0, pos.distance_to(Vector2(0.0, -129.0)) - 13.0))
+		else:
+			var d_beach := Vector2(maxf(absf(pos.x) - 8.5, 0.0), maxf((lane_z.y - 2.0) - pos.y, 0.0)).length()
+			var d_bank0 := Vector2(maxf(absf(pos.x) - 21.5, 0.0), maxf(pos.y - (lane_z.x + 2.0), 0.0)).length()
+			d = minf(minf(d_beach, d_bank0), _dist_to_rects(pos, adjusted_rects))
+			d = minf(d, maxf(0.0, pos.distance_to(Vector2(-11.0, -38.0)) - 4.0))
+			d = minf(d, maxf(0.0, pos.distance_to(Vector2(11.0, -38.0)) - 4.0))
+
+	var col := WATER_SHALLOW.lerp(WATER_MID, smoothstep(0.0, 11.0, d))
+	col = col.lerp(WATER_DEEP, smoothstep(9.0, 26.0, d))
+
+	var n_large := noise.get_noise_2d(pos.x, pos.y)
+	var n_broad := noise.get_noise_2d(pos.x * 0.52 + 97.0, pos.y * 0.52 - 61.0)
+	var shallow_fade := 1.0 - smoothstep(8.0, 24.0, d)
+	col = col.lerp(Color("29c0be"), smoothstep(0.04, 0.34, n_large) * (0.14 + 0.16 * shallow_fade))
+	col = col.lerp(Color("0d6e8c"), smoothstep(0.06, 0.36, -n_large) * 0.30)
+	if n_broad > 0.0:
+		col = col.lightened(n_broad * 0.08)
+	else:
+		col = col.darkened(-n_broad * 0.08)
+
+	if not is_nan(lane_x):
+		var z_fade := smoothstep(lane_z.x, lane_z.x + 3.5, pos.y) * (1.0 - smoothstep(lane_z.y - 3.5, lane_z.y, pos.y))
+		var x_fade := 1.0 - smoothstep(0.4, 3.8, absf(pos.x - lane_x))
+		col = col.lerp(WATER_LANE, x_fade * z_fade * 0.42)
+	return Color(col, Parts.MODEL_ALPHA)
+
+
+## Calm large-faceted water surface with deep teal far out, clear turquoise near shores,
+## gentle large patches, and optional soft raft lane + chevrons.
 static func water_sheet(
 	bounds: Rect2,
 	water_y: float,
@@ -509,34 +714,52 @@ static func water_sheet(
 	lane_z := Vector2.ZERO,
 	step := 8.5
 ) -> ArrayMesh:
-	var cols := maxi(roundi(bounds.size.x / step), 4)
-	var rows := maxi(roundi(bounds.size.y / step), 3)
-	var dx := bounds.size.x / cols
+	var noise := _water_noise()
+	var effective_step := step
+	if step < 20.0:
+		effective_step = 6.5 if (not is_nan(lane_x) and water_y > 0.0) else 7.5
+
+	var adjusted_rects: Array[Rect2] = []
+	for r: Rect2 in shallow_rects:
+		if is_nan(lane_x) and r.size.x > 6.0 and r.size.y > 6.0 and step < 20.0:
+			adjusted_rects.append(r.grow(-2.0))
+		else:
+			adjusted_rects.append(r)
+
+	var xs := PackedFloat32Array()
+	var cols := maxi(roundi(bounds.size.x / effective_step), 4)
+	for ix in range(cols + 1):
+		var x := bounds.position.x + bounds.size.x * float(ix) / cols
+		if not is_nan(lane_x) and ix > 0 and ix < cols and absf(x - lane_x) < 4.5:
+			continue
+		xs.append(x)
+	if not is_nan(lane_x):
+		for lx: float in [lane_x - 3.8, lane_x, lane_x + 3.8]:
+			if lx > bounds.position.x + 0.5 and lx < bounds.end.x - 0.5:
+				xs.append(lx)
+		xs.sort()
+
+	var rows := maxi(roundi(bounds.size.y / effective_step), 3)
 	var dz := bounds.size.y / rows
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	for iz in range(rows + 1):
 		var z := bounds.position.y + iz * dz
-		for ix in range(cols + 1):
-			var x := bounds.position.x + ix * dx
-			var wave := 0.045 * sin(x * 0.21 + z * 0.17) + 0.025 * cos(x * 0.13 - z * 0.27)
-			verts.append(Vector3(x, water_y + wave, z))
-			var d := _dist_to_rects(Vector2(x, z), shallow_rects)
-			if not is_nan(lane_x) and z >= lane_z.x - 4.0 and z <= lane_z.y + 4.0:
-				d = minf(d, maxf(0.0, absf(x - lane_x) - 3.5))
-			var col := WATER_SHALLOW.lerp(WATER_MID, smoothstep(2.0, 18.0, d))
-			col = col.lerp(WATER_DEEP, smoothstep(16.0, 44.0, d))
-			colors.append(Color(col, Parts.MODEL_ALPHA))
+		for x in xs:
+			verts.append(Vector3(x, water_y + _water_wave(x, z), z))
+			colors.append(_water_color_at(Vector2(x, z), adjusted_rects, lane_x, lane_z, bounds, water_y, noise))
 
 	var out := Kit.Facets.new()
-	var stride := cols + 1
+	var stride := xs.size()
 	for iz in rows:
-		for ix in cols:
+		for ix in range(stride - 1):
 			var a := iz * stride + ix
 			var b := a + 1
 			var c := a + stride + 1
 			var d := a + stride
-			var tint := 0.022 * sin(ix * 2.1 + iz * 1.7)
+			var mid_x := (verts[a].x + verts[c].x) * 0.5
+			var mid_z := (verts[a].z + verts[c].z) * 0.5
+			var tint := 0.015 * noise.get_noise_2d(mid_x * 3.1, mid_z * 3.1)
 			var ca := colors[a].lightened(tint) if tint > 0.0 else colors[a].darkened(-tint)
 			var cb := colors[b].lightened(tint) if tint > 0.0 else colors[b].darkened(-tint)
 			var cc := colors[c].lightened(tint) if tint > 0.0 else colors[c].darkened(-tint)
@@ -553,7 +776,7 @@ static func water_sheet(
 	return out.mesh()
 
 
-static func _dist_to_rects(p: Vector2, rects: Array) -> float:
+static func _dist_to_rects(p: Vector2, rects: Array[Rect2]) -> float:
 	var best := INF
 	for r: Rect2 in rects:
 		var clamped := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
@@ -562,39 +785,16 @@ static func _dist_to_rects(p: Vector2, rects: Array) -> float:
 
 
 static func _add_raft_lane(out: Kit.Facets, lane_x: float, water_y: float, z_min: float, z_max: float) -> void:
-	var y := water_y + 0.055
-	var hw := 2.7
-	var h_out := 3.8
-	var steps := 6
-	var c_in := Color(WATER_LANE, Parts.MODEL_ALPHA)
-	var c_edge := Color(WATER_SHALLOW, Parts.MODEL_ALPHA)
-	for i in steps:
-		var z0 := lerpf(z_min, z_max, float(i) / steps)
-		var z1 := lerpf(z_min, z_max, float(i + 1) / steps)
-		var l0 := Vector3(lane_x - hw, y, z0)
-		var r0 := Vector3(lane_x + hw, y, z0)
-		var l1 := Vector3(lane_x - hw, y, z1)
-		var r1 := Vector3(lane_x + hw, y, z1)
-		var ol0 := Vector3(lane_x - h_out, y - 0.015, z0)
-		var or0 := Vector3(lane_x + h_out, y - 0.015, z0)
-		var ol1 := Vector3(lane_x - h_out, y - 0.015, z1)
-		var or1 := Vector3(lane_x + h_out, y - 0.015, z1)
-		out.triangle(l0, r1, l1, c_in, c_in, c_in)
-		out.triangle(l0, r0, r1, c_in, c_in, c_in)
-		out.triangle(ol0, l1, ol1, c_edge, c_in, c_edge)
-		out.triangle(ol0, l0, l1, c_edge, c_in, c_in)
-		out.triangle(r0, or1, r1, c_in, c_edge, c_in)
-		out.triangle(r0, or0, or1, c_in, c_edge, c_edge)
-
-	# 5 subtle small foam chevrons pointing downstream (-Z).
+	# Keep only 5 small foam chevrons pointing downstream (-Z), floating cleanly above the wave.
 	var cf := Color(WATER_CHEVRON, Parts.MODEL_ALPHA)
 	for i in 5:
 		var cz := lerpf(z_max - 4.0, z_min + 4.0, float(i) / 4.0)
-		var tip := Vector3(lane_x, y + 0.01, cz - 0.65)
+		var tip := Vector3(lane_x, water_y + _water_wave(lane_x, cz - 0.55) + 0.035, cz - 0.55)
+		var back_tip := Vector3(lane_x, water_y + _water_wave(lane_x, cz - 0.37) + 0.035, cz - 0.37)
 		for side: float in [-1.0, 1.0]:
-			var wing := Vector3(lane_x + side * 1.15, y + 0.01, cz + 0.35)
-			var back_tip := tip + Vector3(0, 0, 0.22)
-			var back_wing := wing + Vector3(0, 0, 0.22)
+			var wx := lane_x + side * 0.95
+			var wing := Vector3(wx, water_y + _water_wave(wx, cz + 0.30) + 0.035, cz + 0.30)
+			var back_wing := Vector3(wx, water_y + _water_wave(wx, cz + 0.48) + 0.035, cz + 0.48)
 			if side < 0.0:
 				out.triangle(tip, back_tip, wing, cf, cf, cf)
 				out.triangle(wing, back_tip, back_wing, cf, cf, cf)
@@ -603,25 +803,31 @@ static func _add_raft_lane(out: Kit.Facets, lane_x: float, water_y: float, z_min
 				out.triangle(wing, back_wing, back_tip, cf, cf, cf)
 
 
-## Thin soft foam ring around a rock standing in the water.
+## Thin soft foam ring around a rock standing in the water, varying in width and fading out.
 static func water_rock_foam(center: Vector3, radius: float) -> ArrayMesh:
 	var out := Kit.Facets.new()
+	var noise := _water_noise()
 	var sides := 8
 	var inner := PackedVector3Array()
 	var outer := PackedVector3Array()
+	var outer_cols := PackedColorArray()
 	for i in sides:
 		var a := TAU * i / sides
 		var dir := Vector3(cos(a), 0.0, sin(a))
-		var r_in := radius * (0.88 + 0.08 * sin(i * 2.1))
-		var r_out := radius * (1.42 + 0.14 * cos(i * 1.7))
-		inner.append(center + dir * r_in + Vector3.UP * 0.055)
-		outer.append(center + dir * r_out + Vector3.UP * 0.04)
+		var r_in := radius * (0.85 + 0.08 * sin(i * 2.1))
+		var r_out := radius * (1.28 + 0.32 * sin(i * 2.3 + center.x) + 0.14 * cos(i * 1.5))
+		var pi := center + dir * r_in
+		var po := center + dir * r_out
+		inner.append(Vector3(pi.x, center.y + _water_wave(pi.x, pi.z) + 0.032, pi.z))
+		outer.append(Vector3(po.x, center.y + _water_wave(po.x, po.z) + 0.008, po.z))
+		outer_cols.append(_foam_outer_color(po.x, po.z, noise))
 	var cf := Color(WATER_FOAM, Parts.MODEL_ALPHA)
-	var cs := Color(WATER_SHALLOW, Parts.MODEL_ALPHA)
 	for i in sides:
 		var nxt := (i + 1) % sides
-		out.triangle(inner[i], outer[i], outer[nxt], cf, cs, cs)
-		out.triangle(inner[i], outer[nxt], inner[nxt], cf, cs, cf)
+		var ci := cf.lerp(outer_cols[i], 0.25)
+		var cn := cf.lerp(outer_cols[nxt], 0.25)
+		out.triangle(inner[i], outer[i], outer[nxt], ci, outer_cols[i], outer_cols[nxt])
+		out.triangle(inner[i], outer[nxt], inner[nxt], ci, outer_cols[nxt], cn)
 	return out.mesh()
 
 
@@ -731,7 +937,7 @@ static func waterfall_framing(parts: LevelParts, top: Vector3, width: float, dro
 	)
 
 	# Foam puffs and pool ring at the foot.
-	var foam_mesh := _colored_ball(1.0, 6, Color(WATER_FOAM, Parts.MODEL_ALPHA))
+	var foam_mesh := _colored_ball(1.0, 5, Color(WATER_FOAM, Parts.MODEL_ALPHA))
 	for i in 5:
 		var u := (float(i) / 4.0 - 0.5) * width * 0.82
 		var r := 0.72 + 0.24 * sin(i * 2.1)
@@ -875,7 +1081,7 @@ static func build_volcano(foot: Vector3) -> Dictionary:
 static func horizon_mesh() -> ArrayMesh:
 	var pieces: Array[Array] = []
 	var h_rects: Array[Rect2] = [Rect2(-24.0, -76.0, 48.0, 92.0)]
-	var ocean := water_sheet(Rect2(-240.0, -590.0, 480.0, 700.0), -1.16, h_rects, NAN, Vector2.ZERO, 28.0)
+	var ocean := water_sheet(Rect2(-240.0, -590.0, 480.0, 700.0), -1.32, h_rects, NAN, Vector2.ZERO, 28.0)
 	pieces.append([ocean, &"", Transform3D.IDENTITY])
 
 	var out := Kit.Facets.new()
@@ -928,7 +1134,7 @@ static func horizon_mesh() -> ArrayMesh:
 		var nxt := (i + 1) % v_sides
 		out.triangle(v_center, v_rim[nxt], v_rim[i], vc_lava, vc_lava, vc_lava)
 	pieces.append([out.mesh(), &"", Transform3D.IDENTITY])
-	var smoke := _colored_ball(1.0, 6, Color("fff1e0", Parts.MODEL_ALPHA))
+	var smoke := _colored_ball(1.0, 5, Color("fff1e0", Parts.MODEL_ALPHA))
 	for i in 3:
 		var sr := 4.4 - i * 0.7
 		pieces.append([smoke, &"", Parts.at(Vector3(vx + i * 2.6, 52.0 + i * 3.6, vz), Vector3(sr * 1.2, sr * 0.85, sr))])

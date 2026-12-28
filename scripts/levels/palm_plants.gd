@@ -192,26 +192,31 @@ static func shell(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0, kin
 	parts._look(_get_shell(kind % 2), &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
 
 
-## Bank 5: Warm glowing orange-amber lava cracks inlaid flat on the dark basalt field.
-static func lava_cracks(parts: LevelParts, y: float, cracks: Array) -> void:
+## Bank 5: Thin warm glowing orange-amber lava cracks inlaid flat on the dark basalt field, brighter near the volcano.
+static func lava_cracks(parts: LevelParts, y: float, cracks: Array, z_center := -388.0) -> void:
 	var out := Kit.Facets.new()
-	var c_hot := Color("ffd65a", Parts.MODEL_ALPHA)
-	var c_warm := Color("ff6c22", Parts.MODEL_ALPHA)
-	var c_crust := Color("7d2d1d", Parts.MODEL_ALPHA)
 	for line: PackedVector2Array in cracks:
 		for i in range(line.size() - 1):
-			var a := Vector3(line[i].x, y + 0.016, line[i].y)
-			var b := Vector3(line[i + 1].x, y + 0.016, line[i + 1].y)
+			var a := Vector3(line[i].x, y + 0.012, line[i].y)
+			var b := Vector3(line[i + 1].x, y + 0.012, line[i + 1].y)
 			var dir := (b - a).normalized()
 			var side := Vector3(-dir.z, 0.0, dir.x)
-			var w_in := 0.11 if i == 1 else 0.06
-			var w_out := 0.24
-			out.triangle(a - side * w_in, b + side * w_in, a + side * w_in, c_hot, c_warm, c_hot)
-			out.triangle(a - side * w_in, b - side * w_in, b + side * w_in, c_hot, c_warm, c_warm)
-			out.triangle(a - side * w_out, b - side * w_in, a - side * w_in, c_crust, c_warm, c_hot)
-			out.triangle(a - side * w_out, b - side * w_out, b - side * w_in, c_crust, c_crust, c_warm)
-			out.triangle(a + side * w_in, b + side * w_in, b + side * w_out, c_hot, c_warm, c_crust)
-			out.triangle(a + side * w_in, b + side * w_out, a + side * w_out, c_hot, c_crust, c_crust)
+			var ta := smoothstep(0.0, 1.0, clampf((z_center + 16.0 - a.z) / 34.0, 0.0, 1.0))
+			var tb := smoothstep(0.0, 1.0, clampf((z_center + 16.0 - b.z) / 34.0, 0.0, 1.0))
+			var ca_hot := Color(Color("d95826").lerp(Color("ffe26a"), ta), Parts.MODEL_ALPHA)
+			var cb_hot := Color(Color("d95826").lerp(Color("ffe26a"), tb), Parts.MODEL_ALPHA)
+			var ca_warm := Color(Color("8c2d19").lerp(Color("ff7324"), ta), Parts.MODEL_ALPHA)
+			var cb_warm := Color(Color("8c2d19").lerp(Color("ff7324"), tb), Parts.MODEL_ALPHA)
+			var ca_crust := Color(Color("542c24").lerp(Color("7d3420"), ta), Parts.MODEL_ALPHA)
+			var cb_crust := Color(Color("542c24").lerp(Color("7d3420"), tb), Parts.MODEL_ALPHA)
+			var w_in := 0.065 if i == 1 else 0.042
+			var w_out := 0.18 + 0.06 * ((ta + tb) * 0.5)
+			out.triangle(a - side * w_in, b + side * w_in, a + side * w_in, ca_hot, cb_hot, ca_hot)
+			out.triangle(a - side * w_in, b - side * w_in, b + side * w_in, ca_hot, cb_hot, cb_hot)
+			out.triangle(a - side * w_out, b - side * w_in, a - side * w_in, ca_crust, cb_warm, ca_warm)
+			out.triangle(a - side * w_out, b - side * w_out, b - side * w_in, ca_crust, cb_crust, cb_warm)
+			out.triangle(a + side * w_in, b + side * w_in, b + side * w_out, ca_warm, cb_warm, cb_crust)
+			out.triangle(a + side * w_in, b + side * w_out, a + side * w_out, ca_warm, cb_crust, ca_crust)
 	parts._look(out.mesh(), &"", Transform3D.IDENTITY)
 
 
@@ -325,11 +330,18 @@ static func _get_hibiscus() -> ArrayMesh:
 			var l_tip := Vector3(cos(a) * 0.36, 0.06, sin(a) * 0.36)
 			out.triangle(Vector3.ZERO, l_r, l_l, c_leaf, c_leaf, c_leaf)
 			out.triangle(l_l, l_r, l_tip, c_leaf, c_leaf, c_leaf.lightened(0.1))
+		var calyx := Parts.cylinder(0.18, 0.06, 0.16, 4)
+		calyx.cap_top = false
+		calyx.cap_bottom = false
+		var heart := Parts.cylinder(0.02, 0.08, 0.09, 4)
+		heart.cap_bottom = false
+		var stamen := Parts.cylinder(0.015, 0.03, 0.13, 3)
+		stamen.cap_bottom = false
 		_hibiscus_mesh = Parts.merge([
 			[out.mesh(), &"", Transform3D.IDENTITY],
-			[Land.tint(Parts.ball(0.2, 4), Color(BUSH_MID, 0.9)), &"", Parts.at(Vector3(0.0, -0.12, 0.0), Vector3(1.2, 0.9, 1.2))],
-			[Land.tint(Parts.ball(0.08, 4), c_heart), &"", Parts.at(Vector3(0.0, 0.12, 0.0), Vector3(1.0, 0.85, 1.0))],
-			[Land.tint(Parts.cylinder(0.02, 0.03, 0.14, 4), c_heart.lightened(0.15)), &"", Parts.at(Vector3(0.0, 0.19, 0.0))],
+			[Land.tint(calyx, Color(BUSH_MID, 0.9)), &"", Parts.at(Vector3(0.0, -0.10, 0.0), Vector3(1.15, 0.9, 1.15))],
+			[Land.tint(heart, c_heart), &"", Parts.at(Vector3(0.0, 0.11, 0.0))],
+			[Land.tint(stamen, c_heart.lightened(0.15)), &"", Parts.at(Vector3(0.0, 0.18, 0.0))],
 		])
 	return _hibiscus_mesh
 
@@ -647,18 +659,8 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 			boulder_group(parts, top + Vector3(18.5, 0.0, -4.5), 1.05, 1.1, true)
 
 		5:
-			var cracks: Array[PackedVector2Array] = [
-				PackedVector2Array([Vector2(-19.5, top.z + 4.0), Vector2(-15.0, top.z + 1.5), Vector2(-11.5, top.z - 2.0), Vector2(-7.5, top.z - 3.5)]),
-				PackedVector2Array([Vector2(-15.0, top.z + 1.5), Vector2(-14.2, top.z + 6.0), Vector2(-16.5, top.z + 9.0)]),
-				PackedVector2Array([Vector2(-17.5, top.z - 8.5), Vector2(-13.5, top.z - 10.5), Vector2(-9.0, top.z - 12.5)]),
-				PackedVector2Array([Vector2(10.5, top.z + 3.0), Vector2(14.5, top.z + 0.5), Vector2(18.5, top.z - 2.5), Vector2(21.0, top.z - 5.5)]),
-				PackedVector2Array([Vector2(14.5, top.z + 0.5), Vector2(16.0, top.z - 5.0), Vector2(14.0, top.z - 9.0)]),
-				PackedVector2Array([Vector2(8.5, top.z - 11.5), Vector2(12.5, top.z - 13.0), Vector2(16.0, top.z - 11.0)]),
-			]
-			cracks.append(PackedVector2Array([Vector2(-7.0, top.z + 12.0), Vector2(-3.5, top.z + 8.5), Vector2(-4.5, top.z + 4.5), Vector2(-2.5, top.z + 2.0)]))
-			cracks.append(PackedVector2Array([Vector2(11.0, top.z - 2.0), Vector2(7.5, top.z - 4.0), Vector2(8.0, top.z - 7.5), Vector2(5.5, top.z - 9.0)]))
-			cracks.append(PackedVector2Array([Vector2(20.0, top.z + 10.0), Vector2(17.0, top.z + 8.0), Vector2(16.5, top.z + 5.0)]))
-			lava_cracks(parts, y, cracks)
+			var cracks := Land._lava_crack_lines(top.z)
+			lava_cracks(parts, y, cracks, top.z)
 			boulder_group(parts, top + Vector3(-18.5, 0.0, 6.5), 1.25, 0.7, true, true)
 			boulder_group(parts, top + Vector3(-17.5, 0.0, -7.5), 1.15, 2.3, true, true)
 			boulder_group(parts, top + Vector3(17.5, 0.0, -6.5), 1.25, 1.4, true, true)
