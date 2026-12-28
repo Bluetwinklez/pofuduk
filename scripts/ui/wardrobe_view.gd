@@ -278,7 +278,8 @@ func _warm() -> void:
 			return
 	_warm_wait = -1
 	# The preview's first picture compiles its shaders and uploads the outfit: draw it once now.
-	if not is_visible_in_tree():
+	# Without a display nothing is ever drawn, and the wait below would not end.
+	if not is_visible_in_tree() and DisplayServer.get_name() != "headless":
 		_animal = PlayerModel.build(Game.character_id(), Game.worn(), "", false, true, Game.has_coat(Game.character_id())) as ModelFace
 		_turntable.add_child(_animal)
 		_world.render_target_update_mode = SubViewport.UPDATE_ONCE
