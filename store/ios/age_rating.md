@@ -12,12 +12,11 @@ App Store Connect'teki sorular zamanla değişir. Aşağıdakiler oyunun bugünk
 | Mature Themes | Profanity or crude humor, horror or fear themes, alcohol, tobacco or drug use | None |
 | Medical or Wellness | Medical or treatment information, health topics | None / No |
 | Sexuality or Nudity | Hepsi | None |
-| Violence | **Cartoon or fantasy violence** | **Infrequent** (aşağıya bakın) |
+| Violence | **Cartoon or fantasy violence** | **Frequent** (aşağıya bakın) |
 | Violence | Realistic violence, prolonged graphic violence, guns or other weapons | None |
 | Chance-Based Activities | Gambling, simulated gambling, contests, loot boxes | None / No |
 
-**Çizgi film şiddeti neden "Infrequent":** Oyuncu sevimli düşmanların üstünden seker, onlara çarpar ya da yuvarlanır; düşman kaybolur. Kan, yara, silah ve ölüm görüntüsü yoktur. Oyuncu canı bitince son kontrol noktasına döner.
-Apple'ın tablosuna göre "Infrequent" 9+, "Frequent" 13+ verir. Düşmanlara her bölümde rastlandığı için Apple "Frequent" isteyebilir; bu durumda derece 13+ olur. "None" seçmek 4+ verir ama incelemede yanlış bulunabilir.
+**Çizgi film şiddeti neden "Frequent":** Kan, yara, silah ve ölüm görüntüsü yoktur; düşmana çarpılınca kaybolur. Ama her bölümde düşman var ve Apple'ın tanımı "kullanıcı düzenli olarak karşılaşır" diyor. Apple'ın tablosuna göre bu yanıt 13+ verir ("Infrequent" 9+).
 
 **Made for Kids / Kids Category:** Seçmeyin (önerilen kategori Family). Kids kategorisinin ek kuralları vardır ve bir kez seçilince sonraki sürümlerde de geçerli kalır.
 
