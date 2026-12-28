@@ -8,6 +8,7 @@ const World := preload("res://scripts/net/room_world.gd")
 const Enemy := preload("res://scripts/things/enemy.gd")
 const Flow := preload("res://scripts/net/room_flow.gd")
 const RoomView := preload("res://scripts/ui/room_view.gd")
+const Hud := preload("res://scripts/hud.gd")
 
 const CODE := "BCDF"
 
@@ -208,6 +209,8 @@ var _b := Net.new()
 var _ms := 0
 var _failed := 0
 var _events: Array[Vector3i] = []
+var _layout_safe := Rect2()
+var _layout_screen := Vector2()
 
 
 func _ready() -> void:
@@ -226,6 +229,7 @@ func _ready() -> void:
 	_test_stomp_while_reconnecting()
 	_test_wait_hint()
 	_test_remote()
+	await _test_room_layout()
 	_a.free()
 	_b.free()
 	print("RESULT net_room ", "PASS" if _failed == 0 else "FAIL")
@@ -1038,3 +1042,229 @@ func _test_wait_hint() -> void:
 	Game.room_active = prev_active
 	Game.save = saved
 	Game._unsaved = saved_unsaved
+
+
+func _layout_frames(count := 6) -> void:
+	for i: int in count:
+		await get_tree().process_frame
+
+
+func _layout_to(view_size: Vector2i, inset: Vector4) -> void:
+	_layout_screen = Vector2(view_size)
+	_layout_safe = Rect2(inset.x, inset.y, view_size.x - inset.x - inset.z, view_size.y - inset.y - inset.w)
+	get_window().size = view_size
+	Native.safe_area_changed.emit()
+	await _layout_frames(6)
+
+
+func _fill_layout_roster(room: RoomView, host: int) -> void:
+	Game.net.room.clear()
+	var rows: Dictionary[int, PackedInt32Array] = {
+		0: PackedInt32Array([0, 19, 7, 0, 0, 0, 0, 0, 1]),
+		1: PackedInt32Array([1, 16, 5, 0, 0, 0, 0, 0, 1]),
+		2: PackedInt32Array([2, 1, 4, 0, 0, 0, 0, 0, 0]),
+		3: PackedInt32Array([3, 18, 2, 0, 0, 0, 0, 0, 1]),
+	}
+	Game.net.room.accept_roster({"p": rows, "code": CODE, "place": "hub", "pc": 0, "host": host}, 0, true)
+	Game.net.state = Net.State.IN_ROOM
+	Game.room_active = true
+	room._state(Game.net.state)
+
+
+func _check_room_page(room: RoomView, expected: int, upright: bool, min_heights: Dictionary, context: String) -> void:
+	await _layout_frames(5)
+	_check(room.screen.visible and room.page == expected, "%s page %d" % [context, expected])
+	var view := get_viewport().get_visible_rect().size
+	var unit := view / _layout_screen
+	var safe := Rect2(_layout_safe.position * unit, _layout_safe.size * unit).grow(1.0)
+	_check(safe.encloses(room._panel.get_global_rect()), "%s dialog card inside safe area" % context)
+	var items: Array[Control] = []
+	for node: Node in room.pages[expected].find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree():
+			continue
+		if node is PanelContainer:
+			var card: PanelContainer = node
+			_check(safe.encloses(card.get_global_rect()), "%s card inside safe area: %s" % [context, card.name])
+		elif node is Button or node is Label:
+			var ctrl: Control = node
+			items.append(ctrl)
+	for i: int in items.size():
+		var item: Control = items[i]
+		var rect: Rect2 = item.get_global_rect()
+		_check(safe.encloses(rect), "%s inside safe area: %s" % [context, item.name])
+		if item is Button:
+			var button: Button = item
+			var id: int = button.get_instance_id()
+			if not min_heights.has(id):
+				min_heights[id] = button.size.y
+			else:
+				_check(button.size.y + 0.5 >= float(min_heights[id]),
+					"%s button height kept: %s (%.1f < %.1f)" % [context, button.text, button.size.y, float(min_heights[id])])
+			_check(button.get_combined_minimum_size().x <= button.size.x + 0.5 and
+				button.get_combined_minimum_size().y <= button.size.y + 0.5,
+				"%s button fits min size: %s" % [context, button.text])
+			if not button.text.is_empty():
+				var font: Font = button.get_theme_font("font")
+				var font_size: int = button.get_theme_font_size("font_size")
+				var text_w: float = font.get_string_size(button.atr(button.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				_check(text_w <= button.size.x - 10.0,
+					"%s button text not cut: %s (%.1f in %.1f)" % [context, button.atr(button.text), text_w, button.size.x])
+		elif item is Label:
+			var label: Label = item
+			var min_sz: Vector2 = label.get_minimum_size()
+			if label.autowrap_mode != TextServer.AUTOWRAP_OFF:
+				_check(label.get_visible_line_count() >= label.get_line_count(),
+					"%s wrapped label shows all lines: %s" % [context, label.text])
+				_check(label.size.y + 0.5 >= float(label.get_line_count() * label.get_line_height()),
+					"%s wrapped label height fits: %s" % [context, label.text])
+			else:
+				_check(min_sz.x <= label.size.x + 0.5 and min_sz.y <= label.size.y + 0.5,
+					"%s label fits min size: %s" % [context, label.text])
+				if label.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and not label.clip_text:
+					var l_font: Font = label.get_theme_font("font")
+					var l_size: int = label.get_theme_font_size("font_size")
+					var l_w: float = l_font.get_string_size(label.atr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, l_size).x
+					_check(l_w <= label.size.x + 0.5,
+						"%s label text not cut: %s (%.1f in %.1f)" % [context, label.atr(label.text), l_w, label.size.x])
+				elif upright and label in room.seat_labels:
+					var s_font: Font = label.get_theme_font("font")
+					var s_size: int = label.get_theme_font_size("font_size")
+					var s_w: float = s_font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, s_size).x
+					_check(s_w <= label.size.x + 0.5,
+						"%s upright seat label not cut: %s (%.1f in %.1f)" % [context, label.text, s_w, label.size.x])
+		for j: int in range(i + 1, items.size()):
+			_check(not rect.grow(-1.0).intersects(items[j].get_global_rect().grow(-1.0)),
+				"%s no overlap" % context)
+	var focus: Array[Button] = room._buttons()
+	_check(not focus.is_empty(), "%s has focusable buttons" % context)
+	if not focus.is_empty():
+		_check(get_viewport().gui_get_focus_owner() in focus, "%s focus stays in current page" % context)
+
+
+func _test_room_layout() -> void:
+	var saved := Game.save.duplicate(true)
+	var saved_unsaved := Game._unsaved
+	var prev_active := Game.room_active
+	var prev_open := Game.everything_open
+	var prev_locale := Game.device_locale
+	var prev_safe := Native.safe_area_source
+	var prev_window := get_window().size
+	Game.everything_open = true
+	Game.save.reduce_motion = true
+	Game.save.room_name = 19
+	Game.net.configure("ws://")
+	Game._enable_room_controls()
+	var flow: Flow = Game.room_flow
+	var hud := Hud.new()
+	add_child(hud)
+	var room: RoomView = hud.room_view
+	Native.safe_area_source = func() -> Array: return [_layout_safe, _layout_screen]
+	var screens: Array[Array] = [
+		[Vector2i(844, 390), Vector4(47, 0, 47, 21)],
+		[Vector2i(390, 844), Vector4(0, 47, 0, 34)],
+		[Vector2i(360, 800), Vector4(0, 47, 0, 34)],
+	]
+	var min_heights: Dictionary = {}
+	for entry: Array in screens:
+		var view_size: Vector2i = entry[0]
+		var inset: Vector4 = entry[1]
+		var upright: bool = view_size.y > view_size.x
+		await _layout_to(view_size, inset)
+		for lang: String in ["tr", "en"]:
+			Game.save.language = lang
+			Game.apply_language()
+			var ctx := "%s %s" % [view_size, lang]
+			Game.net.state = Net.State.IDLE
+			Game.net.room.clear()
+			Game.room_active = false
+			flow._set_status("")
+			room._return_page = RoomView.Page.START
+			room.code = ""
+			room._update_code()
+			hud.title_room_button.pressed.emit()
+			await _check_room_page(room, RoomView.Page.START, upright, min_heights, ctx + " start")
+			room._buttons()[1].pressed.emit()
+			_check(room._pad.columns == (6 if upright else 9), ctx + " keypad columns")
+			await _check_room_page(room, RoomView.Page.JOIN, upright, min_heights, ctx + " join empty")
+			for i: int in 4:
+				room._pad_buttons[i].pressed.emit()
+			await _check_room_page(room, RoomView.Page.JOIN, upright, min_heights, ctx + " join full")
+			room.code = ""
+			room._update_code()
+			Game.net.state = Net.State.CONNECTING
+			room._state(Game.net.state)
+			await _check_room_page(room, RoomView.Page.WAIT, upright, min_heights, ctx + " wait")
+			room.update_wait_hint(room._wait_started + room.wait_hint_ms)
+			await _check_room_page(room, RoomView.Page.WAIT, upright, min_heights, ctx + " wait hint")
+			Game.net.state = Net.State.LOBBY
+			flow._error("server_full", "", -1)
+			await _check_room_page(room, RoomView.Page.ERROR, upright, min_heights, ctx + " error")
+			flow._set_status("")
+			_fill_layout_roster(room, 0)
+			_check(room._seats.columns == (1 if upright else 2) and room._choices.columns == (3 if upright else 5),
+				ctx + " room grid columns")
+			await _check_room_page(room, RoomView.Page.ROOM, upright, min_heights, ctx + " room host")
+			_fill_layout_roster(room, 1)
+			await _check_room_page(room, RoomView.Page.ROOM, upright, min_heights, ctx + " room guest")
+			hud.close_overlay()
+	# Turning the phone while JOIN or ROOM is open lays it out again and keeps code + focus.
+	Game.save.language = "tr"
+	Game.apply_language()
+	await _layout_to(screens[0][0], screens[0][1])
+	Game.net.state = Net.State.IDLE
+	Game.net.room.clear()
+	Game.room_active = false
+	room.code = ""
+	room._update_code()
+	hud.title_room_button.pressed.emit()
+	await _layout_frames(5)
+	room._buttons()[1].pressed.emit()
+	await _layout_frames(5)
+	for i: int in 3:
+		room._pad_buttons[i].pressed.emit()
+	var kept_key: Button = room._pad_buttons[5]
+	kept_key.grab_focus()
+	await _layout_frames(2)
+	for step_idx: int in [1, 2, 0]:
+		var target_size: Vector2i = screens[step_idx][0]
+		var target_inset: Vector4 = screens[step_idx][1]
+		var is_upright: bool = target_size.y > target_size.x
+		await _layout_to(target_size, target_inset)
+		_check(room.page == RoomView.Page.JOIN and room.code == Codec.CODE_CHARS.left(3),
+			"rotation to %s keeps join page and typed code" % target_size)
+		_check(room.code_boxes[0].text == Codec.CODE_CHARS[0] and room.code_boxes[3].text == "·",
+			"rotation to %s keeps code boxes" % target_size)
+		_check(get_viewport().gui_get_focus_owner() == kept_key,
+			"rotation to %s keeps keypad focus" % target_size)
+		_check(room._pad.columns == (6 if is_upright else 9),
+			"rotation to %s updates keypad columns" % target_size)
+		await _check_room_page(room, RoomView.Page.JOIN, is_upright, min_heights, "rotate join %s" % target_size)
+	_fill_layout_roster(room, 0)
+	await _layout_frames(5)
+	var kept_place: Button = room.place_buttons[4]
+	kept_place.grab_focus()
+	await _layout_frames(2)
+	for step_idx: int in [1, 0]:
+		var target_size: Vector2i = screens[step_idx][0]
+		var target_inset: Vector4 = screens[step_idx][1]
+		var is_upright: bool = target_size.y > target_size.x
+		await _layout_to(target_size, target_inset)
+		_check(room.page == RoomView.Page.ROOM and get_viewport().gui_get_focus_owner() == kept_place,
+			"rotation to %s keeps room page and focus" % target_size)
+		_check(room._seats.columns == (1 if is_upright else 2) and room._choices.columns == (3 if is_upright else 5),
+			"rotation to %s updates room grids" % target_size)
+		await _check_room_page(room, RoomView.Page.ROOM, is_upright, min_heights, "rotate room %s" % target_size)
+	hud.close_overlay()
+	hud.free()
+	if Game.room_flow != null:
+		Game.room_flow.free()
+		Game.room_flow = null
+	Native.safe_area_source = prev_safe
+	get_window().size = prev_window
+	Game.net.configure("")
+	Game.room_active = prev_active
+	Game.everything_open = prev_open
+	Game.device_locale = prev_locale
+	Game.save = saved
+	Game._unsaved = saved_unsaved
+	Game.apply_language()

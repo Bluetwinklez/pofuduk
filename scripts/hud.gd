@@ -557,7 +557,7 @@ func _fit_root() -> void:
 	_lay_title()
 	_place_toast()
 	if is_instance_valid(room_view):
-		room_view._lay_signs()
+		room_view.lay_out(columns == 1)
 
 
 # --- building --------------------------------------------------------------
