@@ -1,13 +1,13 @@
-# Pofuduk
+# Pawhop
 
-Pofuduk is an original 3D platformer for phones, made in Godot 4.7.2. The player runs, jumps and rolls across floating islands, frees caged friends, collects coins and reaches the goal of each level.
+Pawhop is an original 3D platformer for phones, made in Godot 4.7.2. The player runs, jumps and rolls across floating islands, frees caged friends, collects coins and reaches the goal of each level.
 
 ## Türkçe
 
 ### Oyun hakkında
 
 - Altı seçilebilir hayvan: Civciv, Kedi, Tavşan, Kurbağa, Tilki ve Penguen. Hepsi aynı şekilde oynanır, yalnızca görünüşleri farklıdır. Kurbağa, Tilki ve Penguen gizli hazine bularak açılır.
-- Pofuduk Köyü: bölümler arasındaki merkez. Şapka ve aksesuar dükkânı, hayvan seçimi ve bölüm kapıları buradadır.
+- Pawhop Köyü: bölümler arasındaki merkez. Şapka ve aksesuar dükkânı, hayvan seçimi ve bölüm kapıları buradadır.
 - Altı bölüm: Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu ve Fener Vadisi (fenere vurunca basılacak taşlar değişir).
 - Hayalet yarışı: en iyi koşunuz sonraki denemede yarı saydam bir hayvan olarak yanınızda koşar; Ayarlar > Rahatlık içinden kapatılabilir.
 - Toplanan paralar cüzdana eklenir ve şapka (Şapkasız dahil 19 seçenek) ile aksesuar (6 seçenek) almak için harcanır.
@@ -67,12 +67,12 @@ Geliştirme aşamasında. Henüz gerçek bir telefonda denenmedi. iOS derlemesi 
 
 ## English
 
-Pofuduk is an original 3D platformer for phones, built with Godot 4.7.2. The player runs, jumps and rolls across floating islands, frees caged friends, collects coins and reaches the goal of each level.
+Pawhop is an original 3D platformer for phones, built with Godot 4.7.2. The player runs, jumps and rolls across floating islands, frees caged friends, collects coins and reaches the goal of each level.
 
 ### About the game
 
 - Six selectable animals: chick, cat, rabbit, frog, fox and penguin. They play the same way; frog, fox and penguin are unlocked with hidden treasures.
-- Pofuduk Village is the hub between levels, with a hat and accessory shop and the level gates.
+- Pawhop Village is the hub between levels, with a hat and accessory shop and the level gates.
 - Six levels: meadow, snow, mushroom forest, desert ruins, cloud castle and lantern valley (hitting a lantern changes which stones are solid).
 - Ghost race: your best run comes back as a see-through animal in the next try; it can be turned off in the comfort settings.
 - Coins go to a wallet that buys hats (19 choices including none) and accessories (6 choices).

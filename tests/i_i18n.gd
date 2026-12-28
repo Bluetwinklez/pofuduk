@@ -196,13 +196,13 @@ func _game() -> void:
 	var hud: CanvasLayer = await _open(false)
 	await _switch(hud, "title", {"Oyna": "Play", "Çayır Adaları": "Meadow Islands", "Civciv": "Chick", "En iyi: 01:40  •  Gümüş": "Best: 01:40  •  Silver",
 			"Gardırop": "Outfits", "Albüm": "Album", "Nasıl oynanır?": "How to play", "Ayarlar": "Settings", "Harita": "Map"})
-	_check(hud._title_name.text == "Pofuduk" and hud._title_name.is_visible_in_tree(), "the name is live text")
-	for name: String in ["Pofuk", "Pofuduklarım"]:
+	_check(hud._title_name.text == "Pawhop" and hud._title_name.is_visible_in_tree(), "the name is live text")
+	for name: String in ["Pawho", "Pofuduklarım"]:
 		hud._title_name.text = name
 		hud._lay_title()
 		await _frames(2)
 		_check(hud._title_name.get_minimum_size().x <= hud.title_top.size.x * 0.81, "the emblem fits " + name)
-	hud._title_name.text = "Pofuduk"
+	hud._title_name.text = "Pawhop"
 	hud._lay_title()
 	Game.set_character("penguin")
 	await _switch(hud, "title, locked animal", {"Kilitli": "Locked", "Penguen": "Penguin", "4 hazine daha": "4 more to find"})
@@ -286,7 +286,7 @@ func _village() -> void:
 	hud.show_gate("meadow")
 	await _switch(hud, "gate card", {"En iyi süre: 01:40  •  Gümüş": "Best time: 01:40  •  Silver", "2/3   Para 57/94": "2/3   Coins 57/94", "Girmek için halkada bekle": "Wait in the ring to go in"})
 	Game.set_paused(true)
-	await _switch(hud, "village pause", {"Pofuduk Köyü": "Pofuduk Village", "Ana menü": "Main menu"})
+	await _switch(hud, "village pause", {"Pawhop Köyü": "Pawhop Village", "Ana menü": "Main menu"})
 	Game.set_paused(false)
 	var board: Label3D = hub.goal_board.texts
 	var turkish := board.text

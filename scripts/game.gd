@@ -96,7 +96,7 @@ const LEVELS: Array[Dictionary] = [
 ]
 
 ## The village between the levels. Not a level: no stars, treasures, timer, friends or medal.
-const HUB := {"id": "hub", "name": "Pofuduk Köyü", "script": "res://scripts/levels/level_hub.gd"}
+const HUB := {"id": "hub", "name": "Pawhop Köyü", "script": "res://scripts/levels/level_hub.gd"}
 
 const WEAR_SLOTS: Array[String] = ["head", "face", "neck", "back"]
 const WEAR_KEYS := {"head": "hat", "face": "face", "neck": "neck", "back": "back"}

@@ -1,5 +1,5 @@
 extends Node3D
-## "Pofuduk Köyü": the village between the levels. No enemies, no damage, no goal; a fall only puts
+## "Pawhop Köyü": the village between the levels. No enemies, no damage, no goal; a fall only puts
 ## the player back at the start. Forward (-Z) is the fountain with the level gates on an arc behind
 ## it, one for each entry of Game.LEVELS. East is the hat stall, west the changing tent, south the
 ## houses. Paths between kerb stones lead from the arrival to every gate, the stall and the tent; a

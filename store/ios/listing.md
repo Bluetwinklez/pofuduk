@@ -13,7 +13,7 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 
 ## Türkçe
 
-**Ad (en çok 30):** Pofuduk
+**Ad (en çok 30):** Pawhop: Animal Adventure
 
 **Alt başlık (en çok 30):** Sevimli 3B platform macerası
 
@@ -23,10 +23,10 @@ Oyun Türkçe ve İngilizcedir; dil cihaza göre seçilir, Ayarlar'dan değişti
 
 **Açıklama:**
 
-Pofuduk küçük, tombul ve çok cesur bir civciv. Arkadaşları kafeslere kapatılmış. Onları kurtarmak için adadan adaya zıpla, engelleri aş ve saklı köşeleri ara.
+Küçük, tombul ve çok cesur bir civcivle tanış. Arkadaşları kafeslere kapatılmış. Onları kurtarmak için adadan adaya zıpla, engelleri aş ve saklı köşeleri ara.
 
 SEKİZ DÜNYA, BİR KÖY
-Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu, Fener Vadisi, Kristal Mağara ve Palmiye Adası: her birinin kendi engelleri ve düşmanları var. Pofuduk Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
+Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu, Fener Vadisi, Kristal Mağara ve Palmiye Adası: her birinin kendi engelleri ve düşmanları var. Pawhop Köyü'nde dolaş, kapılardan geç ve istediğin dünyaya git.
 
 KOLAY ÖĞRENİLİR
 Parmağınla yürü, zıpla, yuvarlan, havada dal. Düşmanların üstünden sek. Duvardan duvara sıçra, gizli yolları bul.

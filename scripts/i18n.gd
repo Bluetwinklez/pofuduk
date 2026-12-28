@@ -407,8 +407,8 @@ const EN := {
 	"Kristal turu": "Crystal circuit",
 	"Mağara çemberi": "Cave loop",
 	"Mağaradan getirdiğimiz kristaller geceleri meydanı renklendiriyor.": "The crystals we brought from the cave colour the square at night.",
-	"Pofuduk": "Pofuduk",
-	"Pofuduk Köyü": "Pofuduk Village",
+	"Pawhop": "Pawhop",
+	"Pawhop Köyü": "Pawhop Village",
 	# Hats
 	"Şapkasız": "No hat",
 	"Kasket": "Cap",

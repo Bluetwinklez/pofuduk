@@ -1,4 +1,4 @@
-# Pofuduk'u App Store'a gönderme
+# Pawhop'u App Store'a gönderme
 
 İki yol var. **A yolu** Mac gerektirmez (GitHub'ın macOS makinesi). **B yolu** kendi Mac'inizde Xcode ile.
 
@@ -6,7 +6,7 @@
 
 - **Apple Developer Program üyeliği (ücretli, yıllık).** Şunlar için gerekir: Team ID, App Store sertifikası, App Store Connect, TestFlight, mağazada yayın. Üyelik olmadan yalnız A yolundaki `check` çalışır. Kendi Mac'inizde ücretsiz Apple hesabıyla kendi telefonunuza kısa süreli kurulum da mümkündür.
 - **Paket kimliği (bundle id):** developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > + > App IDs > App. "Explicit" seçin, örneğin `com.sizinadiniz.pofuduk`. Ek yetenek (capability) işaretlemeyin. Yayından sonra değişmez.
-- **Uygulama kaydı:** App Store Connect > Apps > + > New App: iOS, ad "Pofuduk", birincil dil Türkçe, yukarıdaki paket kimliği, SKU serbest (örneğin `pofuduk-1`). Ad başkasındaysa yeni bir ad gerekir.
+- **Uygulama kaydı:** App Store Connect > Apps > + > New App: iOS, ad "Pawhop", birincil dil Türkçe, yukarıdaki paket kimliği, SKU serbest (örneğin `pofuduk-1`). Ad başkasındaysa yeni bir ad gerekir.
 - Sözleşmeler: App Store Connect > Business bölümünde bekleyen sözleşme varsa onaylayın. AB'de yayın için satıcı (trader) durumu da orada sorulur.
 
 ### İki yer tutucu

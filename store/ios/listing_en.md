@@ -2,7 +2,7 @@
 
 The Turkish texts and the shared fields (category, price, addresses, copyright) are in [listing.md](listing.md).
 
-**Name (max 30):** Pofuduk
+**Name (max 30):** Pawhop: Animal Adventure
 
 **Subtitle (max 30):** Cute 3D platform adventure
 
@@ -12,7 +12,7 @@ The Turkish texts and the shared fields (category, price, addresses, copyright) 
 
 **Description:**
 
-Pofuduk is a small, round and very brave chick. The friends have been locked in cages. Hop from island to island, get past the obstacles and search the hidden corners to set them free.
+Meet a small, round and very brave chick. The friends have been locked in cages. Hop from island to island, get past the obstacles and search the hidden corners to set them free.
 
 EIGHT WORLDS, ONE VILLAGE
 Meadow Islands, Snowy Hills, Mushroom Forest, Desert Ruins, the Cloud Castle, the Lantern Valley, the Crystal Cave and Palm Volcano Island, each with its own obstacles and enemies. Walk around the village and step through a gate to choose where to go.

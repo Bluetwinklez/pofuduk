@@ -910,7 +910,7 @@ func _count_frames() -> void:
 	var elapsed := Game.boot_elapsed()
 	if elapsed.x >= 0:
 		var play := "%d ms" % elapsed.y if elapsed.y >= 0 else "—"
-		fps_label.text += "\nPofuduk %d ms · %s %s" % [elapsed.x, tr("Oyna"), play]
+		fps_label.text += "\nPawhop %d ms · %s %s" % [elapsed.x, tr("Oyna"), play]
 
 
 ## The card of a level in the village: name, stars, treasures, best time.
@@ -953,7 +953,7 @@ func _build_title() -> void:
 	title_screen = _full(Control.new(), root)
 	title_top = _title_group(title_screen)
 	Art.picture(title_top, Art.EMBLEM).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_title_name = _label(title_top, "Pofuduk", 64, Color("ffda59"), true)
+	_title_name = _label(title_top, "Pawhop", 64, Color("ffda59"), true)
 	_title_name.add_theme_color_override("font_outline_color", Color("693518"))
 	_title_name.add_theme_constant_override("outline_size", 12)
 	_title_name.add_theme_color_override("font_shadow_color", Color("86431c"))

@@ -1,4 +1,4 @@
-# Pofuduk: how the parts fit together
+# Pawhop: how the parts fit together
 
 Original 3D platformer for phones (Godot 4.7.2, GL Compatibility, web export, landscape).
 The player explores floating islands, frees caged friends, collects coins, beats enemies and
