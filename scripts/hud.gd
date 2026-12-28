@@ -1150,7 +1150,7 @@ func _lay_counters(right: float, top: float, upright: bool) -> void:
 	var coins := wallet.get_combined_minimum_size()
 	wallet.size = coins
 	var gap := 10.0
-	var x := right - totals.size.x - coins.x - gap
+	var x := minf(right, root.size.x - SIDE) - totals.size.x - coins.x - gap
 	if upright:
 		x = (root.size.x - totals.size.x - coins.x - gap) * 0.5
 	wallet.position = Vector2(x, top)
@@ -1389,7 +1389,7 @@ func _build_dialog(margin := 26.0) -> Array:
 
 
 func _build_pause() -> void:
-	var parts := _build_dialog()
+	var parts := _build_dialog(16.0)
 	pause_screen = parts[0]
 	pause_panel = parts[1]
 	var column: VBoxContainer = parts[2]

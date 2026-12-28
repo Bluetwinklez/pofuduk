@@ -447,14 +447,14 @@ func _check_late_join() -> void:
 	var leaving: Net = _peers[2]
 	var slot := leaving.room.you
 	if _check(await _wait(func() -> bool: return world.guests.has(slot)), "guest present for forest fight"):
-		var guest: Node3D = world.guests[slot]
+		var guest_ref := weakref(world.guests[slot]) as WeakRef
 		var boss := world.level.get_node("Boss") as ForestBoss
 		boss.set_physics_process(false)
 		boss._enter(ForestBoss.State.INTRO)
 		boss._enter(ForestBoss.State.DIZZY)
 		boss.hit(Game.player, &"dive")
 		leaving.leave_room()
-		_check(await _wait(func() -> bool: return not is_instance_valid(guest) and not world.guests.has(slot)),
+		_check(await _wait(func() -> bool: return guest_ref.get_ref() == null and not world.guests.has(slot)),
 			"departing guest is freed during the fight")
 		_check(boss.hits == 1 and boss.is_fighting() and world.level.get_node("Exit").closed,
 			"departure preserves the local fight and exit")

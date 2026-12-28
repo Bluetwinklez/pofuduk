@@ -30,7 +30,7 @@ const SPOTS: Array[Vector3] = [
 ]
 const HOMES: Array[String] = ["rabbit", "cat", "penguin", "frog", "chick", "fox", "raccoon", "crocodile"]
 ## The chosen animal is this much bigger than the others.
-const FRONT_SIZE := 1.14
+const FRONT_SIZE := 1.20
 ## Room an animal takes, for the framing and for the tests: half its width and its height.
 const HALF := 0.47
 const TALL := 1.36

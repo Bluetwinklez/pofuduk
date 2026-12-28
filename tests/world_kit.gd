@@ -75,7 +75,13 @@ func _island(rim: PackedVector2Array, style: Dictionary, key: String) -> void:
 		open_kerbs.size() < kerbs.size() and _clear_of_opening(open_kerbs, opening))
 
 	var route := PackedVector3Array([Vector3(0.0, FLAT_Y, 0.0), Vector3(ROUTE_LENGTH, FLAT_Y, 0.0)])
-	var path := Kit.path_stones(route, style).get_faces()
+	var paving := style
+	if key == "palm":
+		# The beach uses sand. Exercise the optional stone geometry separately.
+		_check("palm keeps its sandy path", style.stone_density == 0.0 and Kit.path_stones(route, style).get_faces().is_empty())
+		paving = style.duplicate()
+		paving.stone_density = 1.0
+	var path := Kit.path_stones(route, paving).get_faces()
 	var max_stones := floori(ROUTE_LENGTH / Kit.PATH_SPACING)
 	print("  %s: %d cliff triangles / %.2f m, %d kerbs, %d stones / %.2f m route" %
 		[key, faces.size() / 3.0, rim_length, kerbs.size() / (3.0 * STONE_TRIANGLES),
@@ -83,7 +89,7 @@ func _island(rim: PackedVector2Array, style: Dictionary, key: String) -> void:
 	_check(key + " path stone cap and flush surface",
 		not path.is_empty() and path.size() <= max_stones * STONE_TRIANGLES * 3 and _at_or_below(path, FLAT_Y))
 	var slope := PackedVector3Array([Vector3.ZERO, Vector3(ROUTE_LENGTH, ROUTE_LENGTH * 4.0, 0.0)])
-	var sloping_path := Kit.path_stones(slope, style).get_faces()
+	var sloping_path := Kit.path_stones(slope, paving).get_faces()
 	var clear := not sloping_path.is_empty()
 	for p in sloping_path:
 		clear = clear and p.y <= p.x * 4.0 + EPSILON

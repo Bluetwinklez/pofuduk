@@ -9,7 +9,7 @@ const VILLAGE_NEW := {
 
 const V2 := {
 	"meadow": true, "snow": true, "forest": false, "desert": false,
-	"sky": true, "lantern": true, "hub": VILLAGE_NEW["land"],
+	"sky": true, "lantern": true, "cave": true, "palm": true, "hub": VILLAGE_NEW["land"],
 }
 
 const NEW_LOOK := {

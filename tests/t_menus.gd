@@ -52,6 +52,8 @@ func overlaps(controls: Array) -> Array:
 		for j in range(i + 1, controls.size()):
 			if a.grow(-1.0).intersects(controls[j].get_global_rect()):
 				problems.append("%d overlaps %d" % [i, j])
+	if not problems.is_empty():
+		print(problems)
 	return problems
 
 

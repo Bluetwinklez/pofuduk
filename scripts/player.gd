@@ -1227,7 +1227,7 @@ func _find_limbs() -> void:
 		elif part == "Tail" and worn == "backpack":
 			limb.room = 0.5
 			limb.keep_below(0.04)
-		elif part == "Tail" and Game.character_id() == "cat":
+		elif part == "Tail" and Game.character_id() in ["cat", "raccoon"]:
 			# The tip of the curled tail stands right behind the head, which nods and turns.
 			limb.lean = 0.12
 			limb.keep_below(0.02)

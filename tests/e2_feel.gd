@@ -287,6 +287,8 @@ func _test_intro() -> void:
 		RigScript._intro_shown = ""
 		main = await _main()
 		var rig: Node3D = main.get_node("CameraRig")
+		# The snow start has its own view of the summit, including after a skip.
+		var start_pitch := -3.0
 		var pitch: float = rad_to_deg(rig.global_rotation.x)
 		_check(rig.is_intro_running() and pitch > 3.0, "%s: starts looking up %.0f degrees" % [way, pitch])
 		match way:
@@ -308,7 +310,7 @@ func _test_intro() -> void:
 			ticks += 1
 		await _ticks(2)
 		var right: bool = ticks >= 130 and ticks <= 160 if way == "whole" else ticks <= 30
-		_check(right and absf(rad_to_deg(rig.global_rotation.x) + 20.0) < 2.0, "%s: normal view after %.1f s, %.1f degrees" % [way, ticks / 60.0, rad_to_deg(rig.global_rotation.x)])
+		_check(right and absf(rad_to_deg(rig.global_rotation.x) - start_pitch) < 2.0, "%s: normal view after %.1f s, %.1f degrees" % [way, ticks / 60.0, rad_to_deg(rig.global_rotation.x)])
 		await _release()
 		await _drop(main)
 	main = await _main()

@@ -74,8 +74,11 @@ func _check(ok: bool, what: String) -> void:
 ## The test save, its copies and the recordings beside it.
 func _read_all() -> Dictionary:
 	var out := {}
+	# Other test sessions may keep numbered saves in the same directory.
+	var save := Game.SAVE_PATH.get_file()
+	var recordings := save.get_basename() + "_ghost_"
 	for file in DirAccess.get_files_at("user://"):
-		if file.begins_with("pofuduk_save_test"):
+		if file == save or file.begins_with(save + ".") or file.begins_with(recordings):
 			out["user://" + file] = FileAccess.get_file_as_bytes("user://" + file)
 	return out
 

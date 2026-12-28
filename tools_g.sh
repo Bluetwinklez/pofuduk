@@ -3,7 +3,7 @@
 # Usage: bash tools_g.sh <godot arguments...>      e.g.  bash tools_g.sh --headless --fixed-fps 60 --quit-after 20000 res://tests/m_boot.tscn
 # Waits up to 15 minutes for another run to finish. A run is cut off after 5 minutes.
 G=/c/Tools/Godot/Godot_v4.7.2-stable_win64_console.exe
-P=/c/Users/Administrator/Desktop/pofuduk
+P="$(cd "$(dirname "$0")" && pwd)"
 LOCK="$P/build/godot.lock"
 mkdir -p "$P/build"
 for i in $(seq 1 450); do
@@ -15,4 +15,6 @@ for i in $(seq 1 450); do
 done
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 timeout 300 "$G" --path "$P" "$@" 2>&1
-echo "tools_g: exit ${PIPESTATUS[0]}"
+status=${PIPESTATUS[0]}
+echo "tools_g: exit $status"
+exit "$status"

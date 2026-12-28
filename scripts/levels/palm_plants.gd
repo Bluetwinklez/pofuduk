@@ -490,7 +490,7 @@ static func decorate_beach(parts: LevelParts) -> void:
 	hibiscus_cluster(parts, Vector3(4.5, 0.0, -4.2), 0.9, 1.9)
 
 	# Rocks, leaves and flowers that frame the first view, beside the sand and not on the way.
-	for spot: Array in [[-6.4, 9.6, 0.78, 0.7], [5.9, 8.4, 0.72, 2.0], [-7.0, 1.2, 0.62, 1.2], [6.4, -0.6, 0.6, 3.0]]:
+	for spot: Array in [[-6.4, 9.6, 0.78, 0.7], [6.7, 6.4, 0.72, 2.0], [-7.0, 1.2, 0.62, 1.2], [6.4, -0.6, 0.6, 3.0]]:
 		var foot := Vector3(spot[0] as float, 0.0, spot[1] as float)
 		var size: float = spot[2]
 		var yaw: float = spot[3]
