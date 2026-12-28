@@ -522,9 +522,9 @@ static func cavern_shell(pieces: Array[Array], glowing: Array[Array]) -> void:
 
 	# Very large crystal clusters far away on chasm floor & outcrops
 	var far_crystals: Array[Array] = [
-		[Vector3(-12.0, -4.3, -28.0), 11.5, CYAN],
-		[Vector3(21.0, -1.5, -40.5), 5.6, VIOLET],
-		[Vector3(23.5, -1.5, -41.6), 4.2, CYAN],
+		[Vector3(-25.0, -9.0, -30.0), 11.5, CYAN],
+		[Vector3(21.0, -3.0, -33.5), 5.6, VIOLET],
+		[Vector3(24.5, -3.0, -34.0), 4.2, CYAN],
 		[Vector3(36.0, -14.0, -108.0), 13.0, VIOLET],
 		[Vector3(62.0, -12.0, -105.0), 10.5, AMBER],
 		[Vector3(-14.0, -10.0, -112.0), 9.5, VIOLET],
