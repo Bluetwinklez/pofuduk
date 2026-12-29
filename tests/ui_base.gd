@@ -112,9 +112,11 @@ func _frames(count := 2) -> void:
 func _rest(seconds: float) -> void:
 	await _frames(5)  # what was just built may take a long frame
 	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < until:
+	var played := 0.0  # a busy computer draws fewer frames: the game needs its time as well
+	while Time.get_ticks_msec() < until or played < seconds:
 		OS.delay_msec(4)
 		await get_tree().process_frame
+		played += get_process_delta_time()
 	await _frames(2)
 
 
