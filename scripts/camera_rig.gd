@@ -590,7 +590,9 @@ func _update_view(delta: float) -> void:
 		# since a sweep from a pivot already inside a shape cannot detect that shape.
 		var from := start if passed == 0.0 else pivot + back * passed
 		var fit := from.lerp(place, _free_fraction(from, place, Parts.CAMERA_OBSTACLE_LAYER))
-		_scenery_pull = fit - place if cut else _scenery_pull.move_toward(fit - place, SCENERY_STEP)
+		var eased := _scenery_pull.move_toward(fit - place, SCENERY_STEP)
+		# Eased only while the lens stays clear of the drawn surface on the way.
+		_scenery_pull = fit - place if cut or _touches(place + eased, _probe, Parts.CAMERA_OBSTACLE_LAYER) != 0 else eased
 		place += _scenery_pull
 	place = _out_of_solids(pivot, place)
 	if not cut and delta > 0.0:
@@ -873,11 +875,11 @@ func _room(pivot: Vector3, back: Vector3, distance: float, posts: Array[Vector2]
 
 
 ## What the camera touches at this place: 0 nothing, 1 only things it passes, 2 something else.
-func _touches(place: Vector3, shape: Shape3D = _feeler) -> int:
+func _touches(place: Vector3, shape: Shape3D = _feeler, mask := Game.WORLD) -> int:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(Basis.IDENTITY, place)
-	query.collision_mask = Game.WORLD
+	query.collision_mask = mask
 	if target is CollisionObject3D:
 		query.exclude = [(target as CollisionObject3D).get_rid()]
 	var hits := get_world_3d().direct_space_state.intersect_shape(query, 8)
@@ -994,13 +996,16 @@ func _no_jump(feet: Vector3, offset: Vector3, most: float) -> Vector3:
 		return offset
 	var way := (offset - _offset) / far
 	var side := way.cross(Vector3.UP).normalized()
+	# Straight in along its own line of sight the camera only passes what hid the animal anyway; not
+	# in a jump, when the line itself rises through an arch.
+	var inward := _air_time <= 0.0 and offset.length() < _offset.length() and offset.normalized().dot(_offset.normalized()) > 0.98
 	# Not into a solid, and not into or through a drawn arch: there the way is swept, not only the place.
 	for length: float in [most, minf(most * 2.0, far - 0.01), minf(STEP_MOST, far - 0.01)]:
 		for bend: Vector3 in [Vector3.ZERO, Vector3.UP * 0.6, side * 0.8, side * -0.8, Vector3.UP * 1.5, side * 2.0, side * -2.0, Vector3.UP * 4.0]:
 			var part := _offset + (way + bend).normalized() * length
 			if part.distance_to(offset) > far - length * 0.1:
 				continue  # no nearer: it would go to and fro
-			if _touches(feet + part, _probe) == 0 and _free_fraction(global_position, feet + part, Parts.CAMERA_OBSTACLE_LAYER) >= 1.0:
+			if _touches(feet + part, _probe) == 0 and (inward or _free_fraction(global_position, feet + part, Parts.CAMERA_OBSTACLE_LAYER) >= 1.0):
 				return part
 	return offset  # no way round: better a jump than the inside of a wall
 
