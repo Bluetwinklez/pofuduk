@@ -115,4 +115,4 @@ func _draw() -> void:
 	for row: Rect2 in rows.values():
 		ToyBox.paint(item, row.grow_individual(0, -3, 0, -3), GROOVE, CLEAR, CLEAR, 0.0, 26.0, 0.0)
 	if _plate.has_area():
-		ToyBox.paint(item, _plate.grow_individual(-4, -7, -4, -7), ACCENT, ACCENT.darkened(0.42), CLEAR, 0.3, 22.0, 6.0)
+		ToyBox.paint(item, _plate.grow_individual(-2, -7, -2, -7), ACCENT, ACCENT.darkened(0.42), CLEAR, 0.3, 22.0, 6.0)

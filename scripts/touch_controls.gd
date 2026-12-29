@@ -55,6 +55,10 @@ const ALONE_SIDE := 0.56
 const WORD_WIDTH := 0.94
 const WORD_HEIGHT := 0.34
 const WORD_TOP := 0.34
+## Hit and Roll are painted this much wider than the place a finger hits, so that the longest word
+## keeps clear of the round edge. The hit areas and positions do not change.
+const SIDE_PAINT := 1.16
+const SIDE_WORD_RISE := 0.14  ## their word sits higher, where the disc is wider
 ## Height of the darker underside of a token, in shares of its diameter.
 const DEPTH := 0.055
 ## Setting "button_opacity" -> strength of the button face, its light and its glyph, and of the resting stick.
@@ -103,6 +107,8 @@ class RoundButton extends Disc:
 	## Diameter and text size at the normal button size.
 	var base := 100.0
 	var base_font := 28
+	## How much wider than its hit area the token is painted.
+	var paint := 1.0
 	var label: Label
 	var _min_font := 0
 	var _spring: Tween
@@ -114,6 +120,7 @@ class RoundButton extends Disc:
 		var middle := size * 0.5
 		var deep := size.x * (DEPTH * 0.35 if down else DEPTH)
 		var r := size.x * 0.5 - deep * 0.5
+		draw_set_transform(middle * (1.0 - paint), 0.0, Vector2.ONE * paint)
 		var top := middle - Vector2(0, deep * 0.5)
 		var mesh := FlatMesh.new()
 		if _wave < 1.0:
@@ -131,7 +138,7 @@ class RoundButton extends Disc:
 				Color(1, 1, 1, 0.3 * float(face[1])))
 		mesh.draw(self)
 		var opacity: float = 1.0 if down else float(face[2])
-		var side := size.x * (GLYPH_SIDE if label.visible else ALONE_SIDE)
+		var side := size.x * (GLYPH_SIDE if label.visible else ALONE_SIDE) / paint
 		if label.visible:
 			top.y += size.y * (GLYPH_Y - 0.5)
 		match name:
@@ -147,15 +154,15 @@ class RoundButton extends Disc:
 		var font := label.get_theme_font("font")
 		var word := label.tr(label.text)
 		var fitted := maxi(roundi(base_font * size.x / base), _min_font)
-		while fitted > _min_font and (font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x > size.x * WORD_WIDTH \
+		while fitted > _min_font and (font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x > size.x * paint * WORD_WIDTH \
 				or font.get_height(fitted) > size.y * WORD_HEIGHT):
 			fitted -= 1
-		label.visible = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x <= size.x * WORD_WIDTH
+		label.visible = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x <= size.x * paint * WORD_WIDTH
 		label.add_theme_font_size_override("font_size", fitted)
 		label.offset_left = 0.0
 		label.offset_right = 0.0
 		label.offset_top = size.y * WORD_TOP
-		label.offset_bottom = 0.0
+		label.offset_bottom = -size.y * SIDE_WORD_RISE if paint > 1.0 else 0.0
 		queue_redraw()
 
 	func _notification(what: int) -> void:
@@ -243,6 +250,7 @@ func _add_button(action: StringName, text: String, diameter: float, color: Color
 	label.add_theme_color_override("font_color", Tokens.INK if action == &"jump" else Color.WHITE)
 	label.add_theme_constant_override("outline_size", 0)
 	button.base_font = font_size
+	button.paint = 1.0 if action == &"jump" else SIDE_PAINT
 	button.add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button.label = label

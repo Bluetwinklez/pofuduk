@@ -3,6 +3,7 @@ extends RefCounted
 
 const Brave := preload("res://scripts/brave.gd")
 const Art := preload("res://scripts/ui/menu_art.gd")
+const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 
 var title_button: Button
 var gate_button: Button
@@ -16,7 +17,7 @@ func _init(hud: CanvasLayer) -> void:
 func add_title(row: Control) -> void:
 	title_button = _hud._button(row, "Cesur mod", Vector2(192, 124), func() -> void:
 		_start(Game.LEVELS[_hud._level_shown].id, title_button))
-	Art.milk(title_button, "brave")
+	Art.card(title_button, &"card_flame")
 
 
 func add_gate(column: Control) -> void:
@@ -40,7 +41,7 @@ func _refresh(button: Button, id: String) -> void:
 	button.text = "Cesur tamam" if done else "Cesur mod"
 	# A star marks what is done already, so it shows without reading.
 	if button == title_button:
-		button.icon = Art.icon("star" if done else "brave")
+		button.icon = Atlas.piece(&"card_star" if done else &"card_flame")
 	elif done:
 		_hud._set_icon(button, &"star", 26)
 	else:

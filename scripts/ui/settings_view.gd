@@ -11,13 +11,13 @@ const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const StepBar := preload("res://scripts/ui/step_bar.gd")
 const SwitchRow := preload("res://scripts/ui/switch_row.gd")
 
-const ROW := Vector2(556, 88)
+const ROW := Vector2(564, 88)
 const TAB := Vector2(184, 76)
 const ICON := 34  ## on a tab
 const GAP := 12.0
 const DOWN := 8.0
 const CONTROL := 300.0  ## width of a choice or a stepper
-const NAME_X := 54.0
+const NAME_X := 60.0  ## clear of the round token of the icon
 const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 6.0  ## every name fits it in one size
 const STEP_BUTTON := 94.0
 const SWITCH_NAME_WIDTH := 292.0
@@ -193,8 +193,8 @@ func _row(grid: GridContainer, key: String) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.draw.connect(func() -> void:
 			Atlas.box(row.get_canvas_item(), Rect2(Vector2.ZERO, row.size), 24.0, PLATE)
-			Atlas.box(row.get_canvas_item(), Rect2(8.0, row.size.y * 0.5 - 24.0, 48.0, 48.0), 24.0, ToyBox.BLUE)
-			Atlas.icon(row, Rows.ICONS[key], Vector2(32.0, row.size.y * 0.5), 34.0))
+			Atlas.box(row.get_canvas_item(), Rect2(6.0, row.size.y * 0.5 - 22.0, 44.0, 44.0), 22.0, ToyBox.BLUE)
+			Atlas.icon(row, Rows.ICONS[key], Vector2(28.0, row.size.y * 0.5), 31.0))
 		grid.add_child(row)
 		_name(row, Rows.name_of(key), NAME_WIDTH)
 		var control := _stepper(row, key) if not Rows.step_info(key).is_empty() else _choice(row, key)

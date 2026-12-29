@@ -19,6 +19,11 @@ const INK := Icons.INK
 
 
 static func draw(on: CanvasItem, icon: StringName, at: Vector2, side: float) -> void:
+	# The drawing of a title card stands on a round ink-blue token.
+	if icon.begins_with("card_"):
+		Icons._badge(on, at, side, Tokens.INK_BLUE, 1.0)
+		draw(on, StringName(icon.substr(5)), at + Vector2(0, -0.015 * side), side * 0.68)
+		return
 	match icon:
 		&"heart": Icons.heart(on, at, side)
 		&"heart_off": Icons.heart(on, at, side, false)
@@ -42,6 +47,22 @@ static func draw(on: CanvasItem, icon: StringName, at: Vector2, side: float) -> 
 
 static func _build(a: Icons.Art, icon: String) -> void:
 	match icon:
+		"flame":
+			a.fill(Icons.poly([0.03, -0.47, 0.18, -0.23, 0.29, -0.3, 0.4, 0.04, 0.36, 0.27, 0.19, 0.42, 0.0, 0.46,
+					-0.21, 0.41, -0.37, 0.25, -0.39, 0.01, -0.27, -0.2, -0.17, -0.11, -0.13, -0.3], 0.09), RED)
+			a.mark(Icons.poly([0.03, -0.08, 0.2, 0.17, 0.19, 0.3, 0.09, 0.4, -0.07, 0.4, -0.19, 0.29, -0.18, 0.16], 0.09), GOLD)
+			a.shine(Vector2(-0.27, 0.14), Vector2(-0.24, 0.0), 0.06)
+		"book":
+			a.fill(Icons.box(-0.35, -0.45, 0.72, 0.9, 0.1), RED)
+			a.mark(Icons.box(-0.23, -0.45, 0.06, 0.9, 0.01), Color("c44a37"))
+			a.mark(Icons._star(0.21, 0.1, 5, Vector2(0.09, -0.03)), GOLD)
+			a.shine(Vector2(-0.29, -0.34), Vector2(-0.29, -0.14), 0.05)
+		"friends":
+			a.fill(Icons.poly([0.04, 0.33, 0.08, 0.08, 0.2, -0.01, 0.36, 0.05, 0.47, 0.33], 0.1), GOLD)
+			a.fill(Icons.disc(0.24, -0.19, 0.15), GOLD)
+			a.fill(Icons.poly([-0.47, 0.42, -0.39, 0.12, -0.24, 0.01, -0.1, 0.01, 0.05, 0.12, 0.13, 0.42], 0.11), LIGHT)
+			a.fill(Icons.disc(-0.17, -0.21, 0.19), LIGHT)
+			a.shine(Vector2(-0.29, -0.23), Vector2(-0.22, -0.32), 0.055)
 		"help":
 			var hook := FlatMesh.arc(Vector2(0.0, -0.19), 0.21, PI, PI * 2.4, 18)
 			hook.append_array(PackedVector2Array([Vector2(0.0, 0.05), Vector2(0.0, 0.14)]))
