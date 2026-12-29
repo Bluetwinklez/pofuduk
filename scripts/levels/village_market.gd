@@ -114,9 +114,11 @@ static func planters(parts: Hub, level: Node3D, angles: Array[float]) -> void:
 		var frame := Basis(Vector3.UP, yaw)
 		for side: float in [-1.0, 1.0]:
 			var foot := frame * Vector3(side * 0.72, 0, -10.65)
-			parts._look(mesh, &"", Parts.at(foot, Vector3.ONE * 0.83, Vector3(0, yaw + side * 0.44, 0)))
+			var pose := Parts.at(foot, Vector3.ONE * 0.83, Vector3(0, yaw + side * 0.44, 0))
+			parts._look(mesh, &"", pose)
 			parts._cast(Parts.cylinder(0.48, 0.54, 0.55, 8), Parts.at(foot + Vector3.UP * 0.275))
-			Parts.camera_box(level, foot + Vector3.UP * 0.47, Vector3(1.24, 0.94, 1.24), yaw)
+			# The bowl has no solid: the animal walks into it.
+			Parts.camera_mesh(level, mesh, pose)
 
 
 ## Two terraces outside the island. The centre stays open behind the mill.
@@ -208,7 +210,6 @@ static func trellis(parts: Hub, frame: Transform3D) -> void:
 			var offset := Vector2.RIGHT.rotated(TAU * j / 5.0) * 0.115
 			parts._look(Hub.flat_disc(center + offset, 0.11, petal, 0.24, 6), &"", frame)
 		parts._look(Hub.flat_disc(center, 0.081, Color("efb157"), 0.25, 7), &"", frame)
-	Parts.camera_box(parts._root, frame * Vector3(0, 0.31, 0), Vector3(3.46, 0.62, 0.72) * frame.basis.get_scale(), frame.basis.get_euler().y)
 	parts._cast(Parts.box(Vector3(3.4, 3.4, 0.16)), frame.translated_local(Vector3.UP * 1.7))
 
 
@@ -239,4 +240,5 @@ static func tree_on_post(parts: Hub, level: Node3D, foot: Vector3, height: float
 	var pose := Parts.at(foot, Vector3(width, height / 5.0, width), Vector3(0, yaw, 0))
 	parts._look(tree, &"", pose)
 	parts._cast(Parts.cylinder(0.18, 0.22, height * 0.6, 6), Parts.at(foot + Vector3.UP * height * 0.3))
-	Parts.camera_box(level, foot + Vector3.UP * height * 0.65, Vector3(width * 4.3, height * 0.7, width * 3.2), yaw)
+	# The drawn crown only: a box around it reached to where the animal stands.
+	Parts.camera_mesh(level, tree, pose, foot.y + height * 0.3)
