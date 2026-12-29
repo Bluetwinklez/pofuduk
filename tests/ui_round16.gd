@@ -5,6 +5,10 @@ const ToyBox := preload("res://scripts/ui/toy_box.gd")
 class ProbeHud extends "res://scripts/hud.gd":
 	var picked := ""
 	var starts := false
+	var village := false
+
+	func _go_to_village() -> void:
+		village = true
 
 	func _change_level(id: String, start: bool) -> void:
 		picked = id
@@ -69,8 +73,11 @@ func _map_inputs(probe: ProbeHud) -> void:
 	_check(map.screen.visible and not probe.title_screen.visible, "map opens by touch")
 	_check(map.cards.size() == Game.LEVELS.size(), "each level has a card")
 	for i in Game.LEVELS.size():
-		_check(map._arts[i].level_id == Game.LEVELS[i].id and map._arts[i].Art.ISLANDS == probe._island.Art.ISLANDS,
-				"map and title share the island portraits")
+		_check(map.cards[i].get_meta(&"level_id") == Game.LEVELS[i].id, "the places stand in play order")
+	await _tap(map.cards[1])
+	_check(map.card.visible and map.shown == 1 and probe.picked == "", "a tap opens the card of the place without starting it")
+	await _tap(map.close_button)
+	_check(not map.card.visible and map.screen.visible, "the card closes and the map stays")
 	var first: Button = map.first_button()
 	_check(first.has_focus(), "the selected level receives focus")
 	await _key(KEY_RIGHT)
@@ -83,9 +90,18 @@ func _map_inputs(probe: ProbeHud) -> void:
 	if index >= 0:
 		var entry: Dictionary = Game.LEVELS[index]
 		await _pad(JOY_BUTTON_A)
+		await _frames(2)
+		_check(map.card.visible and map.shown == index and map.play_button.has_focus(), "gamepad opens the card of the place on Play")
+		await _pad(JOY_BUTTON_A)
 		_check(probe.picked == entry.id and probe.starts, "gamepad starts the chosen level")
 	await _key(KEY_ESCAPE)
 	_check(not map.screen.visible and probe.title_map_button.has_focus(), "back returns focus to title")
+	await _tap(probe.title_map_button)
+	await _tap(map.village_button)
+	await _tap(map.play_button)
+	_check(probe.village, "Play on the village card leads to the village")
+	await _tap(map.close_button)
+	await _key(KEY_ESCAPE)
 
 
 func _pad(code: JoyButton) -> void:
@@ -109,6 +125,14 @@ func _sizes() -> void:
 			await _frames(4)
 			_check(_hud.atr("Dünya haritası") == ("Dünya haritası" if lang == "tr" else "World map"), "map translation " + lang)
 			_check_layout(_hud.world_map.panel, "map " + lang)
+			# The longest names, and the card of the village.
+			for place: int in [Game.LEVELS.size() - 1, Game.LEVELS.size()]:
+				_hud.world_map.show_card(place)
+				await _rest(0.3)
+				_check_layout(_hud.world_map.panel, "map card %d %s" % [place, lang])
+				_check(_hud.world_map.panel.get_global_rect().grow(0.5).encloses(_hud.world_map.card.get_global_rect()),
+						"card %d inside the map %s" % [place, lang])
+				_hud.world_map.hide_card()
 			_hud.close_overlay()
 			Game._set_state(Game.State.WON)
 			_hud.show_result(_stats())
