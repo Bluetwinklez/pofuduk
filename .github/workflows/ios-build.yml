@@ -279,6 +279,9 @@ jobs:
             sleep 20
             xcrun simctl io "$phone" screenshot build/logs/simulator_50.png
           done
+          # What the title draws in its first frames has arrived by now.
+          sleep 60
+          xcrun simctl io "$phone" screenshot build/logs/simulator_title.png
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
           kill "$listener" || true
           cat build/logs/game.log build/logs/game_errors.log build/logs/game_oslog.txt > build/logs/game_all.txt
@@ -298,7 +301,7 @@ jobs:
           if grep -aE "$pattern" build/logs/game_all.txt | grep -aEv -f "$allowed"; then
             failed=1
           fi
-          python3 ios/check_shot.py build/logs/simulator_50.png || failed=1
+          python3 ios/check_shot.py build/logs/simulator_title.png || failed=1
           if [ "$failed" -ne 0 ]; then exit 1; fi
           if [ "$ADS" = test ]; then
             # Nobody can tap the ad away here: closing it is covered by tests/ads_flow.gd.

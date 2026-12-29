@@ -1,0 +1,1 @@
+display_server\.cpp:[0-9]+:mouse_get_position\(\): Mouse is not supported by this display server
