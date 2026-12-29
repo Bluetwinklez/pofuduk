@@ -22,13 +22,15 @@ def main():
     section = re.search(r"(?m)^\[pofuduk\][ \t]*\r?$", source)
     if section:
         body = source[section.end():].split("\n[", 1)[0]
-        if re.search(r"(?m)^\s*tour(_title_s)?\s*=", body):
+        if re.search(r"(?m)^\s*tour(_title_s|_view_s)?\s*=", body):
             sys.exit("Unexpected existing tour setting")
     if not enabled:
         return
 
     newline = "\r\n" if "\r\n" in source else "\n"
-    setting = "tour=true" + newline + "tour_title_s=%d" % args.title_seconds
+    setting = ("tour=true" + newline + "tour_title_s=%d" % args.title_seconds
+               # A screenshot of a slow simulator takes up to half a minute.
+               + newline + "tour_view_s=60")
     if section:
         pos = section.end() - int(section.group().endswith("\r"))
         source = source[:pos] + newline + setting + source[pos:]

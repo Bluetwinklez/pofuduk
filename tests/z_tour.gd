@@ -54,7 +54,8 @@ func _run() -> void:
 		return
 	await tree.scene_changed
 	_check(not tree.current_scene.has_node("Tour") and not Tour.wanted() and
-			Tour.said.is_empty(), "(b) Tour")
+			Tour.said.is_empty() and not tree.root.has_node("TourBeat") and
+			not is_equal_approx(tree.root.scaling_3d_scale, 0.3), "(b) Tour")
 	if _failed > 0:
 		_finish()
 		return
@@ -78,6 +79,7 @@ func _run() -> void:
 	ids.append("hub")
 	ProjectSettings.set_setting("pofuduk/tour", true)
 	ProjectSettings.set_setting("pofuduk/tour_title_s", TITLE_S)
+	ProjectSettings.set_setting("pofuduk/tour_beat_s", 1.0)
 	var started := Time.get_ticks_msec()
 	if tree.change_scene_to_file("res://main.tscn") != OK:
 		_check(false, "main.tscn")
@@ -112,6 +114,13 @@ func _run() -> void:
 				visited += 1
 		if seen > 0 and Tour.said.back().begins_with("tour: done "):
 			break
+	var beat: Node = tree.root.get_node_or_null("TourBeat")
+	_check(beat != null and beat.get("beats") > 3, "heartbeat")
+	_check(int(Game.save.quality) == 0 and not Game.save.shadows and
+			is_equal_approx(tree.root.scaling_3d_scale, 0.3), "low graphics")
+	for id: String in ids:
+		for step: String in ["set_level", "main start", "level built", "main ready", "playing"]:
+			_check(Tour.said.has("tour: stage %s %s" % [id, step]), "stage %s %s" % [id, step])
 	_check(Tour.said.count("tour: start") == 1, "tour: start")
 	_check(Tour.said.count("tour: go") == 1, "tour: go")
 	for id: String in ids:
