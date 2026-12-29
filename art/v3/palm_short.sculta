@@ -1,0 +1,25 @@
+# Stocky palm: 3.6 m high, 5 tapered ringed trunk segments, 6 broad drooping folded fronds, 2 coconuts.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): plant #2E9B57 (0.180, 0.608, 0.341), wood #8C5A3A (0.549, 0.353, 0.227).
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# 5-piece stocky ringed trunk leaning slightly toward +X (0..0.44 m), reaching z = 2.86 m
+_seg0 = loft([(0.00, _hex(0.00, 0.00, 0.48)), (0.64, _hex(0.04, 0.00, 0.37))])
+_seg1 = loft([(0.56, _hex(0.04, 0.00, 0.31)), (1.22, _hex(0.11, 0.00, 0.36))])
+_seg2 = loft([(1.14, _hex(0.11, 0.00, 0.28)), (1.80, _hex(0.20, 0.00, 0.33))])
+_seg3 = loft([(1.72, _hex(0.20, 0.00, 0.25)), (2.36, _hex(0.32, 0.00, 0.30))])
+_seg4 = loft([(2.28, _hex(0.32, 0.00, 0.22)), (2.86, _hex(0.44, 0.00, 0.27))])
+
+trunk_dark = _seg0 | add([_seg2, _seg4]) | mat("trunk_dark", color=(0.431, 0.271, 0.173))
+trunk_light = _seg1 | add(_seg3) | mat("trunk", color=(0.549, 0.353, 0.227))
+
+# 2 coconuts under the crown
+coconuts = icosphere(0.22, subdiv=0) | move(0.22, -0.20, 2.62) | add(icosphere(0.21, subdiv=0) | move(0.64, 0.16, 2.60)) | mat("coconut", color=(0.353, 0.216, 0.141))
+
+# 6 stocky broad drooping folded fronds arching up to z ~ 3.60 m
+def _f_ring(xc, w, drop) = [(xc - 0.10, 0.0), (xc + drop, -w), (xc + 0.08 + drop, 0.0), (xc + drop, w)]
+def _frond(yaw, len_s, lift_s) = loft([(0.0, _f_ring(0.0, 0.14, 0.04)), (0.68*len_s, _f_ring(-0.62*lift_s, 0.45, 0.13)), (1.42*len_s, _f_ring(-0.34*lift_s, 0.39, 0.11)), (2.05*len_s, _f_ring(0.56, 0.08, 0.02))]) | rot(0, 90, 0) | rot(0, 0, yaw) | move(0.44, 0.0, 2.86)
+
+fronds_main = _frond(18, 1.02, 1.00) | add([_frond(136, 0.98, 1.04), _frond(254, 1.04, 0.96)]) | mat("frond", color=(0.180, 0.608, 0.341))
+fronds_bright = _frond(76, 0.96, 1.06) | add([_frond(195, 1.00, 0.98), _frond(314, 0.95, 1.02)]) | mat("frond_light", color=(0.247, 0.678, 0.369))

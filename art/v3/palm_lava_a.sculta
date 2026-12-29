@@ -1,0 +1,22 @@
+# Large jagged lava rock: ~3.4 x 2.7 x 3.2 m, 4 wedge-like slabs leaning together (+X, -Y) with slanted cut tops
+# and one lighter violet-grey top face each. Width >= 100% of height (>= 60%). <= 130 triangles.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+
+def _wedge5(rx, ry) = [(-rx*0.95, -ry*0.35), (-rx*0.15, -ry*0.95), (rx*0.90, -ry*0.25), (rx*0.55, ry*0.90), (-rx*0.70, ry*0.80)]
+def _wedge4(rx, ry) = [(-rx*0.95, -ry*0.30), (rx*0.10, -ry*0.95), (rx*0.95, ry*0.20), (-rx*0.40, ry*0.90)]
+
+# Slab 1 (tallest main wedge slab, leaning right-front)
+s1_body = loft([(-1.10, _wedge5(0.96, 0.72)), (3.10, _wedge5(0.72, 0.54))]) | deform("shear", axis="x", dir="z", factor=0.22) | rot(14, 18, -8) | move(-0.22, 0.10, 0.0) | intersect(box(12, 12, 12, at=(0, 0, 6))) | mat("lava_rock", color=(0.188, 0.145, 0.169)) | flat()
+s1_top  = loft([(3.10, _wedge5(0.72, 0.54)), (3.24, _wedge5(0.68, 0.50))]) | deform("shear", axis="x", dir="z", factor=0.22) | rot(14, 18, -8) | move(-0.22, 0.10, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()
+
+# Slab 2 (medium wedge slab flanking left-back)
+s2_body = loft([(-0.90, _wedge5(0.84, 0.64)), (2.25, _wedge5(0.62, 0.46))]) | deform("shear", axis="x", dir="z", factor=0.20) | rot(12, 22, 10) | move(-0.88, 0.32, 0.0) | intersect(box(12, 12, 12, at=(0, 0, 6))) | mat("lava_dark", color=(0.137, 0.106, 0.125)) | flat()
+s2_top  = loft([(2.25, _wedge5(0.62, 0.46)), (2.39, _wedge5(0.58, 0.42))]) | deform("shear", axis="x", dir="z", factor=0.20) | rot(12, 22, 10) | move(-0.88, 0.32, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()
+
+# Slab 3 (front-right leaning wedge)
+s3_body = loft([(-0.80, _wedge4(0.76, 0.58)), (1.50, _wedge4(0.56, 0.42))]) | deform("shear", axis="x", dir="z", factor=0.24) | rot(16, 16, -14) | move(0.62, -0.44, 0.0) | intersect(box(12, 12, 12, at=(0, 0, 6))) | mat("lava_mid", color=(0.227, 0.173, 0.200)) | flat()
+s3_top  = loft([(1.50, _wedge4(0.56, 0.42)), (1.64, _wedge4(0.52, 0.38))]) | deform("shear", axis="x", dir="z", factor=0.24) | rot(16, 16, -14) | move(0.62, -0.44, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()
+
+# Slab 4 (low front-left spur slab)
+s4_body = loft([(-0.70, _wedge4(0.64, 0.48)), (0.98, _wedge4(0.46, 0.35))]) | deform("shear", axis="x", dir="z", factor=0.18) | rot(14, 20, 6) | move(-0.56, -0.52, 0.0) | intersect(box(12, 12, 12, at=(0, 0, 6))) | mat("lava_dark", color=(0.137, 0.106, 0.125)) | flat()
+s4_top  = loft([(0.98, _wedge4(0.46, 0.35)), (1.12, _wedge4(0.42, 0.31))]) | deform("shear", axis="x", dir="z", factor=0.18) | rot(14, 20, 6) | move(-0.56, -0.52, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()

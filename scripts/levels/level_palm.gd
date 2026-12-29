@@ -68,6 +68,7 @@ var rafts: Array[AnimatableBody3D] = []
 var vents: Array[Area3D] = []
 var _water_paint: ShaderMaterial
 var _water_phase := 0.0
+var _smoke_time := 0.0
 
 
 static func main_path() -> Array[Array]:
@@ -123,6 +124,11 @@ func _process(delta: float) -> void:
 	if Game.is_playing() and not Motion.reduced():
 		_water_phase = fposmod(_water_phase + delta * 0.38, 1.0)
 		_water_paint.set_shader_parameter("flow_phase", _water_phase)
+		if int(Game.setting("quality")) > 0:
+			_smoke_time += delta
+			for plume: Node3D in get_tree().get_nodes_in_group("palm_smoke"):
+				plume.position.x = 0.7 * sin(_smoke_time * 0.5)
+				plume.position.y = 0.42 * sin(_smoke_time * 0.67)
 
 
 func _build_environment() -> void:
@@ -152,6 +158,7 @@ func _build_sections() -> void:
 	var shore := Parts.new(self, "Beach")
 	shore.beach()
 	shore.finish()
+	shore._root.get_node("Looks").visibility_range_end = 125.0
 	for i in BANKS.size():
 		var center: Vector3 = BANKS[i]
 		var parts := Parts.new(self, "Bank%d" % i)
@@ -177,8 +184,7 @@ func _build_sections() -> void:
 		if i == 1:
 			channel.volcano(Vector3(0, 3, -129))
 		channel.finish()
-		if i > 1:
-			channel._root.get_node("Looks").visibility_range_end = 120.0
+		channel._root.get_node("Looks").visibility_range_end = 125.0
 
 
 func _build_mechanics() -> void:
