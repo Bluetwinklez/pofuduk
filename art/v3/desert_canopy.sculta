@@ -1,0 +1,31 @@
+# Market stall (tent canopy with ridge): plaster counter with turquoise band & wooden top, light wood posts,
+# bowl with 3 round fruits, 2 small pots, sagging pitched tent cloth roof with scalloped front edge.
+# Origin at floor centre (z=0), front is -Y. Total 416 triangles.
+
+def _cpoly(w, y0, y1, b) = [(-w+b, y0), (w-b, y0), (w, y0+b), (w, y1), (-w, y1), (-w, y0+b)]
+def _post(x, y, h) = loft([(-0.02, [(x-0.085, y-0.085), (x+0.085, y-0.085), (x+0.085, y+0.085), (x-0.085, y+0.085)]), (h, [(x-0.072, y-0.072), (x+0.072, y-0.072), (x+0.072, y+0.072), (x-0.072, y+0.072)])])
+def _pent(cx, cy, r) = [(cx + r*cos(k*2*pi/5), cy + r*sin(k*2*pi/5)) for k in range(5)]
+
+# 4 equal-height light wooden posts supporting the eaves (embedded cleanly inside roof)
+posts = _post(-1.60, 0.0, 2.53) | add([_post(1.60, 0.0, 2.53), _post(-1.60, -0.92, 2.53), _post(1.60, -0.92, 2.53)]) | mat("wood_light", color=(0.690, 0.482, 0.290))
+
+# Plaster counter + turquoise band + wooden top
+counter = loft([(0.0, _cpoly(1.72, -1.05, 0.25, 0.14)), (0.90, _cpoly(1.70, -1.03, 0.23, 0.14))]) | mat("plaster", color=(0.953, 0.890, 0.765))
+band = loft([(0.56, _cpoly(1.75, -1.08, 0.28, 0.14)), (0.76, _cpoly(1.75, -1.08, 0.28, 0.14))]) | mat("turquoise", color=(0.184, 0.710, 0.659))
+top = loft([(0.86, _cpoly(1.80, -1.12, 0.32, 0.15)), (1.04, _cpoly(1.80, -1.12, 0.32, 0.15))]) | mat("wood", color=(0.659, 0.443, 0.247))
+
+# Visible goods on counter: bowl + 3 round fruits (right), 2 small terracotta pots (left)
+bowl = loft([(1.02, _pent(0.85, -0.45, 0.15)), (1.18, _pent(0.85, -0.45, 0.29))]) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+fruits_gold = icosphere(0.11, subdiv=0) | move(0.75, -0.51, 1.21) | add(icosphere(0.11, subdiv=0) | move(0.96, -0.48, 1.21)) | mat("gold", color=(0.929, 0.718, 0.235)) | smooth(60)
+fruit_red = icosphere(0.11, subdiv=0) | move(0.85, -0.34, 1.22) | mat("terracotta", color=(0.784, 0.412, 0.290)) | smooth(60)
+pot_a = loft([(1.02, _pent(-0.75, -0.42, 0.11)), (1.19, _pent(-0.75, -0.42, 0.19)), (1.42, _pent(-0.75, -0.42, 0.13))]) | mat("terracotta", color=(0.784, 0.412, 0.290)) | smooth(60)
+pot_b = loft([(1.02, _pent(-1.18, -0.54, 0.09)), (1.14, _pent(-1.18, -0.54, 0.15)), (1.30, _pent(-1.18, -0.54, 0.11))]) | mat("terracotta_shade", color=(0.663, 0.333, 0.235)) | smooth(60)
+
+# Tent cloth roof with central ridge along X and sagging slopes + scalloped front edge
+def _roof_c(cx) = extrude2d([(-1.48, 2.18), (-0.44, 2.76), (0.60, 2.18), (0.60, 2.34), (0.08, 2.58), (-0.44, 2.96), (-0.96, 2.58), (-1.48, 2.34)], cx-0.395, cx+0.395, plane="yz")
+def _roof_t(cx) = extrude2d([(-1.48, 2.195), (-0.44, 2.775), (0.60, 2.195), (0.60, 2.325), (0.08, 2.565), (-0.44, 2.945), (-0.96, 2.565), (-1.48, 2.325)], cx-0.395, cx+0.395, plane="yz")
+def _flap_c(cx) = extrude2d([(cx, 1.96), (cx+0.36, 2.26), (cx-0.36, 2.26)], -1.51, -1.37, plane="xz")
+def _flap_t(cx) = extrude2d([(cx, 1.96), (cx+0.36, 2.26), (cx-0.36, 2.26)], -1.49, -1.35, plane="xz")
+
+roof_cream = _roof_c(-1.52) | add([_roof_c(0.0), _roof_c(1.52), _flap_c(-1.52), _flap_c(0.0), _flap_c(1.52)]) | mat("plaster", color=(0.953, 0.890, 0.765))
+roof_turq = _roof_t(-0.76) | add([_roof_t(0.76), _flap_t(-0.76), _flap_t(0.76)]) | mat("turquoise", color=(0.184, 0.710, 0.659))

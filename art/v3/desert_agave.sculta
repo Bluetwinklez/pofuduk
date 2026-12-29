@@ -1,0 +1,11 @@
+# Desert agave cluster: 9 pointed outward-curved leaves in #4FA08A with lighter edge tips.
+# Origin at floor centre (z=0). Footprint ~1.8 x 1.8 m, height ~0.92 m. 144 triangles.
+
+def _outer_base(dz) = loft([(dz, [(0.02, -0.11), (0.16, 0.0), (0.02, 0.11)]), (0.42, [(0.28, -0.16), (0.43, 0.0), (0.28, 0.16)])])
+def _outer_tip() = loft([(0.36, [(0.24, -0.13), (0.37, 0.0), (0.24, 0.13)]), (0.78, [(0.84, -0.025), (0.89, 0.0), (0.84, 0.025)])])
+def _inner_base() = loft([(-0.02, [(-0.02, -0.10), (0.12, 0.0), (-0.02, 0.10)]), (0.50, [(0.10, -0.14), (0.24, 0.0), (0.10, 0.14)])])
+def _inner_tip() = loft([(0.44, [(0.08, -0.11), (0.20, 0.0), (0.08, 0.11)]), (0.92, [(0.43, -0.025), (0.48, 0.0), (0.43, 0.025)])])
+
+leaves_base = _outer_base(0.00) | add([_outer_base(-0.01) | rot(0, 0, 58), _outer_base(0.00) | rot(0, 0, 122), _outer_base(-0.01) | rot(0, 0, 180), _outer_base(0.00) | rot(0, 0, 242), _outer_base(-0.01) | rot(0, 0, 302), _inner_base() | rot(0, 0, 28), _inner_base() | rot(0, 0, 148), _inner_base() | rot(0, 0, 268)]) | mat("agave", color=(0.310, 0.627, 0.541))
+
+leaves_tip = _outer_tip() | add([_outer_tip() | rot(0, 0, 58), _outer_tip() | rot(0, 0, 122), _outer_tip() | rot(0, 0, 180), _outer_tip() | rot(0, 0, 242), _outer_tip() | rot(0, 0, 302), _inner_tip() | rot(0, 0, 28), _inner_tip() | rot(0, 0, 148), _inner_tip() | rot(0, 0, 268)]) | mat("agave_tip", color=(0.482, 0.761, 0.678))

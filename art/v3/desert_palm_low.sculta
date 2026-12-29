@@ -1,0 +1,16 @@
+# Low palm tree (~4.6 m): 5 curved tapering trunk segments in #B07B4A, 8 arched folded fronds in 2 greens, 3 coconuts.
+# Origin at floor centre (z=0), crown at (0.391, 0, 4.6). Total 384 triangles.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# 5 curved slightly tilted tapering segments (warm light brown #B07B4A)
+trunk = loft([(0.00, _hex(0.000, 0, 0.33)), (0.97, _hex(0.031, 0, 0.37))]) | add([loft([(0.87, _hex(0.026, 0, 0.30)), (1.89, _hex(0.094, 0, 0.34))]), loft([(1.79, _hex(0.086, 0, 0.27)), (2.81, _hex(0.178, 0, 0.31))]), loft([(2.71, _hex(0.168, 0, 0.24)), (3.73, _hex(0.279, 0, 0.28))]), loft([(3.63, _hex(0.268, 0, 0.20)), (4.62, _hex(0.391, 0, 0.24))])]) | mat("trunk", color=(0.690, 0.482, 0.290))
+
+# Arched folded pointed frond (4-gon chevron folded along central rib, >= 0.12 m thick)
+def _frond(ls, dz, ang) = loft([(0.00, [(-0.02, 0.0), (0.08, -0.14), (0.16, 0.0), (0.08, 0.14)]), (0.85*ls, [(-0.42, 0.0), (-0.28, -0.42), (-0.24, 0.0), (-0.28, 0.42)]), (1.75*ls, [(0.06, 0.0), (0.20, -0.32), (0.22, 0.0), (0.20, 0.32)]), (2.45*ls, [(dz, 0.0), (dz+0.03, -0.04), (dz+0.05, 0.0), (dz+0.03, 0.04)])]) | rot(0, 90, 0) | rot(0, 0, ang) | move(0.391, 0, 4.60)
+
+fronds_light = _frond(0.92, 0.62, 18) | add([_frond(0.88, 0.66, 108), _frond(0.96, 0.60, 198), _frond(0.90, 0.68, 288)]) | mat("leaf_light", color=(0.420, 0.745, 0.341))
+fronds_dark = _frond(0.94, 0.86, 63) | add([_frond(0.86, 0.80, 153), _frond(0.96, 0.88, 243), _frond(0.90, 0.82, 333)]) | mat("leaf_dark", color=(0.247, 0.604, 0.298))
+
+# 3 small coconuts nestled under the crown
+coconuts = icosphere(0.18, subdiv=0) | move(0.62, 0.16, 4.34) | add([icosphere(0.18, subdiv=0) | move(0.13, 0.07, 4.32), icosphere(0.18, subdiv=0) | move(0.46, -0.27, 4.33)]) | mat("coconut", color=(0.478, 0.290, 0.188)) | smooth(60)
