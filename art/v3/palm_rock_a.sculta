@@ -1,0 +1,19 @@
+# Large chunky beach boulder: ~3.2 x 2.5 x 2.05 m, 3 unevenly tilted faceted blocks with broad flat tops and bevelled corners.
+# Wet dark base is the lowest ~20% of each block via an exact flush loft section boundary (no collar or rim).
+# Origin at floor centre (z=0). <= 120 triangles.
+# Palm Island palette (sRGB): rock #6B4E4A (0.420, 0.306, 0.290), rock_dark #3A2C33 (0.227, 0.173, 0.200).
+
+def _blk5a(rx, ry) = [(-rx*0.95, -ry*0.25), (-rx*0.25, -ry*0.96), (rx*0.85, -ry*0.55), (rx*0.72, ry*0.85), (-rx*0.65, ry*0.88)]
+def _blk5b(rx, ry) = [(-rx*0.82, -ry*0.62), (rx*0.35, -ry*0.95), (rx*0.96, -ry*0.10), (rx*0.45, ry*0.92), (-rx*0.78, ry*0.75)]
+
+# Block 1 (main hero block, H = 2.05 m, wet boundary z = 0.43 m)
+main_wet = loft([(-0.45, _blk5a(1.28, 1.04)), (0.43, _blk5a(1.22, 0.99))]) | rot(8, -6, 10) | move(-0.12, 0.08, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("rock_dark", color=(0.227, 0.173, 0.200)) | flat()
+main_dry = loft([(0.43, _blk5a(1.22, 0.99)), (1.72, _blk5a(1.06, 0.86)), (2.05, _blk5a(0.80, 0.65))]) | rot(8, -6, 10) | move(-0.12, 0.08, 0.0) | mat("rock", color=(0.420, 0.306, 0.290)) | flat()
+
+# Block 2 (right-front tilted shoulder block, H = 1.42 m, wet boundary z = 0.31 m)
+side_wet = loft([(-0.40, _blk5b(0.84, 0.70)), (0.31, _blk5b(0.80, 0.67))]) | rot(-10, 8, -22) | move(0.82, -0.34, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("rock_dark", color=(0.227, 0.173, 0.200)) | flat()
+side_dry = loft([(0.31, _blk5b(0.80, 0.67)), (1.42, _blk5b(0.56, 0.46))]) | rot(-10, 8, -22) | move(0.82, -0.34, 0.0) | mat("rock", color=(0.420, 0.306, 0.290)) | flat()
+
+# Block 3 (left-front lower wedge block, H = 0.96 m, wet boundary z = 0.22 m)
+spur_wet = loft([(-0.35, _blk5a(0.64, 0.56)), (0.22, _blk5a(0.61, 0.53))]) | rot(9, 9, 34) | move(-0.92, -0.42, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("rock_dark", color=(0.227, 0.173, 0.200)) | flat()
+spur_dry = loft([(0.22, _blk5a(0.61, 0.53)), (0.96, _blk5a(0.42, 0.37))]) | rot(9, 9, 34) | move(-0.92, -0.42, 0.0) | mat("rock", color=(0.420, 0.306, 0.290)) | flat()

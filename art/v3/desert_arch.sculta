@@ -1,0 +1,17 @@
+# Round desert arch: 7 even plaster wedge stones between two plaster pillars with terracotta feet and terracotta top beam.
+# Origin at floor centre (z=0). Opening 6.6 m wide, ~7.6 m tall; outer ~10.24 x 2.66 x 9.19 m. 280 triangles.
+
+def _r(w, d, b) = [(-w+b, -d), (w-b, -d), (w, -d+b), (w, d-b), (w-b, d), (-w+b, d), (-w, d-b), (-w, -d+b)]
+def _b(w, d, h) = loft([(0, _r(w, d, min(w, d)*0.22)), (h, _r(w*0.94, d*0.94, min(w, d)*0.21))])
+
+foot_l = _b(0.95, 1.18, 1.25) | move(-4.15, 0, -0.15) | mat("terracotta", color=(0.784, 0.412, 0.290))
+foot_r = _b(0.95, 1.18, 1.25) | move(4.15, 0, -0.15) | mat("terracotta", color=(0.784, 0.412, 0.290))
+
+pillar_l = _b(0.85, 1.10, 7.65) | move(-4.15, 0, 1.00) | mat("plaster", color=(0.953, 0.890, 0.765))
+pillar_r = _b(0.85, 1.10, 7.65) | move(4.15, 0, 1.00) | mat("plaster", color=(0.953, 0.890, 0.765))
+
+def _wedge(th) = extrude2d([(-0.697, 3.225), (0.697, 3.225), (0.910, 4.205), (0.800, 4.340), (-0.800, 4.340), (-0.910, 4.205)], -1.14, 1.14, plane="xz") | rot(0, th, 0) | move(0, 0, 4.30)
+
+wedges = _wedge(-77.14) | add([_wedge(-51.43), _wedge(-25.71), _wedge(0), _wedge(25.71), _wedge(51.43), _wedge(77.14)]) | mat("plaster", color=(0.953, 0.890, 0.765))
+
+beam = _b(5.12, 1.33, 0.66) | move(0, 0, 8.53) | mat("terracotta", color=(0.784, 0.412, 0.290))

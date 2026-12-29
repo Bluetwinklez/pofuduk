@@ -1,0 +1,9 @@
+def _r(w,d,b) = [(-w+b,-d),(w-b,-d),(w,-d+b),(w,d-b),(w-b,d),(-w+b,d),(-w,d-b),(-w,-d+b)]
+def _b(w,d,h) = loft([(0,_r(w,d,min(w,d)*0.22)),(h,_r(w*0.94,d*0.94,min(w,d)*0.21))])
+def _c(r,n) = [(r*cos(k*2*pi/n),r*sin(k*2*pi/n)) for k in range(n)]
+piece1 = _b(0.53,0.52,0.27) | rot(0,0,0) | move(-1.1,0,0) | mat("paint",color=(0.784,0.412,0.290))
+piece2 = loft([(.23,_c(.39,8)),(3.7,_c(.34,8))]) | move(-1.1,0,0) | mat("paint",color=(0.93,0.83,0.65))
+piece3 = _b(0.53,0.52,0.27) | rot(0,0,0) | move(0.2,0,0) | mat("paint",color=(0.784,0.412,0.290))
+piece4 = loft([(.23,_c(.39,8)),(1.6,_c(.34,8))]) | move(0.2,0,0) | mat("paint",color=(0.93,0.83,0.65))
+piece5 = _b(0.53,0.52,0.27) | rot(0,0,0) | move(1.1,0,0) | mat("paint",color=(0.784,0.412,0.290))
+piece6 = loft([(.23,_c(.39,8)),(0.8,_c(.34,8))]) | move(1.1,0,0) | mat("paint",color=(0.93,0.83,0.65))

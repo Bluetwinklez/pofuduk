@@ -1,0 +1,29 @@
+# Snowy Hills Gateway: snow-capped timber arch with icicles.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.18 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Snow palette (sRGB): cabin timber #6B3B2A, wood #845039, slate #7E93B8, snow #F4F7FB, snow_shade #A9C2EA, ice #6FD6EE.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _quad(cx, cy, r) = [(cx-r, cy), (cx, cy-r), (cx+r, cy), (cx, cy+r)]
+
+# Slate stone feet
+feet = loft([(0.0, _hex(-2.04, 0.0, 0.44)), (0.46, _hex(-2.04, 0.0, 0.38))]) | add(loft([(0.0, _hex(2.04, 0.0, 0.44)), (0.46, _hex(2.04, 0.0, 0.38))])) | mat("slate", color=(0.494, 0.576, 0.722))
+
+# Leaning heavy timber A-frame posts (|x| >= 1.66 at all heights)
+post_l = loft([(0.36, _hex(-2.04, 0.0, 0.36)), (3.65, _hex(-1.90, 0.0, 0.30))]) | mat("timber", color=(0.518, 0.314, 0.224))
+post_r = loft([(0.36, _hex(2.04, 0.0, 0.36)), (3.65, _hex(1.90, 0.0, 0.30))]) | mat("timber", color=(0.518, 0.314, 0.224))
+
+# Steep pitched timber gable roof (z = 3.45..4.96) + backing beam
+gable = extrude2d([(-2.46, 3.46), (2.46, 3.46), (2.38, 3.92), (0.0, 4.96), (-2.38, 3.92)], -0.44, 0.44, plane="xz") | mat("timber_dark", color=(0.420, 0.231, 0.165))
+
+# Blank name plate (2.6 x 0.6 m, front at y = -0.52)
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.82) | mat("snow_shade", color=(0.663, 0.761, 0.918))
+
+# Thick snow cap draped over the gable (peaks at 5.18 m) + asymmetric drift puffs
+_snow_poly = [(-2.50, 3.84), (-1.40, 4.30), (0.0, 4.86), (1.40, 4.30), (2.50, 3.84), (2.48, 4.10), (1.36, 4.62), (0.0, 5.18), (-1.36, 4.62), (-2.48, 4.10)]
+snow_cap = extrude2d(_snow_poly, -0.48, 0.48, plane="xz") | mat("snow", color=(0.957, 0.969, 0.984))
+snow_puffs = icosphere(0.46, subdiv=0) | scale(1.1, 0.85, 0.65) | move(-2.05, -0.05, 4.16) | add(icosphere(0.40, subdiv=0) | scale(1.1, 0.85, 0.62) | move(1.75, -0.05, 4.25)) | mat("snow", color=(0.957, 0.969, 0.984))
+
+# Four chunky ice-blue icicles hanging from outer eaves (|x| >= 1.78, outside 3.2 m opening)
+def _icicle(x, y, z, r, h) = loft([(z-h, _quad(x, y, 0.03)), (z, _quad(x, y, r))])
+icicles = _icicle(-2.22, -0.28, 3.86, 0.14, 0.76) | add([_icicle(-1.82, -0.32, 3.52, 0.11, 0.56), _icicle(2.22, -0.28, 3.86, 0.13, 0.68), _icicle(1.80, -0.32, 3.52, 0.12, 0.62)]) | mat("ice", color=(0.435, 0.839, 0.933))
