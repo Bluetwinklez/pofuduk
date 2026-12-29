@@ -640,7 +640,9 @@ func ice_arch(foot: Vector3, width: float, yaw: float) -> void:
 	var mesh: ArrayMesh = Parts.model("snow_arch_wds") if SNOW_NEW["arch"] else null
 	if mesh != null:
 		var stretch := width / ARCH_BASE_WIDTH
-		_look(mesh, &"", Parts.at(foot, Vector3(stretch, 1.0, 1.0), Vector3(0.0, yaw, 0.0)))
+		var place := Parts.at(foot, Vector3(stretch, 1.0, 1.0), Vector3(0.0, yaw, 0.0))
+		_look(mesh, &"", place)
+		Parts.camera_mesh(_root, mesh, place, foot.y + 2.4)
 		_cast(Parts.box(Vector3(width + 1.6, 0.6, 0.8)), Transform3D(turn, foot + Vector3.UP * 4.0))
 		return
 	const BLOCKS := 9
