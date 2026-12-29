@@ -27,6 +27,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## SharePlugin v6.0
+
+Trial builds only. MIT License, Copyright (c) 2024-present Cengiz.
+https://github.com/godot-mobile-plugins/godot-share/tree/v6.0
+
 ## Villager voices (bibibobo)
 
 Copyright (c) 2026 hakihakii (Lumoswitch), MIT License, source https://github.com/hakihakii/bibibobo

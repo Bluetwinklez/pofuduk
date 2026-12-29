@@ -191,6 +191,8 @@ const EN := {
 	"Önce biraz toparlan": "Catch your breath first",
 	"Önce yere in": "Land on the ground first",
 	"Fotoğraf kaydedilemedi": "The photo could not be saved",
+	"Fotoğraf paylaşılamadı": "The photo could not be shared",
+	"Fotoğrafların oyunun içinde durur. Dışarı almak için Paylaş'a bas.": "Your photos stay inside the game. Press Share to take one out.",
 	"Henüz fotoğraf yok. Oyunu duraklat ve Fotoğraf'a bas!": "No photos yet. Pause the game and press Photo!",
 	"Bu fotoğraf silinsin mi? Geri getirilemez.": "Delete this photo? It cannot be undone.",
 	"Fotoğrafların bu tarayıcıda, oyunun içinde durur. Dışarı almak için Paylaş'a bas.": "Your photos stay in the game, in this browser. Press Share to take one out.",
