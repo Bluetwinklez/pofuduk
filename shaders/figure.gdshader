@@ -8,6 +8,9 @@ stencil_mode write, compare_always, 1;
 
 uniform vec3 rim_color : source_color = vec3(1.0, 0.95, 0.88);
 uniform vec3 under_tint : source_color = vec3(0.80, 0.80, 0.97);
+// Raised in dark places (look.gd, "figures"): a stronger, broader rim and more of the own colour.
+uniform float rim_gain = 1.0;
+uniform float own_light = 0.07;
 
 varying vec3 up_view;
 
@@ -23,7 +26,8 @@ void fragment() {
 	vec3 color = COLOR.rgb * mix(under_tint, vec3(1.0), smoothstep(0.0, 0.7, up));
 	ALBEDO = color;
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = rim_color * (color + 0.20) * edge * edge * edge * (0.35 + 0.65 * up) + color * 0.07;
+	EMISSION = rim_color * (color + 0.20) * edge * edge * mix(edge, 1.0, clamp(rim_gain - 1.0, 0.0, 1.0) * 0.5) * (0.35 + 0.65 * up) * rim_gain
+			+ color * own_light;
 }
 
 void light() {

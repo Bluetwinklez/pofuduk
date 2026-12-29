@@ -5,6 +5,7 @@ extends Node
 
 const Style := preload("res://scripts/levels/world_style.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const CLOUDS := preload("res://textures/clouds.png")
 const CLOUD_SEA := preload("res://textures/cloud_sea.png")
@@ -271,6 +272,8 @@ const PLACES := {
 		"ambient": [Color("d5e3ff"), 1.08],
 		"fog": [Color("26233e"), 0.006],
 		"haze": [-6.0, 0.022],
+		# Rim colour, rim strength and own light of the animals: dark coats got lost on the floor.
+		"figures": [Color("e4f6ff"), 2.4, 0.3],
 	},
 	"hub": {
 		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0,
@@ -317,6 +320,18 @@ static func apply(level: Node3D, wanted := "") -> Node:
 
 
 func _ready() -> void:
+	Cutout.reset()
+	# Perf draws a quad for each material, even on a hidden mesh with no faces.
+	var empty := ArrayMesh.new()
+	for shader: Shader in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
+		var paint := ShaderMaterial.new()
+		paint.shader = shader
+		var sample := MeshInstance3D.new()
+		sample.mesh = empty
+		sample.material_override = paint
+		sample.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sample.visible = false
+		add_child(sample)
 	var level := get_parent()
 	for node in level.find_children("*", "WorldEnvironment", true, false):
 		environment = (node as WorldEnvironment).environment
@@ -329,7 +344,11 @@ func _ready() -> void:
 		_style_environment(style)
 	_share_material(level)
 	_paint_distance(level, style)
-	PlayerModel._shared_material().set_shader_parameter("rim_color", (style.world.rim_color as Color).lerp(Color(1.0, 0.96, 0.90), 0.5))
+	var figures: Array = style.get("figures", [(style.world.rim_color as Color).lerp(Color(1.0, 0.96, 0.90), 0.5), 1.0, 0.07])
+	var figure := PlayerModel._shared_material()
+	figure.set_shader_parameter("rim_color", figures[0])
+	figure.set_shader_parameter("rim_gain", figures[1])
+	figure.set_shader_parameter("own_light", figures[2])
 	var world := Parts.vertex_material()
 	for key: String in style.world:
 		world.set_shader_parameter(key, style.world[key])
@@ -458,10 +477,14 @@ func _share_material(level: Node) -> void:
 					mesh.surface_set_material(i, Parts.vertex_material())
 
 
+func _exit_tree() -> void:
+	Cutout.reset()
+
+
 func _on_settings() -> void:
 	var low := int(Game.setting("quality")) == 0
 	var world := Parts.vertex_material()
-	world.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
+	Cutout.set_quality(low)
 	# The world material survives level and quality changes.
 	var painted: bool = place != "cave" and Style.V2[place]
 	for key: String in ["top_strength", "side_strength"]:

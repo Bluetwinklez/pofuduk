@@ -273,10 +273,12 @@ func _water() -> void:
 		elif colors[i].a == 1.0:
 			rock_count += 1
 	_check("pond and fall carry water markers in the existing opaque surface", pond_count > 0 and fall_count > 0 and rock_count > 0)
-	var code := FileAccess.get_file_as_string("res://shaders/world_grass.gdshader")
+	var code := _shader_code("res://shaders/world_grass.gdshader")
 	var fragment := code.get_slice("void fragment()", 1).get_slice("void light()", 0)
 	_check("water band scrolls in the fragment and follows wind",
 		"oasis_water > 0.5 && wind_amount > 0.0" in fragment and "+ TIME" in fragment and "band * 0.24 * wind_amount" in fragment)
+	for name: String in ["world_grass", "world_plain"]:
+		_check(name + " never discards", "world_cut" not in _shader_code("res://shaders/%s.gdshader" % name))
 	_calm(true)
 	_check("reduced motion stills the water bands", Parts.vertex_material().get_shader_parameter("wind_amount") == 0.0)
 	_calm(false)
@@ -291,8 +293,25 @@ func _ground() -> void:
 	for quality in [1, 0, 1]:
 		Game.save.quality = quality
 		Game.settings_changed.emit()
-		var code := FileAccess.get_file_as_string(world.shader.resource_path)
+		var code := _shader_code(world.shader.resource_path)
 		_check("quality %d keeps the default ground picture" % quality,
 			world.get_shader_parameter("detail_strength") == 1.0 and "detail_strength : hint_range(0.0, 1.0) = 1.0" in code
 			and ("texture(" not in code if quality == 0 else "ground *= detail_strength;" in code))
 	holder.free()
+
+
+## The code a world shader really runs: its shared body with the branches it leaves out removed.
+func _shader_code(path: String) -> String:
+	var head := FileAccess.get_file_as_string(path)
+	var code := head
+	var keep: Array[bool] = []
+	for line in FileAccess.get_file_as_string("res://shaders/world_body.gdshaderinc").split("\n"):
+		if line.begins_with("#ifdef "):
+			keep.append(("#define " + line.trim_prefix("#ifdef ").strip_edges()) in head)
+		elif line.begins_with("#else"):
+			keep[-1] = not keep[-1]
+		elif line.begins_with("#endif"):
+			keep.pop_back()
+		elif not keep.has(false):
+			code += line + "\n"
+	return code

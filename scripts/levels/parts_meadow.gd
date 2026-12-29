@@ -120,7 +120,6 @@ func stream_banks(key: String) -> void:
 			stream_prop("awning", at(Vector3(-7.3, 0, 6.7), Vector3.ONE * 0.88), 0.0)
 			stream_prop("cottage_b", at(Vector3(-10.2, 0, -2.5), Vector3.ONE, Vector3(0, 0.9, 0)), 0.0)
 			stream_prop("stones", at(Vector3(3.2, -0.32, 6.2), Vector3.ONE * 0.8))
-			stream_prop("fence", at(Vector3(2.9, 0, 8.2), Vector3.ONE, Vector3(0, 1.25, 0)))
 			stream_prop("poppies", at(Vector3(2.25, 0, 4.7)))
 			stream_prop("poppies", at(Vector3(2.7, 0, 4.1), Vector3.ONE * 0.66))
 		"mill":
@@ -414,17 +413,29 @@ func _chalk_banks(rim: PackedVector2Array, y: float, depth: float, style: Dictio
 		var c := floor_ring[triangles[i + 2]]
 		faces.triangle(a, c, b, low, low, low)
 	if tall and not faces.points.is_empty():
-		# Grass tufts that have taken root on the ledges.
+		# A few bunches of grass that hang over the upper ledge: blades from a narrow root, so that
+		# they do not read as green patches on the wall.
 		for i in edge.size():
-			if posmod(i * 7 + int(y * 3.0), 5) != 0:
+			if posmod(i * 7 + int(y * 3.0), 11) != 0:
 				continue
-			var ledge: PackedVector3Array = rings[2 if i % 2 == 0 else 5]
+			var ledge: PackedVector3Array = rings[2]
 			var spot := ledge[i].lerp(ledge[(i + 1) % edge.size()], 0.5)
-			var out := Vector2(spot.x, spot.z) - center
-			var yaw := atan2(out.x, out.y)
-			var size := 0.34 + 0.13 * sin(i * 2.1)
+			var along := (ledge[(i + 1) % edge.size()] - ledge[i]).normalized()
+			var out := Vector3(spot.x - center.x, 0, spot.z - center.y)
+			out = (out - along * out.dot(along)).normalized()
 			var leaf: Color = style.ground if i % 3 != 0 else style.ground_shade
-			_blob(leaf, at(spot, Vector3(size * 1.3, size * 0.75, size * 0.75), Vector3(0, yaw, 0)), 6)
+			var root := spot + Vector3.UP * 0.1 + out * 0.06
+			for blade in 4:
+				var side := (blade - 1.5) * 0.2
+				var long := 0.42 + 0.16 * sin(i * 2.1 + blade * 2.4)
+				var tip := root + along * side * 1.7 + out * 0.2 + Vector3.DOWN * long
+				var a := root + along * (side - 0.15)
+				var b := root + along * (side + 0.15)
+				if (tip - a).cross(b - a).dot(out) < 0.0:
+					var swap := a
+					a = b
+					b = swap
+				faces.triangle(a, b, tip, Color(leaf, MODEL_ALPHA), Color(leaf, MODEL_ALPHA), Color(leaf.darkened(0.1), MODEL_ALPHA))
 	return faces.mesh()
 
 
