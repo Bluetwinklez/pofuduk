@@ -2169,6 +2169,8 @@ func _place_toast() -> void:
 		area = _dialog_toast_area(pause_screen, pause_panel)
 	elif result_screen.visible:
 		area = _dialog_toast_area(result_screen, result_panel)
+	elif is_instance_valid(_covered_title):
+		area = _title_toast_area(_covered_title)
 	_fit_toast(area.size)
 	_toast_holder.position = area.position
 	_toast_holder.size = area.size
@@ -2183,7 +2185,7 @@ func _photo_toast_area() -> Rect2:
 	return Rect2(SIDE, back.position.y + back.size.y + 12.0, photo_view.near_button.position.x - 12.0 - SIDE, 120.0)
 
 
-## Below the card, or above it and under the counters; else on the empty paper left of the heading.
+## Below the card, or above it and under the counters; else in the place of its heading.
 func _dialog_toast_area(screen: Control, panel: PanelContainer) -> Rect2:
 	var center: Control = screen.get_child(1)
 	# The places of the layout: the card may still be on its way in.
@@ -2196,10 +2198,14 @@ func _dialog_toast_area(screen: Control, panel: PanelContainer) -> Rect2:
 		return Rect2(middle - half, card.end.y + 6.0, half * 2.0, 70.0)
 	if card.position.y >= 200.0:
 		return Rect2(middle - half, card.position.y - 76.0, half * 2.0, 70.0)
-	var ribbon: Control = panel.get_child(0).get_child(0)
-	# Past the edge where nothing is beside the card (no counters): two lines there, not three.
-	var left := card.position.x + (6.0 if top_bar.visible else -40.0)
-	return Rect2(left, card.position.y + 4.0, middle - ribbon.size.x * 0.5 - 4.0 - left, ribbon.size.y + 8.0)
+	return _title_toast_area(_menu_title(panel))
+
+
+## The row of a menu's heading.
+func _title_toast_area(title: Label) -> Rect2:
+	var place := root.get_global_transform().affine_inverse() * title.get_global_rect()
+	var half := minf(place.get_center().x, root.size.x - place.get_center().x)
+	return Rect2(place.get_center().x - half, place.get_center().y - 35.0, half * 2.0, 70.0)
 
 
 ## A toast wider than its place breaks into lines, with smaller letters if those get too high.
@@ -2246,16 +2252,14 @@ func _seat_toast() -> bool:
 	_covered_title = null
 	var menu := _open_menu()
 	if menu == null:
-		_place_toast()
 		return _overlay in ["shop", "place"]
 	var title := _menu_title(menu)
 	if title == null:
 		return true
-	var middle := root.get_global_transform().affine_inverse() * title.get_global_rect().get_center()
-	_toast_holder.offset_left = middle.x - root.size.x * 0.5
-	_toast_holder.offset_right = _toast_holder.offset_left
-	_toast_holder.offset_top = middle.y - 35.0
-	_toast_holder.offset_bottom = middle.y + 35.0
+	# Over the pause and result cards there may be room outside of the card.
+	for parts: Array in [[pause_screen, pause_panel], [result_screen, result_panel]]:
+		if menu == parts[1] and _dialog_toast_area(parts[0], parts[1]) != _title_toast_area(title):
+			return false
 	_covered_title = title
 	return false
 

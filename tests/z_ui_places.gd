@@ -111,9 +111,17 @@ func _message(screen: Array, on: Control, label: String) -> void:
 			# A counter behind the card is covered by the card already.
 			if place == hud.top_bar and hud.pause_panel.get_global_rect().encloses(control.get_global_rect()):
 				continue
+			# The heading steps back while a message stands in its place.
+			if control == hud._covered_title and control.self_modulate.a == 0.0:
+				continue
 			if shows and control.is_visible_in_tree() and control.get_global_rect().intersects(toast):
 				covered.append("%s %s %s" % [control.get_class(), control.get("text"), control.get_global_rect()])
 	_check(covered.is_empty(), "%s message covers nothing %s %s" % [label, toast, covered])
+	var heading: Label = hud._covered_title
+	if heading != null:
+		hud._toast_left = 0.01
+		await _rest(0.2)
+		_check(not hud.toast_panel.visible and heading.self_modulate.a == 1.0, label + " heading is back after the message")
 	await _picture(label)
 	hud._toast_left = 0.0
 	hud.toast_panel.visible = false
