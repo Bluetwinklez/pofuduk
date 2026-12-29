@@ -935,7 +935,7 @@ func _build_toast() -> void:
 	var holder := CenterContainer.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holder)
-	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)  # _place_toast gives it its place
 	_toast_holder = holder
 	toast_panel = PanelContainer.new()
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1744,6 +1744,7 @@ func _show_screens() -> void:
 			diorama = null
 	_lay_title()
 	_update_preview_light()
+	_place_toast()
 
 
 ## Opens and closes the dialogs. One that opens takes over the dimmer of the one before it; after
@@ -2089,11 +2090,68 @@ func _place_gate_card() -> void:
 
 
 ## Toasts stand below the counters; in the village, where the villagers' speech bubbles are, they
-## stand in the top row between the coins and the pause button if there is room.
+## stand in the top row between the coins and the pause button if there is room. In the photo mode
+## and over the pause and result cards they go where there is no text and no button.
 func _place_toast() -> void:
 	var up := Game.in_hub and root.size.x > root.size.y
-	_toast_holder.offset_top = MARGIN - 5.0 if up else 124.0
-	_toast_holder.offset_bottom = _toast_holder.offset_top + 70.0
+	var area := Rect2(0, MARGIN - 5.0 if up else 124.0, root.size.x, 70.0)
+	if _overlay == "photo" and photo_view.visible:
+		area = _photo_toast_area()
+	elif pause_screen.visible:
+		area = _dialog_toast_area(pause_screen, pause_panel)
+	elif result_screen.visible:
+		area = _dialog_toast_area(result_screen, result_panel)
+	_fit_toast(area.size)
+	_toast_holder.position = area.position
+	_toast_holder.size = area.size
+
+
+## Between the two buttons of the top row; upright that is too narrow: below it, left of the arrows.
+func _photo_toast_area() -> Rect2:
+	var back: Button = photo_view.back_button
+	if root.size.x > root.size.y:
+		var from := back.position.x + back.size.x + 16.0
+		return Rect2(from, back.position.y, photo_view.pages_button.position.x - 16.0 - from, back.size.y)
+	return Rect2(SIDE, back.position.y + back.size.y + 12.0, photo_view.near_button.position.x - 12.0 - SIDE, 120.0)
+
+
+## Below the card, or above it and under the counters; else on the empty paper left of the heading.
+func _dialog_toast_area(screen: Control, panel: PanelContainer) -> Rect2:
+	var center: Control = screen.get_child(1)
+	# The places of the layout: the card may still be on its way in.
+	var card := Rect2(screen.position + center.position + panel.position, panel.size)
+	var view := get_viewport().get_visible_rect().size
+	var bottom := minf((view.y - Native.safe_insets(view).w - root.position.y) / root.scale.y, root.size.y)
+	var middle := card.get_center().x
+	var half := minf(middle, root.size.x - middle)
+	if bottom - card.end.y >= 76.0:
+		return Rect2(middle - half, card.end.y + 6.0, half * 2.0, 70.0)
+	if card.position.y >= 200.0:
+		return Rect2(middle - half, card.position.y - 76.0, half * 2.0, 70.0)
+	var ribbon: Control = panel.get_child(0).get_child(0)
+	# Past the edge where nothing is beside the card (no counters): two lines there, not three.
+	var left := card.position.x + (6.0 if top_bar.visible else -40.0)
+	return Rect2(left, card.position.y + 4.0, middle - ribbon.size.x * 0.5 - 4.0 - left, ribbon.size.y + 8.0)
+
+
+## A toast wider than its place breaks into lines, with smaller letters if those get too high.
+func _fit_toast(room: Vector2) -> void:
+	var padding := toast_panel.get_theme_stylebox("panel").get_minimum_size()
+	var star := 50.0 if toast_star.visible else 0.0
+	var wide := room.x - padding.x - star
+	var font := toast_label.get_theme_font(&"font")
+	var text := toast_label.text
+	var letters := 28
+	var one_line := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x
+	while one_line > wide and letters > MIN_FONT and font.get_multiline_string_size(text,
+			HORIZONTAL_ALIGNMENT_CENTER, wide, letters).y > room.y - padding.y:
+		letters -= 1
+		one_line = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x
+	toast_label.add_theme_font_size_override("font_size", letters)
+	var wraps := one_line > wide
+	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wraps else TextServer.AUTOWRAP_OFF
+	toast_label.custom_minimum_size.x = floorf(wide) if wraps else 0.0
+	toast_panel.reset_size()
 
 
 # --- reactions -------------------------------------------------------------
@@ -2345,6 +2403,7 @@ func _update_toast(delta: float) -> void:
 		toast_panel.modulate.a = clampf(minf(_toast_left / TOAST_FADE,
 				(TOAST_SECONDS - _toast_left) / 0.15), 0.0, 1.0)
 		if _toast_left > 0.0:
+			_place_toast()  # a card or the photo mode may open under it
 			return
 		toast_panel.visible = false
 	if not _toast_queue.is_empty():
@@ -2352,9 +2411,9 @@ func _update_toast(delta: float) -> void:
 		# A closing star is drawn as a shape, the font has no glyph for it.
 		toast_star.visible = text.ends_with("★")
 		toast_label.text = text.trim_suffix("★").strip_edges()
-		toast_panel.reset_size()
 		toast_panel.modulate.a = 0.0
 		toast_panel.visible = true
+		_place_toast()
 		_toast_left = TOAST_SECONDS
 
 
