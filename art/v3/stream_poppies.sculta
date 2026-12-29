@@ -1,22 +1,30 @@
-# Stream Poppies Cluster (0.50 m high, group of 5 poppies with leaves).
-# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
-# Stream palette (sRGB): poppy #E5402F, crown_green #3F8A3E, grass #74B544, ink #142C49.
+# Stream Poppies Cluster (0.50 m high, group of 5 poppies with low narrow leaves).
+# Origin at floor centre (z=0), front is -Y.
+# Stream palette (sRGB): poppy #E5402F, centre #3A2A2A, crown_green #3F8A3E, grass #74B544.
 
 def _tri(r) = [(r*cos(k*2*pi/3), r*sin(k*2*pi/3)) for k in range(3)]
-def _pent(r) = [(r*cos(k*2*pi/5), r*sin(k*2*pi/5)) for k in range(5)]
 
-# Five chunky green stems (heights up to 0.42 m)
-def _stem(x, y, h, rx, ry) = loft([(0.0, _tri(0.095)), (h, _tri(0.085))]) | rot(rx, ry, 0) | move(x, y, 0.0)
-stems = _stem(-0.04, 0.04, 0.40, 10, -6) | add([_stem(0.24, -0.10, 0.34, 14, 16), _stem(-0.26, -0.12, 0.32, 16, -18), _stem(0.16, 0.22, 0.36, -12, 12), _stem(-0.18, 0.20, 0.28, -14, -14)]) | mat("crown_green", color=(0.247, 0.541, 0.243))
+# Five thin green stems (0.03 m wide) leaning outwards toward each blossom
+def _stem(x, y, h, rx, ry) = loft([(0.0, _tri(0.018)), (h, _tri(0.015))]) | rot(rx, ry, 0) | move(x, y, 0.0)
+stems = _stem(-0.04, 0.04, 0.44, 10, -6) | add([_stem(0.18, -0.08, 0.38, 16, 14), _stem(-0.20, -0.09, 0.35, 16, -16), _stem(0.14, 0.16, 0.40, -12, 12), _stem(-0.16, 0.15, 0.33, -14, -14)]) | mat("crown_green", color=(0.247, 0.541, 0.243))
 
-# Five bright red bevelled poppy cups (tallest reaches 0.50 m)
-def _cup(x, y, z, r, rx, ry) = loft([(0.0, _pent(r*0.58)), (0.14, _pent(r))]) | rot(rx, ry, 0) | move(x, y, z)
-cups = _cup(-0.08, -0.02, 0.38, 0.20, 16, -8) | add([_cup(0.32, -0.18, 0.32, 0.17, 22, 18), _cup(-0.34, -0.20, 0.30, 0.16, 24, -20), _cup(0.22, 0.28, 0.34, 0.18, -14, 14), _cup(-0.24, 0.26, 0.26, 0.15, -16, -16)]) | mat("poppy", color=(0.898, 0.251, 0.184))
+# Five shallow 5-petal bowls (0.24 m wide) facing up and slightly outwards
+def _bowl_pts(r, h) = [(r*(0.85 + 0.15*cos(k*pi))*cos(k*pi/5), r*(0.85 + 0.15*cos(k*pi))*sin(k*pi/5), h*(0.80 + 0.20*cos(k*pi))) for k in range(10)] + [(0.0, 0.0, -0.015), (0.0, 0.0, 0.005)]
+_bowl_faces = [
+    [11, 0, 1], [11, 1, 2], [11, 2, 3], [11, 3, 4], [11, 4, 5], [11, 5, 6], [11, 6, 7], [11, 7, 8], [11, 8, 9], [11, 9, 0],
+    [10, 1, 0], [10, 2, 1], [10, 3, 2], [10, 4, 3], [10, 5, 4], [10, 6, 5], [10, 7, 6], [10, 8, 7], [10, 9, 8], [10, 0, 9],
+]
+def _bowl(x, y, z, r, h, rx, ry, rz) = facets(_bowl_pts(r, h), _bowl_faces) | rot(rx, ry, rz) | move(x, y, z)
+cups = _bowl(-0.086, -0.036, 0.425, 0.126, 0.044, 14, -8, 12) | add([_bowl(0.272, -0.185, 0.348, 0.122, 0.042, 20, 18, 35), _bowl(-0.296, -0.186, 0.317, 0.120, 0.040, 22, -20, 52), _bowl(0.223, 0.243, 0.377, 0.124, 0.042, -15, 16, 20), _bowl(-0.240, 0.230, 0.305, 0.118, 0.040, -18, -18, 40)]) | mat("poppy", color=(0.898, 0.251, 0.184))
 
-# Five dark poppy centres
-def _eye(x, y, z, r, rx, ry) = loft([(0.0, _tri(r*0.52)), (0.12, _tri(r*0.42))]) | rot(rx, ry, 0) | move(x, y, z)
-eyes = _eye(-0.08, -0.02, 0.41, 0.15, 16, -8) | add([_eye(0.32, -0.18, 0.35, 0.14, 22, 18), _eye(-0.34, -0.20, 0.33, 0.14, 24, -20), _eye(0.22, 0.28, 0.37, 0.14, -14, 14), _eye(-0.24, 0.26, 0.29, 0.14, -16, -16)]) | mat("ink", color=(0.078, 0.173, 0.286))
+# Five small dark centres (#3A2A2A) nested in the bowls
+def _centre_pts(r, h) = [(r*cos(k*2*pi/5), r*sin(k*2*pi/5), 0.002) for k in range(5)] + [(0.0, 0.0, h)]
+_centre_faces = [[0, 2, 1], [0, 3, 2], [0, 4, 3], [5, 0, 1], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 0]]
+def _centre(x, y, z, r, h, rx, ry, rz) = facets(_centre_pts(r, h), _centre_faces) | rot(rx, ry, rz) | move(x, y, z)
+centres = _centre(-0.086, -0.036, 0.425, 0.038, 0.026, 14, -8, 12) | add([_centre(0.272, -0.185, 0.348, 0.036, 0.025, 20, 18, 35), _centre(-0.296, -0.186, 0.317, 0.035, 0.024, 22, -20, 52), _centre(0.223, 0.243, 0.377, 0.037, 0.025, -15, 16, 20), _centre(-0.240, 0.230, 0.305, 0.034, 0.024, -18, -18, 40)]) | mat("centre", color=(0.227, 0.165, 0.165))
 
-# Three broad basal leaves around the stems
-def _leaf(x, y, rx, ry, rz) = loft([(0.0, _tri(0.12)), (0.28, _tri(0.10))]) | rot(rx, ry, rz) | move(x, y, 0.04)
-leaves = _leaf(-0.06, -0.12, 66, -25, 0) | add([_leaf(0.10, -0.10, 68, 28, 0), _leaf(0.0, 0.14, -66, 8, 0)]) | mat("grass", color=(0.455, 0.710, 0.267))
+# Four low narrow pointed leaves splayed around the base
+def _leaf_pts(w, l, h) = [(-w, 0.0, 0.0), (w, 0.0, 0.0), (0.0, 0.020, 0.018), (0.0, -l, h)]
+_leaf_faces = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]
+def _leaf(x, y, w, l, h, rz) = facets(_leaf_pts(w, l, h), _leaf_faces) | rot(0, 0, rz) | move(x, y, 0.0)
+leaves = _leaf(-0.05, -0.04, 0.028, 0.25, 0.16, 26) | add([_leaf(0.06, -0.04, 0.026, 0.23, 0.15, -34), _leaf(-0.08, 0.05, 0.025, 0.22, 0.14, 138), _leaf(0.05, 0.06, 0.027, 0.24, 0.16, -152)]) | mat("grass", color=(0.455, 0.710, 0.267))

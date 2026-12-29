@@ -1,8 +1,11 @@
-# Stream Bush (1.2 m high): low rounded cluster of 3 unequal foliage masses.
+# Stream Bush (1.2 m high): wide low cluster of 3 round leaf masses like stream_oak's crown, flat below.
 # Origin at floor centre (z=0). All parts >= 0.12 m thick.
 # Stream palette (sRGB): crown_light #5CA84B, crown_green #3F8A3E, crown_shade #2F6E35.
 
-# Three unequal rounded masses (tallest reaches 1.20 m)
-bush_main = icosphere(0.64, subdiv=0) | scale(1.12, 1.04, 0.94) | move(0.0, 0.0, 0.60) | smooth(60) | mat("crown_light", color=(0.361, 0.659, 0.294))
-bush_right = icosphere(0.52, subdiv=0) | scale(1.08, 1.02, 0.90) | move(0.62, -0.22, 0.46) | smooth(60) | mat("crown_green", color=(0.247, 0.541, 0.243))
-bush_left = icosphere(0.46, subdiv=0) | scale(1.06, 1.02, 0.88) | move(-0.56, 0.24, 0.40) | smooth(60) | mat("crown_shade", color=(0.184, 0.431, 0.208))
+def _poly6(cx, cy, rx, ry, s) = [(cx + rx*cos(k*pi/3)*(1.0 + 0.04*cos(2*k + s)), cy + ry*sin(k*pi/3)*(1.0 + 0.04*sin(3*k + s))) for k in range(6)]
+def _poly5(cx, cy, rx, ry, s) = [(cx + rx*cos(k*2*pi/5)*(1.0 + 0.04*cos(2*k + s)), cy + ry*sin(k*2*pi/5)*(1.0 + 0.04*sin(3*k + s))) for k in range(5)]
+
+# Three unequal round masses, wide and low, sitting flat on z = 0 (tallest reaches 1.20 m)
+bush_main = loft([(0.0, _poly6(0.0, 0.14, 0.78, 0.70, 0)), (0.50, _poly6(0.0, 0.14, 0.94, 0.84, 1)), (1.20, _poly6(0.0, 0.14, 0.38, 0.34, 2))]) | smooth(75) | mat("crown_light", color=(0.361, 0.659, 0.294))
+bush_right = loft([(0.0, _poly5(0.76, -0.24, 0.62, 0.56, 2)), (0.38, _poly5(0.76, -0.24, 0.72, 0.66, 3)), (0.92, _poly5(0.76, -0.24, 0.28, 0.26, 4))]) | smooth(75) | mat("crown_green", color=(0.247, 0.541, 0.243))
+bush_left = loft([(0.0, _poly5(-0.68, -0.20, 0.54, 0.50, 4)), (0.34, _poly5(-0.68, -0.20, 0.64, 0.58, 5)), (0.82, _poly5(-0.68, -0.20, 0.24, 0.22, 0))]) | smooth(75) | mat("crown_shade", color=(0.184, 0.431, 0.208))

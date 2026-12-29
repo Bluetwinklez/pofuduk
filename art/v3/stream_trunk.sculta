@@ -1,17 +1,18 @@
-# Great Landmark Tree Trunk (13.6 m high, 3.5 m foot radius, 3.0 m mid, 3.4 m top, 5 branch stubs, 6 strong roots).
+# Great Landmark Tree Trunk (13.6 m high, 3.5 m foot radius, 3.0 m mid, upper 3 m divides into 5 thick branches, 6 flat oak roots).
 # Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
 # Stream palette (sRGB): timber #8A5A34, timber_dark #6A4225.
 
-def _bark_ring(r, z_amp, phase) = [(r*(1.0 + 0.045*cos(5*(k*2*pi/12) + phase)) * cos(k*2*pi/12), r*(1.0 + 0.045*cos(5*(k*2*pi/12) + phase)) * sin(k*2*pi/12)) for k in range(12)]
-def _pent(cx, cy, r) = [(cx + r*cos(k*2*pi/5), cy + r*sin(k*2*pi/5)) for k in range(5)]
+def _bark_ring(r, phase) = [(r*(1.0 + 0.045*cos(5*(k*2*pi/12) + phase)) * cos(k*2*pi/12), r*(1.0 + 0.045*cos(5*(k*2*pi/12) + phase)) * sin(k*2*pi/12)) for k in range(12)]
+def _pent(r) = [(r*cos(k*2*pi/5), r*sin(k*2*pi/5)) for k in range(5)]
+def _root_sec(w, h, dy) = [(0.0, dy - w), (0.0, dy + w), (-h, dy + 0.42*w), (-h, dy - 0.42*w)]
 
-# Broad vertically faceted trunk (z = 0.0..13.6 m; r = 3.5 at foot, 3.0 at z=6.8, 3.4 at top)
-trunk = loft([(0.0, _bark_ring(3.50, 0.05, 0.0)), (3.2, _bark_ring(3.14, 0.04, 0.1)), (6.8, _bark_ring(3.00, 0.04, 0.2)), (13.6, _bark_ring(3.40, 0.05, 0.0))]) | flat() | mat("timber", color=(0.541, 0.353, 0.204))
+# Broad vertically faceted trunk (z = 0.0..13.6 m; r = 3.5 at foot, 3.0 at mid, upper 3 m narrows as it divides)
+trunk = loft([(0.0, _bark_ring(3.50, 0.0)), (6.8, _bark_ring(3.00, 0.2)), (10.6, _bark_ring(3.22, 0.1)), (13.6, _bark_ring(2.78, 0.0))]) | flat() | mat("timber", color=(0.541, 0.353, 0.204))
 
-# Five thick branch stubs flaring from the upper trunk (z = 10.6..13.55 m)
-def _stub(a, r_out, z_top, r_tip) = loft([(10.4, _pent(2.35*cos(a), 2.35*sin(a), 0.92)), (12.1, _pent(3.35*cos(a), 3.35*sin(a), 0.80)), (z_top, _pent(r_out*cos(a), r_out*sin(a), r_tip))])
-stubs = _stub(0.30, 4.30, 13.55, 0.64) | add([_stub(1.56, 4.15, 13.40, 0.62), _stub(2.82, 4.35, 13.50, 0.66), _stub(4.08, 4.20, 13.45, 0.60), _stub(5.34, 4.25, 13.52, 0.64)]) | flat() | mat("timber", color=(0.541, 0.353, 0.204))
+# Five thick branches dividing the upper 3 m (0.9 m at base -> 0.6 m at end, 2.6 m long at ~45 deg, joined without gap)
+def _branch(deg, tilt, length, z0) = loft([(-0.5, _pent(0.98)), (0.0, _pent(0.90)), (length, _pent(0.60))]) | rot(0, tilt, 0) | move(2.55, 0.0, z0) | rot(0, 0, deg)
+branches = _branch(17, 45, 2.60, 11.20) | add([_branch(89, 44, 2.55, 11.05), _branch(161, 46, 2.65, 11.25), _branch(233, 45, 2.58, 11.10), _branch(305, 44, 2.62, 11.18)]) | flat() | mat("timber", color=(0.541, 0.353, 0.204))
 
-# Six strong roots reaching <= 1.50 m beyond the 3.5 m foot (max r <= 5.0 m) and staying below z = 0.9 m
-def _root(a, reach, h_top) = loft([(0.0, _pent(4.05*cos(a), 4.05*sin(a), reach)), (0.38, _pent(3.55*cos(a), 3.55*sin(a), 0.56)), (h_top, _pent(2.85*cos(a), 2.85*sin(a), 0.48))])
-roots = _root(0.15, 0.88, 0.86) | add([_root(1.20, 0.84, 0.82), _root(2.25, 0.90, 0.88), _root(3.30, 0.85, 0.84), _root(4.35, 0.88, 0.86), _root(5.40, 0.82, 0.80)]) | flat() | mat("timber_dark", color=(0.416, 0.259, 0.145))
+# Six oak roots starting ~1.6 m up the trunk and running out flat along the ground (<= 1.6 m past 3.5 m foot)
+def _root(deg, h0, reach, w, dy) = loft([(2.70, _root_sec(w*1.12, h0 + 0.08, 0.0)), (3.45, _root_sec(w, h0, 0.0)), (4.15, _root_sec(w*0.80, 0.50, dy*0.5)), (reach, _root_sec(w*0.52, 0.16, dy))]) | rot(0, 90, 0) | rot(0, 0, deg)
+roots = _root(10, 1.62, 5.02, 0.52, 0.14) | add([_root(70, 1.56, 4.95, 0.48, -0.12), _root(130, 1.64, 5.06, 0.54, 0.10), _root(190, 1.58, 4.98, 0.50, -0.14), _root(250, 1.60, 5.04, 0.52, 0.12), _root(310, 1.55, 4.92, 0.48, -0.10)]) | flat() | mat("timber_dark", color=(0.416, 0.259, 0.145))
