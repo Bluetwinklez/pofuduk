@@ -242,7 +242,6 @@ jobs:
 
       - name: Start it in the simulator
         if: inputs.mode == 'check' && inputs.simulator
-        continue-on-error: ${{ inputs.ads == 'off' }}
         timeout-minutes: 15
         run: |
           set -o pipefail
@@ -270,6 +269,21 @@ jobs:
             xcrun simctl io "$phone" screenshot "build/logs/simulator_$second.png"
           done
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
+          xcrun simctl spawn "$phone" log show --last 15m --style compact --predicate 'process == "Pofuduk"' > build/logs/game_oslog.txt
+          cat build/logs/game.log build/logs/game_errors.log build/logs/game_oslog.txt > build/logs/game_all.txt
+          failed=0
+          if ! grep -aEq 'Godot Engine v|OpenGL API' build/logs/game_all.txt; then
+            echo "::error::No Godot output captured"
+            failed=1
+          fi
+          pattern='SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR: |FATAL|Failed to load'
+          allowed=/dev/null
+          if [ -f ios/sim_allowed.txt ]; then allowed=ios/sim_allowed.txt; fi
+          if grep -aE "$pattern" build/logs/game_all.txt | grep -aEv -f "$allowed"; then
+            failed=1
+          fi
+          python3 ios/check_shot.py build/logs/simulator_50.png || failed=1
+          if [ "$failed" -ne 0 ]; then exit 1; fi
           if [ "$ADS" = test ]; then
             # Nobody can tap the ad away here: closing it is covered by tests/ads_flow.gd.
             for try in 1 2 3 4 5 6; do

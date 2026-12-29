@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build || exit 1
 out=build/all_tests.log; : > "$out" || exit 1
 failed=0
+source tests/log_rules.sh || exit 1
 record_result() {
   local log="$1" status="$2"
   if [ "$status" -ne 0 ]; then
@@ -11,9 +12,12 @@ record_result() {
   fi
   if ! grep -aqE '^RESULT|ALL OK|^boot ok|done, failures:' "$log"; then
     echo "FAIL no verdict, the run was cut off" >> "$log"
+    failed=1
   fi
-  if grep -aqE 'SCRIPT ERROR|^ERROR|FAIL|Parse Error' "$log"; then failed=1; fi
-  grep -acE 'SCRIPT ERROR|^ERROR|FAIL|Parse Error' "$log" | sed 's/^/errors+fails: /' >> "$out"
+  local errors
+  errors=$(log_bad "$log" | grep -acE "$BAD")
+  if [[ $status != 0 || $errors != 0 ]]; then failed=1; fi
+  echo "errors+fails: $errors" >> "$out"
   grep -avE '^ok|^  ok|^$' "$log" | tail -4 >> "$out"
 }
 # The export leaves these folders out: a shipped script that preloads from them breaks the packed game.
@@ -37,5 +41,20 @@ for place in meadow snow forest desert sky lantern cave palm; do
   bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/e_roam.tscn -- $place > build/t_e_roam_$place.log 2>&1
   record_result "build/t_e_roam_$place.log" "$?"
 done
+if [[ ${NO_WINDOW:-0} == 1 ]]; then
+  echo "SKIP windowed (no display)" | tee -a "$out"
+else
+  for t in q_budget x_low_budget challenge_budget; do
+    echo "=== $t" >> "$out"
+    log="build/t_$t.log"
+    bash tools_g.sh --rendering-driver opengl3_angle --resolution 844x390 --audio-driver Dummy --quit-after 200000 res://tests/$t.tscn > "$log" 2>&1
+    status=$?
+    if grep -aqF 'views NOT measured' "$log"; then
+      echo "SKIP windowed (no display)" | tee -a "$out"
+      failed=1
+    fi
+    record_result "$log" "$status"
+  done
+fi
 echo "=== DONE" >> $out
 exit "$failed"

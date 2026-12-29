@@ -31,7 +31,8 @@ if (step !== 'title') {
   }
   console.log('shots', n);
 }
-} catch (e) { console.log('FAILED', String(e).slice(0, 200)); }
+} catch (e) { log.push('FAILED ' + String(e).slice(0, 200)); }
+const bad = log.filter(t => /PAGEERROR|SCRIPT ERROR|SHADER ERROR|Parse Error|^ERROR|SHOT FAILED|^FAILED/.test(t));
 console.log('errors', JSON.stringify(log.filter(t => !/GPU stall/.test(t)).slice(0, 40), null, 1));
 await b.close().catch(() => {});
-process.exit(0);
+process.exit(bad.length ? 1 : log.includes('still loading') ? 2 : 0);

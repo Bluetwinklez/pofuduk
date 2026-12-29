@@ -17,7 +17,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	# The wrapper kills a run after 300 s: put the save back before that.
 	if not _done and Time.get_ticks_msec() > 280000:
-		print("WATCHDOG: out of time")
+		print("FAIL WATCHDOG: out of time")
 		_finish(1)
 
 
@@ -31,8 +31,9 @@ func _run() -> void:
 	Sfx.finish_music()
 	tree.change_scene_to_file("res://main.tscn")
 	await _ticks(60)
+	var passed := true
 	if args.is_empty() or "reload" in args:
-		await _reloads()
+		passed = await _reloads()
 	if "switch" in args:
 		await _switching()
 	if "menus" in args:
@@ -41,7 +42,9 @@ func _run() -> void:
 		await _play("meadow")
 	if "boss" in args:
 		await _play("forest")
-	_finish(0)
+	if not _done:
+		print("RESULT s_leak: ", "ok" if passed else "FAIL")
+		_finish(0 if passed else 1)
 
 
 func _finish(code: int) -> void:
@@ -85,7 +88,8 @@ func _mark(series: String, label: String) -> void:
 
 
 ## Least-squares slope per step, leaving out the first `skip` samples.
-func _slopes(series: String, skip: int) -> void:
+func _slopes(series: String, skip: int) -> Dictionary:
+	var slopes := {}
 	var rows: Array = _series[series].slice(skip)
 	var out := "SLOPE %s (from sample %d, n=%d):" % [series, skip, rows.size()]
 	for key: String in ["obj", "node", "orph", "res", "kb", "con"]:
@@ -99,8 +103,11 @@ func _slopes(series: String, skip: int) -> void:
 		for i in n:
 			top += (i - mx) * (float(rows[i][key]) - my)
 			bottom += (i - mx) * (i - mx)
-		out += " %s %.3f" % [key, top / bottom if bottom > 0.0 else 0.0]
+		var slope := top / bottom if bottom > 0.0 else 0.0
+		slopes[key] = slope
+		out += " %s %.3f" % [key, slope]
 	print(out)
+	return slopes
 
 
 func _census() -> Dictionary:
@@ -141,7 +148,8 @@ func _go(id: String, start: bool) -> void:
 
 # --- 1: restart ---
 
-func _reloads() -> void:
+func _reloads() -> bool:
+	var passed := true
 	for id in LEVEL_IDS:
 		await _go(id, true)
 		await _ticks(30)
@@ -155,7 +163,13 @@ func _reloads() -> void:
 			if i == 1:
 				first = _census()
 		_diff(series + " restart2->15", first, _census())
-		_slopes(series, 2)
+		var slopes := _slopes(series, 2)
+		for key: String in ["node", "orph", "con"]:
+			if absf(float(slopes[key])) > 0.01:
+				passed = false
+		if float(slopes.obj) > 1.0 or float(slopes.res) > 1.0 or float(slopes.kb) > 64.0:
+			passed = false
+	return passed
 
 
 # --- 2: level switching ---
