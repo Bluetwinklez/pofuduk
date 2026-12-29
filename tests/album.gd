@@ -288,9 +288,23 @@ func _pages() -> void:
 			var label: Label = view._names[i]
 			var font: Font = label.get_theme_font("font")
 			var sticker: Dictionary = Album.PAGES[view.page].stickers[i]
-			for word: String in [sticker.name, I18n.EN[sticker.name]]:
-				if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x > label.size.x:
-					long.append(word)
+			# At 13 points a name may take two lines; no word is broken and nothing is cut off.
+			var size: int = label.get_theme_font_size("font_size")
+			var spacing: int = label.get_theme_constant("line_spacing")
+			for text: String in [sticker.name, I18n.EN[sticker.name]]:
+				var lines := 1
+				var line := ""
+				var wide := false
+				for word: String in text.split(" "):
+					var next: String = word if line.is_empty() else line + " " + word
+					wide = wide or font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > label.size.x
+					if font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > label.size.x and not line.is_empty():
+						lines += 1
+						line = word
+					else:
+						line = next
+				if wide or size < 25 or lines * font.get_height(size) + (lines - 1) * spacing > label.size.y + 0.5:
+					long.append(text)
 		view.turn(1)
 	_check(long.is_empty(), "every name fits on its button %s" % [long])
 	view.photos_button.pressed.emit()

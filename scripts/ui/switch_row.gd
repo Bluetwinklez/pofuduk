@@ -12,7 +12,7 @@ const TRACK := Vector2(92, 48)
 const KNOB := 40.0
 const EDGE := 14.0
 const ON := Color("5dbb46")
-const OFF := Color("4a5678")
+const OFF := Color("6f7a93")
 const SECONDS := 0.17
 
 const PLATE := ToyBox.Tokens.CREAM
@@ -71,7 +71,6 @@ func _draw() -> void:
 	var track := Rect2(Vector2(size.x - EDGE - TRACK.x, (size.y - TRACK.y) * 0.5), TRACK)
 	var share := clampf(_way, 0.0, 1.0)
 	var color := OFF.lerp(ON, share)
-	Atlas.box(item, track.grow(3.0), 30.0, Color(0.05, 0.08, 0.2, 0.7))
 	Atlas.box(item, track, 30.0, color.darkened(0.25))
 	Atlas.box(item, track.grow_side(SIDE_TOP, -5.0), 30.0, color)
 	var knob := Rect2(Vector2(lerpf(track.position.x + 4.0, track.end.x - KNOB - 4.0, _way), track.position.y + 2.0), Vector2(KNOB, KNOB))

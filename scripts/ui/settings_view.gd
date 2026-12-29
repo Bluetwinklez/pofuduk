@@ -92,7 +92,7 @@ func build(hud: CanvasLayer, column: VBoxContainer) -> void:
 	scroll.get_v_scroll_bar().value_changed.connect(func(_to: float) -> void: _look_below())
 	scroll.get_v_scroll_bar().changed.connect(_look_below)
 	foot = hud._grid(column, 16, 8)
-	note = hud._label(foot, "", 23, CREAM)
+	note = hud._label(foot, "", 25)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -219,7 +219,7 @@ func _name(row: Control, text: String, width: float) -> void:
 	# Long names get a smaller font, the same in both languages.
 	var wide := maxf(_text_width(text), _text_width(I18n.EN.get(text, "")))
 	if wide > width:
-		label.add_theme_font_size_override("font_size", floori(26.0 * width / wide))
+		label.add_theme_font_size_override("font_size", maxi(floori(26.0 * width / wide), ToyBox.Tokens.TEXT_CAPTION))
 	label.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	label.offset_left = NAME_X
 	label.offset_right = NAME_X + width
@@ -316,7 +316,7 @@ func _choice(row: Control, key: String) -> Control:
 				func() -> void: Game.set_setting(key, i))
 		SegmentBar.strip(button)
 		if offered.size() > 2:
-			button.add_theme_font_size_override("font_size", 23)
+			button.add_theme_font_size_override("font_size", 25)
 		buttons.append(button)
 	return bar.box
 

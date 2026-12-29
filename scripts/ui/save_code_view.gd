@@ -42,7 +42,7 @@ func build(hud: CanvasLayer) -> void:
 	field = LineEdit.new()
 	field.custom_minimum_size = Vector2(680, 82)
 	field.max_length = Code.MAX_CODE
-	field.add_theme_font_size_override("font_size", 24)
+	field.add_theme_font_size_override("font_size", 25)
 	field.add_theme_color_override("font_uneditable_color", Color.WHITE)
 	field.placeholder_text = "Kodu buraya yapıştır"
 	column.add_child(field)

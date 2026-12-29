@@ -3,6 +3,7 @@ extends Control
 ## Nothing is kept before "Kaydet"; leaving in another way forgets it. The rules (safe area, no
 ## overlap, clear of the counters and the pause button) are in touch_places.gd.
 
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
 const TOP := 14.0
 const DIM := Color(0.03, 0.05, 0.12, 0.72)
 
@@ -42,7 +43,12 @@ func build(hud: CanvasLayer) -> void:
 	hud._make_primary(save_button)
 	for button: Button in [back_button, default_button, undo_button, save_button]:
 		button.add_theme_font_size_override("font_size", 27)
-	hud._label(column, "Düğmeleri ve kumanda kolunu sürükle.", 27, hud.CREAM)
+	var help: Label = hud._label(column, "Düğmeleri ve kumanda kolunu sürükle.", 27, ToyBox.PAPER_INK)
+	var chip := ToyBox.plate(ToyBox.PAPER, 22)
+	chip.shadow = true
+	help.add_theme_stylebox_override("normal", chip)
+	help.add_theme_constant_override("outline_size", 0)
+	help.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func set_open(open: bool) -> void:

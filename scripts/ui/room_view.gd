@@ -56,7 +56,7 @@ class Pet extends Control:
 
 	func _draw() -> void:
 		if animal < 0:
-			draw_circle(size * 0.5, 18, Color("40578a"), true, -1.0, true)
+			draw_circle(size * 0.5, 18, Color(ToyBox.PAPER_INK, 0.2), true, -1.0, true)
 			return
 		var at := size * 0.5 + Vector2(0, 4)
 		var appearance := Names.known_appearance(animal)
@@ -140,9 +140,9 @@ func build(hud: CanvasLayer) -> void:
 func _key(parent: Node, title: String, size_hint: Vector2, action: Callable) -> Button:
 	var button: Button = _hud._button(parent, title, size_hint, action)
 	button.add_theme_font_size_override("font_size", 26)
-	button.add_theme_stylebox_override("normal", ToyBox.key(Color("3f6fd6"), 7, 0, 8))
-	button.add_theme_stylebox_override("hover", ToyBox.key(Color("416bbd"), 7, 0, 8))
-	button.add_theme_stylebox_override("pressed", ToyBox.key(Color("345597"), 7, 4, 8))
+	button.add_theme_stylebox_override("normal", ToyBox.key(ToyBox.BLUE, 7, 0, 8))
+	button.add_theme_stylebox_override("hover", ToyBox.key(ToyBox.BLUE.lightened(0.035), 7, 0, 8))
+	button.add_theme_stylebox_override("pressed", ToyBox.key(ToyBox.BLUE.darkened(0.08), 7, 4, 8))
 	return button
 
 
@@ -218,7 +218,7 @@ func _build_roster() -> void:
 	for place: Dictionary in [Game.HUB] + Game.LEVELS:
 		var id: String = place.id
 		var button := _key(_choices, place.name, Vector2(190, 76), _choose.bind(id))
-		button.add_theme_font_size_override("font_size", 20)
+		button.add_theme_font_size_override("font_size", 25)
 		button.set_meta(&"place", id)
 		place_buttons.append(button)
 	var foot: HBoxContainer = _hud._row(view, 12)
@@ -232,8 +232,12 @@ func _build_signs() -> void:
 	var row: HBoxContainer = _hud._row(travel, 12)
 	travel_label = _hud._label(row, "", 25)
 	travel_now = _key(row, "Şimdi git", Vector2(164, 75), _flow.follow_now)
-	reconnect = _hud._label(_hud.root, "Yeniden bağlanıyor…", 24)
-	reconnect.add_theme_stylebox_override("normal", ToyBox.plate(Color("26386b"), 14))
+	reconnect = _hud._label(_hud.root, "Yeniden bağlanıyor…", 25)
+	var chip := ToyBox.plate(ToyBox.PAPER, 20)
+	chip.shadow = true
+	reconnect.add_theme_stylebox_override("normal", chip)
+	reconnect.add_theme_color_override("font_color", ToyBox.PAPER_INK)
+	reconnect.add_theme_constant_override("outline_size", 0)
 	reconnect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	travel.hide()
 	reconnect.hide()

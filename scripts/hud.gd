@@ -63,10 +63,10 @@ const WIDE_HOVER_SCALE := 1.015
 ## Smallest text: 11 points on a 844x390 phone (the canvas there is 720 units high).
 const MIN_FONT := 21
 ## The moves on the how-to page: badges (text, colour) and what happens.
-const JUMP_COLOR := Color("2f9e4d")
-const ATTACK_COLOR := Color("d9532d")
-const ROLL_COLOR := Color("3a78c8")
-const HAND_COLOR := Color("5a668c")
+const JUMP_COLOR := Tokens.GOLD
+const ATTACK_COLOR := Tokens.INK_BLUE
+const ROLL_COLOR := Tokens.INK_BLUE
+const HAND_COLOR := Tokens.CREAM
 const MOVES: Array[Array] = [
 	[[["Yürü", HAND_COLOR]], "Sol yarıda parmağını sürükle."],
 	[[["Bak", HAND_COLOR]], "Sağ yarıda sürükle, kamera döner."],
@@ -513,7 +513,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			target.pressed.emit()
 			return
 	if _overlay != "" and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
-		close_overlay()
+		if _overlay == "map" and world_map.shown >= 0:
+			Sfx.play(&"ui_close")
+			world_map.hide_card()
+		else:
+			close_overlay()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause"):
@@ -853,6 +857,7 @@ func _treasure_row(parent: Node, side: float, separation: int, icons: Array[Trea
 func _goals(parent: Node, side: float, font_size: int, width: float,
 		stars: Array[StarIcon], labels: Array[Label]) -> void:
 	var row := _row(parent, 6)
+	font_size = maxi(font_size, Tokens.TEXT_CAPTION)
 	for text: String in Game.STAR_NAMES:
 		var cell := _column(row, 0)
 		cell.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -1426,11 +1431,11 @@ func _build_help() -> void:
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var color: Color = move[0][i][1]
-			var face := ToyBox.key(color.darkened(0.44), 6.0, 0.0, 12.0)
+			var face := ToyBox.key(color, 6.0, 0.0, 12.0)
 			face.radius = 24.0
 			badge.add_theme_stylebox_override("panel", face)
 			badges.add_child(badge)
-			_label(badge, move[0][i][0], 23, Color.WHITE, true)
+			_label(badge, move[0][i][0], 25, Color.WHITE if color == Tokens.INK_BLUE else Tokens.INK, true)
 		var text := _label(row, move[1], 25)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1469,7 +1474,7 @@ func _build_pause() -> void:
 	column.custom_minimum_size = Vector2(718, 0)
 	pause_heading = _heading(column, Game.HUB.name if Game.in_hub else "Duraklatıldı", 42)
 	pause_level_info = _column(column, 10)
-	_goals(pause_level_info, 42.0, 22, 204.0, pause_stars, pause_goal_labels)
+	_goals(pause_level_info, 42.0, 22, 232.0, pause_stars, pause_goal_labels)
 	var found := _row(pause_level_info, 14)
 	_treasure_row(found, 34.0, 6, pause_treasures)
 	pause_treasure_label = _label(found, "", 25)
@@ -1530,7 +1535,7 @@ func _build_result() -> void:
 	_result_body = _row(_result_stack, 18)
 	var column := _column(_result_body, 8)
 	column.custom_minimum_size = Vector2(640, 0)
-	_goals(column, 98.0, 23, 208.0, result_stars, result_goal_labels)
+	_goals(column, 98.0, 23, 232.0, result_stars, result_goal_labels)
 	var medal_row := _row(column, 14)
 	medal_disc = _icon(medal_row, MedalDisc.new(), Vector2(56, 56))
 	medal_label = _label(medal_row, "", 29, Color.WHITE, true)
@@ -1561,10 +1566,10 @@ func _build_result() -> void:
 
 func _result_counter(parent: Node, icon: Control) -> Label:
 	var card := _card(parent, Vector2(0, 58), 24)
-	card.add_theme_stylebox_override("panel", ToyBox.plate(Color("1c484c"), 24, ToyBox.PAPER_EDGE))
+	card.add_theme_stylebox_override("panel", _plate(24, Tokens.CREAM))
 	var row := _row(card, 8)
 	_icon(row, icon, Vector2(46, 46))
-	return _label(row, "", 24, Color.WHITE, true)
+	return _label(row, "", 25, Tokens.INK, true)
 
 
 func _lay_result(upright: bool) -> void:

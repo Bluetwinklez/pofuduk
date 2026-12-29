@@ -95,6 +95,8 @@ func _map_inputs(probe: ProbeHud) -> void:
 		await _pad(JOY_BUTTON_A)
 		_check(probe.picked == entry.id and probe.starts, "gamepad starts the chosen level")
 	await _key(KEY_ESCAPE)
+	_check(map.screen.visible and not map.card.visible, "back closes the open card first")
+	await _key(KEY_ESCAPE)
 	_check(not map.screen.visible and probe.title_map_button.has_focus(), "back returns focus to title")
 	await _tap(probe.title_map_button)
 	await _tap(map.village_button)

@@ -27,25 +27,27 @@ func build(hud: CanvasLayer, page_button: Button, back: Button) -> void:
 	add_theme_stylebox_override("panel", padding)
 	var column: VBoxContainer = hud._column(self, 10)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._heading(column, "Günün Dileği", 28)
-	_wish_label = hud._label(column, "", 22)
+	_heading(hud, column, "Günün Dileği")
+	_wish_label = hud._label(column, "", 25)
 	_wish_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_wish_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud._heading(column, "Kayıtlı Kıyafetler", 28)
+	_wish_label.add_theme_constant_override("outline_size", 0)
+	_heading(hud, column, "Kayıtlı Kıyafetler")
 	for number: int in Extras.PRESET_COUNT:
-		var title: Label = hud._label(column, "", 22)
+		var title: Label = hud._label(column, "", 25)
 		title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		title.add_theme_constant_override("outline_size", 0)
 		_titles.append(title)
 		var row: HBoxContainer = hud._row(column, 6)
 		_save_buttons.append(_make_button(hud, row, "Kaydet", _save_preset.bind(number, false)))
 		_wear.append(_make_button(hud, row, "Giy", Extras.wear_preset.bind(number)))
 		_clear.append(_make_button(hud, row, "Sil", _save_preset.bind(number, true)))
 	_make_button(hud, column, "Sürpriz", Extras.surprise)
-	hud._heading(column, "Koşu ve Zıplama İzleri", 28)
+	_heading(hud, column, "Koşu ve Zıplama İzleri")
 	for id: String in Extras.TRAILS:
 		var button := _make_button(hud, column, Extras.TRAILS[id], Extras.set_trail.bind(id))
 		_trails[id] = button
-	hud._heading(column, "Köy Süsleri", 28)
+	_heading(hud, column, "Köy Süsleri")
 	for id: String in Extras.TREATS:
 		var button := _make_button(hud, column, "", Extras.toggle_treat.bind(id))
 		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -57,11 +59,16 @@ func build(hud: CanvasLayer, page_button: Button, back: Button) -> void:
 	hide()
 
 
+## On the dark dimmer: light words without a line round them.
+func _heading(hud: CanvasLayer, column: Node, text: String) -> void:
+	hud._heading(column, text, 28).add_theme_constant_override("outline_size", 0)
+
+
 func _make_button(hud: CanvasLayer, parent: Container, caption: String, action: Callable) -> Button:
 	var button: Button = hud._button(parent, caption, Vector2(0, 58), action)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.theme_type_variation = &"Choice"
-	button.add_theme_font_size_override("font_size", 23)
+	button.add_theme_font_size_override("font_size", 25)
 	# The wardrobe routes taps and drags so the gesture never presses a tile while scrolling.
 	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buttons.append(button)
