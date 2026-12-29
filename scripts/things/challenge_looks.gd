@@ -18,6 +18,8 @@ const HEAD := 1.32  ## height of the middle of the face
 static var _posts := {}
 static var _marks := {}
 static var _mark_material: StandardMaterial3D
+static var _tide: ArrayMesh
+static var _stone: ArrayMesh
 
 
 ## The post, its face looking to +Z, with the colours of the medal that was won.
@@ -146,3 +148,131 @@ static func _top_disc(radius: float, y: float, color: Color) -> ArrayMesh:
 	for i in 10:
 		points.append(Vector3(sin(TAU * i / 10.0) * radius, y, cos(TAU * i / 10.0) * radius))
 	return HubParts._top(points, color)
+
+
+## A rolling wave 3 m wide that comes towards -Z: a low back of water, a round crest of foam that rolls over
+## a shaded hollow, and a scalloped apron of foam on the sand (144 triangles).
+static func tide() -> ArrayMesh:
+	if _tide != null:
+		return _tide
+	const STATIONS := 12
+	# From the thin water behind to the foam in front: z, y, colour.
+	var profile := [
+		[1.05, 0.01, Color(0.80, 0.91, 0.83)],
+		[0.62, 0.13, Color(0.40, 0.77, 0.77)],
+		[0.18, 0.36, Color(0.36, 0.79, 0.83)],
+		[-0.20, 0.59, Color(0.90, 0.98, 0.97)],
+		[-0.60, 0.52, Color(1.0, 1.0, 0.98)],
+		[-0.58, 0.24, Color(0.60, 0.87, 0.88)],
+		[-0.98, 0.02, Color(1.0, 1.0, 0.96)],
+	]
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var rows := profile.size()
+	for i in STATIONS + 1:
+		var u := 2.0 * i / STATIONS - 1.0  # -1 .. 1 across
+		var full := maxf(0.05, 1.0 - u * u * u * u)
+		var lump := 1.0 if i % 2 == 0 else -1.0
+		for k in rows:
+			var p: Array = profile[k]
+			# The crest is bumpy, the foam in front runs out in tongues, the ends hang back.
+			var rise := full * (1.0 + 0.08 * lump if k in [3, 4] else 1.0)
+			var reach := 0.10 * lump if k in [4, 6] else 0.0
+			verts.append(Vector3(u * 1.5, float(p[1]) * rise, (float(p[0]) - reach) * (0.4 + 0.6 * full) + 0.45 * u * u))
+			var tone: Color = p[2]
+			if lump < 0.0 and k in [2, 3]:
+				tone = tone.darkened(0.08)  # streaks of water running up into the foam
+			colors.append(Color(tone.r, tone.g, tone.b, Parts.MODEL_ALPHA))
+	for i in STATIONS:
+		for p in rows - 1:
+			var here := i * rows + p
+			var side := here + rows
+			indices.append_array(PackedInt32Array([here, here + 1, side, side, here + 1, side + 1]))
+	_tide = Parts._colored_mesh(verts, _smooth_normals(verts, indices), colors, indices)
+	return _tide
+
+
+## A boulder about 0.9 m across with flat, uneven faces (80 triangles).
+static func stone() -> ArrayMesh:
+	if _stone != null:
+		return _stone
+	var phi := (1.0 + sqrt(5.0)) * 0.5
+	var dirs: Array[Vector3] = []
+	for v: Vector3 in [
+			Vector3(-1, phi, 0), Vector3(1, phi, 0), Vector3(-1, -phi, 0), Vector3(1, -phi, 0),
+			Vector3(0, -1, phi), Vector3(0, 1, phi), Vector3(0, -1, -phi), Vector3(0, 1, -phi),
+			Vector3(phi, 0, -1), Vector3(phi, 0, 1), Vector3(-phi, 0, -1), Vector3(-phi, 0, 1)]:
+		dirs.append(v.normalized())
+	var mids := {}
+	var faces: Array[Array] = []
+	for f: Array in [
+			[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+			[1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+			[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+			[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]:
+		var ab := _mid_dir(dirs, mids, int(f[0]), int(f[1]))
+		var bc := _mid_dir(dirs, mids, int(f[1]), int(f[2]))
+		var ca := _mid_dir(dirs, mids, int(f[2]), int(f[0]))
+		faces.append([int(f[0]), ab, ca])
+		faces.append([int(f[1]), bc, ab])
+		faces.append([int(f[2]), ca, bc])
+		faces.append([ab, bc, ca])
+	var points: Array[Vector3] = []
+	for n in dirs:
+		var bump := 0.055 * sin(n.x * 4.7 + n.y * 3.1) + 0.04 * cos(n.z * 5.3 - n.x * 2.9) + 0.025 * sin(n.y * 9.0 + n.z * 7.0)
+		points.append(n * (0.44 + bump))
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for k in faces.size():
+		var base := verts.size()
+		for corner: int in faces[k]:
+			verts.append(points[corner])
+		_add_outward_tri(verts, indices, base, base + 1, base + 2, Vector3.ZERO)
+		var normal := (verts[base + 2] - verts[base]).cross(verts[base + 1] - verts[base])
+		if normal.dot(verts[base]) < 0.0:
+			normal = -normal
+		# Warm grey against the blue of the cave, every face a little different.
+		var tone := Color(0.50, 0.41, 0.36).lerp(Color(0.73, 0.62, 0.50), fposmod(sin(k * 12.9898) * 43.758, 1.0))
+		for i in 3:
+			normals.append(normal.normalized())
+			colors.append(Color(tone.r, tone.g, tone.b, Parts.MODEL_ALPHA))
+	_stone = Parts._colored_mesh(verts, normals, colors, indices)
+	return _stone
+
+
+static func _mid_dir(dirs: Array[Vector3], mids: Dictionary, a: int, b: int) -> int:
+	var key := Vector2i(mini(a, b), maxi(a, b))
+	if mids.has(key):
+		return mids[key]
+	var idx := dirs.size()
+	dirs.append((dirs[a] + dirs[b]).normalized())
+	mids[key] = idx
+	return idx
+
+
+static func _add_outward_tri(verts: PackedVector3Array, indices: PackedInt32Array, a: int, b: int, c: int, center: Vector3) -> void:
+	var mid := (verts[a] + verts[b] + verts[c]) / 3.0 - center
+	var normal := (verts[c] - verts[a]).cross(verts[b] - verts[a])
+	if normal.dot(mid) >= 0.0:
+		indices.append_array(PackedInt32Array([a, b, c]))
+	else:
+		indices.append_array(PackedInt32Array([a, c, b]))
+
+
+static func _smooth_normals(verts: PackedVector3Array, indices: PackedInt32Array) -> PackedVector3Array:
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var normal := (verts[c] - verts[a]).cross(verts[b] - verts[a])
+		normals[a] += normal
+		normals[b] += normal
+		normals[c] += normal
+	for i in normals.size():
+		normals[i] = normals[i].normalized() if normals[i].length_squared() > 0.0 else Vector3.UP
+	return normals

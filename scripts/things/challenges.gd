@@ -23,7 +23,7 @@ const Calm := preload("res://scripts/motion.gd")
 signal started(index: int)
 ## taken marks of all, after every change; `lost` = the ground brought them all back.
 signal progressed(taken: int, all: int, lost: bool)
-## result: "won", "time", "hit", "fall", "far", "quit" or "left".
+## result: "won", "time", "hit", "fall", "far", "caught", "quit" or "left".
 signal ended(index: int, result: String, stats: Dictionary)
 
 const GROUP := &"challenges"
@@ -70,6 +70,10 @@ var _free_fall := false  ## a fall costs nothing until the player stood safely
 var _safe := 0.0
 var _last := -1
 var _field: Node3D
+var _chaser: MeshInstance3D
+var _chase_pts := PackedVector3Array()
+var _chase_cum := PackedFloat32Array()
+var _chase_length := 0.0
 
 
 ## A post: only a target for touching and hitting, never in the way.
@@ -193,6 +197,7 @@ func start(index: int) -> void:
 	mesh.instance_count = _shown()
 	_marks.visible = true
 	_draw_marks()
+	_start_chase()
 	Sfx.play(&"ui_open")
 	Haptics.tap(&"stomp")
 	Fx.ring(self, posts[index].global_position, 1.2)
@@ -210,6 +215,12 @@ func _end(result: String, stats := {}) -> void:
 	var index := running
 	running = -1
 	_marks.visible = false
+	if is_instance_valid(_chaser):
+		_chaser.free()
+	_chaser = null
+	_chase_pts = PackedVector3Array()
+	_chase_cum = PackedFloat32Array()
+	_chase_length = 0.0
 	_free_fall = true
 	_safe = 0.0
 	ended.emit(index, result, stats)
@@ -311,6 +322,70 @@ func _physics_process(delta: float) -> void:
 		Sfx.play(&"ui_close")
 	elif _way_off(player.global_position) > FAR:
 		_end("far")
+	elif _chaser != null and _advance_chaser(player):
+		_fail("caught")
+
+
+func _start_chase() -> void:
+	if is_instance_valid(_chaser):
+		_chaser.free()
+	_chaser = null
+	_chase_pts = PackedVector3Array()
+	_chase_cum = PackedFloat32Array()
+	_chase_length = 0.0
+	var one := entry()
+	if not one.has("chase"):
+		return
+	_chase_pts.append(one.chase.from)
+	for mark: Vector3 in one.marks:
+		_chase_pts.append(mark)
+	_chase_cum.resize(_chase_pts.size())
+	_chase_cum[0] = 0.0
+	for i in range(1, _chase_pts.size()):
+		_chase_cum[i] = _chase_cum[i - 1] + _chase_pts[i - 1].distance_to(_chase_pts[i])
+	_chase_length = _chase_cum[_chase_cum.size() - 1]
+	_chaser = MeshInstance3D.new()
+	_chaser.name = "Chaser"
+	_chaser.mesh = Looks.tide() if one.chase.look == "tide" else Looks.stone()
+	_chaser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_chaser)
+	_place_chaser(0.0)
+
+
+func _advance_chaser(player: CharacterBody3D) -> bool:
+	var one := entry()
+	var head := float(one.chase.head)
+	var speed := _chase_length / maxf(float(one.times[1]), 0.001)
+	var front := maxf(0.0, clock - head) * speed
+	_place_chaser(front)
+	var seg := mini(count, _chase_pts.size() - 2)
+	var a := _chase_pts[seg]
+	var b := _chase_pts[seg + 1]
+	var nearest := Geometry3D.get_closest_point_to_segment(player.global_position, a, b)
+	var progress := _chase_cum[seg] + a.distance_to(nearest)
+	return front >= progress + 0.6
+
+
+func _place_chaser(front: float) -> void:
+	var dist := clampf(front, 0.0, _chase_length)
+	var pos := _chase_point(dist)
+	# It turns into a corner over a short way instead of snapping round.
+	var flat := _chase_point(dist + 0.8) - _chase_point(dist - 0.8)
+	flat.y = 0.0
+	var basis := Basis.looking_at(flat.normalized()) if flat.length_squared() > 0.0001 else Basis.IDENTITY
+	if entry().chase.look == "stone":
+		_chaser.transform = Transform3D(basis * Basis(Vector3.RIGHT, -front / 0.45), pos + Vector3.UP * 0.41)
+	else:
+		_chaser.transform = Transform3D(basis, pos)
+
+
+func _chase_point(dist: float) -> Vector3:
+	var at := clampf(dist, 0.0, _chase_length)
+	var seg := 0
+	while seg < _chase_cum.size() - 2 and at > _chase_cum[seg + 1]:
+		seg += 1
+	var seg_len := _chase_cum[seg + 1] - _chase_cum[seg]
+	return _chase_pts[seg].lerp(_chase_pts[seg + 1], (at - _chase_cum[seg]) / seg_len if seg_len > 0.0001 else 0.0)
 
 
 func _watch_posts(player: Node3D) -> void:

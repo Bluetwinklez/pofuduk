@@ -22,6 +22,8 @@ const MEDAL_NAMES: Array[String] = ["", "Bronz", "Gümüş", "Altın"]
 ## lit: which marks need lit lanterns (true) or dark ones (false).
 ## circle: every mark goes round this point: centre, seconds for one turn.
 ## drops, need: stars fall on these places, `at_once` of them at a time; so many have to be caught.
+## chase: {"head": seconds before it starts moving, "look": "tide"|"stone", "from": where it waits, behind the
+## player at the post}; it follows from -> marks at silver speed.
 const LIST := {
 	"meadow": [
 		{"id": "trail", "name": "Yıldız turu", "goal": "Yıldızları sırayla topla", "look": "star", "order": true,
@@ -74,6 +76,10 @@ const LIST := {
 		{"id": "grass_loop", "name": "Çimen çemberi", "goal": "Yıldızları sırayla topla", "look": "ring", "order": true,
 			"post": Vector3(14, 4, -99), "face": Vector3(14, 4, -96), "times": [8.0, 17.0, 42.0],
 			"marks": [Vector3(11, 4, -93), Vector3(8, 4, -86), Vector3(13, 4, -80), Vector3(19, 4, -82), Vector3(21, 4, -90), Vector3(19, 4, -98), Vector3(14, 4, -100)]},
+		{"id": "tide_run", "name": "Dalgadan kaç", "goal": "Dalga yetişmeden yıldızları topla", "look": "star", "order": true,
+			"chase": {"head": 3.0, "look": "tide", "from": Vector3(5.0, 0, 12.6)},
+			"post": Vector3(3.6, 0, 10.0), "face": Vector3(0.0, 0, 10.0), "times": [6.0, 14.0, 36.0],
+			"marks": [Vector3(-2.0, 0, 9.8), Vector3(-3.8, 0, 7.0), Vector3(-2.4, 0, 1.5), Vector3(1.2, 0, -2.6), Vector3(4.5, 0, 2.2), Vector3(9.5, 0, 3.0), Vector3(15.5, 0, 3.0)]},
 	],
 	"cave": [
 		{"id": "crystal_circuit", "name": "Kristal turu", "goal": "Yıldızları sırayla topla", "look": "star", "order": true,
@@ -82,6 +88,10 @@ const LIST := {
 		{"id": "cave_loop", "name": "Mağara çemberi", "goal": "Yıldızları sırayla topla", "look": "ring", "order": true,
 			"post": Vector3(-8, 1, -90), "face": Vector3(-8, 1, -88), "times": [7.1, 15.0, 42.0],
 			"marks": [Vector3(-5, 1, -87), Vector3(0, 1, -90), Vector3(6, 1, -89), Vector3(11, 1, -87), Vector3(9, 1, -83), Vector3(3, 1, -83), Vector3(-2, 1, -85), Vector3(-8, 1, -87)]},
+		{"id": "stone_run", "name": "Taştan kaç", "goal": "Taş yetişmeden yıldızları topla", "look": "star", "order": true,
+			"chase": {"head": 3.0, "look": "stone", "from": Vector3(3.0, 0, 12.4)},
+			"post": Vector3(3.6, 0, 10.5), "face": Vector3(2.8, 0, 7.5), "times": [7.8, 16.0, 38.0],
+			"marks": [Vector3(2.0, 0, 5.5), Vector3(0.5, 0, 0.0), Vector3(0.0, 0, -6.5), Vector3(0.0, 0, -13.0), Vector3(0.0, 0, -19.5), Vector3(0.0, 0, -26.5), Vector3(3.5, 0, -33.0)]},
 	],
 	"lantern": [
 		{"id": "switch", "name": "Yak söndür", "goal": "Fenere vurup yıldızı uyandır", "look": "star", "order": true,

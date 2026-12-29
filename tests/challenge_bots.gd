@@ -62,6 +62,8 @@ func _play_level(entry: Dictionary) -> void:
 		_check(best >= times[0] * LEAST and best <= times[0] * MOST, "%s: gold %.0f s is fair, the bot needs %.0f %%" % [_node.list[i].id, times[0], 100.0 * best / times[0]])
 		_check(best * 3.0 <= times[2] and times[0] < times[1] and times[1] < times[2], "%s: bronze %.0f s is easy" % [_node.list[i].id, times[2]])
 		_check(List.medal(entry.id, _node.list[i]) >= 1, "%s is in the save" % _node.list[i].id)
+		if _node.list[i].has("chase"):
+			_check(List.medal(entry.id, _node.list[i]) == 3, "%s: chase reaches gold" % _node.list[i].id)
 	_p.free()
 	_level.free()
 	await get_tree().physics_frame

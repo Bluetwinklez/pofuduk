@@ -138,7 +138,7 @@ func _list() -> void:
 	var total := 0
 	for level in Game.LEVELS:
 		total += Challenges.of(level.id).size()
-	_check(total == 17 and Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
+	_check(total == 19 and Album.entry("challenge_13").need == total and Album.entry("treasure_18").need == Game.max_treasures()
 			and Album.entry("animals").need == Game.CHARACTERS.size() and Album.entry("friends_6").need == Game.LEVELS.size()
 			and Album.entry("village_20").need == Game.goals.VILLAGE_COINS, "the highest numbers can be reached")
 

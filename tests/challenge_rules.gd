@@ -59,7 +59,13 @@ func _list() -> void:
 					missing.append(text)
 			if not (one.times[0] < one.times[1] and one.times[1] < one.times[2]):
 				missing.append("times of " + one.id)
+			if one.has("chase"):
+				var chase: Dictionary = one.chase
+				_check(float(chase.get("head", 0.0)) > 0.0 and chase.get("look", "") in ["tide", "stone"] and chase.get("from") is Vector3
+					and one.get("order", false) and one.marks.size() in [7, 8] and float(one.times[2]) <= 42.0,
+					"%s: valid chase config" % one.id)
 		_check(ids.size() >= 2 and ids.size() == List.of(entry.id).size(), "%s: %d challenges, every id once" % [entry.id, ids.size()])
+	_check(total == 19, "19 challenges in total, got %d" % total)
 	_check(missing.is_empty(), "names, goals and times are complete %s" % [missing])
 	var all_hats := 0
 	for hat: Dictionary in Game.HATS + Game.ACCS:
