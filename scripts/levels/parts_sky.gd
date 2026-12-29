@@ -515,7 +515,7 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			var turn := PI if foot.x > 0.0 else 0.0
 			var offset := -0.35 if turn > 0.0 else 0.35
 			var planter := place * at(Vector3(offset, 0, 0), Vector3(0.76, 2.4 / 2.6, 0.80), Vector3(0, turn, 0))
-			_place("topiary", planter, true)
+			_place("topiary", planter)
 			# The clipped crown covers the original square landing.
 			paint(cylinder(0.64, 0.36, 0.25, 8), Color(Color("4fa06a"), MODEL_ALPHA),
 				place * at(Vector3.UP * 2.275))
