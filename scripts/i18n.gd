@@ -613,6 +613,8 @@ const EN := {
 	"TEST REKLAM": "TEST AD",
 	"Reklamlar ve gizlilik": "Ads and privacy",
 	"Gizlilik politikası": "Privacy policy",
+	"Lisanslar": "Licences",
+	"Açık kaynak lisansları": "Open-source licences",
 	"Reklam tercihleri": "Ad preferences",
 	"Bu oyun ücretsizdir ve Google reklamları gösterir. Reklamlar kişiye göre seçilmez. Uygunsuz bir reklam görürseniz reklamın köşesindeki bilgi işaretine dokunup bildirebilirsiniz.": "This game is free and shows Google ads. Ads are not personalised. To report an inappropriate ad, tap the information icon in its corner.",
 	"Kumanda boyu": "Stick size",
