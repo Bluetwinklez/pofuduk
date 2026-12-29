@@ -113,6 +113,9 @@ func _door_mesh(tint: Color) -> ArrayMesh:
 ## in hue; only the neutral colours take the local tint and keep their original value variations.
 static func _gate_model(model_name: String, tint: Color, midtone: float) -> ArrayMesh:
 	if Style.NEW_LOOK["gate"]:
+		var shared := Style.toy("shared_post" if model_name == "gate_post" else "shared_door")
+		if shared:
+			return shared
 		var model := Parts.model(model_name + "_wa6")
 		if model != null:
 			if tint == Color.WHITE:

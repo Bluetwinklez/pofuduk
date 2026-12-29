@@ -1,0 +1,7 @@
+def _slat(x, w, h) = extrude2d([(x-w,0), (x+w,0), (x+w-0.02,h-0.14), (x+w-0.14,h), (x-w+0.14,h), (x-w+0.02,h-0.14)], -0.16, 0.16, plane="xz")
+left = _slat(-2.1,0.40,3.45) | add([_slat(-0.42,0.40,3.60), _slat(1.26,0.40,3.53)]) | mat("left", color=(0.70,0.43,0.23))
+right = _slat(-1.26,0.40,3.51) | add([_slat(0.42,0.40,3.57), _slat(2.1,0.40,3.42)]) | mat("right", color=(0.64,0.39,0.21))
+def _rail(z) = extrude2d([(-2.5,z), (2.5,z), (2.43,z+0.32), (-2.43,z+0.32)], -0.27, 0.27, plane="xz")
+rails = _rail(0.54) | add(_rail(2.68)) | mat("rails", color=(0.30,0.65,0.61))
+def _badge(y) = extrude2d([(0,1.25), (0.46,1.77), (0,2.29), (-0.46,1.77)], y-0.11, y+0.11, plane="xz")
+badges = _badge(-0.25357) | add(_badge(0.25357)) | mat("badges", color=(0.30,0.65,0.61))

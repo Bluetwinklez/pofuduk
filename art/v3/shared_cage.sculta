@@ -1,0 +1,9 @@
+def _oct(r, b) = [(-r+b,-r), (r-b,-r), (r,-r+b), (r,r-b), (r-b,r), (-r+b,r), (-r,r-b), (-r,-r+b)]
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+def _circle(r) = [(r*cos(k*pi/6),r*sin(k*pi/6)) for k in range(12)]
+base = loft([(0,_circle(0.76)),(0.16,_circle(0.80))]) | mat("base",color=(0.40,0.25,0.14))
+rim = loft([(1.42,_circle(0.78)),(1.58,_circle(0.80))]) | mat("rim",color=(0.40,0.25,0.14))
+roof = loft([(1.57,_circle(0.78)),(1.72,_circle(0.21))]) | mat("roof",color=(0.30,0.65,0.61))
+knob = loft([(1.70,_hex(0.13)),(1.83,_hex(0.09))]) | mat("knob",color=(0.70,0.43,0.23))
+def _bar(k) = loft([(0.14,_hex(0.064)),(1.44,_hex(0.06))]) | move(0.71*cos(k*pi/6),0.71*sin(k*pi/6),0)
+bars = _bar(0) | add([_bar(k) for k in range(1,12)]) | mat("bars",color=(0.70,0.43,0.23))

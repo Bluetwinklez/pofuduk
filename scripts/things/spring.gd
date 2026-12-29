@@ -33,7 +33,9 @@ func _ready() -> void:
 func _build_visual() -> MeshInstance3D:
 	var look := MeshInstance3D.new()
 	if Style.NEW_LOOK["spring"]:
-		look.mesh = Parts.model("spring_wa6")
+		look.mesh = Style.toy("spring_wa6")
+		if look.mesh == null:
+			look.mesh = Parts.model("spring_wa6")
 	if look.mesh == null:
 		look.mesh = Parts.model("spring")
 	if look.mesh:

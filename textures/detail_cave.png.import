@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://y7r1cgm5wbty"
-path="res://.godot/imported/detail_village.png-c333e4530f8c57706d4b998a6e096f0d.ctex"
+uid="uid://bcg1xwbafpla6"
+path="res://.godot/imported/detail_cave.png-cb1c8733bfda77b009fc1582f92105ab.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/detail_village.png"
-dest_files=["res://.godot/imported/detail_village.png-c333e4530f8c57706d4b998a6e096f0d.ctex"]
+source_file="res://textures/detail_cave.png"
+dest_files=["res://.godot/imported/detail_cave.png-cb1c8733bfda77b009fc1582f92105ab.ctex"]
 
 [params]
 

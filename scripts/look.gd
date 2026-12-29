@@ -3,6 +3,7 @@ extends Node
 ## gives them the place's colours, and sets up the one material shared by the scenery
 ## (LevelParts.vertex_material). The levels know nothing about it.
 
+const Style := preload("res://scripts/levels/world_style.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const CLOUDS := preload("res://textures/clouds.png")
@@ -15,13 +16,14 @@ const DETAILS := {
 	"snow": preload("res://textures/detail_snow.png"),
 	"forest": preload("res://textures/detail_forest.png"),
 	"desert": preload("res://textures/detail_desert.png"),
-	"hub": preload("res://textures/detail_village.png") if preload("res://scripts/levels/world_style.gd").VILLAGE_NEW["land"] else preload("res://textures/detail_hub.png"),
+	"hub": preload("res://textures/detail_hub.png"),
 	"sky": preload("res://textures/detail_sky.png"),
 	"lantern": preload("res://textures/detail_lantern.png"),
-	"palm": preload("res://textures/detail_meadow.png"),
-	"cave": preload("res://textures/detail_lantern.png"),
+	"palm": preload("res://textures/detail_palm.png"),
+	"cave": preload("res://textures/detail_cave.png"),
 }
 ## The sky swings this far (degrees) to each side in one period (seconds): drifting clouds.
+const TERRAIN_TONES := {"sky": 1, "palm": 2, "snow": 3, "lantern": 4, "forest": 5, "desert": 6, "meadow": 7, "hub": 8}
 const DRIFT := 9.0
 const DRIFT_PERIOD := 420.0
 ## A sun without a shadow (lowest quality) is drawn together with the ambient light instead of
@@ -33,7 +35,7 @@ const LOW_AMBIENT := 1.3
 ## fill: energy of the menus' light on the previewed animal (scripts/hud.gd).
 ## sun: colour, energy; the angle stays the level's own, it decides which shadows are drawn. ambient: colour, energy. fog: colour, density.
 ## haze: the fog that swallows what lies below this height, and how fast. petals: colours of what drifts in the air.
-const PLACES := {
+const PREVIOUS := {
 	"meadow": {
 		"world": {"broad": 0.42, "pale_soft": 0.35, "ground_amount": 0.27, "detail_strength": 0.35, "wall_amount": 0.75, "ground_size": 3.4, "wall_size": 4.8, "leafy": 1.0,
 			"dark_tint": Color(0.86, 0.96, 1.0), "light_tint": Color(1.0, 0.98, 0.84),
@@ -126,21 +128,6 @@ const PLACES := {
 		"fog": [Color("ffe0cf"), 0.0020],
 		"haze": [-11.0, 0.007],
 	},
-	"cave": {
-		"world": {"broad": 0.0, "pale_soft": 0.34, "ground_amount": 0.0, "detail_strength": 0.24,
-			"wall_amount": 0.0, "ground_size": 5.5, "wall_size": 8.0, "leafy": 0.0,
-			"dark_tint": Color("c4c8f5"), "light_tint": Color("fff2f8"),
-			"top_tint": Color("f0fbff"), "top_strength": 0.28,
-			"side_tint": Color("e0dafa"), "side_strength": 0.34,
-			"under_tint": Color("bcb5d4"), "rim_color": Color("8ab9ea")},
-		"sky": {"top_color": Color("26233e"), "horizon_color": Color("26233e"),
-			"bottom_color": Color("26233e"), "cloud_amount": 0.0, "sea_amount": 0.0},
-		"fill": 0.62,
-		"sun": [Color("e0efff"), 0.76],
-		"ambient": [Color("d5e3ff"), 1.08],
-		"fog": [Color("26233e"), 0.006],
-		"haze": [-6.0, 0.022],
-	},
 	"hub": {
 		"world": ({"broad": 0.24, "pale_soft": 0.45, "ground_amount": 0.24, "detail_strength": 0.35,
 			"wall_amount": 0.75, "ground_size": 6.0, "wall_size": 4.8, "leafy": 1.0,
@@ -161,6 +148,147 @@ const PLACES := {
 		"petals": [Color(1.0, 0.86, 0.62), Color(1.0, 0.97, 0.90), Color(1.0, 0.76, 0.82)],
 		"haze": [-9.0, 0.009],
 	},
+}
+
+const PLACES := {
+	"meadow": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 3.4, "wall_size": 5.8, "leafy": 1.0,
+			"dark_tint": Color("d1ddec"), "light_tint": Color("fffce9"),
+			"top_tint": Color("fffce9"), "top_strength": 0.32,
+			"side_tint": Color("f0f1ff"), "side_strength": 0.44,
+			"under_tint": Color("d1ddec"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["meadow"].sky_top, "horizon_color": Style.ROWS["meadow"].sky_horizon,
+			"bottom_color": Style.ROWS["meadow"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "sea_amount": 0.9, "cloud_amount": 0.95},
+		"fill": 0.55,
+		"sun": [Color("fff4d8"), 0.74],
+		"ambient": [Color("b8d3ff"), 0.47],
+		"fog": [Style.ROWS["meadow"].sky_horizon, 0.0036],
+		"petals": [Color(1.0, 0.80, 0.90), Color(1.0, 0.98, 0.94), Color(1.0, 0.93, 0.62)],
+		"haze": [-6.0, 0.018],
+	} if Style.V2["meadow"] else PREVIOUS["meadow"],
+	"snow": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 7.5, "wall_size": 5.8, "leafy": 0.0,
+			"dark_tint": Color("c4d5ee"), "light_tint": Color("dce8f8"),
+			"top_tint": Color("dce8f8"), "top_strength": 0.32,
+			"side_tint": Color("e3edff"), "side_strength": 0.44,
+			"under_tint": Color("c4d5ee"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["snow"].sky_top, "horizon_color": Style.ROWS["snow"].sky_horizon,
+			"bottom_color": Style.ROWS["snow"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "sea_amount": 0.85, "cloud_amount": 0.85},
+		"fill": 0.65,
+		"sun": [Color("fff1e0"), 0.53],
+		"ambient": [Color("b1cfff"), 0.38],
+		"fog": [Style.ROWS["snow"].sky_horizon, 0.0035],
+		"haze": [-8.0, 0.012],
+	} if Style.V2["snow"] else PREVIOUS["snow"],
+	"forest": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 4.2, "wall_size": 5.8, "leafy": 1.0,
+			"dark_tint": Color("bcdbca"), "light_tint": Color("fff0cc"),
+			"top_tint": Color("fff0cc"), "top_strength": 0.32,
+			"side_tint": Color("e2ead7"), "side_strength": 0.44,
+			"under_tint": Color("bcdbca"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["forest"].sky_top, "horizon_color": Style.ROWS["forest"].sky_horizon,
+			"bottom_color": Style.ROWS["forest"].sky_horizon, "glow_color": Color("ffdc93"), "glow_amount": 0.08,
+			"cloud_light": Color("b9d8bd"), "cloud_shade": Color("5b9a8a"), "cloud_amount": 0.81},
+		"fill": 0.55,
+		"sun": [Color("ffe2a8"), 0.86],
+		"ambient": [Color("b2d9c8"), 0.60],
+		"fog": [Style.ROWS["forest"].sky_horizon, 0.0046],
+		"haze": [-5.0, 0.013],
+	} if Style.V2["forest"] else PREVIOUS["forest"],
+	"desert": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "detail_strength": 1.0, "ground_amount": 0.46, "wall_amount": 0.67, "ground_size": 6.5, "wall_size": 5.8, "leafy": 0.0,
+			"dark_tint": Color("d5c6c5"), "light_tint": Color("fff5dd"),
+			"top_tint": Color("fff5dd"), "top_strength": 0.32,
+			"side_tint": Color("f4e7dc"), "side_strength": 0.44,
+			"under_tint": Color("d5c6c5"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["desert"].sky_top, "horizon_color": Style.ROWS["desert"].sky_horizon,
+			"bottom_color": Style.ROWS["desert"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "cloud_amount": 0.9},
+		"fill": 0.6,
+		"sun": [Color("ffe3bd"), 0.60],
+		"ambient": [Color("b9ceef"), 0.42],
+		"fog": [Style.ROWS["desert"].sky_horizon, 0.0033],
+		"haze": [-8.0, 0.008],
+	} if Style.V2["desert"] else PREVIOUS["desert"],
+	"sky": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 9.2, "wall_size": 5.8, "leafy": 0.0,
+			"dark_tint": Color("b6c2eb"), "light_tint": Color("fffefb"),
+			"top_tint": Color("fffefb"), "top_strength": 0.32,
+			"side_tint": Color("d8e1ff"), "side_strength": 0.44,
+			"under_tint": Color("b6c2eb"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["sky"].sky_top, "horizon_color": Style.ROWS["sky"].sky_horizon,
+			"bottom_color": Style.ROWS["sky"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "cloud_amount": 0.90},
+		"fill": 0.5,
+		"sun": [Color("fffdf8"), 0.62],
+		"ambient": [Color("b6c8f8"), 0.39],
+		"fog": [Style.ROWS["sky"].sky_horizon, 0.0031],
+		"haze": [-18.0, 0.0035],
+	} if Style.V2["sky"] else PREVIOUS["sky"],
+	"lantern": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
+			"dark_tint": Color("92a4cb"), "light_tint": Color("e3f3da"),
+			"top_tint": Color("e3f3da"), "top_strength": 0.32,
+			"side_tint": Color("b8cce9"), "side_strength": 0.44,
+			"under_tint": Color("92a4cb"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["lantern"].sky_top, "horizon_color": Style.ROWS["lantern"].sky_horizon,
+			"bottom_color": Style.ROWS["lantern"].sky_horizon, "glow_color": Color("8296c8"), "glow_amount": 0.08,
+			"cloud_light": Color("55659b"), "cloud_shade": Color("2b3d68"), "cloud_amount": 0.72, "sun_disc": 0.0},
+		"fill": 0.6,
+		"sun": [Color("acc7fa"), 0.48],
+		"ambient": [Color("b2cfcc"), 0.69],
+		"fog": [Style.ROWS["lantern"].sky_horizon, 0.0055],
+		"haze": [-6.0, 0.012],
+	} if Style.V2["lantern"] else PREVIOUS["lantern"],
+	"palm": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "detail_strength": 1.0, "ground_amount": 0.46, "wall_amount": 0.67, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
+			"dark_tint": Color("c9d9e7"), "light_tint": Color("fff7e7"),
+			"top_tint": Color("fff7e7"), "top_strength": 0.32,
+			"side_tint": Color("f0efea"), "side_strength": 0.44,
+			"under_tint": Color("c9d9e7"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["palm"].sky_top, "horizon_color": Style.ROWS["palm"].sky_horizon,
+			"bottom_color": Style.ROWS["palm"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "cloud_amount": 0.80},
+		"fill": 0.62,
+		"sun": [Color("fff0cf"), 0.74],
+		"ambient": [Color("b3d3ff"), 0.42],
+		"fog": [Style.ROWS["palm"].sky_horizon, 0.0030],
+		"haze": [-11.0, 0.007],
+	} if Style.V2["palm"] else PREVIOUS["palm"],
+	"cave": {
+		"world": {"broad": 0.0, "pale_soft": 0.34, "ground_amount": 0.0, "detail_strength": 0.24,
+			"wall_amount": 0.0, "ground_size": 5.5, "wall_size": 8.0, "leafy": 0.0,
+			"dark_tint": Color("c4c8f5"), "light_tint": Color("fff2f8"),
+			"top_tint": Color("f0fbff"), "top_strength": 0.28,
+			"side_tint": Color("e0dafa"), "side_strength": 0.34,
+			"under_tint": Color("bcb5d4"), "rim_color": Color("8ab9ea")},
+		"sky": {"top_color": Color("26233e"), "horizon_color": Color("26233e"),
+			"bottom_color": Color("26233e"), "cloud_amount": 0.0, "sea_amount": 0.0},
+		"fill": 0.62,
+		"sun": [Color("e0efff"), 0.76],
+		"ambient": [Color("d5e3ff"), 1.08],
+		"fog": [Color("26233e"), 0.006],
+		"haze": [-6.0, 0.022],
+	},
+	"hub": {
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0,
+			"wall_amount": 0.67, "ground_size": 6.0, "wall_size": 5.8, "leafy": 1.0,
+			"dark_tint": Color("c7d9e8"), "light_tint": Color("fff7e0"),
+			"top_tint": Color("fff7e0"), "top_strength": 0.32,
+			"side_tint": Color("efeefa"), "side_strength": 0.44,
+			"under_tint": Color("c7d9e8"), "rim_color": Color("52657b")},
+		"sky": {"top_color": Style.ROWS["hub"].sky_top, "horizon_color": Style.ROWS["hub"].sky_horizon,
+			"bottom_color": Style.ROWS["hub"].sky_horizon, "glow_color": Color("e2f4ff"), "glow_amount": 0.08,
+			"cloud_light": Color("fffefa"), "cloud_shade": Color("bdd5ee"), "sea_amount": 0.78, "cloud_amount": 0.9},
+		"fill": 0.25,
+		"sun": [Color("ffeccf"), 0.60],
+		"ambient": [Color("b7d0f5"), 0.42],
+		"fog": [Style.ROWS["hub"].sky_horizon, 0.0033],
+		"petals": [Color(1.0, 0.86, 0.62), Color(1.0, 0.97, 0.90), Color(1.0, 0.76, 0.82)],
+		"haze": [-9.0, 0.009],
+	} if Style.V2["hub"] else PREVIOUS["hub"],
 }
 
 var place := ""
@@ -258,8 +386,9 @@ func _paint_distance(level: Node, style: Dictionary) -> void:
 			if wanted == "FarIslands" and place == "hub":
 				_cloud_paint = paint
 				paint.set_shader_parameter("drift_marked_only", true)
-			paint.set_shader_parameter("light_tint", Color(1.0, 0.99, 0.94))
-			paint.set_shader_parameter("shade_tint", Color(0.72, 0.76, 0.92))
+			var night: bool = place == "lantern" and Style.V2[place]
+			paint.set_shader_parameter("light_tint", Color(0.68, 0.76, 0.95) if night else Color(1.0, 0.99, 0.94))
+			paint.set_shader_parameter("shade_tint", Color(0.42, 0.52, 0.72) if night else Color(0.72, 0.76, 0.92))
 			# Islands of a MultiMesh are one size high; the others stand at their place in the world.
 			var own_height := wanted == "FarIslands" and node is MultiMeshInstance3D
 			paint.set_shader_parameter("haze_own", own_height)
@@ -334,20 +463,26 @@ func _on_settings() -> void:
 	var world := Parts.vertex_material()
 	world.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
 	# The world material survives level and quality changes.
+	var painted: bool = place != "cave" and Style.V2[place]
 	for key: String in ["top_strength", "side_strength"]:
 		world.set_shader_parameter(key, PLACES[place].world.get(key, 0.0))
-	if place == "cave":
-		for key: String in ["top_tint", "side_tint", "under_tint"]:
-			world.set_shader_parameter(key, PLACES[place].world[key])
+	for key: String in ["top_tint", "side_tint", "under_tint"]:
+		world.set_shader_parameter(key, PLACES[place].world.get(key, Color.WHITE))
+	if low:
+		world.set_shader_parameter("pale_soft", PLACES[place].world.pale_soft if painted else 0.0)
 	world.set_shader_parameter("detail_strength", PLACES[place].world.get("detail_strength", 1.0))
+	var treatment: int = TERRAIN_TONES.get(place, 0)
+	world.set_shader_parameter("treatment", treatment if painted else 0)
 	if _cloud_paint:
 		var drift := 18.0 if place == "sky" else 10.0
 		_cloud_paint.set_shader_parameter("drift_amount", drift * (0.5 if Motion.reduced() else 1.0))
 	PlayerModel._shared_material().shader = Parts.PLAIN_SHADER if low else PlayerModel.FIGURE_SHADER
 	if sun:
-		sun.light_energy = PLACES[place].sun[1] * (LOW_SUN if low else 1.0)
+		var sun_boost := 1.55 if painted else LOW_SUN
+		sun.light_energy = PLACES[place].sun[1] * (sun_boost if low else 1.0)
 	if environment:
-		environment.ambient_light_energy = PLACES[place].ambient[1] * (LOW_AMBIENT if low else 1.0)
+		var ambient_boost := 1.12 if painted else LOW_AMBIENT
+		environment.ambient_light_energy = PLACES[place].ambient[1] * (ambient_boost if low else 1.0)
 	if _petals:
 		_petals.visible = not low
 		_petals.emitting = not low

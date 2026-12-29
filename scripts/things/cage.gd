@@ -2,6 +2,7 @@ extends StaticBody3D
 ## A caged friend. Any hit() breaks the cage and frees the friend.
 
 const Parts := preload("res://scripts/level_parts.gd")
+const Style := preload("res://scripts/levels/world_style.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const Motion := preload("res://scripts/motion.gd")
@@ -62,6 +63,10 @@ func _process(delta: float) -> void:
 
 
 static func cage_mesh() -> ArrayMesh:
+	if Style.NEW_LOOK["cage"]:
+		var painted := Style.toy("shared_cage")
+		if painted:
+			return painted
 	if _mesh == null:
 		_mesh = Parts.model("cage")
 	if _mesh == null:
@@ -106,7 +111,9 @@ func _burst() -> void:
 	_look.visible = false
 	Fx.rescue(self, global_position + Vector3.UP * 0.8)
 	var bar := Parts.cylinder(0.06, 0.06, SIZE - 0.3, 6)
-	bar.material = Parts.material(&"gold")
+	var place := "hub" if Game.in_hub else Game.level_id()
+	var painted: bool = Style.NEW_LOOK["cage"] and place != "cave" and Style.V2.get(place, true)
+	bar.material = Parts.material(&"wood" if painted else &"gold")
 	var tween := create_tween().set_parallel()
 	for pos in _bar_positions():
 		var piece := MeshInstance3D.new()

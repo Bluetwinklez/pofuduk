@@ -1,0 +1,5 @@
+def _oct(r, b) = [(-r+b,-r), (r-b,-r), (r,-r+b), (r,r-b), (r-b,r), (-r+b,r), (-r,r-b), (-r,-r+b)]
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+foot = loft([(0, _oct(0.60,0.18)), (0.24, _oct(0.46,0.15))]) | mat("foot", color=(0.40,0.25,0.14))
+post = loft([(0.22, _hex(0.105)), (2.65, _hex(0.075))]) | mat("post", color=(0.70,0.43,0.23))
+cap = loft([(2.60, _hex(0.12)), (3.0, _hex(0.065))]) | mat("cap", color=(0.30,0.65,0.61))

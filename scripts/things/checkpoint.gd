@@ -16,6 +16,8 @@ const HANGING_SCALE := Vector3(0.85, 0.72, 1)
 var order := 0
 var used := false
 
+static var _cloth: StandardMaterial3D
+
 var _flag: MeshInstance3D
 var _new_cloth := false
 
@@ -38,19 +40,30 @@ func _ready() -> void:
 
 func _build_visual() -> void:
 	var pole := MeshInstance3D.new()
-	pole.mesh = Parts.model("flag_pole")
+	var painted := false
+	if Style.NEW_LOOK["checkpoint"]:
+		pole.mesh = Style.toy("shared_pole")
+		painted = pole.mesh != null
+	if pole.mesh == null:
+		pole.mesh = Parts.model("flag_pole")
+		if Style.NEW_LOOK["checkpoint"]:
+			_tint_foot(pole)
 	if pole.mesh == null:
 		pole.mesh = Parts.merge([
 			[Parts.cylinder(0.07, 0.07, 2.6, 6), &"white", Parts.at(Vector3.UP * 1.3)],
 			[Parts.cylinder(0.45, 0.6, 0.2, 10), &"stone", Parts.at(Vector3.UP * 0.1)],
 		])
 	pole.position = FLAG_SIDE
-	if Style.NEW_LOOK["checkpoint"]:
-		_tint_foot(pole)
+	if painted:
+		# Centre the post's pivot so the meadow's foot-mounted replacement skips it.
+		pole.position.y = 1.5
+		pole.mesh = Parts.merge([[pole.mesh, &"", Parts.at(Vector3.DOWN * 1.5)]])
 	add_child(pole)
 	_flag = MeshInstance3D.new()
 	if Style.NEW_LOOK["checkpoint"]:
-		_flag.mesh = Parts.model("flag_wa6")
+		_flag.mesh = Style.toy("flag_wa6")
+		if _flag.mesh == null:
+			_flag.mesh = Parts.model("flag_wa6")
 		_new_cloth = _flag.mesh != null
 	if _flag.mesh == null:
 		_flag.mesh = Parts.model("flag")
@@ -59,6 +72,16 @@ func _build_visual() -> void:
 	_flag.material_override = Parts.material(&"stone_dark" if _new_cloth else &"stone")
 	_flag.position = FLAG_SIDE + Vector3(0.6, 0.6, 0)
 	if _new_cloth:
+		if painted:
+			_flag.position = FLAG_SIDE + Vector3(0.6, 2.25, 0)
+			if _cloth == null:
+				_cloth = Parts.material(&"stone_dark").duplicate() as StandardMaterial3D
+				_cloth.vertex_color_use_as_albedo = true
+				_cloth.vertex_color_is_srgb = true
+				_cloth.albedo_color = Color("dfdfdf")
+			_flag.material_override = _cloth
+			add_child(_flag)
+			return
 		_flag.position = FLAG_SIDE + HANGING
 		_flag.rotation.z = -PI / 2.0
 		_flag.scale = HANGING_SCALE
@@ -77,7 +100,7 @@ func _tint_foot(pole: MeshInstance3D) -> void:
 		return
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	for i in colors.size():
-		var color := colors[i]
+		var color: Color = colors[i]
 		if color.b <= color.g * 1.15:
 			continue
 		var shade := color.g / 0.62

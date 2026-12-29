@@ -19,6 +19,7 @@ uniform float leafy = 0.0; // 1: ground that is not green (a path) gets only a t
 uniform vec3 dark_tint : source_color = vec3(1.0);
 uniform vec3 light_tint : source_color = vec3(1.0);
 uniform vec3 under_tint : source_color = vec3(1.0);
+uniform int treatment = 0;
 uniform vec3 top_tint : source_color = vec3(1.0);
 uniform vec3 side_tint : source_color = vec3(1.0);
 uniform float top_strength = 0.0;
@@ -72,6 +73,34 @@ void vertex() {
 	painted = max(step(0.99, COLOR.a), oasis_water);
 }
 
+vec3 terrain_tone(vec3 rgb, float up) {
+	if (treatment == 1) {
+		// The court has mauve vertices, including the worn strip.
+		float marble = smoothstep(0.04, 0.14, rgb.r - rgb.g) * smoothstep(0.005, 0.06, rgb.b - rgb.g);
+		rgb = mix(rgb, vec3(0.914, 0.894, 0.855) * (0.77 + 0.30 * rgb.g), marble * up);
+	} else if (treatment == 2) {
+		float grass = smoothstep(0.025, 0.1, rgb.g - rgb.r) * smoothstep(0.12, 0.28, rgb.g - rgb.b);
+		rgb = mix(rgb, vec3(0.44, 0.63, 0.24) * (0.5 + 0.65 * rgb.g), grass * up);
+	} else if (treatment == 3) {
+		float drift = smoothstep(0.5, 0.85, rgb.r) * smoothstep(0.76, 0.91, rgb.b);
+		rgb *= mix(vec3(1.0), vec3(0.84, 0.89, 0.96), drift * up);
+	} else if (treatment == 4) {
+		float moss = smoothstep(0.025, 0.12, rgb.g - rgb.r);
+		rgb *= mix(vec3(1.0), vec3(1.06, 1.26, 1.0), moss * up);
+		float stone = smoothstep(0.06, 0.17, rgb.b - rgb.r) * smoothstep(0.35, 0.52, rgb.r);
+		rgb = mix(rgb, vec3(0.77, 0.72, 0.61), stone * up);
+		float amber = smoothstep(0.02, 0.14, rgb.r - rgb.g) * smoothstep(0.05, 0.18, rgb.g - rgb.b);
+		rgb *= mix(vec3(1.0), vec3(1.22, 1.12, 0.89), amber * up);
+	} else if (treatment == 7 || treatment == 8) {
+		float grass = smoothstep(0.03, 0.12, rgb.g - rgb.r);
+		rgb *= mix(vec3(1.0), vec3(0.94, 0.90, 1.0), grass * up);
+	} else if (treatment == 5) {
+		float moss = smoothstep(0.06, 0.15, rgb.g - rgb.r);
+		rgb *= mix(vec3(1.0), vec3(0.96, 0.89, 0.78), moss * up);
+	}
+	return rgb;
+}
+
 void fragment() {
 	vec3 n = normalize(facing);
 	float up = smoothstep(0.55, 0.8, n.y);
@@ -83,12 +112,30 @@ void fragment() {
 	ground *= 1.0 - leafy * 0.65 * smoothstep(-0.03, 0.03, COLOR.r - COLOR.g);
 	ground *= detail_strength;
 	// Far away the pattern would only be noise.
-	float d = mix(wall, ground, up) * painted * clamp(1.25 + VERTEX.z * 0.018, 0.25, 1.0);
-	vec3 color = COLOR.rgb * mix(under_tint, vec3(1.0), clamp(n.y * 0.5 + 0.6, 0.0, 1.0));
-	color *= 1.0 + d * 2.0;
+	float masonry = painted;
+	if (treatment == 6 && COLOR.a > 0.975) {
+		// The terraced sand walls use the same alpha as smooth models.
+		float clay = smoothstep(0.10, 0.23, COLOR.r - COLOR.b);
+		masonry = max(masonry, clay * smoothstep(0.35, 0.55, COLOR.g));
+	}
+	if (treatment == 2 || treatment == 3 || treatment == 5) {
+		float slate = smoothstep(0.08, 0.18, max(COLOR.r, COLOR.b) - COLOR.g);
+		float stone = 1.0 - smoothstep(0.15, 0.34, abs(COLOR.r - COLOR.b));
+		masonry = max(masonry, slate * stone * step(0.975, COLOR.a));
+	}
+	float d = mix(wall * masonry, ground * painted, up) * clamp(1.25 + VERTEX.z * 0.018, 0.25, 1.0);
+	vec3 color = terrain_tone(COLOR.rgb, up) * mix(under_tint, vec3(1.0), clamp(n.y * 0.5 + 0.6, 0.0, 1.0));
+	color *= 1.0 + d * (treatment == 0 ? 2.0 : 1.6);
+	if (treatment == 1) {
+		color *= mix(vec3(1.0), vec3(0.76, 0.79, 1.0), clamp(-wall * 5.0, 0.0, 1.0) * painted * (1.0 - up));
+	}
 	color *= mix(vec3(1.0), d < 0.0 ? dark_tint : light_tint, min(abs(d) * 6.0, 1.0));
 	float patch_tone = (texture(detail, place.zx / (ground_size * 6.3)).r - 0.5) * broad * up * painted;
 	color *= vec3(1.0) + patch_tone * vec3(1.3, 0.95, 0.5);
+	if (treatment == 5) {
+		float sun_patch = smoothstep(0.0, 0.026, patch_tone);
+		color *= mix(vec3(1.0), vec3(1.22, 1.1, 0.87), sun_patch);
+	}
 	if (oasis_water > 0.5 && wind_amount > 0.0) {
 		// The phase runs downward on the fall and across the top of the pond.
 		float across = dot(place.xz, vec2(0.7, 2.1));

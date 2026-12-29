@@ -75,6 +75,61 @@ class Facets:
 		return Parts._colored_mesh(points, normals, colors, indices)
 
 
+## Paint a sampled walk surface in place before batching. Rim and route use the
+## same XZ coordinates as the transformed vertices. The height and indices stay intact.
+static func paint_ground(surface: Facets, rim: PackedVector2Array, route: PackedVector2Array,
+		style: Dictionary, placement := Transform3D.IDENTITY) -> void:
+	var worn: bool = style.get("worn_path", false) and route.size() >= 2
+	var dark: bool = style.get("dark_lip", false) and rim.size() >= 3
+	var patches: bool = style.get("soft_patches", false)
+	if not (worn or dark or patches):
+		return
+	var ground: Color = style.ground
+	var shade: Color = style.ground_shade
+	var path: Color = style.path
+	var half_width := maxf(1.5, float(style.get("path_width", 3.4)) * 0.5)
+	var lip_width := maxf(0.1, float(style.get("lip_fade", 2.2)))
+	var phase := float(style.seed) * 0.031
+	for i in surface.points.size():
+		var point := _xz(placement * surface.points[i])
+		var tone := ground
+		if patches:
+			var wave := sin(point.x * 0.34 + point.y * 0.19 + phase)
+			wave += cos(point.y * 0.41 - point.x * 0.23 - phase)
+			tone = ground.lerp(shade, 0.42 * smoothstep(-0.9, 1.6, wave))
+		if worn:
+			var distance := INF
+			for leg in range(1, route.size()):
+				var nearest := Geometry2D.get_closest_point_to_segment(point, route[leg - 1], route[leg])
+				distance = minf(distance, point.distance_to(nearest))
+			var wear := 0.18 * sin(point.x * 1.2 + point.y * 0.7 + phase)
+			var blend := 1.0 - smoothstep(half_width - 0.35, half_width + 0.65, distance + wear)
+			tone = tone.lerp(path, blend)
+		if dark:
+			var edge := _rim_distance(point, rim)
+			tone = shade.lerp(tone, smoothstep(0.0, lip_width, edge))
+		surface.colors[i] = Color(tone, surface.colors[i].a)
+
+
+## A single course along a straight wall edge, at the supplied top height.
+## Add to the wall's own batch. Split long runs at corners and leave openings clear.
+static func edge_course(surface: Facets, start: Vector3, end: Vector3, style: Dictionary) -> void:
+	if not style.get("edge_blocks", false):
+		return
+	var span := _xz(end - start)
+	var length := span.length()
+	if length < 2.48:
+		return
+	var count := clampi(floori(length / 0.95), 4, 8)
+	var width := length / count
+	var color := Color(style.rock, Parts.MODEL_ALPHA)
+	for i in count:
+		var center := _xz(start) + span * ((i + 0.5) / count)
+		var corners := _bevel(center, span.normalized(), width * 0.5 - 0.01, 0.32, 2)
+		var top := _at_height(corners, start.y)
+		_stone(surface, top, 0.6, 0.96, color)
+
+
 ## Closed rock solids under the island: a tapering core of big facets, a ring of rounded boulders
 ## under the grass lip and a few blunt chunks of unequal length below. Ground stays at y.
 static func cliff(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMesh:
@@ -396,6 +451,11 @@ static func lip(rim: PackedVector2Array, y: float, style: Dictionary) -> ArrayMe
 	var edge := _rim(rim)
 	if edge.size() < 3:
 		return ArrayMesh.new()
+	if style.get("dark_lip", false):
+		style = style.duplicate()
+		style.lip = style.ground_shade
+		style.lip_shade = (style.ground_shade as Color).darkened(0.14)
+		style.erase("lip_colors")
 	if style.has("lip_tongues"):
 		return _grass_edge(rim, y, style)
 	edge = _resample(edge, LIP_STEP)
