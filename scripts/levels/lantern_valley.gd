@@ -224,10 +224,8 @@ static func _far_rock_skirt(radius: float, depth: float, sides: int, rock: Color
 
 
 static func add_distant_islands(pieces: Array[Array], distant: Array[Array]) -> void:
-	var pine_a := Models.model_pair("night_pine_a")
-	var pine_b := Models.model_pair("night_pine_b")
+	var pine := Models.model_pair("night_pine_b")
 	var blossom := Models.model_pair("night_blossom")
-	var rocks := Models.model_pair("night_rocks")
 	for i in distant.size():
 		var entry: Array = distant[i]
 		var top: Vector3 = entry[0]
@@ -248,12 +246,9 @@ static func add_distant_islands(pieces: Array[Array], distant: Array[Array]) -> 
 		pieces.append([_far_rock_skirt(wide, wide * 1.48, 9, rock, float(i)), &"", Parts.at(top + Vector3.DOWN * 0.34)])
 		var s := clampf(wide / 4.4, 0.9, 1.85)
 		var yaw := 0.55 * float(i)
-		var tree_pair: Array = pine_a if i % 3 != 1 else (pine_b if i % 2 == 0 else blossom)
+		var tree_pair: Array = blossom if i % 3 == 1 and i % 2 == 1 else pine
 		if tree_pair[0] != null:
 			pieces.append([tree_pair[0], &"", Parts.at(top, Vector3.ONE * s, Vector3(0.0, yaw, 0.0))])
-		if rocks[0] != null and wide >= 5.0:
-			var offset := Vector3(cos(yaw) * wide * 0.42, -0.08, sin(yaw) * wide * 0.42)
-			pieces.append([rocks[0], &"", Parts.at(top + offset, Vector3.ONE * (s * 0.78), Vector3(0.0, yaw + 1.2, 0.0))])
 
 
 static func add_hills(pieces: Array[Array], rng: RandomNumberGenerator) -> void:

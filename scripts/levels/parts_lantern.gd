@@ -145,7 +145,7 @@ func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) 
 			[cliff_depth * 0.36, 0.92, style.rock], [cliff_depth, 0.30, style.rock_base],
 		]
 		cliff = _rock(top, edge, fallback_bands, false, 1)
-	var rings := ceili(maxf(rx, rz) / 2.2) + (1 if small else 2)
+	var rings := ceili(maxf(rx, rz) / 4.0) + (1 if small else 2)
 	var cap := _garden_cap(top, edge, style, rings)
 	_look(cap, &"", Transform3D.IDENTITY)
 	_look(cliff, &"", Transform3D.IDENTITY)
@@ -260,9 +260,8 @@ func rim_rocks(top: Vector3, rx: float, rz: float, way: PackedVector2Array, take
 		var yaw := atan2(-offset.x, -offset.y) + 0.3 * float(placed)
 		var place := at(spot, Vector3.ONE * 0.85, Vector3(0.0, yaw, 0.0))
 		_look(rocks_mesh, &"", place)
-		_far_pieces.append([rocks_mesh, &"", place])
 		placed += 1
-		if placed >= 3:
+		if placed >= 2:
 			break
 
 
@@ -473,7 +472,8 @@ func _bridge_rail(rail_floor: Vector3, length: float) -> void:
 			var dx := -length * 0.5 + step * (i + 0.5)
 			var pose := at(rail_floor + Vector3(dx, 0.0, 0.0), seg_scale)
 			_look(seg_mesh, &"", pose)
-			_far_pieces.append([seg_mesh, &"", pose])
+		# Far off two plain beams are enough for the rail.
+		_far_pieces.append([painted(box(Vector3(length, 0.34, 0.30)), Color(LACQUER, MODEL_ALPHA)), &"", at(rail_floor + Vector3.UP * 0.55)])
 		return
 	paint(box(Vector3(length, 0.28, 0.40)), Color(LACQUER_LOW, MODEL_ALPHA), at(rail_floor + Vector3.UP * 0.14))
 	paint(box(Vector3(length, 0.12, 0.40)), Color(LACQUER, MODEL_ALPHA), at(rail_floor + Vector3.UP * 0.34))
@@ -490,12 +490,10 @@ func _bridge_strings(top: Vector3, offsets: Array, width: float) -> void:
 		for side: float in [-1.0, 1.0]:
 			var post_pose := at(top + Vector3(dx, 2.1, side * (width * 0.5 + 0.28)))
 			_look(post_mesh, &"", post_pose)
-			_far_pieces.append([post_mesh, &"", post_pose])
 			camera_mesh(_root, post_mesh, post_pose, top.y + 1.5)
 		var str_pose := at(top + Vector3(dx, 3.25, 0.0), Vector3(0.72, 1.0, 1.0), Vector3(0.0, PI * 0.5, 0.0))
 		if str_matt != null:
 			_look(str_matt, &"", str_pose)
-			_far_pieces.append([str_matt, &"", str_pose])
 			camera_mesh(_root, str_matt, str_pose)
 		if str_glow != null:
 			paper_lights.append([str_glow, &"", str_pose])
@@ -550,7 +548,6 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0, visual_kind := 
 			var tree_mesh: ArrayMesh = pair[0]
 			if tree_mesh != null:
 				_look(tree_mesh, &"", place)
-				_far_pieces.append([tree_mesh, &"", place])
 				camera_mesh(_root, tree_mesh, place, foot.y + 1.5)
 			_tone = NEEDLE
 			_cast(cylinder(0.67, 1.0, 1.18, 6), place * at(Vector3(0, 3.17, 0), Vector3(1.38, 1, 0.80)))
@@ -559,7 +556,6 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0, visual_kind := 
 			var blossom_mesh: ArrayMesh = pair[0]
 			if blossom_mesh != null:
 				_look(blossom_mesh, &"", place)
-				_far_pieces.append([blossom_mesh, &"", place])
 				camera_mesh(_root, blossom_mesh, place, foot.y + 1.5)
 			_tone = BLOSSOM
 			_cast(cylinder(0.86, 1.22, 1.35, 7), place * at(Vector3(0, 3.62, 0), Vector3(1.35, 1, 0.85)))
@@ -569,8 +565,6 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0, visual_kind := 
 			var stone_glow: ArrayMesh = pair[1]
 			if stone_mesh != null:
 				_look(stone_mesh, &"", place)
-				_far_pieces.append([stone_mesh, &"", place])
-				camera_mesh(_root, stone_mesh, place, foot.y + 1.3)
 			if stone_glow != null:
 				paper_lights.append([stone_glow, &"", place])
 			_tone = MASONRY
@@ -581,8 +575,7 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0, visual_kind := 
 			var post_glow: ArrayMesh = pair[1]
 			if post_mesh != null:
 				_look(post_mesh, &"", place)
-				_far_pieces.append([post_mesh, &"", place])
-				camera_mesh(_root, post_mesh, place, foot.y + 1.5)
+				# A thin post: the camera passes it; an obstacle here has it pulled onto the animal's back.
 			if post_glow != null:
 				paper_lights.append([post_glow, &"", place])
 			_tone = TIMBER
