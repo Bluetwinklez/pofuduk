@@ -1,0 +1,20 @@
+# Stone lantern: 1.8 m high with glowing window and upturned cap.
+# Origin at floor centre (z=0), front to -Y.
+
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+
+# Grounded plinth, tapered pillar, and middle platform tray
+plinth = loft([(0.0, _hex(0.42)), (0.26, _hex(0.35))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+pillar = loft([(0.22, _hex(0.18)), (0.82, _hex(0.15))]) | mat("stone", color=(0.549, 0.604, 0.639))
+tray = loft([(0.78, _hex(0.24)), (0.98, _hex(0.40))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+
+# Glowing window core + four chunky corner stone mullions (>= 0.14 m thick)
+window = loft([(0.95, _hex(0.22)), (1.36, _hex(0.22))]) | mat("glow_paper", color=(1.000, 0.769, 0.420))
+def _post(x, y) = box(0.15, 0.15, 0.42) | move(x, y, 1.15)
+mullions = _post(-0.22, -0.22) | add([_post(0.22, -0.22), _post(-0.22, 0.22), _post(0.22, 0.22)]) | mat("stone", color=(0.549, 0.604, 0.639))
+
+# Upturned stone cap (main pyramid + 4 upturned corner eaves + top finial to 1.80 m)
+cap_body = loft([(1.32, [(-0.46,-0.46), (0.46,-0.46), (0.46,0.46), (-0.46,0.46)]), (1.64, [(-0.14,-0.14), (0.14,-0.14), (0.14,0.14), (-0.14,0.14)])]) | mat("stone", color=(0.549, 0.604, 0.639))
+def _wing(a) = extrude2d([(0.16, 1.54), (0.68, 1.38), (0.78, 1.55), (0.16, 1.66)], -0.09, 0.09, plane="xz") | rot(0, 0, a)
+cap_eaves = _wing(45) | add([_wing(135), _wing(225), _wing(315)]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+finial = loft([(1.60, _hex(0.15)), (1.80, _hex(0.07))]) | mat("stone", color=(0.549, 0.604, 0.639))

@@ -1,0 +1,17 @@
+# Three mossy rocks: 3.0 m wide in all (X: -1.50..+1.50), big / medium / small group.
+# Origin at floor centre (z=0).
+
+def _st7(cx, cy, rx, ry) = [(cx+rx*cos(2*k*pi/7), cy+ry*sin(2*k*pi/7)) for k in range(7)]
+def _st6(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/3), cy+ry*sin(k*pi/3)) for k in range(6)]
+def _st5(cx, cy, rx, ry) = [(cx+rx*cos(2*k*pi/5), cy+ry*sin(2*k*pi/5)) for k in range(5)]
+def _sq(cx, cy, rx, ry) = [(cx-rx, cy-ry), (cx+rx, cy-ry), (cx+rx, cy+ry), (cx-rx, cy+ry)]
+
+# Large rock (left-back, up to 1.22 m) + small rock (far left-front, up to 0.46 m)
+rock_big = loft([(0.0, _st7(-0.52, 0.16, 0.88, 0.72)), (0.56, _st7(-0.46, 0.12, 0.76, 0.62)), (1.14, _st7(-0.34, 0.06, 0.42, 0.36))]) | mat("stone", color=(0.549, 0.604, 0.639)) | flat()
+rock_small = loft([(0.0, _st6(-1.14, -0.44, 0.38, 0.32)), (0.42, _st6(-1.10, -0.40, 0.22, 0.18))]) | mat("stone_shade", color=(0.431, 0.486, 0.533)) | flat()
+
+# Medium rock (right, extending to +1.50 m, up to 0.78 m)
+rock_med = loft([(0.0, _st6(0.76, -0.14, 0.74, 0.60)), (0.40, _st6(0.72, -0.10, 0.58, 0.48)), (0.74, _st6(0.66, -0.06, 0.30, 0.24))]) | mat("stone_shade", color=(0.431, 0.486, 0.533)) | flat()
+
+# Moss caps overlapping the rock tops (>= 0.14 m thick)
+moss = loft([(1.06, _st6(-0.36, 0.08, 0.48, 0.40)), (1.24, _st6(-0.34, 0.06, 0.26, 0.22))]) | add([loft([(0.66, _st5(0.68, -0.08, 0.36, 0.30)), (0.82, _st5(0.66, -0.06, 0.18, 0.15))]), loft([(0.34, _sq(-1.12, -0.42, 0.24, 0.20)), (0.48, _sq(-1.10, -0.40, 0.12, 0.10))])]) | mat("moss", color=(0.333, 0.502, 0.353)) | flat()

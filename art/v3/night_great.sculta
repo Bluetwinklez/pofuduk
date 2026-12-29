@@ -1,0 +1,47 @@
+# Great Lantern Tower: 17 m high open vermilion landmark on a 6 x 6 m footprint.
+# Two upturned dark-tiled roofs of different size, four thick posts with cross beams,
+# stepped stone foot, and one huge 5 x 4.4 m round paper lantern hanging in the middle.
+# Origin at floor centre (z=0), front to -Y.
+
+def _oct(r, b) = [(-r+b,-r), (r-b,-r), (r,-r+b), (r,r-b), (r-b,r), (-r+b,r), (-r,r-b), (-r,-r+b)]
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+def _dec(r) = [(r*cos(k*pi/5), r*sin(k*pi/5)) for k in range(10)]
+
+# Stepped stone foot (6.0 x 6.0 m base at z=0..1.16 m)
+foot_low = loft([(0.0, _oct(3.00, 0.56)), (0.60, _oct(2.92, 0.54))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+foot_top = loft([(0.56, _oct(2.86, 0.52)), (1.16, _oct(2.80, 0.50))]) | mat("stone", color=(0.549, 0.604, 0.639))
+
+# Four corner collars and thick tapered vermilion posts at (+-2.52, +-2.52), inner clear >= 4.54 m
+def _collar(x, y) = box(0.64, 0.64, 0.56) | move(x, y, 1.38)
+collars = _collar(-2.52, -2.52) | add([_collar(2.52, -2.52), _collar(-2.52, 2.52), _collar(2.52, 2.52)]) | mat("vermilion_shade", color=(0.631, 0.212, 0.149))
+
+def _post(x, y) = loft([(1.60, _hex(0.28)), (9.35, _hex(0.23))]) | move(x, y, 0.0)
+posts = _post(-2.52, -2.52) | add([_post(2.52, -2.52), _post(-2.52, 2.52), _post(2.52, 2.52)]) | mat("vermilion", color=(0.824, 0.275, 0.184))
+
+# Lower tie beams (z=8.42..8.78), upper frame beams (z=9.05..9.50), and center hanger beams
+tie_beams = box(5.40, 0.28, 0.36) | move(0.0, -2.52, 8.60) | add([box(5.40, 0.28, 0.36) | move(0.0, 2.52, 8.60), box(0.28, 5.40, 0.36) | move(-2.52, 0.0, 8.60), box(0.28, 5.40, 0.36) | move(2.52, 0.0, 8.60), box(5.20, 0.30, 0.40) | move(0.0, 0.0, 9.35), box(0.30, 5.20, 0.40) | move(0.0, 0.0, 9.35)]) | mat("vermilion_shade", color=(0.631, 0.212, 0.149))
+frame_beams = box(5.60, 0.38, 0.46) | move(0.0, -2.52, 9.28) | add([box(5.60, 0.38, 0.46) | move(0.0, 2.52, 9.28), box(0.38, 5.60, 0.46) | move(-2.52, 0.0, 9.28), box(0.38, 5.60, 0.46) | move(2.52, 0.0, 9.28)]) | mat("vermilion", color=(0.824, 0.275, 0.184))
+
+# Lower upturned tiled roof (z=9.35..11.95 m; diagonal corners at r=4.91, upturned horns to r=5.45)
+roof_low = loft([(9.35, _oct(3.90, 0.85)), (10.55, _oct(2.75, 0.62)), (11.95, _oct(1.60, 0.38))]) | mat("roof_tile", color=(0.247, 0.322, 0.400))
+def _hip_low(a) = extrude2d([(1.85, 11.82), (3.45, 10.45), (4.90, 9.38), (5.45, 9.74), (5.40, 10.04), (1.85, 12.10)], -0.14, 0.14, plane="xz") | rot(0, 0, a)
+def _eave_low(a) = extrude2d([(-3.16, 9.46), (-1.80, 9.24), (1.80, 9.24), (3.16, 9.46), (3.16, 9.70), (-3.16, 9.70)], -3.96, -3.66, plane="xz") | rot(0, 0, a)
+roof_low_ridge = _hip_low(45) | add([_hip_low(135), _hip_low(225), _hip_low(315), _eave_low(0), _eave_low(90), _eave_low(180), _eave_low(270)]) | mat("roof_ridge", color=(0.369, 0.459, 0.565))
+
+# Upper open belfry tier (z=11.75..14.05 m)
+def _upost(x, y) = box(0.36, 0.36, 2.25) | move(x, y, 12.88)
+upper_posts = _upost(-1.42, -1.42) | add([_upost(1.42, -1.42), _upost(-1.42, 1.42), _upost(1.42, 1.42)]) | mat("vermilion", color=(0.824, 0.275, 0.184))
+upper_beams = box(3.30, 0.34, 0.40) | move(0.0, -1.42, 13.82) | add([box(3.30, 0.34, 0.40) | move(0.0, 1.42, 13.82), box(0.34, 3.30, 0.40) | move(-1.42, 0.0, 13.82), box(0.34, 3.30, 0.40) | move(1.42, 0.0, 13.82)]) | mat("vermilion_shade", color=(0.631, 0.212, 0.149))
+
+# Upper smaller upturned tiled roof (z=13.85..16.15 m; diagonal corners r=3.45, horns r=3.92) + gold spire to 17.0 m
+roof_high = loft([(13.85, _oct(2.75, 0.62)), (14.98, _oct(1.72, 0.40)), (16.15, _oct(0.70, 0.18))]) | mat("roof_tile", color=(0.247, 0.322, 0.400))
+def _hip_high(a) = extrude2d([(0.78, 16.05), (2.15, 14.90), (3.45, 13.86), (3.92, 14.16), (3.88, 14.44), (0.78, 16.30)], -0.12, 0.12, plane="xz") | rot(0, 0, a)
+def _eave_high(a) = extrude2d([(-2.18, 14.00), (-1.20, 13.78), (1.20, 13.78), (2.18, 14.00), (2.18, 14.20), (-2.18, 14.20)], -2.82, -2.54, plane="xz") | rot(0, 0, a)
+roof_high_ridge = _hip_high(45) | add([_hip_high(135), _hip_high(225), _hip_high(315), _eave_high(0), _eave_high(90), _eave_high(180), _eave_high(270)]) | mat("roof_ridge", color=(0.369, 0.459, 0.565))
+spire = loft([(16.05, _hex(0.46)), (16.45, _hex(0.28)), (17.00, _hex(0.11))]) | mat("gold", color=(0.910, 0.710, 0.227))
+
+# Huge round paper lantern in the middle (5.0 m high z=3.20..8.20, 4.4 m wide, 5 dark ribs, dark caps)
+lantern_paper = loft([(3.58, _dec(1.38)), (4.42, _dec(1.98)), (5.70, _dec(2.20)), (6.98, _dec(1.98)), (7.82, _dec(1.38))]) | mat("glow_paper", color=(1.000, 0.769, 0.420)) | smooth(60)
+def _rib(z, r) = loft([(z-0.065, _dec(r)), (z+0.065, _dec(r))])
+lantern_dark = loft([(8.12, _hex(0.16)), (9.35, _hex(0.16))]) | add([loft([(7.75, _dec(1.48)), (8.20, _dec(0.96))]), loft([(3.20, _dec(0.96)), (3.65, _dec(1.48))]), _rib(4.22, 1.90), _rib(4.96, 2.16), _rib(5.70, 2.26), _rib(6.44, 2.16), _rib(7.18, 1.90)]) | mat("dark_rib", color=(0.227, 0.275, 0.341))
+lantern_finial = loft([(2.92, _hex(0.18)), (3.26, _hex(0.48))]) | mat("gold", color=(0.910, 0.710, 0.227))
