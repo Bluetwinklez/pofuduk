@@ -1,0 +1,32 @@
+# Stream Cottage B (4.0 x 3.6 m, 4.0 m high): compact side-gabled plaster cottage (ridge along X).
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): plaster #F5E8CF, stone #B9B09E, stone_shade #988F7E, timber #8A5A34, timber_dark #6A4225, roof #CF4A33, roof_shade #A93A28, teal #2F8E93, glass #2A3548.
+
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+
+# Bevelled stone plinth (z = 0.0..0.40 m)
+plinth = loft([(0.0, _rect(-1.74, 1.74, -1.52, 1.52, 0.10)), (0.40, _rect(-1.68, 1.68, -1.46, 1.46, 0.10))]) | mat("stone", color=(0.725, 0.690, 0.620))
+
+# Cream plaster body extruded along X (ridge along X, eaves at z = 2.02 m, apex z = 3.58 m)
+main_wall = extrude2d([(-1.40, 0.32), (1.40, 0.32), (1.40, 2.02), (0.0, 3.58), (-1.40, 2.02)], -1.62, 1.62, plane="yz") | mat("plaster", color=(0.961, 0.910, 0.812))
+
+# Red gable roof extruded along X (4.0 m wide X, 3.6 m deep Y, z = 1.78..3.84 m) + dark ridge + stone chimney to 4.0 m
+_roof_poly = [(-1.78, 1.80), (-1.66, 1.76), (-0.84, 2.66), (0.0, 3.56), (0.84, 2.66), (1.66, 1.76), (1.78, 1.80), (1.80, 1.98), (0.88, 2.90), (0.0, 3.84), (-0.88, 2.90), (-1.80, 1.98)]
+roof_main = extrude2d(_roof_poly, -2.00, 2.00, plane="yz") | mat("roof", color=(0.812, 0.290, 0.200))
+roof_ridge = box(4.06, 0.24, 0.16) | move(0.0, 0.0, 3.84) | mat("roof_shade", color=(0.663, 0.227, 0.157))
+chimney = box(0.60, 0.60, 1.56) | move(0.92, 0.62, 3.12) | mat("stone", color=(0.725, 0.690, 0.620))
+chimney_cap = box(0.74, 0.74, 0.18) | move(0.92, 0.62, 3.91) | mat("roof_shade", color=(0.663, 0.227, 0.157))
+
+# Timber corner posts + front/back horizontal eave beams
+beam_posts = box(0.18, 0.18, 1.72) | move(-1.58, -1.36, 1.18) | add([box(0.18, 0.18, 1.72) | move(1.58, -1.36, 1.18), box(0.18, 0.18, 1.72) | move(-1.58, 1.36, 1.18), box(0.18, 0.18, 1.72) | move(1.58, 1.36, 1.18)]) | mat("timber", color=(0.541, 0.353, 0.204))
+beam_ties = box(3.40, 0.20, 0.18) | move(0.0, -1.38, 2.00) | add(box(3.40, 0.20, 0.18) | move(0.0, 1.38, 2.00)) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Front door and stone step (-Y eave side, left-of-centre)
+door_step = box(1.10, 0.42, 0.18) | move(-0.68, -1.62, 0.09) | mat("stone_shade", color=(0.596, 0.561, 0.494))
+door_frame = box(0.88, 0.18, 1.54) | move(-0.68, -1.42, 1.09) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+door_leaf = box(0.68, 0.18, 1.38) | move(-0.68, -1.46, 1.05) | mat("timber", color=(0.541, 0.353, 0.204))
+
+# Front (-Y) window with teal shutters + right (+X) and left (-X) gable windows
+win_frames = box(0.78, 0.18, 0.78) | move(0.66, -1.42, 1.24) | add([box(0.18, 0.72, 0.72) | move(1.64, 0.0, 1.38), box(0.18, 0.66, 0.66) | move(-1.64, 0.0, 2.10)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+win_panes = box(0.56, 0.18, 0.56) | move(0.66, -1.46, 1.24) | add([box(0.18, 0.52, 0.52) | move(1.68, 0.0, 1.38), box(0.18, 0.46, 0.46) | move(-1.68, 0.0, 2.10)]) | mat("glass", color=(0.165, 0.208, 0.282))
+shutters = box(0.20, 0.14, 0.68) | move(0.18, -1.50, 1.24) | add([box(0.20, 0.14, 0.68) | move(1.14, -1.50, 1.24), box(0.14, 0.20, 0.64) | move(1.72, -0.46, 1.38), box(0.14, 0.20, 0.64) | move(1.72, 0.46, 1.38)]) | mat("teal", color=(0.184, 0.557, 0.576))

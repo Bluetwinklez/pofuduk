@@ -1,0 +1,22 @@
+# Stream Water Wheel (4.4 m diameter, 1.0 m wide, 8 spokes, 12 paddles).
+# Origin at hub centre (0, 0, 0), turning axis along X. Wheel lies in the YZ plane.
+# All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber #8A5A34, timber_dark #6A4225.
+
+# Chunky central hub along X (width 1.00 m)
+hub = cyl(0.40, 0.98, segs=8, axis="x") | mat("timber", color=(0.541, 0.353, 0.204))
+hub_core = cyl(0.24, 1.00, segs=8, axis="x") | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Eight radial spokes (4 chunky cross-beams spanning between rims)
+def _bar(a) = box(0.68, 3.74, 0.16) | rot(a, 0, 0)
+spokes = _bar(0) | add([_bar(45), _bar(90), _bar(135)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Two 10-sided wooden rims at x = -0.36 and x = +0.36 (built from felloe half-rings with clean joints, r = 1.66..2.02 m)
+_half_a = [(2.02*cos((k*35.2 - 88)*pi/180), 2.02*sin((k*35.2 - 88)*pi/180)) for k in range(6)] + [(1.66*cos((88 - k*35.2)*pi/180), 1.66*sin((88 - k*35.2)*pi/180)) for k in range(6)]
+_half_b = [(2.02*cos((k*35.2 + 92)*pi/180), 2.02*sin((k*35.2 + 92)*pi/180)) for k in range(6)] + [(1.66*cos((268 - k*35.2)*pi/180), 1.66*sin((268 - k*35.2)*pi/180)) for k in range(6)]
+def _rim(x0, x1) = extrude2d(_half_a, x0, x1, plane="yz") | add(extrude2d(_half_b, x0, x1, plane="yz"))
+rims = _rim(-0.44, -0.28) | add(_rim(0.28, 0.44)) | mat("timber", color=(0.541, 0.353, 0.204))
+
+# Twelve paddles evenly spaced every 30 deg around the rim (outer radius 2.20 m -> 4.4 m diameter, 1.0 m wide)
+def _paddle(k) = box(1.00, 0.14, 0.42) | move(0.0, 0.0, 1.99) | rot(k*30, 0, 0)
+paddles = _paddle(0) | add([_paddle(k) for k in range(1, 12)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))

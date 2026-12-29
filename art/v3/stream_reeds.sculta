@@ -1,0 +1,15 @@
+# Stream Reeds Cluster (1.50 m high, 3 cat-tails + broad basal leaves).
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Stream palette (sRGB): crown_green #3F8A3E, grass #74B544, grass_light #93CB5C, timber_dark #6A4225.
+
+# Three leaning chunky reed stalks (heights 1.50 m, 1.26 m, 1.04 m)
+def _stalk(h, rx, ry, x, y) = box(0.12, 0.12, h) | move(0.0, 0.0, h*0.5) | rot(rx, ry, 0) | move(x, y, 0.0)
+stalks = _stalk(1.50, 4, -5, -0.14, 0.05) | add([_stalk(1.26, -5, 6, 0.18, -0.06), _stalk(1.04, 6, 4, -0.02, -0.20)]) | mat("crown_green", color=(0.247, 0.541, 0.243))
+
+# Three chunky brown cat-tail heads concentric near the tops
+def _head(r, hl, zc, rx, ry, x, y) = cyl(r, hl, segs=5) | move(0.0, 0.0, zc) | rot(rx, ry, 0) | move(x, y, 0.0)
+heads = _head(0.095, 0.38, 1.22, 4, -5, -0.14, 0.05) | add([_head(0.090, 0.34, 1.02, -5, 6, 0.18, -0.06), _head(0.085, 0.30, 0.84, 6, 4, -0.02, -0.20)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Four splayed broad reed leaves around the base
+leaves_a = (box(0.14, 0.13, 0.74) | rot(18, -24, 0) | move(-0.28, -0.12, 0.34)) | add(box(0.14, 0.13, 0.68) | rot(-20, 22, 0) | move(0.26, 0.14, 0.31)) | mat("grass", color=(0.455, 0.710, 0.267))
+leaves_b = (box(0.14, 0.13, 0.62) | rot(-26, -14, 0) | move(-0.08, 0.24, 0.28)) | add(box(0.14, 0.13, 0.58) | rot(24, 18, 0) | move(0.14, -0.26, 0.26)) | mat("grass_light", color=(0.576, 0.796, 0.361))

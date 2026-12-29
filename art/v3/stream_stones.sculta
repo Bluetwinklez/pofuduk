@@ -1,0 +1,14 @@
+# Stream River Stones (2.4 m wide overall): cluster of 3 rounded water-worn stones.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Stream palette (sRGB): stone #B9B09E, stone_shade #988F7E, chalk_shade #D2C5AB.
+
+def _oval(cx, cy, rx, ry, s) = [(cx + rx*cos(k*pi/3)*(1.0 + 0.05*cos(2*k + s)), cy + ry*sin(k*pi/3)*(1.0 + 0.05*sin(3*k + s))) for k in range(6)]
+
+# Large river stone on the left-center (x = -1.20..+0.28, z = 0.0..0.88 m)
+stone_big = loft([(0.0, _oval(-0.46, 0.06, 0.64, 0.54, 0)), (0.26, _oval(-0.46, 0.06, 0.74, 0.62, 1)), (0.64, _oval(-0.44, 0.04, 0.58, 0.48, 2)), (0.88, _oval(-0.42, 0.04, 0.26, 0.22, 3))]) | smooth(60) | mat("stone", color=(0.725, 0.690, 0.620))
+
+# Medium river stone on the right (x = +0.16..+1.20, z = 0.0..0.64 m)
+stone_med = loft([(0.0, _oval(0.68, -0.14, 0.48, 0.42, 2)), (0.24, _oval(0.68, -0.14, 0.52, 0.46, 3)), (0.64, _oval(0.66, -0.12, 0.22, 0.20, 4))]) | smooth(60) | mat("chalk_shade", color=(0.824, 0.773, 0.671))
+
+# Small river stone tucked in front-center (x = -0.34..+0.34, z = 0.0..0.42 m)
+stone_small = loft([(0.0, _oval(0.02, 0.44, 0.34, 0.30, 4)), (0.16, _oval(0.02, 0.44, 0.36, 0.32, 5)), (0.42, _oval(0.02, 0.42, 0.16, 0.14, 0))]) | smooth(60) | mat("stone_shade", color=(0.596, 0.561, 0.494))

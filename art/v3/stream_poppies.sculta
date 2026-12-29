@@ -1,0 +1,22 @@
+# Stream Poppies Cluster (0.50 m high, group of 5 poppies with leaves).
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): poppy #E5402F, crown_green #3F8A3E, grass #74B544, ink #142C49.
+
+def _tri(r) = [(r*cos(k*2*pi/3), r*sin(k*2*pi/3)) for k in range(3)]
+def _pent(r) = [(r*cos(k*2*pi/5), r*sin(k*2*pi/5)) for k in range(5)]
+
+# Five chunky green stems (heights up to 0.42 m)
+def _stem(x, y, h, rx, ry) = loft([(0.0, _tri(0.095)), (h, _tri(0.085))]) | rot(rx, ry, 0) | move(x, y, 0.0)
+stems = _stem(-0.04, 0.04, 0.40, 10, -6) | add([_stem(0.24, -0.10, 0.34, 14, 16), _stem(-0.26, -0.12, 0.32, 16, -18), _stem(0.16, 0.22, 0.36, -12, 12), _stem(-0.18, 0.20, 0.28, -14, -14)]) | mat("crown_green", color=(0.247, 0.541, 0.243))
+
+# Five bright red bevelled poppy cups (tallest reaches 0.50 m)
+def _cup(x, y, z, r, rx, ry) = loft([(0.0, _pent(r*0.58)), (0.14, _pent(r))]) | rot(rx, ry, 0) | move(x, y, z)
+cups = _cup(-0.08, -0.02, 0.38, 0.20, 16, -8) | add([_cup(0.32, -0.18, 0.32, 0.17, 22, 18), _cup(-0.34, -0.20, 0.30, 0.16, 24, -20), _cup(0.22, 0.28, 0.34, 0.18, -14, 14), _cup(-0.24, 0.26, 0.26, 0.15, -16, -16)]) | mat("poppy", color=(0.898, 0.251, 0.184))
+
+# Five dark poppy centres
+def _eye(x, y, z, r, rx, ry) = loft([(0.0, _tri(r*0.52)), (0.12, _tri(r*0.42))]) | rot(rx, ry, 0) | move(x, y, z)
+eyes = _eye(-0.08, -0.02, 0.41, 0.15, 16, -8) | add([_eye(0.32, -0.18, 0.35, 0.14, 22, 18), _eye(-0.34, -0.20, 0.33, 0.14, 24, -20), _eye(0.22, 0.28, 0.37, 0.14, -14, 14), _eye(-0.24, 0.26, 0.29, 0.14, -16, -16)]) | mat("ink", color=(0.078, 0.173, 0.286))
+
+# Three broad basal leaves around the stems
+def _leaf(x, y, rx, ry, rz) = loft([(0.0, _tri(0.12)), (0.28, _tri(0.10))]) | rot(rx, ry, rz) | move(x, y, 0.04)
+leaves = _leaf(-0.06, -0.12, 66, -25, 0) | add([_leaf(0.10, -0.10, 68, 28, 0), _leaf(0.0, 0.14, -66, 8, 0)]) | mat("grass", color=(0.455, 0.710, 0.267))

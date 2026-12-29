@@ -1,0 +1,20 @@
+# Stream Plank Bridge (6.0 m long along Y, 2.6 m wide along X, deck rising 0.40 m in the middle).
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber #8A5A34, timber_dark #6A4225.
+
+# Two gently arched side stringer beams (y = -3.0..+3.0, arch rise 0.40 m at y = 0)
+_arch_poly = [(-3.00, 0.00), (-2.00, 0.22), (-1.00, 0.36), (0.00, 0.40), (1.00, 0.36), (2.00, 0.22), (3.00, 0.00), (3.00, -0.32), (2.00, -0.10), (1.00, 0.04), (0.00, 0.08), (-1.00, 0.04), (-2.00, -0.10), (-3.00, -0.32)]
+stringers = extrude2d(_arch_poly, -1.16, -0.92, plane="yz") | add(extrude2d(_arch_poly, 0.92, 1.16, plane="yz")) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Nine chunky deck planks following the parabolic arch (top rises to z = 0.40 m at center)
+def _plank(y, z, rx) = box(2.56, 0.54, 0.16) | rot(rx, 0, 0) | move(0.0, y, z - 0.08)
+planks_light = _plank(-2.64, 0.09, 13.2) | add([_plank(-1.32, 0.32, 6.7), _plank(0.00, 0.40, 0.0), _plank(1.32, 0.32, -6.7), _plank(2.64, 0.09, -13.2)]) | mat("timber", color=(0.541, 0.353, 0.204))
+planks_dark = _plank(-1.98, 0.23, 10.0) | add([_plank(-0.66, 0.38, 3.4), _plank(0.66, 0.38, -3.4), _plank(1.98, 0.23, -10.0)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Eight thick railing posts at x = ±1.19 (total bridge width 2.60 m)
+def _post(x, y, z0) = box(0.22, 0.22, 1.06) | move(x, y, z0 + 0.53)
+posts = _post(-1.19, -2.76, -0.02) | add([_post(1.19, -2.76, -0.02), _post(-1.19, -0.92, 0.28), _post(1.19, -0.92, 0.28), _post(-1.19, 0.92, 0.28), _post(1.19, 0.92, 0.28), _post(-1.19, 2.76, -0.02), _post(1.19, 2.76, -0.02)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Six chunky handrail segments following the arch on both sides
+def _rail(x) = (box(0.15, 1.92, 0.15) | rot(9.3, 0, 0) | move(x, -1.84, 1.03)) | add([box(0.15, 1.88, 0.15) | move(x, 0.0, 1.18), box(0.15, 1.92, 0.15) | rot(-9.3, 0, 0) | move(x, 1.84, 1.03)])
+rails = _rail(-1.19) | add(_rail(1.19)) | mat("timber", color=(0.541, 0.353, 0.204))

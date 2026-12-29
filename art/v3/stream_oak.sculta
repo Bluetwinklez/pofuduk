@@ -1,0 +1,16 @@
+# Stream Oak Tree (6.0 m high) with leaning tapered trunk and round crown of 4 leaf masses.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber #8A5A34, crown_light #5CA84B, crown_green #3F8A3E, crown_shade #2F6E35.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _hept(cx, cy, r, s) = [(cx + r*cos(k*2*pi/7)*(1.0 + 0.04*cos(3*k + s)), cy + r*sin(k*2*pi/7)*0.94*(1.0 + 0.04*sin(2*k + s))) for k in range(7)]
+def _blob(cx, cy, cz, r, h, s) = loft([(cz - h*0.92, _hept(cx, cy, r*0.48, s)), (cz - h*0.38, _hept(cx, cy, r*0.98, s+1)), (cz + h*0.38, _hept(cx, cy, r*0.94, s+2)), (cz + h*0.92, _hept(cx, cy, r*0.46, s+3))]) | smooth(60)
+
+# Slightly leaning tapered trunk (z = 0.0..3.5 m)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.46)), (1.4, _hex(-0.05, 0.03, 0.32)), (3.5, _hex(-0.12, 0.06, 0.24))]) | mat("timber", color=(0.541, 0.353, 0.204))
+
+# Round crown of 4 unequal leaf masses (top reaches 6.00 m)
+crown_top = _blob(-0.10, 0.05, 4.46, 1.72, 1.67, 0) | mat("crown_light", color=(0.361, 0.659, 0.294))
+crown_right = _blob(1.12, -0.52, 3.35, 1.32, 1.24, 2) | mat("crown_green", color=(0.247, 0.541, 0.243))
+crown_left = _blob(-1.18, 0.32, 3.48, 1.24, 1.20, 4) | mat("crown_green", color=(0.247, 0.541, 0.243))
+crown_back = _blob(0.18, 1.04, 3.05, 1.18, 1.12, 6) | mat("crown_shade", color=(0.184, 0.431, 0.208))

@@ -1,0 +1,14 @@
+# Great Tree Crown Mass B (4.6 x 4.4 m, 3.8 m high). Origin at its centre (0, 0, 0).
+# Rounded faceted foliage with lighter facets on top and darker shade below.
+# Stream palette (sRGB): crown_light #5CA84B, crown_green #3F8A3E, crown_shade #2F6E35.
+
+def _hex(r, s) = [(r*cos(k*pi/3)*(1.0 + 0.04*cos(2*k + s)), r*sin(k*pi/3)*0.956*(1.0 + 0.04*sin(3*k + s))) for k in range(6)]
+
+# Lower shade underside (z = -1.90..-0.65)
+canopy_shade = loft([(-1.90, _hex(0.76, 0)), (-1.42, _hex(1.64, 1)), (-0.65, _hex(2.18, 2))]) | flat() | mat("crown_shade", color=(0.184, 0.431, 0.208))
+
+# Middle crown body (z = -0.80..+0.80, max 4.6 x 4.4 m)
+canopy_mid = loft([(-0.80, _hex(2.10, 2)), (0.00, _hex(2.30, 3)), (0.80, _hex(2.08, 4))]) | flat() | mat("crown_green", color=(0.247, 0.541, 0.243))
+
+# Sunlit upper dome (z = +0.65..+1.90)
+canopy_top = loft([(0.65, _hex(2.14, 4)), (1.42, _hex(1.62, 5)), (1.90, _hex(0.74, 6))]) | flat() | mat("crown_light", color=(0.361, 0.659, 0.294))

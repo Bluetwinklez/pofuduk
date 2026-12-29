@@ -1,0 +1,39 @@
+# Stream Water Mill (6.0 x 5.0 m, 7.0 m high) with stone foot, timber-framed plaster walls,
+# red gable roof, teal shutters, and left-side (-X) wheel axle stub 2.0 m above ground.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): plaster #F5E8CF, stone #B9B09E, stone_shade #988F7E, timber #8A5A34, timber_dark #6A4225, roof #CF4A33, roof_shade #A93A28, teal #2F8E93, glass #2A3548.
+
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+
+# Bevelled stone foot plinth (z = 0.0..1.05 m) + left-side stream channel buttress under axle
+plinth = loft([(0.0, _rect(-2.52, 2.52, -2.18, 2.18, 0.14)), (1.05, _rect(-2.42, 2.42, -2.08, 2.08, 0.14))]) | mat("stone", color=(0.725, 0.690, 0.620))
+buttress = box(0.62, 1.18, 1.35) | move(-2.48, 0.0, 0.675) | mat("stone_shade", color=(0.596, 0.561, 0.494))
+
+# Cream plaster main gable body (ridge along Y, eaves at z = 3.55 m, apex z = 6.38 m)
+main_wall = extrude2d([(-2.34, 0.90), (2.34, 0.90), (2.34, 3.55), (0.0, 6.38), (-2.34, 3.55)], -1.96, 1.96, plane="xz") | mat("plaster", color=(0.961, 0.910, 0.812))
+
+# Steep bevelled red gable roof (6.0 m wide X, 5.0 m deep Y, z = 3.16..6.72 m) + dark ridge + stone chimney to 7.0 m
+_roof_poly = [(-2.98, 3.20), (-2.82, 3.14), (-1.42, 4.68), (0.0, 6.34), (1.42, 4.68), (2.82, 3.14), (2.98, 3.20), (3.00, 3.46), (1.48, 5.00), (0.0, 6.72), (-1.48, 5.00), (-3.00, 3.46)]
+roof_main = extrude2d(_roof_poly, -2.50, 2.50, plane="xz") | mat("roof", color=(0.812, 0.290, 0.200))
+roof_ridge = box(0.34, 5.08, 0.20) | move(0.0, 0.0, 6.70) | mat("roof_shade", color=(0.663, 0.227, 0.157))
+chimney = box(0.76, 0.76, 2.30) | move(1.36, 0.88, 5.71) | mat("stone", color=(0.725, 0.690, 0.620))
+chimney_cap = box(0.92, 0.92, 0.20) | move(1.36, 0.88, 6.90) | mat("roof_shade", color=(0.663, 0.227, 0.157))
+
+# Timber frame: 4 corner posts, front/back horizontal tie beams, and front gable collar + flanking struts (clear of upper window)
+beam_posts = box(0.22, 0.22, 2.66) | move(-2.28, -1.92, 2.24) | add([box(0.22, 0.22, 2.66) | move(2.28, -1.92, 2.24), box(0.22, 0.22, 2.66) | move(-2.28, 1.92, 2.24), box(0.22, 0.22, 2.66) | move(2.28, 1.92, 2.24)]) | mat("timber", color=(0.541, 0.353, 0.204))
+beam_ties = box(4.84, 0.24, 0.22) | move(0.0, -1.94, 3.55) | add(box(4.84, 0.24, 0.22) | move(0.0, 1.94, 3.55)) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+gable_frame = box(2.16, 0.22, 0.20) | move(0.0, -1.94, 5.20) | add([box(0.20, 0.20, 1.04) | move(0.0, -1.94, 5.68), box(0.18, 0.18, 1.38) | rot(0, 32, 0) | move(-1.18, -1.94, 4.18), box(0.18, 0.18, 1.38) | rot(0, -32, 0) | move(1.18, -1.94, 4.18)]) | mat("timber", color=(0.541, 0.353, 0.204))
+
+# Front door and stone step (-Y face, left-of-centre)
+door_step = box(1.36, 0.50, 0.22) | move(-0.82, -2.26, 0.11) | mat("stone_shade", color=(0.596, 0.561, 0.494))
+door_frame = box(1.06, 0.20, 1.82) | move(-0.82, -1.98, 1.88) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+door_leaf = box(0.82, 0.20, 1.64) | move(-0.82, -2.02, 1.84) | mat("timber", color=(0.541, 0.353, 0.204))
+
+# Front ground window, upper gable window, and right (+X) window with teal shutters
+win_frames = box(0.92, 0.20, 0.92) | move(0.92, -1.98, 2.18) | add([box(0.86, 0.20, 0.94) | move(0.0, -1.98, 4.55), box(0.20, 0.94, 0.92) | move(2.36, 0.0, 2.18)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+win_panes = box(0.68, 0.20, 0.68) | move(0.92, -2.02, 2.18) | add([box(0.62, 0.20, 0.70) | move(0.0, -2.02, 4.55), box(0.20, 0.70, 0.68) | move(2.40, 0.0, 2.18)]) | mat("glass", color=(0.165, 0.208, 0.282))
+shutters = box(0.24, 0.14, 0.82) | move(0.36, -2.06, 2.18) | add([box(0.24, 0.14, 0.82) | move(1.48, -2.06, 2.18), box(0.24, 0.14, 0.84) | move(-0.54, -2.06, 4.55), box(0.24, 0.14, 0.84) | move(0.54, -2.06, 4.55), box(0.14, 0.24, 0.82) | move(2.44, -0.58, 2.18), box(0.14, 0.24, 0.82) | move(2.44, 0.58, 2.18)]) | mat("teal", color=(0.184, 0.557, 0.576))
+
+# Left-side (-X) axle housing and stub 2.0 m above ground (z = 2.00 m)
+axle_box = box(0.66, 0.76, 0.76) | move(-2.36, 0.0, 2.00) | mat("timber", color=(0.541, 0.353, 0.204))
+axle_stub = cyl(0.24, 0.72, segs=8, axis="x") | move(-2.64, 0.0, 2.00) | mat("timber_dark", color=(0.416, 0.259, 0.145))
