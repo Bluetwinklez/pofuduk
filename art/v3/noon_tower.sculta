@@ -1,0 +1,15 @@
+# Noon Tower: round marble tower 9 m high, 3.6 m wide, slightly wider stone foot, battlement of 8 broad merlons, no roof.
+# Origin at floor centre (z=0), front faces -Y.
+# Palette (sRGB): marble #F1F2F4, shade #C9D2E0, window #22345E.
+
+def _ring12(r) = [(r*cos(k*pi/6), r*sin(k*pi/6)) for k in range(12)]
+def _merlon(ang) = box(0.88, 0.38, 0.95, at=(0.0, -1.66, 8.525)) | rot(0, 0, ang)
+
+foot = loft([(0.0, _ring12(2.08)), (0.90, _ring12(1.94)), (1.15, _ring12(1.82))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(50)
+shaft = loft([(1.00, _ring12(1.80)), (7.70, _ring12(1.68))]) | mat("marble", color=(0.945, 0.949, 0.957)) | smooth(50)
+parapet = loft([(7.55, _ring12(1.68)), (7.85, _ring12(1.88)), (8.15, _ring12(1.86))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(50)
+
+merlons = _merlon(0) | add([_merlon(45), _merlon(90), _merlon(135), _merlon(180), _merlon(225), _merlon(270), _merlon(315)]) | mat("marble", color=(0.945, 0.949, 0.957))
+
+def _win(y_off) = extrude2d([(-0.24, 0.0), (0.24, 0.0), (0.24, 1.05), (0.0, 1.55), (-0.24, 1.05)], -0.22, 0.22, plane="xz") | move(0.0, y_off, 4.30)
+windows = _win(-1.70) | add(_win(1.70)) | mat("window", color=(0.133, 0.204, 0.369))

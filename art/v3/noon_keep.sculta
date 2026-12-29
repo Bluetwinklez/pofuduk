@@ -1,0 +1,85 @@
+# Noon Keep: Cloud Castle landmark, 26 m high on a 15.6 x 11.6 m footprint (within 16 x 12 m).
+# Origin at floor centre (z=0), front faces -Y.
+# Palette (sRGB): marble #F1F2F4, shade #C9D2E0, roof #2C5BC7, roof_shade #1E4297, gold #E8B53A, wood #8A5A3A, window #22345E.
+
+def _bevel_rect(cx, cy, hx, hy, b) = [(cx-hx+b, cy-hy), (cx+hx-b, cy-hy), (cx+hx, cy-hy+b), (cx+hx, cy+hy-b), (cx+hx-b, cy+hy), (cx-hx+b, cy+hy), (cx-hx, cy+hy-b), (cx-hx, cy-hy+b)]
+def _ring12(cx, cy, r) = [(cx + r*cos(k*pi/6), cy + r*sin(k*pi/6)) for k in range(12)]
+def _ring10(cx, cy, r) = [(cx + r*cos(k*pi/5), cy + r*sin(k*pi/5)) for k in range(10)]
+
+# Broad gatehouse base plinth, main hall, cornice, and upper attic step
+plinth = loft([(0.0, _bevel_rect(0.0, 0.0, 7.80, 5.60, 0.80)), (1.25, _bevel_rect(0.0, 0.0, 7.55, 5.35, 0.75))]) | mat("marble_shade", color=(0.788, 0.824, 0.878))
+hall = loft([(1.10, _bevel_rect(0.0, 0.0, 7.35, 5.15, 0.75)), (9.00, _bevel_rect(0.0, 0.0, 6.80, 4.70, 0.70))]) | mat("marble", color=(0.945, 0.949, 0.957))
+cornice = loft([(8.85, _bevel_rect(0.0, 0.0, 7.05, 4.95, 0.72)), (9.35, _bevel_rect(0.0, 0.0, 7.15, 5.05, 0.74))]) | mat("marble_shade", color=(0.788, 0.824, 0.878))
+attic = loft([(9.20, _bevel_rect(0.0, -0.10, 4.20, 3.30, 0.50)), (10.00, _bevel_rect(0.0, -0.10, 4.00, 3.10, 0.48))]) | mat("marble", color=(0.945, 0.949, 0.957))
+
+# Front pointed-arch portal frame (-Y), gold arch trim + keystone, and recessed closed gate
+portal_marble = box(1.20, 0.95, 4.35, at=(-2.45, -4.97, 2.175)) | add([
+	box(1.20, 0.95, 4.35, at=(2.45, -4.97, 2.175)),
+	extrude2d([(-3.05, 4.15), (-1.85, 4.15), (-1.30, 5.25), (-0.18, 6.08), (-0.28, 6.65), (-3.05, 6.65)], -5.45, -4.50, plane="xz"),
+	extrude2d([(1.85, 4.15), (3.05, 4.15), (3.05, 6.65), (0.28, 6.65), (0.18, 6.08), (1.30, 5.25)], -5.45, -4.50, plane="xz")
+]) | mat("marble", color=(0.945, 0.949, 0.957))
+
+portal_gold = box(0.32, 0.86, 4.35, at=(-1.98, -5.13, 2.185)) | add([
+	box(0.32, 0.86, 4.35, at=(1.98, -5.13, 2.185)),
+	extrude2d([(-2.14, 4.15), (-1.82, 4.15), (-1.32, 5.18), (-1.62, 5.34)], -5.54, -4.68, plane="xz"),
+	extrude2d([(-1.62, 5.34), (-1.32, 5.18), (-0.12, 5.95), (-0.22, 6.28)], -5.54, -4.68, plane="xz"),
+	extrude2d([(1.82, 4.15), (2.14, 4.15), (1.62, 5.34), (1.32, 5.18)], -5.54, -4.68, plane="xz"),
+	extrude2d([(1.32, 5.18), (1.62, 5.34), (0.22, 6.28), (0.12, 5.95)], -5.54, -4.68, plane="xz"),
+	extrude2d([(-0.28, 5.88), (0.28, 5.88), (0.46, 6.85), (-0.46, 6.85)], -5.66, -4.64, plane="xz")
+]) | mat("gold", color=(0.910, 0.710, 0.227))
+
+gate_recess = extrude2d([(-1.88, 0.08), (1.88, 0.08), (1.88, 4.25), (1.35, 5.28), (0.0, 6.12), (-1.35, 5.28), (-1.88, 4.25)], -5.15, -4.55, plane="xz") | mat("window", color=(0.133, 0.204, 0.369))
+gate_doors = box(2.60, 0.42, 3.80, at=(0.0, -5.06, 1.94)) | mat("wood", color=(0.541, 0.353, 0.227))
+
+# Three towers of clearly different height and width:
+# Main central keep tower (w = 6.6 m, roof peak 23.2 m, weathervane 26.0 m)
+t_main_foot = loft([(0.12, _ring12(0.0, 0.80, 3.45)), (1.30, _ring12(0.0, 0.80, 3.30))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(55)
+t_main_body = loft([(1.15, _ring12(0.0, 0.80, 3.25)), (15.80, _ring12(0.0, 0.80, 2.95))]) | mat("marble", color=(0.945, 0.949, 0.957)) | smooth(55)
+t_main_band = loft([(15.10, _ring12(0.0, 0.80, 3.08)), (15.65, _ring12(0.0, 0.80, 3.16))]) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(55)
+t_main_eave = loft([(15.60, _ring12(0.0, 0.80, 3.75)), (16.05, _ring12(0.0, 0.80, 3.68))]) | mat("roof_shade", color=(0.118, 0.259, 0.592)) | smooth(55)
+t_main_roof = loft([(15.95, _ring12(0.0, 0.80, 3.72)), (19.20, _ring12(0.0, 0.80, 2.05)), (23.20, _ring12(0.0, 0.80, 0.14))]) | mat("roof_blue", color=(0.173, 0.357, 0.780)) | smooth(55)
+t_main_ball = icosphere(0.38, subdiv=1) | move(0.0, 0.80, 23.55) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(60)
+
+# Gold weathervane (simple arrow) reaching z = 26.0 m
+vane = box(0.18, 0.18, 2.00, at=(0.0, 0.80, 24.80)) | add([
+	icosphere(0.20, subdiv=0) | move(0.0, 0.80, 25.80) | smooth(75),
+	box(2.50, 0.16, 0.16, at=(0.0, 0.80, 25.10)),
+	extrude2d([(-1.75, 25.10), (-1.10, 24.68), (-1.10, 25.52)], 0.70, 0.90, plane="xz"),
+	extrude2d([(0.85, 24.75), (1.55, 24.65), (1.32, 25.10), (1.55, 25.55), (0.85, 25.45)], 0.71, 0.89, plane="xz")
+]) | mat("gold", color=(0.910, 0.710, 0.227))
+
+# Right tower (medium: w = 4.6 m, peak 19.2 m)
+t_right_foot = loft([(0.12, _ring10(5.20, -1.00, 2.42)), (1.30, _ring10(5.20, -1.00, 2.30))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(55)
+t_right_body = loft([(1.15, _ring10(5.20, -1.00, 2.25)), (12.90, _ring10(5.20, -1.00, 2.02))]) | mat("marble", color=(0.945, 0.949, 0.957)) | smooth(55)
+t_right_band = loft([(12.25, _ring10(5.20, -1.00, 2.12)), (12.75, _ring10(5.20, -1.00, 2.18))]) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(55)
+t_right_eave = loft([(12.70, _ring10(5.20, -1.00, 2.70)), (13.08, _ring10(5.20, -1.00, 2.62))]) | mat("roof_shade", color=(0.118, 0.259, 0.592)) | smooth(55)
+t_right_roof = loft([(12.98, _ring10(5.20, -1.00, 2.66)), (15.55, _ring10(5.20, -1.00, 1.46)), (18.65, _ring10(5.20, -1.00, 0.12))]) | mat("roof_blue", color=(0.173, 0.357, 0.780)) | smooth(55)
+t_right_ball = icosphere(0.28, subdiv=0) | move(5.20, -1.00, 18.92) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(75)
+
+# Left tower (shortest & slimmest: w = 3.6 m, peak 15.5 m)
+t_left_foot = loft([(0.12, _ring10(-5.40, -0.60, 1.92)), (1.25, _ring10(-5.40, -0.60, 1.82))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(55)
+t_left_body = loft([(1.10, _ring10(-5.40, -0.60, 1.78)), (10.55, _ring10(-5.40, -0.60, 1.58))]) | mat("marble", color=(0.945, 0.949, 0.957)) | smooth(55)
+t_left_band = loft([(9.95, _ring10(-5.40, -0.60, 1.66)), (10.40, _ring10(-5.40, -0.60, 1.72))]) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(55)
+t_left_eave = loft([(10.35, _ring10(-5.40, -0.60, 2.18)), (10.70, _ring10(-5.40, -0.60, 2.12))]) | mat("roof_shade", color=(0.118, 0.259, 0.592)) | smooth(55)
+t_left_roof = loft([(10.60, _ring10(-5.40, -0.60, 2.15)), (12.65, _ring10(-5.40, -0.60, 1.18)), (15.05, _ring10(-5.40, -0.60, 0.10))]) | mat("roof_blue", color=(0.173, 0.357, 0.780)) | smooth(55)
+t_left_ball = icosphere(0.24, subdiv=0) | move(-5.40, -0.60, 15.28) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(75)
+
+# Keep front banner above the gatehouse attic on the central tower front face
+keep_banner = extrude2d([(-0.62, 10.15), (0.0, 10.62), (0.62, 10.15), (0.62, 12.25), (-0.62, 12.25)], -2.42, -2.14, plane="xz") | mat("roof_blue", color=(0.173, 0.357, 0.780))
+keep_banner_bar = box(1.52, 0.34, 0.18, at=(0.0, -2.26, 12.30)) | mat("gold", color=(0.910, 0.710, 0.227))
+
+# Tall pointed-arch windows around the towers and front gatehouse wings
+def _win_xz(w, h) = extrude2d([(-w, 0.0), (w, 0.0), (w, h*0.66), (0.0, h), (-w, h*0.66)], -0.26, 0.26, plane="xz")
+def _win_yz(w, h) = extrude2d([(-w, 0.0), (w, 0.0), (w, h*0.66), (0.0, h), (-w, h*0.66)], -0.26, 0.26, plane="yz")
+
+windows = _win_xz(0.38, 1.95) | move(0.0, -2.16, 12.85) | add([
+	_win_xz(0.36, 1.95) | rot(0, 0, -28) | move(-1.42, -1.82, 12.85),
+	_win_xz(0.36, 1.95) | rot(0, 0, 28) | move(1.42, -1.82, 12.85),
+	_win_xz(0.38, 1.95) | move(0.0, 3.74, 12.85),
+	_win_xz(0.34, 1.90) | move(5.20, -3.02, 9.20),
+	_win_yz(0.34, 1.90) | move(7.22, -1.00, 9.20),
+	_win_xz(0.30, 1.75) | move(-5.40, -2.20, 7.10),
+	_win_yz(0.30, 1.75) | move(-7.00, -0.60, 7.10),
+	_win_xz(0.36, 1.85) | move(-4.50, -4.90, 4.40),
+	_win_xz(0.36, 1.85) | move(4.50, -4.90, 4.40)
+]) | mat("window", color=(0.133, 0.204, 0.369))

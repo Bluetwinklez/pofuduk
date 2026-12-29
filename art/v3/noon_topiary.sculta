@@ -1,0 +1,17 @@
+# Noon Topiary: marble planter with a clipped cone tree and a clipped ball beside it, 2.6 m high.
+# Origin at floor centre (z=0), front to -Y.
+# Palette (sRGB): marble #F1F2F4, shade #C9D2E0, topiary #3F8F4B, wood #8A5A3A.
+
+def _bevel_rect(cx, cy, hx, hy, b) = [(cx-hx+b, cy-hy), (cx+hx-b, cy-hy), (cx+hx, cy-hy+b), (cx+hx, cy+hy-b), (cx+hx-b, cy+hy), (cx-hx+b, cy+hy), (cx-hx, cy+hy-b), (cx-hx, cy-hy+b)]
+def _ring8(cx, cy, r) = [(cx + r*cos(k*pi/4), cy + r*sin(k*pi/4)) for k in range(8)]
+
+# Bevelled marble planter (2.2 m wide x 1.1 m deep x 0.58 m tall)
+planter_body = loft([(0.00, _bevel_rect(0.0, 0.0, 1.06, 0.52, 0.14)), (0.14, _bevel_rect(0.0, 0.0, 1.00, 0.48, 0.14)), (0.48, _bevel_rect(0.0, 0.0, 1.04, 0.50, 0.14))]) | mat("marble", color=(0.945, 0.949, 0.957))
+planter_rim = loft([(0.44, _bevel_rect(0.0, 0.0, 1.10, 0.55, 0.15)), (0.58, _bevel_rect(0.0, 0.0, 1.12, 0.56, 0.15))]) | mat("marble_shade", color=(0.788, 0.824, 0.878))
+
+# Short sturdy wood trunks rooted inside planter
+trunks = box(0.20, 0.20, 0.46, at=(-0.46, 0.0, 0.68)) | add(box(0.18, 0.18, 0.40, at=(0.54, 0.0, 0.65))) | mat("wood", color=(0.541, 0.353, 0.227))
+
+# Clipped cone tree (top at z = 2.60 m) and clipped ball beside it
+cone_tree = loft([(0.80, _ring8(-0.46, 0.0, 0.56)), (1.65, _ring8(-0.46, 0.0, 0.36)), (2.60, _ring8(-0.46, 0.0, 0.09))]) | mat("topiary", color=(0.247, 0.561, 0.294)) | smooth(60)
+ball_tree = icosphere(0.46, subdiv=1) | move(0.54, 0.0, 1.18) | mat("topiary", color=(0.247, 0.561, 0.294)) | smooth(60)

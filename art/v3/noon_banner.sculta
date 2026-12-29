@@ -1,0 +1,16 @@
+# Noon Banner: single large hanging banner 1.6 x 4 m, royal blue with gold paw mark and swallow tail, on a short bracket.
+# Origin at floor centre (z=0), front to -Y. All parts >= 0.14 m thick.
+# Palette (sRGB): roof #2C5BC7, gold #E8B53A, wood #8A5A3A.
+
+cloth = extrude2d([(-0.80, 0.00), (0.00, 0.85), (0.80, 0.00), (0.80, 3.84), (-0.80, 3.84)], -0.07, 0.07, plane="xz") | mat("roof_blue", color=(0.173, 0.357, 0.780))
+
+crossbar = box(1.92, 0.18, 0.18, at=(0.0, 0.0, 3.88)) | mat("gold", color=(0.910, 0.710, 0.227))
+bracket = box(0.20, 0.72, 0.20, at=(0.0, 0.36, 3.90)) | mat("wood", color=(0.541, 0.353, 0.227))
+
+# Gold paw mark (1 main pad + 4 toe beans, protruding cleanly on both front and back)
+paw = extrude2d([(-0.24, 1.82), (0.24, 1.82), (0.32, 2.22), (0.00, 2.38), (-0.32, 2.22)], -0.09, 0.09, plane="xz") | add([
+	extrude2d([(-0.46, 2.40), (-0.30, 2.34), (-0.42, 2.66)], -0.09, 0.09, plane="xz"),
+	extrude2d([(-0.22, 2.62), (-0.06, 2.60), (-0.14, 2.94)], -0.09, 0.09, plane="xz"),
+	extrude2d([(0.06, 2.60), (0.22, 2.62), (0.14, 2.94)], -0.09, 0.09, plane="xz"),
+	extrude2d([(0.30, 2.34), (0.46, 2.40), (0.42, 2.66)], -0.09, 0.09, plane="xz")
+]) | mat("gold", color=(0.910, 0.710, 0.227))
