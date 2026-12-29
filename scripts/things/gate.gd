@@ -85,6 +85,8 @@ func _build_visual() -> void:
 	_posts_mesh = Parts.merge(pieces)
 	_posts.mesh = _posts_mesh
 	add_child(_posts)
+	# The posts have no collision for the player: only the camera has to stay out of them.
+	Parts.camera_mesh(self, _posts_mesh, Transform3D.IDENTITY)
 	_door = MeshInstance3D.new()
 	_door.mesh = _door_mesh(door_tint)
 	add_child(_door)

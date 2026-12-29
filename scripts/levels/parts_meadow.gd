@@ -601,7 +601,11 @@ func pillar(foot: Vector3, size: float) -> void:
 func gateway(foot: Vector3, yaw: float) -> void:
 	for s: float in [-1.0, 1.0]:
 		solid_turned(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3(1.2, 2.6, 1.3), yaw)
-	if not MEADOW_NEW["gate"] or not prop("meadow_arch", at(foot, Vector3(1.0, 1.0, 0.91), Vector3(0, yaw, 0))):
+	var place := at(foot, Vector3(1.0, 1.0, 0.91), Vector3(0, yaw, 0))
+	if MEADOW_NEW["gate"] and prop("meadow_arch", place):
+		# The arch overhead has no collision for the player, only the camera has to stay out.
+		camera_mesh(_root, model("meadow_arch"), place, foot.y + 2.6)
+	else:
 		for s: float in [-1.0, 1.0]:
 			_look(box(Vector3(1.2, 2.6, 1.3)), &"stone", at(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3.ONE, Vector3(0, yaw, 0)))
 

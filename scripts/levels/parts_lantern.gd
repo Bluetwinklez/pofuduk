@@ -439,7 +439,10 @@ func rampart(top: Vector3, length: float, width: float) -> void:
 		var foot := top + Vector3((i * 2 - 1) * length * 0.30, -1.2, 0)
 		if torii:
 			var gate_foot := top + Vector3((i * 2 - 1) * length * 0.385, 0.40, 0)
-			_look(torii, &"", at(gate_foot, Vector3(1.77, 1.80, 1.0), Vector3(0, PI * 0.5, 0)))
+			var place := at(gate_foot, Vector3(1.77, 1.80, 1.0), Vector3(0, PI * 0.5, 0))
+			_look(torii, &"", place)
+			# The gate has no collision for the player, only the camera has to stay out of it.
+			camera_mesh(_root, torii, place)
 			paint(cylinder(1.58, 0.16, 7.6, 7), Color(CRAG_MID, MODEL_ALPHA), at(foot + Vector3.DOWN * 3.79))
 		else:
 			paint(cylinder(1.7, 1.2, 2.0, 10), MASONRY_LOW, at(foot + Vector3.DOWN * 1.0))
