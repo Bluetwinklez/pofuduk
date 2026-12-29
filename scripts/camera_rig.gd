@@ -699,7 +699,7 @@ func _uncovered(feet: Vector3, pivot: Vector3, view_pitch: float, view_yaw: floa
 	var steeper := deg_to_rad(OVERHEAD[0])
 	if steeper < view_pitch - wanted.x:
 		var room := minf(_way(pivot, steeper, view_yaw, distance), STEEP_ARM)
-		if not _hidden_at(feet, pivot, steeper, view_yaw, room):
+		if room >= minf(NEAR_ARM, distance) and not _hidden_at(feet, pivot, steeper, view_yaw, room):  # never into an arch
 			return Vector2(view_pitch - steeper, room)
 	return wanted
 
