@@ -123,6 +123,9 @@ func _open() -> void:
 	var level: Node = _main.get_node("Level")
 	for spot: Area3D in level.find_children("*", "Area3D", true, false):
 		spot.monitoring = false
+		# A palm vent asks who stands on it, which is an error once it no longer monitors.
+		if spot.get_script() == preload("res://scripts/things/palm_vent.gd"):
+			spot.set_physics_process(false)
 	for i in 20:
 		await get_tree().process_frame
 	# A slow run would lower the quality; enemies and thorns would move the animal or the view.
