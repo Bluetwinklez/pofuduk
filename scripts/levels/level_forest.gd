@@ -261,6 +261,8 @@ func _ready() -> void:
 	_limit_ranges()
 	_place_coins()
 	_build_world()
+	_build_undergrowth()
+	_build_far_forest()
 	_build_mother()
 	_collect_grounds()
 	Game.kill_y = _kill_height(SPAWN)
@@ -325,6 +327,7 @@ func _build_sections() -> void:
 func _section(section_name: String, islands: Array, caps: Array) -> void:
 	var parts := ForestParts.new(self, "Forest" + section_name)
 	parts.pools = Canopy.POOLS
+	parts.dapples = Canopy.DAPPLES
 	parts.trees = Canopy.TREES[section_name]
 	var path := main_path()
 	for i in range(1, path.size()):
@@ -585,6 +588,151 @@ func _build_sky() -> void:
 	add_child(sun)
 
 
+# --- Undergrowth --------------------------------------------------------------------------------
+
+## Clusters of small and middle mushrooms and ferns beside the way. All stay below 1 m and have no
+## collision. Each island has its own mesh, so that the far ones are not drawn.
+func _build_undergrowth() -> void:
+	var path := main_path()
+	var number := 0
+	for key: String in ISLANDS:
+		if key == "arena":
+			continue
+		var island: Array = ISLANDS[key]
+		var top: Vector3 = island[0]
+		var matt: Array[Array] = []
+		var taken: Array[Vector3] = []
+		for i in range(1, path.size()):
+			var from: Vector3 = path[i - 1][0]
+			var to: Vector3 = path[i][0]
+			if absf(from.y - top.y) > 0.1 and absf(to.y - top.y) > 0.1:
+				continue
+			var along := Vector3(to.x - from.x, 0, to.z - from.z)
+			var length := along.length()
+			if length < 0.5:
+				continue
+			along /= length
+			var across := along.cross(Vector3.UP)
+			for k in int(length / 2.2) + 1:
+				for side: float in [-1.0, 1.0]:
+					number += 1
+					var spot := Vector3(from.x, top.y, from.z) + along * (k * 2.2 + 0.9 * sin(number * 2.3)) + across * side * (2.5 + 1.1 * absf(sin(number * 1.7)))
+					if taken.size() >= 14 or not _room_for_growth(spot, island, taken):
+						continue
+					taken.append(spot)
+					_cluster(matt, spot, number)
+		if matt.is_empty():
+			continue
+		var node := MeshInstance3D.new()
+		node.name = "Undergrowth_" + key
+		node.mesh = Parts.merge(matt)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = 30.0 + maxf(island[1], island[2])
+		add_child(node)
+
+
+func _room_for_growth(spot: Vector3, island: Array, taken: Array[Vector3]) -> bool:
+	if not _on_island(spot, island, 0.84):
+		return false
+	for other in taken:
+		if other.distance_to(spot) < 2.4:
+			return false
+	var path := main_path()
+	for i in range(1, path.size()):
+		if Geometry3D.get_closest_point_to_segment(spot, path[i - 1][0], path[i][0]).distance_to(spot) < 2.1:
+			return false
+	for entry in ENEMIES:
+		if Geometry3D.get_closest_point_to_segment(spot, entry[0], entry[1]).distance_to(spot) < 1.5:
+			return false
+	for entry: Array in CAGES + CHECKPOINTS + TALLS + TWINS + STUMPS:
+		if (entry[0] as Vector3).distance_to(spot) < 1.6:
+			return false
+	for pos: Vector3 in CRATES + TREASURES:
+		if pos.distance_to(spot) < 1.5:
+			return false
+	for entry: Array in BOUNCES + SPINS:
+		if (entry[0] as Vector3).distance_to(spot) < 3.0:
+			return false
+	for entry in LOGS:
+		if Geometry3D.get_closest_point_to_segment(spot, entry[0], entry[1]).distance_to(spot) < 1.8:
+			return false
+	var pound: Vector3 = POUND_CAP[0]
+	return Vector2(spot.x - pound.x, spot.z - pound.z).length() > 2.8
+
+
+## One middle mushroom with smaller ones round it, and a fern beside every second group.
+func _cluster(matt: Array[Array], spot: Vector3, number: int) -> void:
+	var kind: int = [0, 1, 0, 2, 1, 0, 3][number % 7]
+	ForestParts.shroom(matt, spot, 0.72 + 0.24 * absf(sin(number * 3.1)), kind, number * 1.9)
+	for i in 2 + number % 2:
+		var angle := number * 1.3 + i * 2.2
+		var beside := spot + Vector3(sin(angle), 0, cos(angle)) * (0.45 + 0.12 * i)
+		ForestParts.shroom(matt, beside, 0.28 + 0.13 * i, kind, angle)
+	if number % 2 == 0:
+		var angle := number * 0.7
+		ForestParts.frond(matt, spot + Vector3(cos(angle), 0, -sin(angle)) * 0.7, 0.55, angle)
+
+
+# --- The far forest -----------------------------------------------------------------------------
+
+## Trunks, crowns and tall mushrooms far from the way, in three tones that fade into the haze.
+## Flat colours, no shadows and no collision; three meshes along the way, so that some are culled.
+func _build_far_forest() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1803
+	var tones: Array[Color] = [Color("2c5849"), Color("437560"), Color("5a907c")]
+	var warm: Array[Color] = [Color("c4573f"), Color("d09c4a"), Color("d9c490")]
+	var bands: Array[Array] = [[] as Array[Array], [] as Array[Array], [] as Array[Array]]
+	for column in 11:
+		for row in 17:
+			var x := -90.0 + column * 20.0 + rng.randf_range(-7.0, 7.0)
+			var z := -260.0 + row * 20.0 + rng.randf_range(-7.0, 7.0)
+			var away := _way_distance(Vector2(x, z))
+			# Nothing competes with the Mother Mushroom.
+			if away < 15.0 or away > 85.0 or (absf(x + 7.0) < 36.0 and z < -165.0):
+				continue
+			var step := 0 if away < 30.0 else (1 if away < 52.0 else 2)
+			var foot := Vector3(x, ForestParts.floor_height(x, z) - 1.0, z)
+			var pieces: Array = bands[clampi(int((z + 260.0) / 110.0), 0, 2)]
+			var turn := Vector3(0, rng.randf() * TAU, 0)
+			if (column + row) % 3 == 0 and step < 2:
+				var height := rng.randf_range(9.0, 17.0)
+				var wide := height * rng.randf_range(0.30, 0.40)
+				var tint := warm[(column * 2 + row) % 3].lerp(tones[2], 0.18 + 0.27 * step)
+				var stem := Color("d9cda6").lerp(tones[2], 0.25 + 0.3 * step)
+				pieces.append([ForestParts.turned([[height, 0.0, tint], [height - wide * 0.28, wide * 0.72, tint],
+					[height - wide * 0.62, wide, tint.darkened(0.14)], [height - wide * 0.52, wide * 0.18, stem.darkened(0.2)],
+					[0.0, wide * 0.24, stem]], 8), &"", Parts.at(foot, Vector3.ONE, turn)])
+			else:
+				var height := rng.randf_range(20.0, 34.0)
+				var wide := rng.randf_range(5.0, 8.5)
+				var tone := tones[step]
+				var low := tone.lerp(tones[2], 0.4)
+				pieces.append([ForestParts.turned([[height, 0.6, tone], [height * 0.45, 0.9, tone], [0.0, 2.0, low]], 5), &"", Parts.at(foot, Vector3.ONE, turn)])
+				pieces.append([ForestParts.turned([[height + wide * 0.45, 0.0, tone.lightened(0.07)], [height + wide * 0.12, wide * 0.75, tone],
+					[height - wide * 0.06, wide, tone.darkened(0.06)], [height - wide * 0.02, 0.0, tone.darkened(0.2)]], 7), &"", Parts.at(foot, Vector3.ONE, turn)])
+	for i in bands.size():
+		var pieces: Array[Array] = bands[i]
+		if pieces.is_empty():
+			continue
+		var node := MeshInstance3D.new()
+		node.name = "FarForest%d" % i
+		node.mesh = ForestParts.join([] as Array[Array], pieces)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+
+
+## Metres over the ground from the nearest thing the player can walk on.
+func _way_distance(pos: Vector2) -> float:
+	var nearest := INF
+	for key: String in ISLANDS:
+		var top: Vector3 = ISLANDS[key][0]
+		nearest = minf(nearest, pos.distance_to(Vector2(top.x, top.z)) - maxf(ISLANDS[key][1], ISLANDS[key][2]))
+	for entry: Array in CAPS + BOUNCES + SPINS + WINDS:
+		nearest = minf(nearest, pos.distance_to(Vector2(entry[0].x, entry[0].z)) - 4.0)
+	return nearest
+
+
 ## The floor, wind markers and shafts share the same draw batches throughout the route.
 func _build_world() -> void:
 	var matt: Array[Array] = [[_floor_mesh(), &"", Transform3D.IDENTITY]]
@@ -674,13 +822,17 @@ func _build_mother() -> void:
 		look.mesh = Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
 	else:
 		look.mesh = ForestParts.giant(35.0, 21.0, 5.7, ForestParts.RED, ForestParts.COLORS[&"stem"], 16)
+	var lights: Array[Array] = []
+	var frames: Array[Array] = []
+	_house(look.mesh, frames, lights)
 	# Extend the buried stem to the valley floor without widening its collision.
 	var depth := foot.y - ForestParts.floor_height(foot.x, foot.z) + 1.0
 	var root := ForestParts.turned([[0.6, 5.46, ForestParts.COLORS[&"stem"]],
 		[-0.15, 5.65, ForestParts.COLORS[&"stem_low"]], [-depth * 0.62, 5.75, ForestParts.BARK_LIGHT],
 		[-depth, 7.2, ForestParts.MIST]], 16)
 	var pieces: Array[Array] = [[look.mesh, &"", Transform3D.IDENTITY], [root, &"", Transform3D.IDENTITY]]
-	look.mesh = Parts.merge(pieces)
+	pieces.append_array(frames)
+	look.mesh = ForestParts.join(pieces, lights)
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
 	Parts.camera_mesh(self, look.mesh, look.transform, foot.y + 12.0)
@@ -697,3 +849,32 @@ func _build_mother() -> void:
 	body.add_child(node)
 	body.position = foot
 	add_child(body)
+
+
+## Somebody lives in the Mother Mushroom: a little door and round windows with cross bars, set on
+## the front of the stem (+z) where a ray from outside meets it.
+func _house(stem: Mesh, frames: Array[Array], lights: Array[Array]) -> void:
+	var solid := stem.generate_triangle_mesh()
+	var wood := Color("8a5a37")
+	var gold := Color("ffd77a")
+	# [turn round the stem, height, radius, is the door]
+	for data: Array in [[0.0, 2.4, 1.7, true], [-0.42, 5.2, 0.85, false], [0.36, 7.6, 0.85, false], [-0.10, 10.4, 0.75, false]]:
+		var out := Vector3(sin(data[0]), 0, cos(data[0]))
+		var high := Vector3.UP * float(data[1])
+		var hit := solid.intersect_segment(high + out * 30.0, high)
+		if hit.is_empty():
+			continue
+		var size: float = data[2]
+		var at: Vector3 = hit.position
+		var face := Parts.at(at + out * 0.12, Vector3.ONE, Vector3(0, data[0], 0))
+		var flat := Basis(Vector3.RIGHT, PI / 2)
+		var tall := 1.35 if data[3] else 1.0
+		frames.append([ForestParts.painted(Parts.cylinder(size, size, 0.5, 12), wood), &"", face * Transform3D(Basis.from_scale(Vector3(1, tall, 1)) * flat, Vector3.ZERO)])
+		lights.append([ForestParts.painted(Parts.cylinder(size * 0.74, size * 0.74, 0.5, 12), Color("c98b4a") if data[3] else gold), &"",
+			face * Transform3D(Basis.from_scale(Vector3(1, tall, 1)) * flat, Vector3(0, 0, 0.07))])
+		if data[3]:
+			frames.append([ForestParts.painted(Parts.box(Vector3(0.12, size * 2.1, 0.1)), wood), &"", face.translated_local(Vector3(0, 0, 0.36))])
+			lights.append([ForestParts.painted(Parts.box(Vector3(0.2, 0.2, 0.14)), gold), &"", face.translated_local(Vector3(size * 0.42, 0, 0.38))])
+			continue
+		for bar: Vector3 in [Vector3(0.14, size * 1.6, 0.1), Vector3(size * 1.6, 0.14, 0.1)]:
+			frames.append([ForestParts.painted(Parts.box(bar), wood), &"", face.translated_local(Vector3(0, 0, 0.36))])

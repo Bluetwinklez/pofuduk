@@ -46,6 +46,8 @@ const WOOD_TOP := Color("c99b68")
 const WOOD_RING := Color("865538")
 ## The solid top of a cap is a little smaller than its rounded rim.
 const CAP_SOLID := 0.93
+const MODEL_ALPHA_SMOOTH := 0.9725
+const BARK_BANDS: Array[float] = [1.0, 1.2, 0.87, 1.11, 0.8, 1.06, 0.92]
 const STEM_LENGTH := 16.0
 ## Colour of the haze far below, for the foot of long stems.
 const MIST := Color("31645a")
@@ -67,6 +69,7 @@ var route: Array[PackedVector3Array] = []
 
 var trail := PackedVector3Array()
 var pools: Array[Vector3] = []
+var dapples: Array[Vector3] = []
 var trees: Array = []
 var _root: Node3D
 var _solid: Parts
@@ -184,7 +187,10 @@ static func _nodes_from_scene(scene: PackedScene, cap_color: Color, model_name: 
 			if mat_name == "cap" and cap_color.a > 0.0:
 				color = cap_color
 			color.a = Parts.MODEL_ALPHA
-			(glow if mat_name.begins_with("glow") else matt).append([painted(one, color), &"", xform])
+			var flat := painted(one, color)
+			if model_name.begins_with("hollow_"):
+				flat = _smooth_paint(flat, mat_name.begins_with("bark"))
+			(glow if mat_name.begins_with("glow") else matt).append([flat, &"", xform])
 		var pair: Array = [null if matt.is_empty() else Parts.merge(matt), null if glow.is_empty() else Parts.merge(glow)]
 		if not baked.is_empty():
 			pair.append(Parts.merge(baked))
@@ -192,6 +198,26 @@ static func _nodes_from_scene(scene: PackedScene, cap_color: Color, model_name: 
 			out[String(node.name)] = pair
 	root.free()
 	return out
+
+
+## In the forest the shader paints rock on greyish browns down to alpha 0.975: a grid of lines
+## over the big trunks. These stay below that (and above 0.97, where the wind would take them).
+## Bark also gets a warmer brown and a few broad upright bands of tone.
+static func _smooth_paint(mesh: ArrayMesh, bark: bool) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var tone := colors[i]
+		if bark:
+			tone = tone.lerp(Color("85552f"), 0.35) * bark_band(atan2(points[i].x, points[i].z))
+		colors[i] = Color(tone, MODEL_ALPHA_SMOOTH)
+	return Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+
+
+## Brightness of the upright band of a trunk that faces `angle`.
+static func bark_band(angle: float) -> float:
+	return BARK_BANDS[posmod(floori(angle / TAU * BARK_BANDS.size()), BARK_BANDS.size())]
 
 
 ## The matt part of a model with soft normals and shades, like Parts.model.
@@ -466,6 +492,9 @@ func _paint_floor(top: Vector3, rim: PackedVector2Array, cap_tint := Color.TRANS
 			if absf(pool.y - top.y) < 0.1:
 				var distance := flat.distance_to(Vector2(pool.x, pool.z))
 				tone = tone.lerp(Color("dfc47d"), 0.48 * (1.0 - smoothstep(0.3, 3.4, distance)))
+		for spot: Vector3 in dapples:
+			if absf(spot.y - top.y) < 0.1:
+				tone = tone.lerp(Color("f0c96a"), 0.55 * (1.0 - smoothstep(0.4, 2.4, flat.distance_to(Vector2(spot.x, spot.z)))))
 		if i >= surface.points.size() - count:
 			tone = tone.lerp(cap_tint.darkened(0.14) if cap else style.lip, 0.54)
 			lip_tones.append(tone)
@@ -728,7 +757,7 @@ static func tube(points: PackedVector3Array, thick: PackedFloat32Array, sides: i
 			verts.append(rows[k][i])
 			var normal := (rows[k][i] - points[k]).normalized()
 			normals.append(normal)
-			colors.append(Color(color.lerp(COLORS[&"moss_deep"], smoothstep(0.5, 0.95, normal.y) * 0.8), Parts.MODEL_ALPHA))
+			colors.append(Color(color.lerp(COLORS[&"moss_deep"], smoothstep(0.5, 0.95, normal.y) * 0.8), MODEL_ALPHA_SMOOTH))
 	for k in points.size() - 1:
 		for i in sides:
 			var a := k * sides + i
@@ -789,7 +818,9 @@ func root_arch(foot: Vector3, wide: float, high: float, thick := 0.55) -> void:
 		shaft(foot + Vector3(side * (wide + 0.1), 0, 0.1), thick * 1.1, high * 0.4)
 	var pair := model_pair("hollow_arch")
 	if pair[0] != null:
-		var frame := Parts.at(foot, Vector3((wide + 0.1) / 4.36, 1.41, 0.92))
+		# The drawn legs curve inward: spread them so that at head height they stay over the solid
+		# pillars, else they hang over the animal and pull the camera down onto it.
+		var frame := Parts.at(foot, Vector3((wide + 0.55) / 4.36, 1.41, 0.92))
 		var mesh: ArrayMesh = pair[0]
 		_matt_pieces.append([mesh, &"", frame])
 		Parts.camera_mesh(_root, mesh, frame, foot.y + high * 0.4 + 0.25)
@@ -940,6 +971,58 @@ func fat_stem(foot: Vector3, radius: float, height: float) -> void:
 	_cast(Parts.cylinder(radius * 0.94, radius * 0.96, height, SIDES), Parts.at(foot + Vector3.UP * height * 0.5))
 	_look(Parts.cylinder(radius * 0.97, radius, height, SIDES), &"stem", Parts.at(foot + Vector3.UP * height * 0.5))
 	_look(Parts.cylinder(radius * 1.02, radius * 1.12, 0.35, SIDES), &"stem_low", Parts.at(foot + Vector3.UP * 0.17))
+
+
+# --- Undergrowth --------------------------------------------------------------------------------
+
+const SHROOM_CREAM := Color("f6e7c8")
+## Caps of the small mushrooms: red, gold, cream, teal.
+const SHROOM_CAPS: Array[Color] = [Color("d8432f"), Color("e6a93c"), Color("f0d9a8"), Color("2f8f86")]
+
+
+## A small mushroom of about 50 triangles; `height` stays below 1 m, so it needs no collision.
+static func shroom(matt: Array[Array], foot: Vector3, height: float, kind: int, turn: float) -> void:
+	var tint: Color = SHROOM_CAPS[kind]
+	# 0 and 3 are round, 1 is a tall bell, 2 a flat plate.
+	var wide := height * ([0.50, 0.36, 0.58, 0.48][kind] as float)
+	var brim: float = [0.58, 0.45, 0.72, 0.60][kind]
+	var mesh := turned([
+		[height, 0.0, tint.lightened(0.12)], [height * lerpf(brim, 1.0, 0.72), wide * 0.66, tint.lightened(0.06)],
+		[height * brim, wide, tint.darkened(0.06)], [height * (brim + 0.03), wide * 0.26, SHROOM_CREAM.darkened(0.2)],
+		[0.0, wide * 0.36, SHROOM_CREAM],
+	], 7)
+	var place := Parts.at(foot, Vector3.ONE, Vector3(0.09 * sin(turn * 2.0), turn, 0.09 * cos(turn * 3.0)))
+	matt.append([mesh, &"", place])
+	if kind != 0:
+		return
+	var spots := LandKit.Facets.new()
+	var cream := Color(SHROOM_CREAM, Parts.MODEL_ALPHA)
+	for k in 3:
+		var angle := TAU * k / 3.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var side := out.cross(Vector3.UP) * wide * 0.14
+		var high := Vector3.UP * (height * lerpf(brim, 1.0, 0.72) + 0.012) + out * wide * 0.66
+		var low := Vector3.UP * (height * lerpf(brim, 1.0, 0.30) + 0.02) + out * wide * 0.88
+		var mid := (high + low) * 0.5 + out * 0.012
+		spots.triangle(high, mid + side, mid - side, cream, cream, cream)
+		spots.triangle(mid - side, mid + side, low, cream, cream, cream)
+	matt.append([spots.mesh(), &"", place])
+
+
+## A rosette of pointed leaves, seen from both sides.
+static func frond(matt: Array[Array], foot: Vector3, size: float, turn: float) -> void:
+	var leaves := LandKit.Facets.new()
+	for k in 7:
+		var angle := turn + TAU * k / 7.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var side := out.cross(Vector3.UP) * size * 0.14
+		var tip := foot + out * size + Vector3.UP * size * (0.42 + 0.18 * (k % 3))
+		var mid := foot.lerp(tip, 0.5) + Vector3.UP * size * 0.28
+		var tone := Color(Color("2f6b45").lerp(Color("7fae4a"), (k % 3) / 2.0), Parts.MODEL_ALPHA)
+		for face: PackedVector3Array in [PackedVector3Array([foot, mid + side, mid - side]), PackedVector3Array([mid - side, mid + side, tip])]:
+			leaves.triangle(face[0], face[1], face[2], tone, tone, tone)
+			leaves.triangle(face[0], face[2], face[1], tone, tone, tone)
+	matt.append([leaves.mesh(), &"", Transform3D.IDENTITY])
 
 
 # --- Decoration ---------------------------------------------------------------------------------

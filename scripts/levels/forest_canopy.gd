@@ -40,6 +40,13 @@ const POOLS: Array[Vector3] = [
 	Vector3(46.8, 8, -79), Vector3(-7.6, 15.6, -86), Vector3(-6, 19, -129),
 ]
 
+## Smaller warm spots of light on the ground only.
+const DAPPLES: Array[Vector3] = [
+	Vector3(3.6, 0, -2.5), Vector3(-3.4, 0, 6), Vector3(-2.8, 2, -18), Vector3(3.2, 6.8, -38), Vector3(20, 6.8, -41),
+	Vector3(45, 6.8, -35), Vector3(50, 6.8, -41), Vector3(33, 4.9, -36), Vector3(49.5, 8, -81.5), Vector3(-10, 15.6, -79),
+	Vector3(-4, 15.6, -86), Vector3(-9, 19, -131), Vector3(-7, 20.4, -185),
+]
+
 ## Small groups sit beside an existing solid. The small silhouettes stay below 1 m.
 const GROUPS := {
 	"Start": [
@@ -98,8 +105,8 @@ static func dress(section: String, batch: Batches) -> void:
 		var foot := Vector3(base.x, Batches.floor_height(base.x, base.z) - 1.0, base.z)
 		var trunk := Batches.tube(PackedVector3Array([foot, foot.lerp(base, 0.55), base + Vector3.UP]),
 			PackedFloat32Array([width * 1.7, width * 1.16, width * 0.94]), 8, Batches.BARK)
-		forest.append([trunk, &"", Transform3D.IDENTITY])
-		batch._cast(Parts.cylinder(1.0, 1.15, 8.0, 6), Parts.at(base + Vector3.UP * 4.0, Vector3(width, 1, width)))
+		forest.append([_banded(trunk, 8), &"", Transform3D.IDENTITY])
+		batch._cast(Parts.cylinder(0.7, 0.8, 8.0, 6), Parts.at(base + Vector3.UP * 4.0, Vector3(width, 1, width)))
 	if not forest.is_empty():
 		var roof := Parts.merge(forest)
 		batch._matt_pieces.append([roof, &"", Transform3D.IDENTITY])
@@ -111,6 +118,16 @@ static func dress(section: String, batch: Batches) -> void:
 		var place := Parts.at(pos, Vector3.ONE * size, Vector3(0, angle, 0))
 		batch.prop("hollow_" + String(row[1]), place)
 		batch._cast(Parts.cylinder(0.36, 0.52, 0.56, 5), place.translated_local(Vector3.UP * 0.28))
+
+
+## Upright bands of tone, one for each side of the trunk.
+static func _banded(mesh: ArrayMesh, sides: int) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var tone := colors[i].lerp(Color("85552f"), 0.3) * Batches.bark_band(TAU * (i % sides) / sides)
+		colors[i] = Color(tone, Batches.MODEL_ALPHA_SMOOTH)
+	return Parts._colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
 
 
 ## Crossing ribbons have transparent edges and fade out before the canopy.
