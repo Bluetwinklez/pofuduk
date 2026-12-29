@@ -8,7 +8,7 @@ const RATE := 22050
 const MUSIC_RATE := 11025
 const POOL_SIZE := 8
 const MUSIC_VOLUME_DB := -14.0
-const BUILD_BUDGET_USEC := 3000
+const BUILD_BUDGET_USEC := 8000
 const PACK_CHUNK := 28000
 const FADE_OUT_SEC := 0.3
 const FADE_IN_SEC := 0.3
@@ -311,6 +311,8 @@ func _swap_to_theme(theme_id: StringName) -> void:
 	_apply_music_volume()
 	if music_wanted and not music_player.stream_paused:
 		music_player.play()
+		# A pause that came while the theme was still being made had nothing to hold.
+		music_player.stream_paused = Game.state == Game.State.PAUSED and not Game.room_active
 
 
 func _start_music() -> void:
