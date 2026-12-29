@@ -9,6 +9,7 @@ const Parts := preload("res://scripts/level_parts.gd")
 const TitleScene := preload("res://scripts/title_scene.gd")
 const I18n := preload("res://scripts/i18n.gd")
 const Look := preload("res://scripts/look.gd")
+const Tour := preload("res://scripts/tour.gd")
 
 ## What the village, its dances and the performance helper are compiled from, what another file
 ## needs first. Loading them one by one keeps each frame of the title short (no threads on the web).
@@ -133,6 +134,7 @@ func _ready() -> void:
 		_rig.call(&"play_intro", _level)
 	_attach_room_world(Game.HUB.id if village else Game.level_id())
 	Game.boot_main_end(title)
+	if Tour.wanted(): add_child(Tour.new())
 
 
 ## Level, player and camera, always first among the children.

@@ -12,6 +12,10 @@ on:
         type: choice
         options: [check, release]
         default: check
+      tour:
+        description: "check only: visit each level and the village in the simulator"
+        type: boolean
+        default: false
       ads:
         description: "off, test (simulator or TestFlight), live (store only)"
         type: choice
@@ -61,13 +65,14 @@ jobs:
   ios:
     name: ${{ inputs.mode }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.tour && 60 || 45 }}
     defaults:
       run:
         shell: bash
     env:
       MODE: ${{ inputs.mode }}
       SHARE: ${{ inputs.share }}
+      TOUR: ${{ inputs.tour }}
       ADS: ${{ inputs.ads }}
       STORE_BUILD: ${{ inputs.store_build }}
       PRIVACY_URL: ${{ vars.PRIVACY_URL }}
@@ -97,6 +102,15 @@ jobs:
           [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::Bundle id may hold letters, digits, dots and hyphens only"; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Version must look like 1.0.0"; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Build number must be a whole number"; exit 1; }
+          if [ "$TOUR" = true ] && { [ "$MODE" != check ] || [ "$STORE_BUILD" = true ]; }; then
+            echo "::error::Tour requires a non-store check build"
+            exit 1
+          fi
+          # An ad could cover a level in its picture.
+          if [ "$TOUR" = true ] && [ "$ADS" != off ]; then
+            echo "::error::Tour requires ads off"
+            exit 1
+          fi
           python3 ios/add_ads.py validate
           if [ "$MODE" = release ] && [ "$ADS" = test ]; then
             echo "TEST ADS: not for the store" >> "$GITHUB_STEP_SUMMARY"
@@ -163,6 +177,9 @@ jobs:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
           ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
         run: python3 ios/add_ads.py
+
+      - name: Prepare the tour
+        run: python3 ios/add_tour.py --mode "$MODE" --tour "$TOUR"
 
       - name: Fill in the preset
         env:
@@ -268,7 +285,7 @@ jobs:
 
       - name: Start it in the simulator
         if: inputs.mode == 'check' && inputs.simulator
-        timeout-minutes: 25
+        timeout-minutes: ${{ inputs.tour && 40 || 25 }}
         run: |
           set -o pipefail
           xcodebuild build -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
@@ -308,10 +325,59 @@ jobs:
           # What the title draws in its first frames has arrived by now.
           sleep 60
           xcrun simctl io "$phone" screenshot build/logs/simulator_title.png
+          tour_failed=0
+          if [ "$TOUR" = true ]; then
+            log=build/logs/game_oslog.txt
+            # wait_for_tour <line> <seconds>
+            wait_for_tour() {
+              local deadline=$((SECONDS + $2))
+              until grep -aFq "$1" "$log"; do
+                if grep -aEq 'tour: .* STUCK' "$log" || [ "$SECONDS" -ge "$deadline" ]; then
+                  echo "::error::Missing $1"
+                  return 1
+                fi
+                sleep 1
+              done
+            }
+            # A picture proves its place only when the line that ends the wait there has not arrived
+            # some seconds after it was taken: the log stream is late by less than that.
+            still_there() {
+              sleep 5
+              if grep -aFq "$1" "$log"; then
+                echo "::error::Too late for $2: '$1' is already in the log"
+                return 1
+              fi
+            }
+            # The tour stays on the title for tour_title_s (ios/add_tour.py, 360 s) from its start.
+            still_there "tour: go" build/logs/simulator_title.png || tour_failed=1
+            wait_for_tour "tour: go" 420 || tour_failed=1
+            previous=""
+            for id in meadow snow forest desert sky lantern cave palm hub; do
+              if [ "$tour_failed" -ne 0 ] || ! wait_for_tour "tour: $id view" 240; then
+                tour_failed=1
+                break
+              fi
+              picture="build/logs/tour_$id.png"
+              xcrun simctl io "$phone" screenshot "$picture"
+              still_there "tour: $id ok" "$picture" || tour_failed=1
+              python3 ios/check_shot.py "$picture" || tour_failed=1
+              if [ -n "$previous" ] && cmp -s "$previous" "$picture"; then
+                echo "::error::Identical tour pictures: $previous and $picture"
+                tour_failed=1
+              fi
+              previous="$picture"
+            done
+            if [ "$tour_failed" -eq 0 ]; then
+              wait_for_tour "tour: done 9" 240 || tour_failed=1
+            fi
+          fi
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
           kill "$listener" || true
           cat build/logs/game.log build/logs/game_errors.log build/logs/game_oslog.txt > build/logs/game_all.txt
-          failed=0
+          failed=$tour_failed
+          if [ "$TOUR" = true ] && grep -aF 'STUCK' build/logs/game_all.txt; then
+            failed=1
+          fi
           if [ "$moved" -eq 0 ]; then
             echo "::error::Still on the opening picture"
             failed=1
