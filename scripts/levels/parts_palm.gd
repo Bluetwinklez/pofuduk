@@ -15,6 +15,10 @@ const FOAM := Land.WATER_FOAM
 var curtains: SurfaceTool
 var foliage := preload("res://scripts/levels/palm_foliage.gd").new()
 var scenery: Array[Array] = []
+var _grounds: Array[Array] = []  ## [rim, height] of the flat land of this section
+
+## Nothing further out than this under the sea is ever in the picture.
+const SEA_BED := -1.45
 
 
 func finish() -> void:
@@ -28,6 +32,8 @@ func finish() -> void:
 		_root.add_child(large)
 		scenery.clear()
 	super.finish()
+	var looks := _root.get_node("Looks") as MeshInstance3D
+	looks.mesh = unseen_left_out(looks.mesh, _grounds, SEA_BED)
 
 
 static func tint(mesh: Mesh, color: Color) -> ArrayMesh:
@@ -66,6 +72,7 @@ func beach() -> void:
 		]),
 	]
 	var main_rim := Land.build_terrace(self, main_pieces, 0.0, 3.0, [], &"sand", false, 3.2, 1)
+	_grounds.append([main_rim, 0.0])
 	_look(Land.shore_foam(main_rim, -1.1), &"", Transform3D.IDENTITY)
 
 	var east_pieces: Array[PackedVector2Array] = [
@@ -77,6 +84,7 @@ func beach() -> void:
 	]
 	var east_curve := Land.smooth_curve([Vector2(13.0, 3.0), Vector2(16.0, 2.7), Vector2(19.0, 3.0)], 10)
 	var east_rim := Land.build_terrace(self, east_pieces, 0.0, 3.0, [east_curve], &"grass", true, 3.2, 2)
+	_grounds.append([east_rim, 0.0])
 	_look(Land.shore_foam(east_rim, -1.1), &"", Transform3D.IDENTITY)
 
 	var upper_pieces: Array[PackedVector2Array] = [
@@ -90,6 +98,7 @@ func beach() -> void:
 	var upper_curve := Land.smooth_curve([Vector2(0.0, -10.0), Vector2(0.2, -13.0), Vector2(0.0, -16.0)], 10)
 	var upper_rim := Land.build_terrace(self, upper_pieces, 1.2, 4.2, [upper_curve], &"grass", true, 4.4, 3)
 	_look(Land.shore_foam(upper_rim, -1.1), &"", Transform3D.IDENTITY)
+	_grounds.append([upper_rim, 1.2])
 
 	for i in 6:
 		var h := (i + 1) * 0.2
@@ -134,6 +143,7 @@ func bank(top: Vector3, depth: float, index: int) -> void:
 	var mode := &"lava" if index == 5 else &"grass"
 	var cliff_limit := 4.4 if index == 0 else 7.4
 	var rim := Land.build_terrace(self, pieces, top.y, depth + 3.0, curves, mode, index != 5, cliff_limit, 10 + index * 7)
+	_grounds.append([rim, top.y])
 
 	if index == 0:
 		_look(Land.shore_foam(rim, -1.1), &"", Transform3D.IDENTITY)

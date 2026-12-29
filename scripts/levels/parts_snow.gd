@@ -246,7 +246,7 @@ func finish() -> void:
 	instance.name = "Looks"
 	instance.mesh = merge(_pieces)
 	_root.add_child(instance)
-	Parts.use_shadow_proxy(_root, instance, _shadows)
+	Parts.use_shadow_proxy(_root, instance, _shadows, true)
 	_pieces.clear()
 	_shadows.clear()
 

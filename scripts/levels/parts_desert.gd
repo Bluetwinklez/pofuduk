@@ -709,6 +709,22 @@ static func cracked_mesh(size: float) -> ArrayMesh:
 	return merge(pieces)
 
 
+## Under each pillar of the gate a stone step and a ledge over the red foot, and up the shaft
+## courses of the darker stone of its ring. The sizes are those of the arch at 1.3 and lie round
+## the pillars' own solids.
+func _arch_feet(frame: Transform3D, grow: float) -> void:
+	for side: float in [-4.1, 4.1]:
+		var pieces: Array[Array] = [
+			[Vector3(2.3, 0.22, 2.62), 0.11, STONE_LIGHT.darkened(0.12)],
+			[Vector3(2.08, 0.16, 2.38), 0.9, STONE],
+			[Vector3(1.76, 0.72, 2.13), 2.1, STONE.darkened(0.11)],
+			[Vector3(1.76, 0.72, 2.13), 3.75, STONE.darkened(0.11)],
+			[Vector3(1.96, 0.2, 2.3), 5.0, STONE_LIGHT],
+		]
+		for piece: Array in pieces:
+			paint(box(piece[0] * grow), piece[2], frame * at(Vector3(side, piece[1], 0) * grow))
+
+
 func hut_course(foot: Vector3, size: Vector3) -> void:
 	var course := LandKit.Facets.new()
 	var center := foot + Vector3.UP * size.y
@@ -875,6 +891,8 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
 			_cast(box(Vector3(1.4, 0.78, 0.78)), place * at(Vector3.UP * 0.42))
 		"arch":
+			if custom != null:
+				_arch_feet(place.orthonormalized(), size / 1.3)
 			for side: float in [-1.0, 1.0]:
 				solid_box(place * Vector3(side * 3.15, 2.0, 0), Vector3(1.1, 4.0, 1.1) * size)
 				(_body.get_child(-1) as Node3D).rotation.y = yaw
