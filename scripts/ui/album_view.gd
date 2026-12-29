@@ -7,10 +7,11 @@ const Anim := preload("res://scripts/ui/ui_anim.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const DanceIcon := preload("res://scripts/ui/dance_icon.gd")
 const StickerArt := preload("res://scripts/ui/sticker_art.gd")
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const SLOTS := 6
 const CELL := Vector2(162, 190)
-const ART := 136.0
+const ART := 108.0
 
 var screen: Control
 var panel: PanelContainer
@@ -45,7 +46,7 @@ func build(hud: CanvasLayer) -> void:
 	var lines: VBoxContainer = hud._column(head, -4)
 	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name = hud._heading(lines, "", 38)
-	_count = hud._label(lines, "", 23, hud.CREAM)
+	_count = hud._label(lines, "", 25)
 	next_button = hud._arrow_button(head, 1, Vector2(96, 84), func() -> void: turn(1))
 	_grid = hud._grid(_column, 8, 8)
 	_grid.columns = 5
@@ -58,14 +59,16 @@ func build(hud: CanvasLayer) -> void:
 		art.size = Vector2(ART, ART)
 		var label := Label.new()
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size", 21)
+		label.add_theme_font_size_override("font_size", 25)
+		label.add_theme_constant_override("line_spacing", -9)
 		label.add_theme_constant_override("outline_size", 0)  # as on the other buttons
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.add_child(label)
-		label.position = Vector2(4, ART + 8)
-		label.size = Vector2(CELL.x - 8, 30)
+		label.position = Vector2(2, ART + 6)
+		label.size = Vector2(CELL.x - 4, CELL.y - ART - 12)
 		stickers.append(button)
 		_arts.append(art)
 		_names.append(label)
@@ -74,7 +77,7 @@ func build(hud: CanvasLayer) -> void:
 	var reward: HBoxContainer = hud._row(_column, 12)
 	_reward_icon = hud._icon(reward, Control.new(), Vector2(56, 56))
 	_reward_icon.draw.connect(_draw_reward)
-	_reward = hud._label(reward, "", 25, hud.ACCENT)
+	_reward = hud._label(reward, "", 25)
 	var row: HBoxContainer = hud._row(_column, 12)
 	back_button = hud._button(row, "Geri", Vector2(260, 84), hud.close_overlay)
 	hud._set_icon(back_button, &"back", 36)
@@ -126,8 +129,7 @@ func _fill() -> void:
 		stickers[i].custom_minimum_size = cell
 		_arts[i].position.x = (cell.x - art_size) * 0.5
 		_arts[i].size = Vector2.ONE * art_size
-		_names[i].size.x = cell.x - 8.0
-		_names[i].add_theme_font_size_override("font_size", 18 if count == SLOTS else 21)
+		_names[i].size.x = cell.x - 4.0
 		var sticker: Dictionary = entry.stickers[i]
 		_arts[i].id = sticker.id
 		_arts[i].won = sticker.id in won
@@ -167,6 +169,9 @@ func _draw_reward() -> void:
 	var reward: Array = Album.PAGES[page].reward
 	var side := minf(_reward_icon.size.x, _reward_icon.size.y)
 	var centre := _reward_icon.size * 0.5
+	# The reward pictures are cream: on the paper they stand on an ink blue token.
+	Atlas.box(_reward_icon.get_canvas_item(), Rect2(centre - Vector2.ONE * side * 0.5, Vector2.ONE * side), side * 0.5, ToyBox.BLUE)
+	side *= 0.76
 	if reward[0] == "dance":
 		DanceIcon.paint(_reward_icon, reward[1], centre, side, DanceIcon.CREAM)
 	elif reward[0] == "hat":

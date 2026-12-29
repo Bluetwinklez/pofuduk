@@ -179,7 +179,7 @@ func _layout(window: Vector2i, insets: Vector4) -> void:
 			await _frames()
 			_check(get_viewport().gui_get_focus_owner() == current
 				and _wardrobe.scroll.get_global_rect().grow(0.5).encloses(current.get_global_rect())
-				and current.size.is_equal_approx(Vector2(132, 132)),
+				and current.size.is_equal_approx(Vector2(132, 156)),
 				"%s %s can be focused and fully shown at %s" % [slot, current.name, window])
 			if i + 1 < _wardrobe.cells.size():
 				_key(KEY_TAB)

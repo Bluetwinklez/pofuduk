@@ -16,6 +16,8 @@ const ATLAS_PATH := "res://textures/wear_icons.png"
 const ATLAS_COLUMNS := 9
 const TILE := 96
 const CELL := 132
+## Taller than wide: a name in two lines and the price below it, at 13 points.
+const CELL_HIGH := 156
 const GAP := 12
 const EDGE := 8
 const GUTTER := 24
@@ -84,7 +86,7 @@ func build(hud: CanvasLayer) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	scroll.follow_focus = true
-	scroll.scroll_vertical_custom_step = CELL + GAP
+	scroll.scroll_vertical_custom_step = CELL_HIGH + GAP
 	var padding := StyleBoxEmpty.new()
 	padding.set_content_margin_all(EDGE)
 	scroll.add_theme_stylebox_override("panel", padding)
@@ -155,9 +157,9 @@ func lay_out(room: Vector2) -> void:
 	_bar.box.position = Vector2(right, 24)
 	_bar.box.size = Vector2(grid_width, 70)
 	grid.columns = across
-	var rows: int = maxi(1, floori((room.y - 220.0 - 2 * EDGE + GAP) / (CELL + GAP)))
+	var rows: int = maxi(1, floori((room.y - 220.0 - 2 * EDGE + GAP) / (CELL_HIGH + GAP)))
 	scroll.position = Vector2(right, 108)
-	scroll.size = Vector2(grid_width, rows * (CELL + GAP) - GAP + 2 * EDGE)
+	scroll.size = Vector2(grid_width, rows * (CELL_HIGH + GAP) - GAP + 2 * EDGE)
 	extras.position = Vector2(right, 24)
 	extras.size = Vector2(grid_width, room.y - 132.0)
 	_frame.position = Vector2(SIDE, 108)
@@ -239,7 +241,7 @@ func _fill(page_slot: String, count: int) -> void:
 		var cell := Button.new()
 		cell.name = "None" if id.is_empty() else id
 		cell.visible = false
-		cell.custom_minimum_size = Vector2(CELL, CELL)
+		cell.custom_minimum_size = Vector2(CELL, CELL_HIGH)
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.focus_mode = Control.FOCUS_ALL
 		cell.pressed.connect(_choose.bind(id))
@@ -250,14 +252,15 @@ func _fill(page_slot: String, count: int) -> void:
 		label.name = "Caption"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		label.add_theme_font_size_override("font_size", 21)
+		label.add_theme_font_size_override("font_size", 25)
+		label.add_theme_constant_override("line_spacing", -7)
 		label.add_theme_constant_override("outline_size", 0)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cell.add_child(label)
 		label.position = Vector2(3, 5)
-		label.size = Vector2(CELL - 6, CELL - 20)
+		label.size = Vector2(CELL - 6, CELL_HIGH - 20)
 		_add_icon(cell, label, entry)
 
 
@@ -328,12 +331,12 @@ func _place_caption(cell: Button, priced: bool) -> void:
 		return
 	var label: Label = cell.get_node("Caption")
 	var image: TextureRect = cell.get_child(1)
-	label.position.x = 1  # the longest single names fill the cell
-	label.size.x = CELL - 2
+	label.position.x = -4  # the longest single names reach into the gap beside the cell
+	label.size.x = CELL + 8
 	image.position = Vector2(32, 4) if priced else Vector2(32, 6)
 	image.size = Vector2(68, 40 if priced else 62)
-	label.position.y = 43 if priced else 66
-	label.size.y = 88 if priced else 62
+	label.position.y = 45 if priced else 72
+	label.size.y = 107 if priced else 78
 
 
 func cell_for(id: String) -> Button:
@@ -359,6 +362,7 @@ func refresh() -> void:
 		cell.tooltip_text = title if status.is_empty() else title + "\n" + status
 		cell.accessibility_name = Game.tr("%s • Üzerinde") % cell.tooltip_text if selected else cell.tooltip_text
 		label.text = cell.tooltip_text if _atlas != null and not id.is_empty() else title
+		_fit_words(label)
 		_place_caption(cell, not status.is_empty())
 		if cell.has_meta(&"selected") and cell.get_meta(&"selected") == selected:
 			continue
@@ -367,15 +371,24 @@ func refresh() -> void:
 		var look: Array = _look(selected)
 		for style: String in ["normal", "hover", "pressed"]:
 			cell.add_theme_stylebox_override(style, look[0])
-		label.add_theme_color_override("font_color", Color("202947") if selected else Color.WHITE)
+		label.add_theme_color_override("font_color", ToyBox.PAPER_INK if selected else Color.WHITE)
 		cell.add_theme_stylebox_override("focus", look[1])
+
+
+## No word is broken in two: a very long one gets a little smaller.
+func _fit_words(label: Label) -> void:
+	var size := 25
+	for word: String in label.text.split(" "):
+		for part: String in word.split("\n"):
+			while size > 21 and label.get_theme_font("font").get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > CELL + 8:
+				size -= 1
+	label.add_theme_font_size_override("font_size", size)
 
 
 func _look(selected: bool) -> Array:
 	if not _looks.has(selected):
-		var color: Color = Color("ffc93c") if selected else Color("3f6fd6")
-		var rim: Color = Color("fff3b0") if selected else Color.TRANSPARENT
-		_looks[selected] = [ToyBox.key(color, 8.0, 0.0, 4.0, rim), FocusLook.make(26)]
+		var color: Color = ToyBox.YELLOW if selected else ToyBox.BLUE
+		_looks[selected] = [ToyBox.key(color, 8.0, 0.0, 4.0), FocusLook.make(26)]
 	return _looks[selected]
 
 

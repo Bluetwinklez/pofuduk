@@ -127,12 +127,12 @@ static func _badge(canvas: CanvasItem, centre: Vector2, size: float,
 
 
 static func jump(canvas: CanvasItem, centre: Vector2, size: float,
-		alpha: float = 1.0, badge: bool = true) -> void:
+		alpha: float = 1.0, badge: bool = true, color: Color = CREAM_LIGHT) -> void:
 	if badge:
 		_badge(canvas, centre, size, Tokens.INK_BLUE, alpha)
-	art("jump", func(a: Art) -> void:
-		a.fill(poly([0.0, -0.44, 0.38, -0.02, 0.15, -0.02, 0.15, 0.27, -0.15, 0.27, -0.15, -0.02, -0.38, -0.02], 0.07), CREAM_LIGHT)
-		a.fill(box(-0.2, 0.34, 0.4, 0.1), CREAM_LIGHT)
+	art("jump" + color.to_html(), func(a: Art) -> void:
+		a.fill(poly([0.0, -0.44, 0.38, -0.02, 0.15, -0.02, 0.15, 0.27, -0.15, 0.27, -0.15, -0.02, -0.38, -0.02], 0.07), color)
+		a.fill(box(-0.2, 0.34, 0.4, 0.1), color)
 		a.shine(Vector2(-0.18, -0.12), Vector2(-0.04, -0.28))).paint(canvas, centre, size * (0.7 if badge else 1.0), alpha)
 
 

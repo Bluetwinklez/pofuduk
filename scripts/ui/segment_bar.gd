@@ -7,7 +7,7 @@ const Motion := preload("res://scripts/motion.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 
 const SECONDS := 0.2
-const GROOVE := Color("23314e")
+const GROOVE := Color("142c49")  # the ink of the tokens
 const CLEAR := Color(0, 0, 0, 0)
 const ACCENT := ToyBox.YELLOW
 

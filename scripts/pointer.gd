@@ -7,7 +7,7 @@ const Motion := preload("res://scripts/motion.gd")
 const RADIUS := Vector2(150.0, 96.0)  ## of the ring the arrow runs on; flat like the ground
 const HERE := 2.6  ## nearer than this the thing itself can be seen
 const HIGHER := 1.8  ## more than this up or down gets a hint
-const INK := Color(0.12, 0.16, 0.28)
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
 ## INF = nothing to show.
 var target := Vector3.INF
@@ -70,15 +70,16 @@ func _draw() -> void:
 	# The arrow turns with the way over the ground, not with the flat ring.
 	var side := out.orthogonal()
 	var tip := spot + out * 26.0
-	for grow: float in [7.0, 0.0]:
-		var points := PackedVector2Array([tip + out * grow * 1.6, spot + side * (20.0 + grow) - out * (12.0 + grow), spot - out * 3.0 * (1.0 - grow / 7.0) - out * grow, spot - side * (20.0 + grow) - out * (12.0 + grow)])
-		draw_colored_polygon(points, INK if grow > 0.0 else tint)
+	var points := PackedVector2Array([tip, spot + side * 22.0 - out * 13.0, spot - out * 3.0, spot - side * 22.0 - out * 13.0])
+	# A soft shadow instead of a line round it.
+	draw_colored_polygon(Transform2D(0.0, Vector2(0, 5)) * points, Color(Tokens.INK, 0.3))
+	draw_colored_polygon(points, tint)
 	if icon == "":
 		return
 	# Picture and way beside the arrow, on the outer side.
 	var text := "%d m" % rough(way.length())
 	var hint := 0 if absf(way.y) < HIGHER else int(signf(way.y))
-	var wide := 74.0 + _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + (26.0 if hint != 0 else 0.0)
+	var wide := 74.0 + _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + (26.0 if hint != 0 else 0.0)
 	var middle := spot + Vector2(out.x * (wide * 0.5 + 34.0), out.y * 58.0)
 	var rect := Rect2(middle - Vector2(wide, 46.0) * 0.5, Vector2(wide, 46.0))
 	draw_style_box(_plate(), rect)
@@ -87,7 +88,7 @@ func _draw() -> void:
 		"treasure": Icons.acorn(self, at, 34.0)
 		"friend": Icons.paw(self, at, 34.0)
 		_: Icons.coin(self, at, 34.0)
-	draw_string(_font, rect.position + Vector2(54.0, 32.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+	draw_string(_font, rect.position + Vector2(54.0, 32.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Tokens.INK)
 	if hint != 0:
 		var spike := Vector2(rect.end.x - 24.0, middle.y)
 		var up := Vector2(0, -hint)
@@ -100,6 +101,8 @@ static var _box: StyleBoxFlat
 static func _plate() -> StyleBoxFlat:
 	if _box == null:
 		_box = StyleBoxFlat.new()
-		_box.bg_color = Color(0.10, 0.15, 0.29, 0.86)
+		_box.bg_color = Tokens.PAPER
+		_box.shadow_color = Color(Tokens.INK, 0.2)
+		_box.shadow_size = 6
 		_box.set_corner_radius_all(23)
 	return _box

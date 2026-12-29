@@ -30,7 +30,9 @@ func build(hud: CanvasLayer, parent: Node) -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	card.add_theme_stylebox_override("panel", ToyBox.plate(Color("1c484c"), 28, ToyBox.PAPER_EDGE))
+	var face := ToyBox.plate(ToyBox.Tokens.CREAM, 28)
+	face.set_meta(&"cream_card", true)
+	card.add_theme_stylebox_override("panel", face)
 	parent.add_child(card)
 	var column: VBoxContainer = hud._column(card, 2)
 	hud._label(column, "Ödül sandığı", 29, Color.WHITE, true)
@@ -39,9 +41,9 @@ func build(hud: CanvasLayer, parent: Node) -> void:
 	_preview.draw.connect(_draw_fallback)
 	_rows = hud._column(column, 1)
 	_rows.custom_minimum_size.y = 64.0
-	_coins_text = hud._label(_rows, "", 23)
-	_stars_text = hud._label(_rows, "", 23)
-	_empty = hud._label(_rows, "Bu turda yeni ödül yok", 23)
+	_coins_text = hud._label(_rows, "", 25)
+	_stars_text = hud._label(_rows, "", 25)
+	_empty = hud._label(_rows, "Bu turda yeni ödül yok", 25)
 
 
 func prepare(coins: int, fresh: int) -> void:
