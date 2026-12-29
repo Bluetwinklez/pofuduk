@@ -481,6 +481,8 @@ const EN := {
 	"%d gizli altın bul": "Find %d of the hidden coins",
 	"Bütün paraları topla": "Collect all the coins",
 	"Altın süreyi geç": "Beat the gold time",
+	"Bir fotoğraf çek": "Take a photo",
+	"Köylülerle dans et": "Dance with the villagers",
 	# Challenges and the compass
 	"Yıldız turu": "Star round",
 	"Yıldızları sırayla topla": "Collect the stars in order",
