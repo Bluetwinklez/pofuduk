@@ -60,10 +60,9 @@ func _colors(mesh: Mesh) -> PackedColorArray:
 func _bunting() -> void:
 	var holder := Node3D.new()
 	var parts := HubParts.new(holder, "Bunting")
-	for i in range(1, Hub.POLES.size()):
-		parts.bunting(Hub._pole_top(i - 1), Hub._pole_top(i))
-	for pair in Hub.FEAST_LINES:
-		parts.bunting(Hub._pole_top(pair.x), Hub._pole_top(pair.y), 0.5, 1.25)
+	# The village hangs one string over its entrance, with more flags once all levels are finished.
+	for spacing: float in [1.35, 0.86]:
+		parts.bunting(Hub._pole_top(0), Hub._pole_top(Hub.POLES.size() - 1), 0.88, spacing)
 	var pieces: Array[Array] = []
 	parts.give_looks(pieces)
 	var valid := not pieces.is_empty()
@@ -214,8 +213,8 @@ func _night_lights() -> void:
 			stars += 1
 		elif color.a == 1.0:
 			steady += 1
-	_check("one night surface holds 40 lantern phases, stars and steady lights",
-		lights.mesh.get_surface_count() == 1 and lanterns.size() == 40 and stars > 0 and steady > 0)
+	_check("one night surface holds 22 lantern phases, stars and steady lights",
+		lights.mesh.get_surface_count() == 1 and lanterns.size() == 22 and stars > 0 and steady > 0)
 	var glow := lights.mesh.surface_get_material(0) as ShaderMaterial
 	var travel := float(glow.get_shader_parameter("lantern_travel"))
 	_check("lantern travel and star twinkle are on", travel > 0.0 and float(glow.get_shader_parameter("star_twinkle")) > 0.0)
@@ -295,5 +294,5 @@ func _ground() -> void:
 		var code := FileAccess.get_file_as_string(world.shader.resource_path)
 		_check("quality %d keeps the default ground picture" % quality,
 			world.get_shader_parameter("detail_strength") == 1.0 and "detail_strength : hint_range(0.0, 1.0) = 1.0" in code
-			and ("ALBEDO = COLOR.rgb;" in code if quality == 0 else "ground *= detail_strength;" in code))
+			and ("texture(" not in code if quality == 0 else "ground *= detail_strength;" in code))
 	holder.free()
