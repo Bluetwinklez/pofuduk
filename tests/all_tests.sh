@@ -36,6 +36,11 @@ for place in course meadow snow forest desert sky lantern cave palm hub; do
   bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/r_camera_wall.tscn -- only=$place > build/t_r_camera_wall_$place.log 2>&1
   record_result "build/t_r_camera_wall_$place.log" "$?"
 done
+for place in meadow snow forest desert sky lantern cave palm hub; do
+  echo "=== r_camera_open $place" >> $out
+  bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/r_camera_open.tscn -- only=$place > build/t_r_camera_open_$place.log 2>&1
+  record_result "build/t_r_camera_open_$place.log" "$?"
+done
 for place in meadow snow forest desert sky lantern cave palm; do
   echo "=== e_roam $place" >> $out
   bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/e_roam.tscn -- $place > build/t_e_roam_$place.log 2>&1

@@ -261,7 +261,7 @@ func _measure(into: Dictionary, before: Transform3D, jumps: bool) -> void:
 		var now: Transform3D = _rig.camera.global_transform
 		into.step = maxf(into.step, before.origin.distance_to(now.origin))
 		if _list and before.origin.distance_to(now.origin) > STEP:
-			print("      jump %.2f m: yaw %.0f arm %.1f length %.1f steep %.0f lift %.2f swing %.0f" % [before.origin.distance_to(now.origin), rad_to_deg(_rig.yaw), _rig._arm, _rig.get(&"_length") if _rig.get(&"_length") != null else 0.0, rad_to_deg(_rig.get(&"_steep") if _rig.get(&"_steep") != null else 0.0), _rig._lift, rad_to_deg(_rig._swing)])
+			print("      jump %.2f m: yaw %.0f arm %.1f length %.1f steep %.0f swing %.0f" % [before.origin.distance_to(now.origin), rad_to_deg(_rig.yaw), _rig._arm, _rig.get(&"_length") if _rig.get(&"_length") != null else 0.0, rad_to_deg(_rig.get(&"_steep") if _rig.get(&"_steep") != null else 0.0), rad_to_deg(_rig._swing)])
 		into.angle = maxf(into.angle, rad_to_deg(before.basis.get_rotation_quaternion().angle_to(now.basis.get_rotation_quaternion())))
 
 
@@ -314,10 +314,15 @@ func _pose(pose: Dictionary) -> Dictionary:
 		await get_tree().process_frame
 		_measure(got, before, true)
 	_rig._since_look = 100.0
+	var steepest := 0.0
 	for i in 150:
 		var before: Transform3D = _rig.camera.global_transform
 		await get_tree().process_frame
 		_measure(got, before, true)
+		steepest = maxf(steepest, -rad_to_deg(_rig.global_rotation.x))
+	# Beside a single thing the helping camera never looks down steeply.
+	if pose.kind in ["crate", "trunk", "low_wall"]:
+		_check(steepest <= 50.0, "%s at %s: at most %.0f degrees down with the help on" % [pose.kind, (pose.feet as Vector3).snapped(Vector3.ONE * 0.1), steepest])
 	if _list:
 		print("   %s %s: %s %s" % [pose.kind, (pose.feet as Vector3).snapped(Vector3.ONE * 0.1), _text(got), _cut_by])
 	_cut_by.clear()

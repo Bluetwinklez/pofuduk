@@ -113,7 +113,7 @@ func _camera(calm: bool) -> void:
 	_rig._high = 1.0
 	_rig._fall_tilt = 1.0
 	_rig._pull = 1.0
-	_rig._lift = 0.0
+	_rig._steep = 0.0
 	_rig._update_view(0.0)
 	var tipped: float = rad_to_deg(_rig.pitch - _rig.rotation.x)
 	_check(absf(tipped) < 1.0 if calm else tipped > 15.0, "airborne tilt %.1f degrees" % tipped)

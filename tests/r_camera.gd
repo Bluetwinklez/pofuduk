@@ -7,6 +7,8 @@ extends Node3D
 const PlayerScript := preload("res://scripts/player.gd")
 const RigScript := preload("res://scripts/camera_rig.gd")
 const HubShot := preload("res://tests/h_hub_shot.gd")
+const Parts := preload("res://scripts/level_parts.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const LEAST := 0.6
 
 var _fails := 0
@@ -144,8 +146,9 @@ func _jumpiest(ticks: int, run: Callable) -> Array:
 
 
 ## World between the camera and the chest, the top of the head and both sides of the body: a thin
-## post before the middle still leaves most of the animal to be seen.
-func _is_hidden() -> bool:
+## post before the middle still leaves most of the animal to be seen. With `hole` a covered animal
+## counts as seen where the cut-out really shows it.
+func _is_hidden(hole := false) -> bool:
 	var side := _rig.global_basis.x * 0.3
 	for part: Vector3 in [Vector3(0, 0.8, 0), Vector3(0, 1.05, 0), Vector3(0, 0.8, 0) + side, Vector3(0, 0.8, 0) - side]:
 		var ray := PhysicsRayQueryParameters3D.create(_p.global_position + part, _rig.global_position, Game.WORLD, [_p.get_rid()])
@@ -154,6 +157,49 @@ func _is_hidden() -> bool:
 		if hit.is_empty():
 			return false
 		_cover = "%s at %s" % [hit.collider.get_path(), hit.position]
+	return not (hole and _hole_shows())
+
+
+## The cut-out is on and fully open, it sits on the animal's place in the picture, and every mesh
+## drawn between the camera and the chest uses the material the hole is cut into. Bars, lanterns,
+## crystals and whatever else has its own material still hide the animal.
+func _hole_shows() -> bool:
+	var world := Parts.vertex_material()
+	if Cutout._amount < 1.0 or world.shader not in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
+		return false
+	var camera: Camera3D = _rig.camera
+	var chest: Vector3 = _p.global_position + Vector3.UP * (_rig.BODY_HEIGHT * 0.5)
+	var eye := camera.global_position
+	if camera.is_position_behind(chest):
+		return false
+	var at := camera.unproject_position(chest) / camera.get_viewport().get_visible_rect().size
+	var centre: Vector2 = world.get_shader_parameter("cut_centre")
+	if not Rect2(0, 0, 1, 1).has_point(at) or at.distance_to(centre) > 0.02:
+		return false
+	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var drawn := node as GeometryInstance3D
+		if not drawn.is_visible_in_tree() or _p.is_ancestor_of(drawn) or _rig.is_ancestor_of(drawn):
+			continue
+		var to_local := drawn.global_transform.affine_inverse()
+		var a: Vector3 = to_local * chest
+		var b: Vector3 = to_local * eye
+		if not drawn.get_aabb().intersects_segment(a, b):
+			continue
+		var mesh_node := drawn as MeshInstance3D
+		if mesh_node == null or mesh_node.mesh == null:
+			_cover += ", and %s is no plain mesh" % drawn.get_path()
+			return false  # particles, multimeshes: not known to be cut
+		for surface in mesh_node.mesh.get_surface_count():
+			var material := mesh_node.material_override if mesh_node.material_override != null else mesh_node.get_active_material(surface)
+			if material == world:
+				continue
+			var arrays := mesh_node.mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(points.size()))
+			for i in range(0, order.size() - 2, 3):
+				if Geometry3D.segment_intersects_triangle(a, b, points[order[i]], points[order[i + 1]], points[order[i + 2]]) != null:
+					_cover += ", and %s is not cut" % drawn.get_path()
+					return false
 	return true
 
 
@@ -189,10 +235,33 @@ func _obstacles() -> void:
 	await _place(Vector3.ZERO, 60)
 	wall = _box(Vector3(0, 0.75, 1.9), Vector3(30, 2.6, 0.6))
 	await _ticks(90)
-	_check(_rig._lift > 0.9 and _rig._arm > 4.0 and not _is_hidden(), "low wall: looks over it from %.1f m, arm %.1f m" % [_rig.global_position.y, _rig._arm])
+	_check(_rig._steep > deg_to_rad(10) and _rig.global_rotation.x >= deg_to_rad(-50) and _rig._arm > 4.0 and not _is_hidden(), "low wall: looks over it from %.1f m, arm %.1f m" % [_rig.global_position.y, _rig._arm])
 	wall.free()
 	await _ticks(120)
-	_check(_rig._lift < 0.02 and _rig._arm > 6.3, "and comes back down")
+	_check(_rig._steep < 0.02 and _rig._arm > 6.3, "and comes back down")
+	# A trunk right behind the animal: seen through the hole, and only through the hole.
+	await _place()
+	var trunk := _box(Vector3(0, 1.2, 0.9), Vector3(0.6, 2.4, 0.6))
+	var bark := MeshInstance3D.new()
+	bark.mesh = BoxMesh.new()
+	bark.mesh.size = Vector3(0.6, 2.4, 0.6)
+	bark.material_override = Parts.vertex_material()
+	trunk.add_child(bark)
+	for i in 40:
+		_rig._since_look = 0.0
+		await get_tree().process_frame
+	var behind: bool = _rig._arm > 3.0 and _is_hidden()
+	var shown := not _is_hidden(true)
+	bark.material_override = StandardMaterial3D.new()
+	var other := _is_hidden(true)
+	bark.material_override = Parts.vertex_material()
+	var open := Cutout._amount
+	Cutout._amount = 0.0
+	Cutout.set_quality(false)
+	var closed := _is_hidden(true)
+	Cutout._amount = open
+	_check(behind and shown and other and closed, "trunk behind: camera behind it %s, seen through the hole %s, hidden with another material %s, hidden with the hole off %s" % [behind, shown, other, closed])
+	trunk.free()
 
 
 ## Where on the screen (0 top, 1 bottom) the ground under the player is.
@@ -328,14 +397,14 @@ func _level(entry: Dictionary) -> void:
 			var gap := _rig.global_position.distance_to(feet + Vector3.UP * 0.6)
 			nearest = minf(nearest, gap)
 			short += int(_rig._arm < 2.0)
-			if gap < LEAST or _is_inside() or _is_hidden():
-				bad.append("%s dir %d: %.2f m%s%s" % [feet.snapped(Vector3.ONE * 0.1), k, gap, " in a wall" if _is_inside() else "", " hidden by " + _cover if _is_hidden() else ""])
+			if gap < LEAST or _is_inside() or _is_hidden(true):
+				bad.append("%s dir %d: %.2f m%s%s" % [feet.snapped(Vector3.ONE * 0.1), k, gap, " in a wall" if _is_inside() else "", " hidden by " + _cover if _is_hidden(true) else ""])
 		var streak := 0
 		for i in 60:
 			Game.look_input.emit(Vector2(TAU / 60.0 / _rig.LOOK_SENSITIVITY, 0))
 			await get_tree().process_frame
 			frames += 1
-			streak = streak + 1 if _is_hidden() else 0
+			streak = streak + 1 if _is_hidden(true) else 0
 			hidden += int(streak > 0)
 			if _is_inside() or streak > 12:
 				bad.append("%s turning: %s" % [feet.snapped(Vector3.ONE * 0.1), "in a wall" if _is_inside() else "hidden %d frames" % streak])
