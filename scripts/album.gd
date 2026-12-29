@@ -52,7 +52,7 @@ const PAGES: Array[Dictionary] = [
 	{"name": "Şampiyonlar", "reward": ["acc", "medal"], "stickers": [
 		{"id": "challenge", "name": "Gözü pek", "task": "Bir meydan okuma kazan", "count": "_challenges"},
 		{"id": "challenge_6", "name": "Yarışçı", "task": "%d meydan okuma kazan", "count": "_challenges", "need": 6},
-		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 17},
+		{"id": "challenge_13", "name": "Büyük yarışçı", "task": "Bütün meydan okumaları kazan", "count": "_challenges", "need": 19},
 		{"id": "challenge_gold", "name": "Altın yarışçı", "task": "Bir meydan okumada altın madalya al", "count": "_gold_challenges", "hidden": true},
 		{"id": "goals", "name": "Yardımsever", "task": "Köy panosunda %d hedef tamamla", "count": "_goals", "need": 10},
 	]},

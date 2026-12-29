@@ -58,7 +58,7 @@ func _count_objects() -> void:
 	_check(_level.get_node("Coins").multimesh.instance_count == 105, "105 coins")
 	_check(_level.get_children().filter(func(node: Node) -> bool: return String(node.name).begins_with("Enemy")).size() == 7, "7 beetles")
 	_check(_level.resonators.size() == 3 and _level.caps.size() == 4, "3 resonators and 4 caps")
-	_check(List.of("cave").size() == 2 and _level.get_node("Challenges").posts.size() == 2, "2 challenge posts")
+	_check(List.of("cave").size() == 3 and _level.get_node("Challenges").posts.size() == 3, "3 challenge posts")
 	_check(_level.find_children("*", "Light3D", true, false).size() == 1, "1 scene light")
 	_check(_level.get_node("Goal/CrystalRing").mesh.get_surface_count() == 1, "the crystal goal is one mesh surface")
 	for hint: Array in LevelScript.HINTS:

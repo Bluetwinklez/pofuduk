@@ -59,7 +59,13 @@ func _list() -> void:
 					missing.append(text)
 			if not (one.times[0] < one.times[1] and one.times[1] < one.times[2]):
 				missing.append("times of " + one.id)
+			if one.has("chase"):
+				var chase: Dictionary = one.chase
+				_check(float(chase.get("head", 0.0)) > 0.0 and chase.get("look", "") in ["tide", "stone"] and chase.get("from") is Vector3
+					and one.get("order", false) and one.marks.size() in [7, 8] and float(one.times[2]) <= 42.0,
+					"%s: valid chase config" % one.id)
 		_check(ids.size() >= 2 and ids.size() == List.of(entry.id).size(), "%s: %d challenges, every id once" % [entry.id, ids.size()])
+	_check(total == 19, "19 challenges in total, got %d" % total)
 	_check(missing.is_empty(), "names, goals and times are complete %s" % [missing])
 	var all_hats := 0
 	for hat: Dictionary in Game.HATS + Game.ACCS:
@@ -263,14 +269,32 @@ func _wins() -> void:
 	bank = Game.save.bank
 	Game.save.goals = {}
 	await _win(0, times[0] - 0.5)
-	_check(not _stats.first and _stats.record and _stats.medal == 3 and Game.save.bank == bank, "a better time: gold, a record, no more coins")
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == 2 * List.MEDAL_REWARD
+		and Game.save.bank == bank + 2 * List.MEDAL_REWARD, "bronze to gold: +20 medal coins")
+	bank = Game.save.bank
+	await _win(0, times[0] - 0.8)
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == 0 and Game.save.bank == bank,
+		"faster time with same medal: no extra coins")
 	await _win(0, times[2] - 1.0)
-	_check(not _stats.record and List.medal("meadow", _node.list[0]) == 3, "a slower win takes nothing away")
+	_check(not _stats.record and _stats.coins == 0 and Game.save.bank == bank and List.medal("meadow", _node.list[0]) == 3,
+		"a slower win takes nothing away and pays nothing")
 	Game.save.challenges = {}
 	Game._load()
 	_check(List.medal("meadow", _node.list[0]) == 3, "the win is on the disk")
 	_check(_node.posts[0].look.mesh != _node.posts[1].look.mesh, "the post shows the medal")
 	_check(not Game.goals._challenge_left("nowhere") and Game.goals._challenge_left("meadow"), "goal is offered while one is left")
+	var times1: Array = _node.list[1].times
+	bank = Game.save.bank
+	await _win(1, times1[0] + 1.0)
+	_check(_stats.first and _stats.medal == 2 and _stats.coins == List.REWARD and Game.save.bank == bank + List.REWARD,
+		"first win at silver: pays %d" % List.REWARD)
+	bank = Game.save.bank
+	await _win(1, times1[0] - 0.5)
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == List.MEDAL_REWARD
+		and Game.save.bank == bank + List.MEDAL_REWARD, "silver to gold: +%d medal coins" % List.MEDAL_REWARD)
+	bank = Game.save.bank
+	await _win(1, times1[1] + 1.0)
+	_check(not _stats.record and _stats.coins == 0 and Game.save.bank == bank, "worse medal on second challenge: 0 coins")
 	var one: Dictionary = _node.list[0].duplicate(true)
 	one.floor = "ice"
 	one.order = false

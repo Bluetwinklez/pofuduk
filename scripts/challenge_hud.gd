@@ -21,7 +21,7 @@ const HIGH := 210.0  ## no place below: under the counters and the toasts instea
 const RESULT_SECONDS := 4.0
 const LOST_SECONDS := 2.0
 const TEXTS := {"time": "Süre bitti", "hit": "Olmadı, tekrar dene!", "fall": "Olmadı, tekrar dene!",
-	"far": "Çok uzaklaştın", "quit": "Bıraktın", "left": "Yarım kaldı"}
+	"far": "Çok uzaklaştın", "caught": "Yakalandın! Tekrar dene.", "quit": "Bıraktın", "left": "Yarım kaldı"}
 
 var panel: PanelContainer
 var name_label: Label

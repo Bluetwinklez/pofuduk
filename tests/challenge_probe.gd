@@ -81,12 +81,30 @@ func _place(id: String, script: Script, node: Node3D, index: int) -> void:
 		if thing is Node3D and kind in ["Cage", "Crate", "Treasure", "Checkpoint", "Spring", "Switch", "Lantern"]:
 			_check((thing as Node3D).position.distance_to(post) > 2.0, "%s: away from %s" % [what, thing.name]) if (thing as Node3D).position.distance_to(post) <= 2.0 else null
 	var places: Array = one.get("marks", one.get("drops", []))
+	if one.has("chase"):
+		_check(one.get("order", false) and places.size() >= 7 and places.size() <= 8 and float(one.times[2]) <= 42.0,
+			"%s: ordered chase with 7-8 marks and bronze <= 42 s" % what)
+	if one.has("chase"):
+		# Where the follower waits: on the ground, and the way from there keeps clear of the posts.
+		var from: Vector3 = one.chase.from
+		var wait := _down(from + Vector3.UP * 0.9, 2.0)
+		_check(not wait.is_empty() and absf(from.y - (wait.position as Vector3).y) <= 0.15, "%s: the follower waits on the ground" % what)
+		var room := 1.85 if one.chase.look == "tide" else 0.8  # its half width and the post
+		var way: Array = [from] + places
+		for other in node.list.size():
+			for k in range(1, way.size()):
+				var at: Vector3 = node.list[other].post
+				if Geometry3D.get_closest_point_to_segment(at, way[k - 1], way[k]).distance_to(at) < room:
+					_check(false, "%s: the follower runs through post %d" % [what, other])
 	for i in places.size():
 		var mark: Vector3 = places[i]
 		var hit := _down(mark + Vector3.UP * 0.9, 12.0)
 		var above := INF if hit.is_empty() else mark.y - (hit.position as Vector3).y
 		var lift: float = one.lift[i] if one.has("lift") else 0.0
-		print("     mark %d %s: %.2f above ground, free %s" % [i, mark, above, _free(mark + Vector3.UP * (0.95 + lift), 0.4)])
+		var free_now := _free(mark + Vector3.UP * (0.95 + lift), 0.4)
+		print("     mark %d %s: %.2f above ground, free %s" % [i, mark, above, free_now])
+		if one.has("chase"):
+			_check(not hit.is_empty() and absf(above) <= 0.15 and free_now, "%s mark %d on free ground" % [what, i])
 
 
 func _picture(node: Node3D, index: int, path: String) -> void:
