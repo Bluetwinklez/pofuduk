@@ -101,7 +101,7 @@ const PILLARS: Array[Array] = [
 const PONDS: Array[Array] = [
 	[Vector3(9.5, 0, 0.5), 4.2, 3.2], [Vector3(9, 8.4, -99.2), 3.4, 3.6], [Vector3(9, 2.4, -91.9), 3.8, 2.4],
 ]
-const FALL := {"top": Vector3(9, 8.42, -94.15), "bottom": 2.4, "width": 5.2}
+const FALL := {"top": Vector3(9, 8.42, -94.15), "bottom": 2.4, "width": 3.6}
 
 ## Caged friends: position, yaw in degrees, move needed ("" = on or next to the main path).
 const CAGES: Array[Array] = [
@@ -281,6 +281,7 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 		_dress(parts, key)
 		if Parts.KIT_LAND:
 			parts.stream_banks(key)
+			Stream.dress(parts, key, ISLANDS)
 		_decorate(parts, key)
 	match section_name:
 		"Start":
@@ -431,6 +432,9 @@ func _decorate(parts: Parts, key: String) -> void:
 		# Fences follow the edge; the rest is turned freely.
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
+		# A fence is long: it stays further from the water than a tuft does.
+		if Parts.KIT_LAND and kind == "fence" and Stream.clear_of(pos, ISLANDS) < 1.6:
+			continue
 		if Parts.KIT_LAND:
 			var prop_scale := Vector3.ONE * size
 			if kind == "bush":
@@ -460,6 +464,13 @@ func _covered(pos: Vector3, key: String) -> bool:
 		var height: float = ISLANDS[other][0]
 		if other != key and height > pos.y and height < pos.y + 6.5:
 			if Parts.inside(Parts.outline(ISLANDS[other][1]), Vector2(pos.x, pos.z)) > -0.5:
+				return true
+	if Parts.KIT_LAND:
+		if Stream.clear_of(pos, ISLANDS) < 0.8:
+			return true
+		# No scenery against a challenge post either.
+		for one: Dictionary in ChallengeList.LIST["meadow"]:
+			if pos.distance_to(one.post) < 2.0:
 				return true
 	for entry in PONDS:
 		if absf(entry[0].y - pos.y) < 0.5 and Vector2((pos.x - entry[0].x) / (entry[1] + 0.6), (pos.z - entry[0].z) / (entry[2] + 0.6)).length() < 1.0:
@@ -532,7 +543,7 @@ func _build_tower(parts: Parts) -> void:
 func _build_water() -> void:
 	var pieces: Array[Array] = []
 	if Parts.KIT_LAND:
-		pieces.append([Stream.channel(), &"", Transform3D.IDENTITY])
+		pieces.append([Stream.channel(ISLANDS), &"", Transform3D.IDENTITY])
 	else:
 		for entry in PONDS:
 			pieces.append([Parts.pond(entry[0] + Vector3.UP * 0.03, entry[1], entry[2]), &"", Transform3D.IDENTITY])
@@ -560,7 +571,7 @@ func _build_water() -> void:
 			tool.add_vertex(line[i] + Vector3(side * FALL.width, 0, 0))
 	var fall := MeshInstance3D.new()
 	fall.name = "Waterfall"
-	fall.mesh = tool.commit()
+	fall.mesh = Stream.falls(ISLANDS, FALL) if Parts.KIT_LAND else tool.commit()
 	fall.material_override = Parts.fall_material()
 	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Parts.fall_material().set_shader_parameter("cover", _cover)
