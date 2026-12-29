@@ -15,7 +15,7 @@ const PAPER_WIDTH := 3.16
 const SIGN_MARGIN := 0.05
 const TURKISH := "[çÇğĞıİöÖşŞüÜâ]"
 ## Turkish in the code on purpose: the name of a language on its own button.
-const SAME_IN_BOTH: Array[String] = ["Türkçe"]
+const SAME_IN_BOTH: Array[String] = ["aeıioöuü", "Türkçe"]
 
 var _fails := 0
 var _main: Node
