@@ -1,0 +1,17 @@
+# Medium jagged lava rock: ~2.4 x 1.9 x 2.2 m, 3 wedge-like slabs leaning together (+X, -Y) with slanted cut tops
+# and one lighter violet-grey top face each. Width >= 100% of height (>= 60%). <= 130 triangles.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+
+def _wedge5(rx, ry) = [(-rx*0.95, -ry*0.35), (-rx*0.15, -ry*0.95), (rx*0.90, -ry*0.25), (rx*0.55, ry*0.90), (-rx*0.70, ry*0.80)]
+
+# Slab 1 (main leaning slab)
+s1_body = loft([(-0.85, _wedge5(0.76, 0.56)), (2.10, _wedge5(0.56, 0.42))]) | deform("shear", axis="x", dir="z", factor=0.22) | rot(15, 19, -6) | move(-0.16, 0.08, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("lava_rock", color=(0.188, 0.145, 0.169)) | flat()
+s1_top  = loft([(2.10, _wedge5(0.56, 0.42)), (2.23, _wedge5(0.52, 0.38))]) | deform("shear", axis="x", dir="z", factor=0.22) | rot(15, 19, -6) | move(-0.16, 0.08, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()
+
+# Slab 2 (secondary flank slab)
+s2_body = loft([(-0.75, _wedge5(0.64, 0.48)), (1.42, _wedge5(0.46, 0.35))]) | deform("shear", axis="x", dir="z", factor=0.20) | rot(12, 22, 12) | move(-0.60, -0.26, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("lava_dark", color=(0.137, 0.106, 0.125)) | flat()
+s2_top  = loft([(1.42, _wedge5(0.46, 0.35)), (1.55, _wedge5(0.42, 0.32))]) | deform("shear", axis="x", dir="z", factor=0.20) | rot(12, 22, 12) | move(-0.60, -0.26, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()
+
+# Slab 3 (low front-right wedge)
+s3_body = loft([(-0.65, _wedge5(0.52, 0.40)), (0.90, _wedge5(0.38, 0.29))]) | deform("shear", axis="x", dir="z", factor=0.18) | rot(16, 17, -14) | move(0.46, -0.28, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("lava_mid", color=(0.227, 0.173, 0.200)) | flat()
+s3_top  = loft([(0.90, _wedge5(0.38, 0.29)), (1.03, _wedge5(0.35, 0.26))]) | deform("shear", axis="x", dir="z", factor=0.18) | rot(16, 17, -14) | move(0.46, -0.28, 0.0) | mat("lava_top", color=(0.345, 0.286, 0.345)) | flat()

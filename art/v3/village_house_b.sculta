@@ -1,0 +1,42 @@
+# Village Cottage B (6.5 m high): medium cottage with projecting front cross-gable entry.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Village palette (sRGB): plaster #FFF1D6, roof #D9603B, roof_dark #B8492A, stone #E6D2AE, timber #905834, timber_dark #5C361E, teal #2E8C8A, plant #3F8F4F.
+
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+
+# Stone plinth base (main + front entry bay)
+plinth = loft([(0.0, _rect(-2.12, 2.12, -1.92, 1.92, 0.12)), (0.48, _rect(-2.05, 2.05, -1.85, 1.85, 0.12))]) | add(loft([(0.0, _rect(-1.05, 1.05, -2.62, -1.94, 0.10)), (0.48, _rect(-1.00, 1.00, -2.56, -1.94, 0.10))])) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Cream plaster main gable body (ridge along X or Y: ridge along Y so front shows steep main gable, + cross-gable entry)
+main_wall = extrude2d([(-1.98, 0.38), (1.98, 0.38), (1.98, 3.12), (0.0, 5.88), (-1.98, 3.12)], -1.78, 1.78, plane="xz") | mat("plaster", color=(1.000, 0.945, 0.839))
+entry_wall = extrude2d([(-0.92, 0.38), (0.92, 0.38), (0.92, 2.48), (0.0, 3.68), (-0.92, 2.48)], -2.48, -1.68, plane="xz") | mat("plaster", color=(1.000, 0.945, 0.839))
+
+# Steep slightly curved main gable roof (z = 2.82..6.12) + front entry gable roof
+_main_roof = [(-2.48, 2.80), (-2.34, 2.74), (-1.18, 4.18), (0.0, 5.80), (1.18, 4.18), (2.34, 2.74), (2.48, 2.80), (2.52, 3.04), (1.24, 4.46), (0.0, 6.12), (-1.24, 4.46), (-2.52, 3.04)]
+roof_main = extrude2d(_main_roof, -2.06, 2.06, plane="xz") | mat("roof", color=(0.851, 0.376, 0.231))
+_entry_roof = [(-1.26, 2.30), (-1.14, 2.26), (0.0, 3.62), (1.14, 2.26), (1.26, 2.30), (1.28, 2.50), (0.0, 3.86), (-1.28, 2.50)]
+roof_entry = extrude2d(_entry_roof, -2.72, -1.62, plane="xz") | mat("roof_dark", color=(0.722, 0.286, 0.165))
+
+# Timber beams (corners + horizontal tie + entry corners)
+beam_posts = box(0.20, 0.20, 2.76) | move(-1.94, -1.74, 1.72) | add([box(0.20, 0.20, 2.76) | move(1.94, -1.74, 1.72), box(0.20, 0.20, 2.76) | move(-1.94, 1.74, 1.72), box(0.20, 0.20, 2.76) | move(1.94, 1.74, 1.72), box(0.16, 0.16, 2.12) | move(-0.88, -2.44, 1.40), box(0.16, 0.16, 2.12) | move(0.88, -2.44, 1.40)]) | mat("timber", color=(0.565, 0.345, 0.204))
+beam_tie = box(4.12, 0.22, 0.22) | move(0.0, -1.76, 3.12) | add(box(4.12, 0.22, 0.22) | move(0.0, 1.76, 3.12)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Front door in projecting entry bay + step
+door_step = box(1.36, 0.44, 0.18) | move(0.0, -2.86, 0.09) | mat("stone", color=(0.902, 0.824, 0.682))
+door_frame = box(0.98, 0.18, 1.76) | move(0.0, -2.46, 1.06) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+door_leaf = box(0.76, 0.18, 1.58) | move(0.0, -2.50, 1.02) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Upper front gable window + side (+X) shuttered window
+win_frame = box(0.88, 0.18, 0.96) | move(0.0, -1.76, 4.25) | add(box(0.18, 0.88, 0.88) | move(1.96, 0.0, 1.75)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+win_pane = box(0.66, 0.18, 0.72) | move(0.0, -1.80, 4.25) | add(box(0.18, 0.66, 0.66) | move(2.00, 0.0, 1.75)) | mat("glass", color=(0.165, 0.208, 0.282))
+shutters = box(0.24, 0.14, 0.82) | move(-0.56, -1.84, 4.25) | add([box(0.24, 0.14, 0.82) | move(0.56, -1.84, 4.25), box(0.14, 0.24, 0.76) | move(2.04, -0.56, 1.75), box(0.14, 0.24, 0.76) | move(2.04, 0.56, 1.75)]) | mat("teal", color=(0.180, 0.549, 0.541))
+
+# Flower box on side window (+X)
+fbox = box(0.32, 1.12, 0.24) | move(2.12, 0.0, 1.18) | mat("timber", color=(0.565, 0.345, 0.204))
+fleaves = icosphere(0.22, subdiv=0) | scale(0.75, 1.8, 0.65) | move(2.12, 0.0, 1.38) | mat("plant", color=(0.247, 0.561, 0.310))
+fblooms = icosphere(0.11, subdiv=0) | move(2.16, -0.28, 1.48) | add(icosphere(0.11, subdiv=0) | move(2.16, 0.28, 1.48)) | mat("bloom_red", color=(0.851, 0.376, 0.231))
+fbloom_mid = icosphere(0.12, subdiv=0) | move(2.18, 0.0, 1.50) | mat("bloom_cream", color=(1.000, 0.945, 0.839))
+
+# Stone chimney rising to 6.50 m on right slope
+chimney = box(0.76, 0.76, 2.50) | move(1.20, 0.70, 5.14) | mat("stone", color=(0.902, 0.824, 0.682))
+chimney_cap = box(0.92, 0.92, 0.22) | move(1.20, 0.70, 6.39) | mat("roof_dark", color=(0.722, 0.286, 0.165))

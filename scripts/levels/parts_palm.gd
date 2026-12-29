@@ -13,6 +13,21 @@ const BASALT := Land.BASALT_TOP
 const FOAM := Land.WATER_FOAM
 
 var curtains: SurfaceTool
+var foliage := preload("res://scripts/levels/palm_foliage.gd").new()
+var scenery: Array[Array] = []
+
+
+func finish() -> void:
+	foliage.flush(_root)
+	if not scenery.is_empty():
+		var large := MeshInstance3D.new()
+		large.name = "Scenery"
+		large.mesh = merge(scenery)
+		large.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		large.visibility_range_end = 175.0
+		_root.add_child(large)
+		scenery.clear()
+	super.finish()
 
 
 static func tint(mesh: Mesh, color: Color) -> ArrayMesh:
@@ -80,8 +95,8 @@ func beach() -> void:
 		var h := (i + 1) * 0.2
 		var center := Vector3(0, h * 0.5, -5.0 - (i + 0.5) * 5.0 / 6.0)
 		var size := Vector3(6, h, 5.0 / 6.0)
-		paint_block(center, size, Color("c4753c"))
-		paint_block(center + Vector3.UP * (h * 0.5 - 0.04), Vector3(6.1, 0.08, size.z), Color("e6964e"))
+		paint_block(center, size, Color("98633f"))
+		paint_block(center + Vector3.UP * (h * 0.5 - 0.04), Vector3(6.1, 0.08, size.z), Color("ce995c"))
 	var slope := atan2(1.2, 5.0)
 	var turn := Basis(Vector3.RIGHT, slope)
 	solid_box(Vector3(0, 0.6, -7.5) - turn.y * 0.25, Vector3(6, 0.5, Vector2(5.0, 1.2).length()))
@@ -99,7 +114,7 @@ func beach() -> void:
 func bridge() -> void:
 	solid_box(Vector3(10.5, -0.15, 3), Vector3(5, 0.3, 3.6))
 	for i in 10:
-		paint_block(Vector3(8.25 + i * 0.5, -0.1, 3), Vector3(0.47, 0.2, 3.6), Color("d6803e"))
+		paint_block(Vector3(8.25 + i * 0.5, -0.1, 3), Vector3(0.47, 0.2, 3.6), Color("b97e4a"))
 	for side: float in [-1.0, 1.0]:
 		var z := 3.0 + side * 1.7
 		for x: float in [8.0, 13.0]:
@@ -124,14 +139,18 @@ func bank(top: Vector3, depth: float, index: int) -> void:
 		_look(Land.shore_foam(rim, -1.1), &"", Transform3D.IDENTITY)
 	else:
 		var prev_water := -1.1 if index == 1 else (4.0 * (index - 1) - 0.72)
-		_look(Land.shore_foam(rim, prev_water, top.z - 1.5, INF), &"", Transform3D.IDENTITY)
+		_look(Land.shore_foam(rim, prev_water, top.z - 1.5, INF, Land.TALL_FOOT), &"", Transform3D.IDENTITY)
 		if index < 6:
 			var next_water := 4.0 * index - 0.72
 			_look(Land.shore_foam(rim, next_water, -INF, top.z + 1.5), &"", Transform3D.IDENTITY)
 		else:
-			_look(Land.shore_foam(rim, -1.1, -INF, top.z - 2.0), &"", Transform3D.IDENTITY)
+			_look(Land.shore_foam(rim, -1.1, -INF, top.z - 2.0, Land.TALL_FOOT), &"", Transform3D.IDENTITY)
 
 	Plants.decorate_bank(self, top, index)
+	Plants.cliff_foot(self, rim, top, index)
+	if index == 6:
+		Plants.landmark(self, Vector3(0, -1.5, -534), 1.6)
+		Plants.final_frame(self)
 
 
 func palm(foot: Vector3, size: float) -> void:
@@ -146,10 +165,6 @@ func current(a: Vector3, b: Vector3) -> void:
 	var z_max := maxf(a.z, b.z) + 4.0
 	var mid_z := (a.z + b.z) * 0.5
 	if a.y <= 2.0:
-		# One sheet from behind the first bank to behind the beach: overlapping sheets show their edges.
-		var bounds := Rect2(-68.0, z_min - 30.0, 136.0, z_max - z_min + 88.0)
-		var shallow_ch0: Array[Rect2] = [Rect2(12.0, -3.5, 12.0, 13.0)]
-		_look(Land.water_sheet(bounds, water_y, shallow_ch0, a.x, Vector2(z_min + 2.0, z_max - 2.0), 8.5), &"", Transform3D.IDENTITY)
 		var ch0_rocks: Array[Array] = [
 			[Vector3(-19.5, water_y, mid_z + 6.0), 1.45, 1.6, 0.7],
 			[Vector3(19.0, water_y, mid_z - 5.0), 1.5, 1.7, 2.1],
@@ -170,6 +185,16 @@ func current(a: Vector3, b: Vector3) -> void:
 		_look(Land.lagoon_reef(reef_center, z_min + 2.0, z_max - 2.0, reef_half, water_y, roundi(absf(mid_z)) + 17), &"", Transform3D.IDENTITY)
 		Plants.water_boulder(self, Vector3(a.x + (11.5 if a.x <= 0.0 else -11.5), water_y, mid_z + 4.5), 1.3, 1.4, 0.9)
 		Plants.water_boulder(self, Vector3(a.x + (-10.0 if a.x <= 0.0 else 10.0), water_y, mid_z - 6.0), 1.15, 1.25, 2.4)
+
+
+	for i in 3:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		if a.x < 0.0:
+			side *= -1.0
+		var anchor := Vector3(a.x + side * 7.6, water_y, a.z - 6.0 - i * 11.0)
+		if a.z == -408.0 and i == 0:
+			continue
+		Plants.water_boulder(self, anchor, 0.95, 1.2, i * 1.4)
 
 
 func cascade(top: Vector3, width := 5.8, drop := 7.1, yaw := 0.0) -> void:
@@ -208,17 +233,6 @@ func finish_cascades(shared_paint: ShaderMaterial = null) -> ShaderMaterial:
 
 func volcano(foot: Vector3) -> void:
 	solid_prism(foot + Vector3.UP * 12.0, 6.8, 6.8, 14.0)
-	var built := Land.build_volcano(foot)
-	var near := MeshInstance3D.new()
-	near.name = "Volcano"
-	near.mesh = built["near"] as Mesh
-	near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	near.visibility_range_end = 158.0
-	_root.add_child(near)
-	var far := MeshInstance3D.new()
-	far.name = "VolcanoFar"
-	far.mesh = built["far"] as Mesh
-	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	far.visibility_range_begin = 152.0
-	_root.add_child(far)
-	_look(Land.water_rock_foam(Vector3(foot.x, 3.28, foot.z), 12.2), &"", Transform3D.IDENTITY)
+	# The existing prism is wholly inside the cone, including its top at y = 15.
+	Plants.landmark(self, foot + Vector3(3.0, -0.3, 0.0), 1.22, 13.5)
+	Plants.volcano_foot(self, foot)
