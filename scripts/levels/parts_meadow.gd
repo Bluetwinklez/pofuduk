@@ -32,6 +32,8 @@ var rock_dark := ROCK_DARK
 var skirt_light := Color(0.33, 0.58, 0.26)
 var skirt_dark := Color(0.24, 0.45, 0.23)
 
+var _stream_section := false
+
 static var _outlines := {}
 static var _water: ShaderMaterial
 static var _fall: ShaderMaterial
@@ -79,8 +81,67 @@ func front_fence(pose: Transform3D) -> void:
 		_cast(shadow, pose)
 
 
+# The section owns the merged visual. Only the tall parts need a camera surface.
+func stream_prop(kind: String, pose: Transform3D, camera_from := INF) -> bool:
+	var mesh := model("stream_" + kind)
+	if mesh == null:
+		return false
+	_look(mesh, &"", pose)
+	if camera_from < INF:
+		camera_mesh(_root, mesh, pose, camera_from)
+	return true
+
+
+func stream_tree(foot: Vector3, size: float) -> void:
+	solid_box(foot + Vector3.UP * 1.1 * size, Vector3(0.5, 2.2, 0.5) * size)
+	if KIT_LAND:
+		var kind := "oak"
+		if foot.y >= 8.4 or is_equal_approx(foot.z, -18.0):
+			kind = "poplar"
+		elif foot.x < -6.0 and foot.z > -16.0:
+			kind = "apple"
+		var tree_scale := Vector3.ONE * size
+		if kind == "apple":
+			tree_scale.y *= 1.25
+		var pose := at(foot, tree_scale, Vector3(0, foot.x * 0.41, 0))
+		if stream_prop(kind, pose, foot.y + 1.6):
+			_cast(cylinder(0.65, 0.32, 3.6, 6), at(foot + Vector3.UP * 1.8 * size, tree_scale))
+			return
+	tree_visual(foot, size)
+
+
+func stream_banks(key: String) -> void:
+	match key:
+		"start":
+			stream_prop("awning", at(Vector3(-7.3, 0, 6.7), Vector3.ONE * 0.88), 0.0)
+			stream_prop("cottage_b", at(Vector3(-10.2, 0, -2.5), Vector3.ONE, Vector3(0, 0.9, 0)), 0.0)
+			stream_prop("stones", at(Vector3(3.2, -0.32, 6.2)))
+			stream_prop("fence", at(Vector3(3.6, 0, 8.2), Vector3.ONE, Vector3(0, 1.25, 0)))
+			stream_prop("poppies", at(Vector3(2.25, 0, 4.7)))
+			stream_prop("poppies", at(Vector3(2.7, 0, 4.1), Vector3.ONE * 0.66))
+			stream_prop("reeds", at(Vector3(5.8, 0, 5.6), Vector3.ONE * 0.65))
+		"mill":
+			stream_prop("cottage_b", at(Vector3(-10.2, 2.4, -42.6)), 2.4)
+			stream_prop("cottage_a", at(Vector3(-9.1, 2.4, -56.1)), 2.4)
+			stream_prop("cottage_b", at(Vector3(-15.1, 2.4, -51.0), Vector3.ONE * 0.84), 2.4)
+			stream_prop("reeds", at(Vector3(-6.2, 2.4, -46.3), Vector3.ONE * 0.62))
+			stream_prop("stones", at(Vector3(-3.8, 2.1, -57.7)))
+		"high":
+			for x: float in [-15.3, -12.5, -9.6]:
+				var pos := Vector3(x, 8.4, -113.7)
+				stream_prop("poplar", at(pos, Vector3.ONE * (0.93 + 0.12 * sin(x))), 8.4)
+		"tree":
+			stream_prop("poppies", at(Vector3(40.4, 13.4, -174.5)))
+			stream_prop("bush", at(Vector3(44, 13.4, -175.5), Vector3(0.8, 0.72, 0.8)))
+
+
 func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
 	# This comparison is for the large rock on the starting meadow.
+	if _stream_section:
+		var stone_scale := Vector3(radius / 1.23, height / 0.88, radius / 0.73)
+		if stream_prop("stones", at(foot, stone_scale), foot.y):
+			_cast(ball(0.7, 6), at(foot + Vector3.UP * height * 0.4, Vector3(radius, height * 0.65, radius)))
+			return
 	if MEADOW_NEW["rock"] or not is_zero_approx(foot.y):
 		super(foot, radius, height)
 		return
@@ -238,6 +299,7 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 		_cast(cylinder(0.96, 0.92, depth - 0.2, 12), at(Vector3(one[0], y - 0.1 - depth * 0.5, one[1]), Vector3(one[2], 1, one[3])))
 	var rim := outline(lobes)
 	if KIT_LAND and not key.is_empty():
+		_stream_section = true
 		_kit_land(rim, y, key, lobes, depth, openings)
 		return
 	if kind != "base":
@@ -249,8 +311,7 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, depth: float, openings: Array[PackedVector3Array]) -> void:
 	var style := PALETTE.duplicate()
 	var limit := 8.2
-	style.rounded_cliff = true
-	style.raised_path = true
+	style.path_lift = 0.018
 	# The loft rests on the mill. The high meadow sits on the massif beside the cave.
 	# Short landings and the crown keep their exposed edge at the original step height.
 	match key:
@@ -259,24 +320,18 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 			style.cliff_overhang = 0.0
 			style.lip_width = 0.0
 			style.lip_tongues = Vector2(0.15, minf(0.5, depth * 0.33))
-			var band := clampf(depth * 0.49, 0.35, 1.62)
-			style.depth = Vector2(band, depth - band)
 		"massif":
 			limit = depth
 			style.cliff_overhang = 0.0
-			style.cliff_wall = true
-			style.depth = Vector2(1.74, depth - 1.74)
 		"mill":
 			limit = 4.1
 		"thorn", "tree":
 			limit = 5.2
 		"pillar_a", "pillar_b", "shelf_b", "shelf_c", "stone":
 			limit = depth
-			style.depth = Vector2(0.95, 0.55)
 			style.cliff_overhang = 0.0
 			style.lip_width = 0.0
-	style.cliff_limit = limit
-	var cliff := Kit.cliff(rim, y, style)
+	var cliff := _chalk_banks(rim, y, limit, style)
 	var top := _top(rim, y, true, key == "massif")
 	_look(top, &"", Transform3D.IDENTITY)
 	if cliff.get_surface_count() == 0:
@@ -286,8 +341,6 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 		_look(cliff, &"", Transform3D.IDENTITY)
 	if key != "massif":
 		var border := _even(rim, 1.5)
-		var colors: PackedColorArray = top.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-		style.lip_colors = colors.slice(0, border.size())
 		_look(Kit.lip(border, y, style), &"", Transform3D.IDENTITY)
 	if key == "gate":
 		style.kerb_group_spacing = 50.0
@@ -297,6 +350,52 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 		for leg in route:
 			if absf(leg[0].y - y) < 0.05 and absf(leg[1].y - y) < 0.05:
 				_path_stones(rim, leg, style)
+
+
+# Broad undivided chalk courses, with the upper shoulder just under the turf.
+func _chalk_banks(rim: PackedVector2Array, y: float, depth: float, style: Dictionary) -> ArrayMesh:
+	var edge := _even(rim, 1.5)
+	var center := _bounds(rim).get_center()
+	if Geometry2D.is_polygon_clockwise(edge):
+		edge.reverse()
+	var faces := Kit.Facets.new()
+	var rings: Array[PackedVector3Array] = []
+	var tones: Array[Color] = []
+	var high := Color(style.rock, MODEL_ALPHA)
+	var low := Color(style.rock_base, MODEL_ALPHA)
+	var taper: float = style.get("cliff_overhang", 1.0)
+	for row in 5:
+		var ring := PackedVector3Array()
+		var fraction: float = [0.0, 0.16, 0.43, 0.72, 1.0][row]
+		var inset: float = [0.0, 0.015, 0.035, 0.12, 0.34][row]
+		for point in edge:
+			var wave := 0.5 + 0.5 * sin(point.x * 0.45 + point.y * 0.32)
+			var p := point.lerp(center, inset * taper * (0.7 + 0.3 * wave))
+			ring.append(Vector3(p.x, y - depth * fraction, p.y))
+		rings.append(ring)
+		tones.append(high.lerp(low, fraction * 0.85))
+	for row in range(1, rings.size()):
+		for i in edge.size():
+			var j := (i + 1) % edge.size()
+			var a := rings[row - 1][i]
+			var b := rings[row - 1][j]
+			var c := rings[row][j]
+			var d := rings[row][i]
+			var upper := tones[row - 1]
+			var lower := tones[row]
+			faces.triangle(a, c, b, upper, lower, upper)
+			faces.triangle(a, d, c, upper, lower, lower)
+	var floor_ring: PackedVector3Array = rings[4]
+	var floor_points := PackedVector2Array()
+	for point in floor_ring:
+		floor_points.append(Vector2(point.x, point.z))
+	var triangles := Geometry2D.triangulate_polygon(floor_points)
+	for i in range(0, triangles.size(), 3):
+		var a := floor_ring[triangles[i]]
+		var b := floor_ring[triangles[i + 1]]
+		var c := floor_ring[triangles[i + 2]]
+		faces.triangle(a, c, b, low, low, low)
+	return faces.mesh()
 
 
 func _path_stones(rim: PackedVector2Array, leg: PackedVector3Array, style: Dictionary) -> void:
@@ -314,7 +413,12 @@ func _path_stones(rim: PackedVector2Array, leg: PackedVector3Array, style: Dicti
 				start = point
 			last = point
 		elif start != Vector3.INF:
-			_look(Kit.path_stones(PackedVector3Array([start, last]), style), &"", Transform3D.IDENTITY)
+			var run := last - start
+			var offset := run.normalized().cross(Vector3.UP) * 1.6
+			if run.length() > 3.0 and inside(rim, Vector2(last.x + offset.x, last.z + offset.z)) > 1.0:
+				if inside(rim, Vector2(start.x + offset.x, start.z + offset.z)) > 1.0:
+					style.path_count = 1
+					_look(Kit.path_stones(PackedVector3Array([start + offset, last + offset]), style), &"", Transform3D.IDENTITY)
 			start = Vector3.INF
 
 
@@ -363,9 +467,13 @@ func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> 
 			for leg in legs:
 				var near := Geometry2D.get_closest_point_to_segment(points[i], leg[0], leg[1])
 				nearest = minf(nearest, near.distance_to(points[i]))
-			var sand := 1.0 - smoothstep(0.57, 1.5, nearest)
+			var wear := 0.21 * sin(place.x * 1.3 + place.z * 0.8) + 0.1 * cos(place.z * 1.7)
+			var sand := 1.0 - smoothstep(1.28, 2.05, nearest + wear)
+			var edge := smoothstep(0.0, 1.9, inside(rim, points[i]))
+			tint = PALETTE.ground_shade.lerp(tint, edge)
+			tint = tint.lerp(PALETTE.path, sand * (0.89 + patch * 0.11))
 			# Alpha 1: the grass takes a little of the painted ground detail; bare rock none.
-			colors.append(Color(PALETTE.rock, MODEL_ALPHA) if bare else Color(tint.lerp(PALETTE.path, sand), 1.0))
+			colors.append(Color(PALETTE.rock, MODEL_ALPHA) if bare else Color(tint, 1.0))
 		else:
 			colors.append(_grass_color(noise, place, top, reach))
 	var indices := PackedInt32Array()
@@ -547,14 +655,20 @@ func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) 
 		var low0 := p0 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t0 * 2.0 - 1.0), 2.0))
 		var low1 := p1 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t1 * 2.0 - 1.0), 2.0))
 		var shade := 0.95 + 0.07 * sin(i * 2.7)
-		for strip: Array in [[-1.0, -0.45, grass], [-0.45, 0.45, Color(0.74, 0.58, 0.38)], [0.45, 1.0, grass]]:
-			facets.quad(p0 + side * strip[0], p0 + side * strip[1], p1 + side * strip[1], p1 + side * strip[0], Vector3.UP, strip[2] * shade)
+		var border := 0.45 + 0.12 * sin(i * 1.7) if _stream_section else 0.45
+		var soil: Color = PALETTE.path if _stream_section else Color(0.74, 0.58, 0.38)
+		var next_border := 0.45 + 0.12 * sin((i + 1) * 1.7) if _stream_section else 0.45
+		var left: Array[float] = [-1.0, -border, border, 1.0]
+		var right: Array[float] = [-1.0, -next_border, next_border, 1.0]
+		var colors: Array[Color] = [grass, soil, grass]
+		for j in 3:
+			facets.quad(p0 + side * left[j], p0 + side * left[j + 1], p1 + side * right[j + 1], p1 + side * right[j], Vector3.UP, colors[j] * shade)
 		for s: float in [-1.0, 1.0]:
 			var out := side * s
 			var lip := out * 1.05 + Vector3.DOWN * (0.32 + 0.14 * sin(i * 3.0 + s))
 			facets.quad(p0 + out, p1 + out, p1 + lip, p0 + lip, out + Vector3.UP * 0.1, Color(0.30, 0.54, 0.25))
-			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, ROCK * shade)
-		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, ROCK_DARK * shade)
+			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, (PALETTE.rock if _stream_section else ROCK) * shade)
+		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, (PALETTE.rock_base if _stream_section else ROCK_DARK) * shade)
 	for i in facets.colors.size():
 		facets.colors[i].a = MODEL_ALPHA if KIT_LAND else 1.0
 	_add_facets(facets)
@@ -574,6 +688,8 @@ func cottage(foot: Vector3, yaw: float) -> void:
 	roof.points = PackedVector3Array([Vector3(-2.4, 2.4, 2.2), Vector3(2.4, 2.4, 2.2), Vector3(0, 4.45, 2.2), Vector3(-2.4, 2.4, -2.2), Vector3(2.4, 2.4, -2.2), Vector3(0, 4.45, -2.2)])
 	_add_shape(roof, foot)
 	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
+	if _stream_section and stream_prop("cottage_a", at(foot, Vector3(0.93, 0.89, 1.02), Vector3(0, yaw, 0)), foot.y):
+		return
 	if not MEADOW_NEW["cottage"] or not prop("meadow_cottage", at(foot, Vector3(0.91, 1.0, 0.91), Vector3(0, yaw, 0))):
 		_look(box(Vector3(4.2, 2.7, 3.7)), &"white", at(foot + Vector3.UP * 1.35, Vector3.ONE, Vector3(0, yaw, 0)))
 		_look(cylinder(0.1, 3.2, 1.8, 4), &"red", at(foot + Vector3.UP * 3.5, Vector3.ONE, Vector3(0, yaw + PI / 4, 0)))
@@ -581,6 +697,8 @@ func cottage(foot: Vector3, yaw: float) -> void:
 
 func windmill(foot: Vector3, yaw: float, size: float) -> void:
 	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
+	if _stream_section and stream_prop("mill", at(foot, Vector3(0.83, 1.05, 0.94), Vector3(0, PI, 0)), foot.y):
+		return
 	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
 		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
 
@@ -655,6 +773,24 @@ static func _front_box(size: Vector3) -> ArrayMesh:
 ## `open_from`..`open_to` (degrees): the side where the crown leaves room for the last steps.
 func landmark_tree(base: Vector3, radius: float, height: float, open_from: float, open_to: float) -> void:
 	solid_prism(base + Vector3.UP * height, radius, radius, height)
+	if _stream_section and stream_prop("trunk", at(base, Vector3(1, height / 13.6, 1)), base.y + 1.0):
+		_cast(cylinder(radius, radius, height, 10), at(base + Vector3.UP * height * 0.5))
+		# The outer lobes sit below the final eastern steps. The inner leaves
+		# cover the branch stubs and end below the walkable crown.
+		var offsets: Array[Vector3] = [
+			Vector3(-2.5, -1.1, 0), Vector3(2.3, -1.1, 0.6),
+			Vector3(0, -1.0, -2.8), Vector3(0, -1.4, 3.1),
+			Vector3(-4.4, -0.8, 2.5), Vector3(3.6, -0.9, -2.8),
+			Vector3(5.6, -5.0, 2.7), Vector3(0.4, -3.1, 5.7),
+			Vector3(-5.6, -2.9, -1.4)]
+		for i in offsets.size():
+			var lobe_center := base + Vector3.UP * height + offsets[i]
+			var kind := "leaf_a" if i < 2 or i >= 6 else "leaf_b"
+			var lobe_scale := Vector3(0.96, 0.87, 0.96) if i >= 6 else Vector3(0.84, 0.68, 0.84)
+			var yaw := 0.0 if i >= 6 else i * 1.8
+			if stream_prop(kind, at(lobe_center, lobe_scale, Vector3(0, yaw, 0)), base.y):
+				_cast(ball(1.65, 6), at(lobe_center))
+		return
 	var downs: Array[float] = [-0.1, 0.9, 2.6, height * 0.5, height - 2.5, height]
 	var wide: Array[float] = [1.0, 0.98, 0.96, 0.97, 0.98, 1.0]
 	var facets := Facets.new()
@@ -682,12 +818,12 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 			var angle := deg_to_rad(degrees)
 			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
 			var size: float = ring[3]
-			var scale := Vector3.ONE * size
+			var tree_scale := Vector3.ONE * size
 			# The last three steps approach the nest from the east and pass under both rings.
 			if degrees >= 46.0 and degrees <= 172.0:
-				scale *= Vector3(0.85, 0.58, 0.85)
-				spot.y = maxf(spot.y + 1.8, base.y + height + 3.65 + 2.0 * scale.y)
-			var pose := at(spot, scale, Vector3(0, angle * 2.0, 0))
+				tree_scale *= Vector3(0.85, 0.58, 0.85)
+				spot.y = maxf(spot.y + 1.8, base.y + height + 3.65 + 2.0 * tree_scale.y)
+			var pose := at(spot, tree_scale, Vector3(0, angle * 2.0, 0))
 			var leaves := _soft_puff()
 			if leaves != null:
 				_look(leaves, &"", pose)
@@ -784,7 +920,7 @@ static func fall_material() -> ShaderMaterial:
 
 const WATER_SHADER := "
 shader_type spatial;
-render_mode unshaded, shadows_disabled;
+render_mode unshaded, shadows_disabled, cull_disabled;
 varying vec3 place;
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
