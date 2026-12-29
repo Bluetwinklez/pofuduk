@@ -117,22 +117,56 @@ func finish() -> void:
 	instance.name = "Looks"
 	instance.mesh = merge(_pieces)
 	_root.add_child(instance)
-	use_shadow_proxy(_root, instance, _shadows)
+	use_shadow_proxy(_root, instance, _shadows, true)
 	_pieces.clear()
 	_shadows.clear()
 
 
 ## The detailed mesh casts no shadow; an unseen mesh of a few simple solids does it instead. The
 ## shadow pass then draws a fraction of the triangles, in one draw call.
-static func use_shadow_proxy(root: Node3D, looks: MeshInstance3D, pieces: Array[Array]) -> void:
+## `still`: the section never turns, so faces turned away from the sun can be left out.
+static func use_shadow_proxy(root: Node3D, looks: MeshInstance3D, pieces: Array[Array], still := false) -> void:
 	looks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if pieces.is_empty():
 		return
 	var proxy := MeshInstance3D.new()
 	proxy.name = "Shadows"
 	proxy.mesh = merge(pieces)
+	if still:
+		proxy.mesh = _sunlit(proxy.mesh, root.get_parent())
 	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	root.add_child(proxy)
+
+
+## The shadow pass culls the faces that look away from the sun. Leaving them out of the mesh gives
+## the same shadow and fewer triangles. Without a sun in the level the mesh stays whole.
+static func _sunlit(mesh: ArrayMesh, level: Node) -> ArrayMesh:
+	var suns := level.find_children("*", "DirectionalLight3D", false, false) if level != null else []
+	if suns.size() != 1 or mesh == null:
+		return mesh
+	var to_sun: Vector3 = (suns[0] as DirectionalLight3D).basis.z
+	var lit := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			indices = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			indices = PackedInt32Array(range(points.size()))
+		var kept := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			var a := points[indices[i]]
+			var normal := (a - points[indices[i + 2]]).cross(a - points[indices[i + 1]])
+			# A little past edge-on is kept, so that rounding never opens a shadow.
+			if normal.dot(to_sun) > -0.02 * normal.length():
+				kept.append_array(indices.slice(i, i + 3))
+		if kept.is_empty():
+			continue
+		arrays[Mesh.ARRAY_INDEX] = kept
+		lit.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		lit.surface_set_material(lit.get_surface_count() - 1, mesh.surface_get_material(surface))
+	return lit
 
 
 ## Neighbouring sections share one shadow mesh, which saves a draw call in the shadow pass for each
@@ -156,6 +190,98 @@ static func share_shadows(level: Node3D, groups: Array) -> void:
 
 func _cast(mesh: Mesh, xform: Transform3D) -> void:
 	_shadows.append([mesh, &"", xform])
+
+
+## The same picture with fewer triangles (room guests and dressed animals need the margin): leaves
+## out those with two corners in one place (tips of cones, poles of balls), those wholly under
+## `sea_bed`, and the bottoms of things that stand on flat land (`grounds`: [rim, height]), which
+## face into the ground. With `sunk` also every bottom that has a top side of the same mesh just
+## above it.
+static func unseen_left_out(mesh: ArrayMesh, grounds: Array[Array] = [], sea_bed := -INF, sunk := false) -> ArrayMesh:
+	var tops := _level_tops(mesh) if sunk else {}
+	var slim := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			indices = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			indices = PackedInt32Array(range(points.size()))
+		var kept := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			var a := points[indices[i]]
+			var b := points[indices[i + 1]]
+			var c := points[indices[i + 2]]
+			if a == b or b == c or c == a or maxf(a.y, maxf(b.y, c.y)) < sea_bed:
+				continue
+			var normal := (a - c).cross(a - b)
+			if normal.y < -0.99 * normal.length() and (_on_land((a + b + c) / 3.0, grounds) or (sunk and _under_top(a, b, c, tops))):
+				continue
+			kept.append_array(indices.slice(i, i + 3))
+		if kept.is_empty():
+			continue
+		arrays[Mesh.ARRAY_INDEX] = kept
+		slim.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		slim.surface_set_material(slim.get_surface_count() - 1, mesh.surface_get_material(surface))
+	return slim
+
+
+## The level triangles that face up, by squares of TOP_CELL metres of the ground.
+const TOP_CELL := 2.0
+
+
+static func _level_tops(mesh: ArrayMesh) -> Dictionary:
+	var out := {}
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			indices = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			indices = PackedInt32Array(range(points.size()))
+		for i in range(0, indices.size(), 3):
+			var a := points[indices[i]]
+			var b := points[indices[i + 1]]
+			var c := points[indices[i + 2]]
+			var normal := (a - c).cross(a - b)
+			if normal.y <= 0.99 * normal.length():
+				continue
+			for x in range(floori(minf(a.x, minf(b.x, c.x)) / TOP_CELL), floori(maxf(a.x, maxf(b.x, c.x)) / TOP_CELL) + 1):
+				for z in range(floori(minf(a.z, minf(b.z, c.z)) / TOP_CELL), floori(maxf(a.z, maxf(b.z, c.z)) / TOP_CELL) + 1):
+					var key := Vector2i(x, z)
+					if not out.has(key):
+						out[key] = []
+					out[key].append(PackedVector3Array([a, b, c]))
+	return out
+
+
+## Whether all three corners lie under top sides no more than a little above them.
+static func _under_top(a: Vector3, b: Vector3, c: Vector3, tops: Dictionary) -> bool:
+	var middle := (a + b + c) / 3.0
+	for corner: Vector3 in [a, b, c, middle]:
+		# A hair inward, so that a corner on the seam of two ground triangles counts.
+		var spot := corner.lerp(middle, 0.02)
+		var flat := Vector2(spot.x, spot.z)
+		var covered := false
+		for top: PackedVector3Array in tops.get(Vector2i(floori(spot.x / TOP_CELL), floori(spot.z / TOP_CELL)), []):
+			if top[0].y >= corner.y + 0.005 and top[0].y <= corner.y + 0.3 and Geometry2D.point_is_inside_triangle(flat,
+					Vector2(top[0].x, top[0].z), Vector2(top[1].x, top[1].z), Vector2(top[2].x, top[2].z)):
+				covered = true
+				break
+		if not covered:
+			return false
+	return true
+
+
+static func _on_land(spot: Vector3, grounds: Array[Array]) -> bool:
+	for ground: Array in grounds:
+		var height: float = ground[1]
+		if spot.y <= height + 0.03 and spot.y >= height - 0.4 \
+				and Geometry2D.is_point_in_polygon(Vector2(spot.x, spot.z), ground[0]):
+			return true
+	return false
 
 
 # --- Shared resources ---------------------------------------------------------------------------

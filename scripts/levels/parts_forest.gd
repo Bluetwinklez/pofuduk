@@ -94,7 +94,8 @@ func finish() -> void:
 	instance.name = "Looks"
 	instance.mesh = join(_matt_pieces, _glow_pieces)
 	_root.add_child(instance)
-	Parts.use_shadow_proxy(_root, instance, _shadows)
+	instance.mesh = Parts.unseen_left_out(instance.mesh, [], -INF, true)
+	Parts.use_shadow_proxy(_root, instance, _shadows, true)
 	_shadows.clear()
 	_matt_pieces.clear()
 	_glow_pieces.clear()

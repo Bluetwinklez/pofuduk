@@ -271,6 +271,8 @@ const PLACES := {
 		"ambient": [Color("d5e3ff"), 1.08],
 		"fog": [Color("26233e"), 0.006],
 		"haze": [-6.0, 0.022],
+		# Rim colour, rim strength and own light of the animals: dark coats got lost on the floor.
+		"figures": [Color("e4f6ff"), 2.4, 0.3],
 	},
 	"hub": {
 		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0,
@@ -329,7 +331,11 @@ func _ready() -> void:
 		_style_environment(style)
 	_share_material(level)
 	_paint_distance(level, style)
-	PlayerModel._shared_material().set_shader_parameter("rim_color", (style.world.rim_color as Color).lerp(Color(1.0, 0.96, 0.90), 0.5))
+	var figures: Array = style.get("figures", [(style.world.rim_color as Color).lerp(Color(1.0, 0.96, 0.90), 0.5), 1.0, 0.07])
+	var figure := PlayerModel._shared_material()
+	figure.set_shader_parameter("rim_color", figures[0])
+	figure.set_shader_parameter("rim_gain", figures[1])
+	figure.set_shader_parameter("own_light", figures[2])
 	var world := Parts.vertex_material()
 	for key: String in style.world:
 		world.set_shader_parameter(key, style.world[key])

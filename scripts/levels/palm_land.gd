@@ -1041,5 +1041,65 @@ static func horizon_mesh() -> ArrayMesh:
 			out.triangle(base[i], base[nxt], peak, m_base, m_base, m_tone)
 			out.triangle(base[i] + Vector3(mr * 0.5, 0, 0), base[nxt] + Vector3(mr * 0.5, 0, 0), shoulder, m_base, m_base, m_tone)
 
+	_far_volcano(out, Vector3(84.0, -2.0, -205.0))
 	pieces.append([out.mesh(), &"", Transform3D.IDENTITY])
 	return Parts.merge(pieces)
+
+
+## The volcano of the island's name, far out at sea: the one on the route stands behind the palms
+## and the top of the screen when the level begins, this one is in the open sky of that view.
+static func _far_volcano(out: Kit.Facets, foot: Vector3) -> void:
+	var sides := 9
+	var rings: Array[PackedVector3Array] = []
+	# Height, radius and tone: a flared foot, straight flanks and a narrow open summit.
+	var levels: Array[Array] = [
+		[0.0, 34.0, Color("23584f")], [4.0, 22.0, Color("3f3344")], [12.0, 12.5, Color("452f3a")],
+		[19.5, 7.0, Color("31222c")], [17.0, 4.2, Color("ff6a1a")]]
+	for r in levels.size():
+		var ring := PackedVector3Array()
+		for i in sides:
+			var angle := TAU * i / sides
+			var notch := 1.1 * sin(i * 2.6) if r >= 3 else 0.0
+			var reach: float = levels[r][1] * (1.0 + 0.09 * sin(i * 2.7 + r))
+			ring.append(foot + Vector3(sin(angle) * reach, levels[r][0] + notch, cos(angle) * reach))
+		rings.append(ring)
+	for r in range(1, levels.size()):
+		for i in sides:
+			var j := (i + 1) % sides
+			var shade := 0.05 * sin(i * 2.3)
+			var low := Color((levels[r - 1][2] as Color).lightened(shade), Parts.MODEL_ALPHA)
+			var high := Color((levels[r][2] as Color).lightened(shade), Parts.MODEL_ALPHA)
+			out.triangle(rings[r - 1][i], rings[r][j], rings[r - 1][j], low, high, low)
+			out.triangle(rings[r - 1][i], rings[r][i], rings[r][j], low, high, high)
+	var glow := Color("ffb04a", Parts.MODEL_ALPHA)
+	for i in sides:
+		out.triangle(foot + Vector3.UP * 17.5, rings[4][i], rings[4][(i + 1) % sides], glow, glow, glow)
+	# Two tongues of lava down the near flank, a little proud of the rock.
+	var proud := Vector3.BACK * 0.5
+	var lava := Color("c4300a", Parts.MODEL_ALPHA)
+	for side: int in [0, sides - 1]:
+		var top := rings[3][side].lerp(rings[3][(side + 1) % sides], 0.5) + proud
+		var low := rings[2][side].lerp(rings[2][(side + 1) % sides], 0.3 if side == 0 else 0.6) + proud
+		var end := low.lerp(rings[1][side].lerp(rings[1][(side + 1) % sides], 0.5) + proud, 0.7 if side == 0 else 0.3)
+		var wide := Vector3.RIGHT * 1.5
+		var thin := Vector3.RIGHT * 0.7
+		out.triangle(top - wide, top + wide, low + thin, lava, lava, lava)
+		out.triangle(top - wide, low + thin, low - thin, lava, lava, lava)
+		out.triangle(low - thin, low + thin, end, lava, lava, lava)
+	# A drifting plume of overlapping lumps.
+	var smoke := Color("e4dad8", Parts.MODEL_ALPHA)
+	var under := Color("8f8796", Parts.MODEL_ALPHA)
+	for puff: Array in [[Vector3(0.5, 20.0, 0), 3.0], [Vector3(3.0, 22.5, 0.5), 3.8], [Vector3(7.5, 23.5, -0.5), 4.4], [Vector3(12.5, 24.0, 0), 3.6]]:
+		var middle: Vector3 = foot + puff[0]
+		var size: float = puff[1]
+		for i in 6:
+			var here := TAU * i / 6.0
+			var next := TAU * (i + 1) / 6.0
+			var a := middle + Vector3(sin(here), 0.45, cos(here)) * size * 0.8
+			var b := middle + Vector3(sin(next), 0.45, cos(next)) * size * 0.8
+			var c := middle + Vector3(sin(here), -0.45, cos(here)) * size * 0.8
+			var d := middle + Vector3(sin(next), -0.45, cos(next)) * size * 0.8
+			out.triangle(a, middle + Vector3.UP * size * 0.85, b, smoke, smoke, smoke)
+			out.triangle(a, b, d, smoke, smoke, under)
+			out.triangle(a, d, c, smoke, under, under)
+			out.triangle(c, d, middle + Vector3.DOWN * size * 0.75, under, under, under)

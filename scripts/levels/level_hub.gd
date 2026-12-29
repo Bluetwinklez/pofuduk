@@ -600,7 +600,8 @@ func _build_middle_gates() -> void:
 	for i in POLES.size():
 		var foot := around(POLES[i].x, POLES[i].y)
 		parts.solid_prism(foot + Vector3.UP * POLE_HEIGHT, 0.16, 0.16, POLE_HEIGHT)
-		if i == 0 or i == POLES.size() - 1:
+		# Beside the palm gate (1) a crown pulled the camera down onto the animal at its ring.
+		if i <= 1 or i == POLES.size() - 1:
 			parts.paint(Parts.cylinder(0.12, 0.17, POLE_HEIGHT, 8), Color("905834"), Parts.at(foot + Vector3.UP * 2.8))
 			parts._cast(Parts.cylinder(0.12, 0.16, POLE_HEIGHT, 6), Parts.at(foot + Vector3.UP * 2.8))
 		else:
@@ -837,7 +838,8 @@ func _build_stall(batch: HubParts) -> void:
 	if mesh:
 		parts._look(mesh, &"", place)
 	if new_stand:
-		Parts.camera_box(self, place * Vector3(0, 2.36, 1.13), Vector3(4.1, 0.47, 0.18), turn.y)
+		# Short at the palm gate end: its last corner pulled the camera in at that gate's ring.
+		Parts.camera_box(self, place * Vector3(0.2, 2.36, 1.13), Vector3(3.7, 0.47, 0.18), turn.y)
 	parts.solid_turned(place * Vector3(0, 1.3, 0.2), Vector3(4.1, 2.6, 2.1), turn)
 	parts.solid_turned(place * Vector3(0, 2.86, 0), Vector3(4.2, 0.2, 2.5), Vector3(deg_to_rad(16), turn.y, 0))
 	parts._cast(Parts.box(Vector3(4.1, 0.08, 2.4)), place * Parts.at(Vector3(0, 2.84, 0), Vector3.ONE, Vector3(deg_to_rad(16), 0, 0)))
