@@ -1,0 +1,21 @@
+# Village Lamp Post, 3.4 m high. Origin at floor centre (z=0).
+# All parts >= 0.12 m thick. Lantern glass glows via glow_lamp.
+# Village palette (sRGB): stone #E6D2AE, teal #2E8C8A, timber_dark #5C361E, roof #D9603B, glow_lamp #FFC65A.
+
+def _oct(r, b) = [(-r+b,-r), (r-b,-r), (r,-r+b), (r,r-b), (r-b,r), (-r+b,r), (-r,r-b), (-r,-r+b)]
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+
+# Bevelled stone foot (z = 0.0..0.48)
+foot = loft([(0.0, _oct(0.34, 0.08)), (0.30, _oct(0.26, 0.06)), (0.48, _oct(0.18, 0.04))]) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Tapered teal post (z = 0.42..2.50, diameter >= 0.16 m)
+post = loft([(0.42, _hex(0.12)), (1.45, _hex(0.10)), (2.50, _hex(0.085))]) | mat("teal", color=(0.180, 0.549, 0.541))
+
+# Lantern cup collar (z = 2.44..2.66)
+cup = loft([(2.44, _hex(0.11)), (2.66, _hex(0.25))]) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Glowing amber lantern glass (z = 2.62..3.06)
+lantern = loft([(2.62, _hex(0.21)), (3.06, _hex(0.28))]) | mat("glow_lamp", color=(1.000, 0.776, 0.353))
+
+# Terracotta cap hood + finial to 3.40 m
+hood = loft([(3.02, _hex(0.42)), (3.24, _hex(0.16)), (3.40, _hex(0.08))]) | mat("roof", color=(0.851, 0.376, 0.231))

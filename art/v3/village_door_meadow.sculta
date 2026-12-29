@@ -1,0 +1,33 @@
+# Meadow Gateway: vine trellis with poppies.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 4.95 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Meadow palette (sRGB): timber #9A5F3C, chalk #F1E8D4, plant #2F7A45, light leaf #74B544, poppy #E5483B, cream #F6EAD0, ink #142C49.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _pent(cx, cy, r) = [(cx + r*cos(k*2*pi/5), cy + r*sin(k*2*pi/5)) for k in range(5)]
+def _tri(cx, cy, r) = [(cx + r*cos(k*2*pi/3), cy + r*sin(k*2*pi/3)) for k in range(3)]
+
+# Chalk stone pillar bases
+bases = loft([(0.0, _hex(-2.06, 0.0, 0.44)), (0.44, _hex(-2.06, 0.0, 0.38))]) | add(loft([(0.0, _hex(2.06, 0.0, 0.44)), (0.44, _hex(2.06, 0.0, 0.38))])) | mat("chalk", color=(0.945, 0.910, 0.831))
+
+# Timber trellis pillars and side rungs
+posts = box(0.56, 0.78, 3.30) | move(-2.06, 0.0, 2.02) | add(box(0.56, 0.78, 3.30) | move(2.06, 0.0, 2.02)) | mat("timber", color=(0.604, 0.373, 0.235))
+rungs = box(0.64, 0.88, 0.16) | move(-2.06, 0.0, 1.40) | add([box(0.64, 0.88, 0.16) | move(2.06, 0.0, 2.20)]) | mat("timber_dark", color=(0.431, 0.255, 0.153))
+
+# Pergola arched top lintel (outer width 5.0 m, z = 3.45..4.82)
+_lintel_poly = [(-2.50, 3.85), (-2.30, 3.46), (2.30, 3.46), (2.50, 3.85), (2.42, 4.35), (0.0, 4.78), (-2.42, 4.35)]
+lintel = extrude2d(_lintel_poly, -0.45, 0.45, plane="xz") | mat("timber", color=(0.604, 0.373, 0.235))
+crown_bar = box(3.60, 0.62, 0.22) | move(0.0, 0.0, 4.76) | mat("timber_dark", color=(0.431, 0.255, 0.153))
+
+# Blank name plate (2.6 x 0.6 m, front at y = -0.52)
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.86) | mat("cream", color=(0.965, 0.918, 0.816))
+
+# Lush asymmetric vine cushions
+vines_a = icosphere(0.55, subdiv=0) | scale(0.95, 0.72, 1.25) | move(-2.18, -0.18, 2.75) | add(icosphere(0.52, subdiv=0) | scale(1.25, 0.70, 0.85) | move(-1.45, -0.12, 4.65)) | mat("plant", color=(0.184, 0.478, 0.271))
+vines_b = icosphere(0.52, subdiv=0) | scale(0.90, 0.72, 1.15) | move(2.18, -0.18, 1.65) | mat("leaf", color=(0.455, 0.710, 0.267))
+
+# Five chunky bevelled red poppies on vines
+def _poppy(x, y, z, r) = loft([(0.0, _pent(0, 0, r*0.58)), (0.14, _pent(0, 0, r))]) | rot(82, 0, 0) | move(x, y, z)
+def _eye(x, y, z, r) = loft([(0.0, _tri(0, 0, r*0.36)), (0.10, _tri(0, 0, r*0.20))]) | rot(82, 0, 0) | move(x, y-0.06, z)
+poppies = _poppy(-2.10, -0.48, 3.05, 0.30) | add([_poppy(-2.16, -0.46, 2.25, 0.24), _poppy(-1.55, -0.44, 4.65, 0.28), _poppy(2.10, -0.48, 1.85, 0.28), _poppy(2.14, -0.46, 1.18, 0.23)]) | mat("poppy", color=(0.898, 0.282, 0.231))
+poppy_eyes = _eye(-2.10, -0.48, 3.05, 0.30) | add([_eye(-2.16, -0.46, 2.25, 0.24), _eye(-1.55, -0.44, 4.65, 0.28), _eye(2.10, -0.48, 1.85, 0.28), _eye(2.14, -0.46, 1.18, 0.23)]) | mat("ink", color=(0.078, 0.173, 0.286))

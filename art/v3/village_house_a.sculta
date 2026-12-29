@@ -1,0 +1,42 @@
+# Village Cottage A (5.0 m high): low wide cottage with a side lean-to porch wing.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Village palette (sRGB): plaster #FFF1D6, roof #D9603B, roof_dark #B8492A, stone #E6D2AE, timber #905834, timber_dark #5C361E, teal #2E8C8A, plant #3F8F4F.
+
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+
+# Stone plinth base (main + side wing)
+plinth = loft([(0.0, _rect(-2.22, 1.62, -1.72, 1.72, 0.10)), (0.42, _rect(-2.16, 1.56, -1.66, 1.66, 0.10))]) | add(loft([(0.0, _rect(1.64, 2.75, -1.35, 1.45, 0.08)), (0.42, _rect(1.64, 2.68, -1.30, 1.40, 0.08))])) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Cream plaster main gable body (centred around x=-0.30) + side lean-to wing
+main_wall = extrude2d([(-2.08, 0.34), (1.48, 0.34), (1.48, 2.24), (-0.30, 4.48), (-2.08, 2.24)], -1.58, 1.58, plane="xz") | mat("plaster", color=(1.000, 0.945, 0.839))
+wing_wall = extrude2d([(1.42, 0.34), (2.60, 0.34), (2.60, 1.72), (1.42, 2.60)], -1.24, 1.32, plane="xz") | mat("plaster", color=(1.000, 0.945, 0.839))
+
+# Steep slightly curved terracotta gable roof with thick edge (z = 1.98..4.75) + lean-to roof
+_main_roof = [(-2.55, 1.96), (-2.42, 1.92), (-1.38, 3.06), (-0.30, 4.38), (0.78, 3.06), (1.82, 1.92), (1.95, 1.96), (1.98, 2.18), (0.82, 3.30), (-0.30, 4.66), (-1.42, 3.30), (-2.58, 2.18)]
+roof_main = extrude2d(_main_roof, -1.86, 1.86, plane="xz") | mat("roof", color=(0.851, 0.376, 0.231))
+_wing_roof = [(1.34, 2.52), (2.90, 1.56), (2.92, 1.78), (1.36, 2.74)]
+roof_wing = extrude2d(_wing_roof, -1.46, 1.52, plane="xz") | mat("roof_dark", color=(0.722, 0.286, 0.165))
+
+# Timber beams (corner posts, tie beam, gable verge)
+beam_posts = box(0.18, 0.18, 2.02) | move(-2.04, -1.54, 1.32) | add([box(0.18, 0.18, 2.02) | move(1.44, -1.54, 1.32), box(0.18, 0.18, 2.02) | move(-2.04, 1.54, 1.32), box(0.18, 0.18, 2.02) | move(1.44, 1.54, 1.32), box(0.16, 0.16, 1.48) | move(2.56, -1.20, 1.06)]) | mat("timber", color=(0.565, 0.345, 0.204))
+beam_tie = box(3.68, 0.20, 0.20) | move(-0.30, -1.56, 2.26) | add(box(3.68, 0.20, 0.20) | move(-0.30, 1.56, 2.26)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Door and stone step on front (-Y)
+door_step = box(1.22, 0.44, 0.18) | move(-1.05, -1.96, 0.09) | mat("stone", color=(0.902, 0.824, 0.682))
+door_frame = box(0.98, 0.18, 1.72) | move(-1.05, -1.56, 1.02) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+door_leaf = box(0.76, 0.18, 1.56) | move(-1.05, -1.60, 0.98) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Front window with teal shutters + upper gable window
+win_frame = box(0.84, 0.18, 0.84) | move(0.45, -1.56, 1.42) | add(box(0.70, 0.18, 0.72) | move(-0.30, -1.56, 3.05)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+win_pane = box(0.62, 0.18, 0.62) | move(0.45, -1.60, 1.42) | add(box(0.50, 0.18, 0.52) | move(-0.30, -1.60, 3.05)) | mat("glass", color=(0.165, 0.208, 0.282))
+shutters = box(0.24, 0.14, 0.74) | move(-0.08, -1.64, 1.42) | add(box(0.24, 0.14, 0.74) | move(0.98, -1.64, 1.42)) | mat("teal", color=(0.180, 0.549, 0.541))
+
+# Flower box under front window
+fbox = box(1.12, 0.32, 0.24) | move(0.45, -1.72, 0.86) | mat("timber", color=(0.565, 0.345, 0.204))
+fleaves = icosphere(0.22, subdiv=0) | scale(1.8, 0.75, 0.65) | move(0.45, -1.72, 1.06) | mat("plant", color=(0.247, 0.561, 0.310))
+fblooms = icosphere(0.11, subdiv=0) | move(0.18, -1.76, 1.16) | add(icosphere(0.11, subdiv=0) | move(0.72, -1.76, 1.16)) | mat("bloom_red", color=(0.851, 0.376, 0.231))
+fbloom_mid = icosphere(0.12, subdiv=0) | move(0.45, -1.78, 1.18) | mat("bloom_cream", color=(1.000, 0.945, 0.839))
+
+# Stone chimney rising to 5.00 m on left slope
+chimney = box(0.68, 0.68, 1.90) | move(-1.35, 0.65, 3.92) | mat("stone", color=(0.902, 0.824, 0.682))
+chimney_cap = box(0.84, 0.84, 0.20) | move(-1.35, 0.65, 4.90) | mat("roof_dark", color=(0.722, 0.286, 0.165))

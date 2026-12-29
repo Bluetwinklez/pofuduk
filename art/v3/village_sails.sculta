@@ -1,0 +1,20 @@
+# Four teal-edged windmill sails with central hub, 9.0 m across (r = 4.50 m).
+# Origin at hub centre (0, 0, 0). Turning axis is Y; sails lie in the XZ plane.
+# Village palette (sRGB): timber #905834, timber_dark #5C361E, cloth #FFF1D6, teal #2E8C8A, roof #D9603B.
+
+# Hub cylinder + nose cap along Y
+hub = cyl(0.36, 0.34, segs=8) | rot(90, 0, 0) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+hub_cap = cyl(0.24, 0.22, segs=6) | rot(90, 0, 0) | move(0.0, -0.18, 0.0) | mat("roof", color=(0.851, 0.376, 0.231))
+
+# Four chunky timber spars from origin out to r = 4.50 m
+def _spar(a) = box(0.16, 0.16, 4.50) | move(0.0, 0.0, 2.25) | rot(0, a, 0)
+spars = _spar(0) | add([_spar(90), _spar(180), _spar(270)]) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Cream cloth panel per sail (thickness 0.12 m, z = 1.05..4.15)
+def _cloth(a) = box(0.74, 0.12, 3.10) | move(0.46, 0.04, 2.60) | rot(0, a, 0)
+cloths = _cloth(0) | add([_cloth(90), _cloth(180), _cloth(270)]) | mat("cloth", color=(1.000, 0.945, 0.839))
+
+# Teal L-shaped outer edge + tip frame around each cloth (thickness 0.14 m)
+_edge_poly = [(0.76, 1.02), (0.98, 1.02), (0.98, 4.35), (0.10, 4.35), (0.10, 4.13), (0.76, 4.13)]
+def _edge(a) = extrude2d(_edge_poly, -0.03, 0.11, plane="xz") | rot(0, a, 0)
+teal_edges = _edge(0) | add([_edge(90), _edge(180), _edge(270)]) | mat("teal", color=(0.180, 0.549, 0.541))
