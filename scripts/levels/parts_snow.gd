@@ -1134,7 +1134,15 @@ static func _glow(tool: SurfaceTool, xform: Transform3D, color: Color) -> void:
 
 ## Snow hut. The door looks along +Z turned by `yaw`. Solid all the way through.
 func igloo(foot: Vector3, radius: float, yaw := 0.0) -> void:
-	_solid.solid_prism(foot + Vector3.UP * radius * 0.8, radius * 0.9, radius * 0.9, radius * 0.8)
+	# The collision follows the dome: rings of [radius, height] in units of `radius`.
+	var points := PackedVector3Array()
+	for ring: Vector2 in [Vector2(0.9, 0.0), Vector2(0.9, 0.3), Vector2(0.62, 0.65), Vector2(0.3, 0.8)]:
+		for i in SIDES:
+			var a := TAU * i / SIDES
+			points.append(Vector3(cos(a) * ring.x, ring.y, sin(a) * ring.x) * radius)
+	var dome := ConvexPolygonShape3D.new()
+	dome.points = points
+	_solid._add_shape(dome, foot)
 	_cast(Parts.ball(radius * 0.96, 8), Parts.at(foot))
 	var mesh: ArrayMesh = Parts.model("igloo_wds") if SNOW_NEW["igloo"] else null
 	if mesh != null:
