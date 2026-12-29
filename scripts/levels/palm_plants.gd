@@ -4,41 +4,62 @@ extends RefCounted
 const LevelParts := preload("res://scripts/level_parts.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const Kit := preload("res://scripts/levels/land_kit.gd")
+const Foliage := preload("res://scripts/levels/palm_foliage.gd")
 const Land := preload("res://scripts/levels/palm_land.gd")
 
-const BUSH_DARK := Color("3b8025")
-const BUSH_MID := Color("55a42e")
-const BUSH_LIGHT := Color("72c43d")
-const HIBISCUS_RED := Color("eb3c28")
-const HIBISCUS_TIP := Color("ff6542")
-const HIBISCUS_HEART := Color("ffd433")
-const WOOD_PLANK := Color("d6803e")
+const BUSH_DARK := Color("194833")
+const BUSH_MID := Color("297647")
+const BUSH_LIGHT := Color("43905c")
+const HIBISCUS_RED := Color("e63e5c")
+const HIBISCUS_TIP := Color("f97586")
+const HIBISCUS_HEART := Color("f4cd82")
+const WOOD_PLANK := Color("b77a43")
 const WOOD_POST := Color("874528")
 const ROPE_TINT := Color("f0d290")
 
 static var _bush_mound: ArrayMesh
 static var _broad_bush: ArrayMesh
 static var _hibiscus_mesh: ArrayMesh
+static var _light_palm: ArrayMesh
+static var _light_bush: ArrayMesh
+static var _light_hibiscus: ArrayMesh
 static var _boulder_meshes: Array[ArrayMesh] = []
 static var _tiki_mesh: ArrayMesh
 static var _shell_meshes: Array[ArrayMesh] = []
 static var _flag_meshes: Array[ArrayMesh] = []
 
 
+static func _large(parts: LevelParts, mesh: Mesh, pose: Transform3D) -> void:
+	var scenery: Array[Array] = parts.get("scenery")
+	scenery.append([mesh, &"", pose])
+
+
 ## Group of 2 or 3 palms in varied sizes and lean angles.
 static func palm_group(parts: LevelParts, spots: Array, with_collision: bool) -> void:
-	var tree := Parts.model("desert_palm")
+	var fallback := Parts.model("desert_palm")
+	var near := String((parts.get("_root") as Node).name) == "Beach"
 	for entry: Array in spots:
 		var foot: Vector3 = entry[0]
+		var framing := near and foot.z > 0.0 and absf(foot.x) < 13.0
+		var tall := Foliage.plant("tall", fallback) if framing else _get_light_palm()
+		var short := Foliage.plant("short", fallback) if framing else _get_light_palm()
 		var size: float = entry[1]
 		var yaw: float = entry[2]
 		var lean: Vector2 = entry[3]
 		if with_collision:
 			parts.solid_prism(foot + Vector3.UP * 3.6 * size, 0.35, 0.35, 3.6 * size)
+		var tree := tall if size >= 0.95 else short
 		if tree != null:
-			var scale_factor := 5.2 * size / maxf(tree.get_aabb().size.y, 0.1)
-			parts._look(tree, &"", Parts.at(foot, Vector3.ONE * scale_factor, Vector3(lean.x, yaw, lean.y)))
-			parts._cast(Parts.cylinder(0.18, 0.28, 3.4 * size, 5), Parts.at(foot + Vector3.UP * 1.7 * size))
+			var height := clampf(size * 8.6, 8.6, 10.6) if size >= 0.95 else 8.2
+			var bounds := tree.get_aabb()
+			var width := (7.2 if size >= 0.95 else 5.3) / maxf(bounds.size.x, bounds.size.z)
+			var scale := Vector3(width, height / bounds.size.y, width)
+			var tilt := Vector3(lean.x * 0.7, yaw, lean.y * 0.68)
+			var pose := Parts.at(foot, scale, tilt)
+			pose.origin.y -= bounds.position.y * scale.y
+			_large(parts, tree, pose)
+			if with_collision:
+				parts._cast(Parts.cylinder(0.18, 0.28, 3.4 * size, 5), Parts.at(foot + Vector3.UP * 1.7 * size))
 		else:
 			parts._look(Parts.cylinder(0.2, 0.36, 3.8 * size, 6), &"wood", Parts.at(foot + Vector3.UP * 1.9 * size))
 			parts._look(Parts.ball(1.4 * size, 7), &"leaf", Parts.at(foot + Vector3.UP * 3.9 * size))
@@ -46,7 +67,11 @@ static func palm_group(parts: LevelParts, spots: Array, with_collision: bool) ->
 
 ## Broad-leaf tropical bush (mound + radiating broad leaves).
 static func bush(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
-	parts._look(_get_broad_bush(), &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
+	var near := String((parts.get("_root") as Node).name) == "Beach"
+	var mesh := Foliage.plant("bush", _get_broad_bush()) if near and foot.z > 5.0 else _get_light_bush()
+	var factor := minf(size, 2.6 / maxf(mesh.get_aabb().size.x, mesh.get_aabb().size.z))
+	var batch := parts.get("foliage") as Foliage
+	batch.add(mesh, Parts.at(foot, Vector3.ONE * factor, Vector3(0.0, yaw, 0.0)))
 
 
 static func bush_mound(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
@@ -55,7 +80,15 @@ static func bush_mound(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0
 
 ## Cluster of 2 to 3 red hibiscus flowers with yellow hearts.
 static func hibiscus_cluster(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
-	var flower := _get_hibiscus()
+	var batch := parts.get("foliage") as Foliage
+	if String((parts.get("_root") as Node).name) != "Beach" or foot.z < 8.0:
+		batch.add(_get_light_hibiscus(), Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
+		return
+	var flower := Foliage.plant("hibiscus", _get_hibiscus())
+	if flower != _hibiscus_mesh:
+		var width := maxf(flower.get_aabb().size.x, flower.get_aabb().size.z)
+		batch.add(flower, Parts.at(foot, Vector3.ONE * minf(size, 1.55 / width), Vector3(0.0, yaw, 0.0)))
+		return
 	var offsets: Array[Array] = [
 		[Vector3(0.0, 0.34, 0.0), 1.3, Vector3(0.35, yaw, 0.1)],
 		[Vector3(0.42, 0.22, 0.22), 1.05, Vector3(-0.2, yaw + 1.4, 0.4)],
@@ -64,7 +97,7 @@ static func hibiscus_cluster(parts: LevelParts, foot: Vector3, size := 1.0, yaw 
 	for item: Array in offsets:
 		var pos := foot + (item[0] as Vector3).rotated(Vector3.UP, yaw) * size
 		var sc: float = float(item[1]) * size
-		parts._look(flower, &"", Parts.at(pos, Vector3.ONE * sc, item[2]))
+		batch.add(flower, Parts.at(pos, Vector3.ONE * sc, item[2]))
 
 
 static func fern(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
@@ -82,23 +115,30 @@ static func boulder_group(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 
 	var side_mesh := _get_boulder((idx + 1) % 3, lava)
 	if solid:
 		parts.solid_prism(foot + Vector3.UP * 1.15 * size, 0.95 * size, 0.9 * size, 1.15 * size)
-	parts._look(main_mesh, &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
-	parts._cast(Parts.ball(0.75 * size, 6), Parts.at(foot + Vector3.UP * 0.45 * size))
+	_rock(parts, main_mesh, foot, size, yaw)
+	parts._cast(Parts.ball(0.75 * size, 5), Parts.at(foot + Vector3.UP * 0.45 * size))
 	var off := Vector3(1.15, 0.0, 0.65).rotated(Vector3.UP, yaw) * size
 	if solid:
 		parts.solid_prism(foot + off + Vector3.UP * 0.65 * size, 0.55 * size, 0.55 * size, 0.65 * size)
-	parts._look(side_mesh, &"", Parts.at(foot + off, Vector3.ONE * (size * 0.58), Vector3(0.0, yaw + 1.7, 0.0)))
+	_rock(parts, side_mesh, foot + off, size * 0.58, yaw + 1.7)
+
+
+static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: float, yaw: float) -> void:
+	var bounds := mesh.get_aabb()
+	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
+	var scale := Vector3(width, 1.15 * radius / bounds.size.y, width)
+	parts._look(mesh, &"", Parts.at(foot, scale, Vector3(0.0, yaw, 0.0)))
 
 
 ## Faceted basalt boulder standing in water with a thin soft foam ring around its foot.
 static func water_boulder(parts: LevelParts, water_pos: Vector3, radius: float, height: float, yaw := 0.0) -> void:
 	var idx := absi(roundi(water_pos.x + water_pos.z)) % 3
-	parts._look(
-		_get_boulder(idx, false),
-		&"",
-		Parts.at(water_pos + Vector3.DOWN * 0.35, Vector3(radius, height, radius * 0.92), Vector3(0.0, yaw, 0.0))
-	)
-	parts._look(Land.water_rock_foam(water_pos, radius * 0.92), &"", Transform3D.IDENTITY)
+	var mesh := _get_boulder(idx, false)
+	var bounds := mesh.get_aabb()
+	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
+	var scale := Vector3(width, height / bounds.size.y, width)
+	parts._look(mesh, &"", Parts.at(water_pos + Vector3.DOWN * 0.35, scale, Vector3(0.0, yaw, 0.0)))
+	parts._look(Land.water_rock_foam(water_pos, radius * 1.12), &"", Transform3D.IDENTITY)
 
 
 # --- Bank Variety Props (No New Gameplay) -------------------------------------------------------
@@ -146,7 +186,7 @@ static func lagoon_and_bridge(parts: LevelParts, center: Vector3, rx: float, rz:
 		var arch := 0.28 * sin(PI * t)
 		var pos := bridge_from.lerp(bridge_to, t) + Vector3.UP * (arch + 0.04)
 		var yaw := atan2(dir_3d.x, dir_3d.z)
-		var p_mesh := Land.tint(Parts.box(Vector3(width, 0.14, span / planks - 0.08)), Color(WOOD_PLANK if i % 2 == 0 else "c76f34", Parts.MODEL_ALPHA))
+		var p_mesh := Land.tint(Parts.box(Vector3(width, 0.14, span / planks - 0.08)), Color(WOOD_PLANK if i % 2 == 0 else "985d3b", Parts.MODEL_ALPHA))
 		parts._look(p_mesh, &"", Parts.at(pos, Vector3.ONE, Vector3(0.0, yaw, 0.0)))
 	# One hull under the arch: the ends meet the ground, so the player walks up without a step.
 	var hull := PackedVector3Array()
@@ -192,34 +232,6 @@ static func shell(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 0.0, kin
 	parts._look(_get_shell(kind % 2), &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
 
 
-## Bank 5: Thin warm glowing orange-amber lava cracks inlaid flat on the dark basalt field, brighter near the volcano.
-static func lava_cracks(parts: LevelParts, y: float, cracks: Array, z_center := -388.0) -> void:
-	var out := Kit.Facets.new()
-	for line: PackedVector2Array in cracks:
-		for i in range(line.size() - 1):
-			var a := Vector3(line[i].x, y + 0.012, line[i].y)
-			var b := Vector3(line[i + 1].x, y + 0.012, line[i + 1].y)
-			var dir := (b - a).normalized()
-			var side := Vector3(-dir.z, 0.0, dir.x)
-			var ta := smoothstep(0.0, 1.0, clampf((z_center + 16.0 - a.z) / 34.0, 0.0, 1.0))
-			var tb := smoothstep(0.0, 1.0, clampf((z_center + 16.0 - b.z) / 34.0, 0.0, 1.0))
-			var ca_hot := Color(Color("d95826").lerp(Color("ffe26a"), ta), Parts.MODEL_ALPHA)
-			var cb_hot := Color(Color("d95826").lerp(Color("ffe26a"), tb), Parts.MODEL_ALPHA)
-			var ca_warm := Color(Color("8c2d19").lerp(Color("ff7324"), ta), Parts.MODEL_ALPHA)
-			var cb_warm := Color(Color("8c2d19").lerp(Color("ff7324"), tb), Parts.MODEL_ALPHA)
-			var ca_crust := Color(Color("542c24").lerp(Color("7d3420"), ta), Parts.MODEL_ALPHA)
-			var cb_crust := Color(Color("542c24").lerp(Color("7d3420"), tb), Parts.MODEL_ALPHA)
-			var w_in := 0.065 if i == 1 else 0.042
-			var w_out := 0.18 + 0.06 * ((ta + tb) * 0.5)
-			out.triangle(a - side * w_in, b + side * w_in, a + side * w_in, ca_hot, cb_hot, ca_hot)
-			out.triangle(a - side * w_in, b - side * w_in, b + side * w_in, ca_hot, cb_hot, cb_hot)
-			out.triangle(a - side * w_out, b - side * w_in, a - side * w_in, ca_crust, cb_warm, ca_warm)
-			out.triangle(a - side * w_out, b - side * w_out, b - side * w_in, ca_crust, cb_crust, cb_warm)
-			out.triangle(a + side * w_in, b + side * w_in, b + side * w_out, ca_warm, cb_warm, cb_crust)
-			out.triangle(a + side * w_in, b + side * w_out, a + side * w_out, ca_warm, cb_crust, ca_crust)
-	parts._look(out.mesh(), &"", Transform3D.IDENTITY)
-
-
 ## Bank 6: Festive finish flags & pennant bunting strings.
 static func festive_flag(parts: LevelParts, foot: Vector3, yaw := 0.0, color_idx := 0, solid := false) -> void:
 	if solid:
@@ -250,7 +262,7 @@ static func flag_garland(parts: LevelParts, from: Vector3, to: Vector3) -> void:
 			var f_a := cur.lerp(prev, 0.2)
 			var f_b := cur.lerp(prev, 0.8)
 			var tip := p_mid + Vector3.DOWN * 0.42 + side * 1.5
-			var fc := Color(palette[i % palette.size()], 0.72)  # sways gently with wind, frozen under Reduce Motion
+			var fc := Color(palette[i % palette.size()], Parts.MODEL_ALPHA)  # sways gently with wind, frozen under Reduce Motion
 			out.triangle(f_a, f_b, tip, fc, fc, fc.darkened(0.1))
 			out.triangle(f_b, f_a, tip, fc, fc, fc.darkened(0.1))
 		prev = cur
@@ -346,8 +358,98 @@ static func _get_hibiscus() -> ArrayMesh:
 	return _hibiscus_mesh
 
 
+## A folded leaf from `from`, bending over at `mid` to its tip, seen from above and below.
+static func _frond(out: Kit.Facets, from: Vector3, mid: Vector3, tip: Vector3, width: float,
+		inner: Color, middle: Color, outer: Color) -> void:
+	var side := (tip - from).cross(Vector3.UP).normalized() * width
+	var left := mid - side + Vector3.DOWN * width * 0.45
+	var right := mid + side + Vector3.DOWN * width * 0.45
+	for tri: Array in [[from, left, mid, inner, middle, middle], [from, mid, right, inner, middle, middle],
+			[left, tip, mid, middle, outer, middle], [mid, tip, right, middle, outer, middle]]:
+		out.triangle(tri[0], tri[1], tri[2], tri[3], tri[4], tri[5])
+		out.triangle(tri[0], tri[2], tri[1], tri[3], tri[5], tri[4])
+
+
+## A palm of about a hundred triangles: a ringed, slightly bent trunk and eight fronds.
+static func _get_light_palm() -> ArrayMesh:
+	if _light_palm == null:
+		var out := Kit.Facets.new()
+		var bark := Color("8c5a3a", 0.98)
+		var ring := Color("6e452c", 0.98)
+		for s in 3:
+			var low := Vector3(0.09 * s * s, 5.6 / 3.0 * s, 0.0)
+			var high := Vector3(0.09 * (s + 1) * (s + 1), 5.6 / 3.0 * (s + 1), 0.0)
+			var thick := 0.36 - 0.06 * s
+			for i in 4:
+				var a := TAU * i / 4.0
+				var b := TAU * (i + 1) / 4.0
+				var p := low + Vector3(cos(a), 0.0, sin(a)) * thick
+				var q := low + Vector3(cos(b), 0.0, sin(b)) * thick
+				var u := high + Vector3(cos(a), 0.0, sin(a)) * thick * 0.72
+				var v := high + Vector3(cos(b), 0.0, sin(b)) * thick * 0.72
+				out.triangle(p, u, q, bark, ring, bark)
+				out.triangle(q, u, v, bark, ring, ring)
+		var top := Vector3(0.8, 5.6, 0.0)
+		for i in 7:
+			var a := TAU * i / 7.0 + 0.2
+			var dir := Vector3(cos(a), 0.0, sin(a))
+			var lift := 0.35 * (i % 2)
+			var green := Color("2e9b57") if i % 2 == 0 else Color("3caa55")
+			_frond(out, top, top + dir * 1.5 + Vector3.UP * (0.75 + lift), top + dir * 3.0 + Vector3.UP * (lift - 0.55),
+					0.55, Color(green.darkened(0.2), 0.9), Color(green, 0.83), Color(green.lightened(0.12), 0.76))
+		_light_palm = out.mesh()
+	return _light_palm
+
+
+static func _get_light_bush() -> ArrayMesh:
+	if _light_bush == null:
+		var out := Kit.Facets.new()
+		for i in 5:
+			var a := TAU * i / 5.0 + 0.3 * (i % 2)
+			var dir := Vector3(cos(a), 0.0, sin(a))
+			var high := 0.95 if i % 2 == 0 else 0.6
+			_frond(out, Vector3.UP * 0.05, dir * 0.6 + Vector3.UP * high, dir * 1.2 + Vector3.UP * high * 0.5,
+					0.48, Color(BUSH_DARK, 0.95), Color(BUSH_MID if i % 2 == 0 else BUSH_LIGHT, 0.88), Color(BUSH_LIGHT.lightened(0.1), 0.82))
+		_light_bush = out.mesh()
+	return _light_bush
+
+
+## Three open flowers over four leaves, about fifty triangles.
+static func _get_light_hibiscus() -> ArrayMesh:
+	if _light_hibiscus == null:
+		var out := Kit.Facets.new()
+		var red := Color("e23b5a", 0.9)
+		var tip := Color("f4607a", 0.84)
+		var heart := Color("f7d77e", 0.88)
+		var leaf := Color("2b7a45", 0.93)
+		for i in 4:
+			var a := TAU * i / 4.0 + 0.4
+			var end := Vector3(cos(a), 0.0, sin(a)) * 0.78 + Vector3.UP * 0.16
+			var l := Vector3(cos(a - 0.6), 0.0, sin(a - 0.6)) * 0.4 + Vector3.UP * 0.2
+			var r := Vector3(cos(a + 0.6), 0.0, sin(a + 0.6)) * 0.4 + Vector3.UP * 0.2
+			out.triangle(Vector3.ZERO, l, end, leaf, leaf, leaf.lightened(0.15))
+			out.triangle(Vector3.ZERO, end, r, leaf, leaf.lightened(0.15), leaf)
+			out.triangle(Vector3.ZERO, end, l, leaf, leaf.lightened(0.15), leaf)
+			out.triangle(Vector3.ZERO, r, end, leaf, leaf, leaf.lightened(0.15))
+		for spot: Vector3 in [Vector3(0.0, 0.42, 0.0), Vector3(0.46, 0.3, 0.2), Vector3(-0.3, 0.32, -0.38)]:
+			for i in 5:
+				var a := TAU * i / 5.0 + spot.x * 3.0
+				var l := spot + Vector3(cos(a - 0.62) * 0.31, 0.11, sin(a - 0.62) * 0.31)
+				var r := spot + Vector3(cos(a + 0.62) * 0.31, 0.11, sin(a + 0.62) * 0.31)
+				out.triangle(spot, l, r, red, tip, tip)
+			var top := spot + Vector3.UP * 0.17
+			out.triangle(spot + Vector3(-0.06, 0.04, 0.0), top, spot + Vector3(0.06, 0.04, 0.0), heart, heart, heart)
+			out.triangle(spot + Vector3(0.06, 0.04, 0.0), top, spot + Vector3(-0.06, 0.04, 0.0), heart, heart, heart)
+		_light_hibiscus = out.mesh()
+	return _light_hibiscus
+
+
 static func _get_boulder(variant: int, lava: bool) -> ArrayMesh:
 	var key_offset := 3 if lava else 0
+	var suffix := "abc".substr(variant % 3, 1)
+	var model := Parts.model(("palm_lava_" if lava else "palm_rock_") + suffix)
+	if model != null:
+		return model
 	if _boulder_meshes.is_empty():
 		for v in 6:
 			var is_lava := v >= 3
@@ -371,7 +473,7 @@ static func _get_boulder(variant: int, lava: bool) -> ArrayMesh:
 			var c_lo := Color(Color("261e24") if is_lava else Land.BASALT_LOW, Parts.MODEL_ALPHA)
 			for i in sides:
 				var nxt := (i + 1) % sides
-				var sh := 0.06 if i % 2 == 0 else -0.05
+				var sh := 0.06 * cos(i * TAU / sides)
 				var ch := c_hi.lightened(sh) if sh > 0.0 else c_hi.darkened(-sh)
 				var cm := c_mid.lightened(sh) if sh > 0.0 else c_mid.darkened(-sh)
 				out.triangle(peak, r_top[i], r_top[nxt], ch.lightened(0.05), ch, ch)
@@ -442,6 +544,8 @@ static func _get_flag(idx: int) -> ArrayMesh:
 ## Low plants, flowers and pebbles beside the sand path, where the camera sees them.
 ## Nothing here is solid or taller than a knee, so the way and the things on it stay clear.
 static func path_side(parts: LevelParts, top: Vector3, curve: PackedVector2Array, index: int) -> void:
+	var depth := 20.0 if index == 0 else (34.0 if index == 1 else (52.0 if index == 6 else 36.0))
+	var rim := Land.merge_convex(Land.bank_shore_pieces(top, depth, index))
 	var walked := 2.0
 	var k := 0
 	for i in range(curve.size() - 1):
@@ -450,11 +554,13 @@ static func path_side(parts: LevelParts, top: Vector3, curve: PackedVector2Array
 		var dir := seg / maxf(length, 0.01)
 		while walked < length:
 			var side := 1.0 if k % 2 == 0 else -1.0
-			var off := 3.6 + 1.9 * absf(sin(k * 2.3 + index))
+			var off := 6.6 + 1.25 * absf(sin(k * 2.3 + index))
 			var spot := curve[i] + dir * walked + Vector2(-dir.y, dir.x) * side * off
 			var foot := Vector3(spot.x, top.y, spot.y)
-			walked += 4.2
+			walked += 5.8
 			k += 1
+			if not Geometry2D.is_point_in_polygon(spot, rim) or Land._inside_dist(rim, spot) < 1.1:
+				continue
 			if index == 3 and foot.distance_to(top + Vector3(6.0, 0.0, 0.0)) < 6.0:
 				continue
 			if index == 5:
@@ -477,11 +583,25 @@ static func path_side(parts: LevelParts, top: Vector3, curve: PackedVector2Array
 
 
 static func _pebble(parts: LevelParts, foot: Vector3, size: float, yaw: float, lava: bool) -> void:
-	parts._look(_get_boulder(absi(roundi(yaw * 3.0)) % 3, lava), &"", Parts.at(foot, Vector3(size, size * 0.75, size), Vector3(0.0, yaw, 0.0)))
+	_rock(parts, _get_boulder(absi(roundi(yaw * 3.0)) % 3, lava), foot, size, yaw)
 
 
 ## Places all beach palms, bushes, hibiscus flowers, shore boulders, and water boulders.
 static func decorate_beach(parts: LevelParts) -> void:
+	var hut := Parts.model("palm_hut")
+	if hut != null:
+		var scale := 4.8 / maxf(hut.get_aabb().size.x, hut.get_aabb().size.z)
+		var foot := Vector3(15.5, 1.05, -5.8)
+		_large(parts, hut, Parts.at(foot, Vector3.ONE * scale, Vector3(0, -0.64, 0)))
+		_shelf(parts, foot, 4.3, 1.65, Land.SAND_DARK)
+	for side: float in [-1.0, 1.0]:
+		var base := Vector3(side * 10.8, -0.65, 4.8)
+		_shelf(parts, base, 2.9, 0.85, Land.SAND_DARK)
+		palm_group(parts, [[base, 1.0, side * 0.9, Vector2(0.06, side * 0.1)]], false)
+		var drift := Parts.model("palm_drift")
+		if drift != null:
+			parts._look(drift, &"", Parts.at(base + Vector3(0, 0, -1.2), Vector3.ONE * 0.72))
+
 	palm_group(parts, [
 		[Vector3(-10.6, -0.35, 8.6), 1.22, 0.4, Vector2(0.08, -0.14)],
 		[Vector3(-11.8, -0.45, 6.2), 0.88, 1.9, Vector2(-0.10, -0.12)],
@@ -515,10 +635,10 @@ static func decorate_beach(parts: LevelParts) -> void:
 		hibiscus_cluster(parts, Vector3(spot.x, 0.0, spot.y), 0.8, spot.x)
 
 	palm_group(parts, [
-		[Vector3(-5.6, 1.2, -12.8), 0.95, 0.8, Vector2(0.06, -0.10)],
-		[Vector3(-6.2, 1.2, -14.2), 0.68, 2.2, Vector2(-0.08, -0.14)],
-		[Vector3(5.6, 1.2, -12.4), 0.88, 3.4, Vector2(0.05, 0.12)],
-		[Vector3(6.0, 1.2, -14.1), 0.64, 5.0, Vector2(-0.06, 0.10)],
+		[Vector3(-5.6, 1.2, -12.8), 0.95, 0.8, Vector2(0.06, 0.2)],
+		[Vector3(-6.2, 1.2, -14.2), 0.68, 2.2, Vector2(-0.08, 0.22)],
+		[Vector3(5.6, 1.2, -12.4), 0.88, 3.4, Vector2(0.05, -0.2)],
+		[Vector3(6.0, 1.2, -14.1), 0.64, 5.0, Vector2(-0.06, -0.22)],
 	], true)
 	bush(parts, Vector3(-4.9, 1.2, -14.6), 0.85, 0.5)
 	hibiscus_cluster(parts, Vector3(4.8, 1.2, -14.5), 0.9, 2.3)
@@ -546,9 +666,25 @@ static func decorate_beach(parts: LevelParts) -> void:
 
 ## Places distinct plants, boulders, and theme props on each of the seven banks.
 static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
-	var y := top.y
 	var depth := 20.0 if index == 0 else (34.0 if index == 1 else (52.0 if index == 6 else 36.0))
-	path_side(parts, top, Land.bank_curve(top, depth, index), index)
+	if index == 5:
+		path_side(parts, top, Land.bank_curve(top, depth, index), index)
+	if index <= 4:
+		_jungle(parts, top, index)
+	var side := -1.0 if index % 2 == 0 else 1.0
+	var bank := top + Vector3(side * 25.0, -0.15, 0.0)
+	_shelf(parts, bank, 3.9, 1.35, Land.LAVA_BASE if index >= 5 else Land.GRASS_EDGE)
+	_shelf(parts, bank + Vector3(side * 1.0, 0.65, 0), 2.6, 1.0, Land.BASALT_TOP)
+	if index == 3:
+		var root := bank + Vector3(side * 1.0, 0.65, 0)
+		palm_group(parts, [
+			[root, 1.18, 0.8, Vector2(0.07, side * 0.14)],
+			[root + Vector3(0, 0, 1.8), 0.86, 2.6, Vector2(-0.08, -side * 0.09)],
+			[root + Vector3(-side * 1.5, 0, -1.2), 1.0, 4.2, Vector2(0.06, side * 0.08)],
+		], false)
+		var log := Parts.model("palm_log")
+		if log != null:
+			parts._look(log, &"", Parts.at(bank + Vector3(0, 0, 2.7), Vector3.ONE * 0.75))
 	match index:
 		0:
 			palm_group(parts, [
@@ -557,18 +693,6 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 				[top + Vector3(17.5, 0.0, 4.5), 1.22, 1.4, Vector2(0.09, 0.14)],
 				[top + Vector3(19.2, 0.0, -1.5), 0.92, 3.8, Vector2(-0.07, 0.12)],
 			], true)
-			var spots0: Array[Array] = [
-				[-14.5, 3.5, 1.1], [-16.5, -2.5, 1.0], [14.0, 4.0, 1.15],
-				[16.5, -3.5, 1.0], [-12.0, -7.2, 0.9], [12.5, -6.8, 0.95],
-			]
-			for spot: Array in spots0:
-				var sx: float = spot[0]
-				var sz: float = spot[1]
-				var sc: float = spot[2]
-				bush(parts, top + Vector3(sx, 0.0, sz), sc, sx)
-				hibiscus_cluster(parts, top + Vector3(sx * 0.88, 0.0, sz + 0.9), 1.05, sz)
-			hibiscus_cluster(parts, top + Vector3(11.5, 0.0, 1.5), 1.1, 0.8)
-			hibiscus_cluster(parts, top + Vector3(-12.5, 0.0, 1.0), 1.1, 2.4)
 			boulder_group(parts, top + Vector3(-18.5, 0.0, -4.5), 1.05, 0.6, true)
 			boulder_group(parts, top + Vector3(18.0, 0.0, 1.5), 1.0, 2.2, true)
 			water_boulder(parts, Vector3(-26.5, -1.1, top.z + 2.0), 1.4, 1.6, 0.5)
@@ -582,15 +706,6 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 				[top + Vector3(-20.8, 0.0, -10.5), 0.86, 3.6, Vector2(-0.07, -0.12)],
 				[top + Vector3(18.5, 0.0, -12.5), 1.18, 0.9, Vector2(0.08, 0.14)],
 			], true)
-			var spots1: Array[Array] = [[-18.0, 7.5, 1.0], [-14.0, 8.5, 0.95], [-20.0, 1.5, 1.0], [17.0, -12.5, 1.05], [-9.5, 12.5, 0.9]]
-			for spot: Array in spots1:
-				var sx: float = spot[0]
-				var sz: float = spot[1]
-				var sc: float = spot[2]
-				bush(parts, top + Vector3(sx, 0.0, sz), sc, sx)
-				fern(parts, top + Vector3(sx * 0.92, 0.0, sz - 0.8), 1.0, sz)
-			hibiscus_cluster(parts, top + Vector3(-11.5, 0.0, 9.5), 1.0, 1.2)
-			hibiscus_cluster(parts, top + Vector3(14.5, 0.0, -11.8), 1.0, 2.7)
 			boulder_group(parts, top + Vector3(-19.0, 0.0, 1.5), 1.05, 0.9, true)
 			boulder_group(parts, top + Vector3(20.0, 0.0, -11.5), 0.95, 2.4, true)
 			parts.call("cascade", Vector3(-25.2, 8.2, -98.0), 2.6, 4.9, PI * 0.36)
@@ -607,13 +722,6 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 				[top + Vector3(18.5, 0.0, 7.5), 1.18, 1.6, Vector2(0.08, 0.12)],
 				[top + Vector3(15.0, 0.0, 12.2), 0.82, 4.2, Vector2(-0.06, 0.14)],
 			], true)
-			var spots2: Array[Array] = [[-17.2, -3.5, 1.0], [-14.5, -10.5, 0.9], [16.5, 4.0, 1.0], [18.0, -3.5, 0.95]]
-			for spot: Array in spots2:
-				var sx: float = spot[0]
-				var sz: float = spot[1]
-				var sc: float = spot[2]
-				fern(parts, top + Vector3(sx, 0.0, sz), 1.15, sx)
-				bush_mound(parts, top + Vector3(sx + 0.8, 0.0, sz + 0.5), sc, sz)
 			water_boulder(parts, Vector3(-26.0, 7.28, top.z + 2.0), 1.45, 1.6, 0.8)
 			water_boulder(parts, Vector3(26.0, 7.28, top.z + 8.0), 1.35, 1.4, 2.5)
 			parts.call("cascade", Vector3(24.8, 12.2, -172.0), 2.6, 4.9, -PI * 0.36)
@@ -659,8 +767,6 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 			boulder_group(parts, top + Vector3(18.5, 0.0, -4.5), 1.05, 1.1, true)
 
 		5:
-			var cracks := Land._lava_crack_lines(top.z)
-			lava_cracks(parts, y, cracks, top.z)
 			boulder_group(parts, top + Vector3(-18.5, 0.0, 6.5), 1.25, 0.7, true, true)
 			boulder_group(parts, top + Vector3(-17.5, 0.0, -7.5), 1.15, 2.3, true, true)
 			boulder_group(parts, top + Vector3(17.5, 0.0, -6.5), 1.25, 1.4, true, true)
@@ -697,3 +803,381 @@ static func decorate_bank(parts: LevelParts, top: Vector3, index: int) -> void:
 				hibiscus_cluster(parts, top + Vector3(sx * 0.90, 0.0, sz + 0.8), 1.05, sz)
 			boulder_group(parts, top + Vector3(17.5, 0.0, -14.5), 1.1, 1.8, true)
 			boulder_group(parts, top + Vector3(-19.5, 0.0, -19.5), 1.05, 0.7, true)
+
+
+## A flat, irregular crown with a sloping skirt beyond the walkable rim.
+static func _shelf(parts: LevelParts, center: Vector3, radius: float, drop: float, tint: Color) -> void:
+	var faces := Kit.Facets.new()
+	var upper := Color(tint, Parts.MODEL_ALPHA)
+	var lower := Color(Land.BASALT_LOW, Parts.MODEL_ALPHA)
+	var rim := PackedVector3Array()
+	for i in 10:
+		var angle := TAU * i / 10.0
+		var length := radius * (0.96 + 0.08 * sin(i * 2.3))
+		rim.append(Vector3(cos(angle), 0.0, sin(angle)) * length)
+	for i in 10:
+		var a := center + rim[i]
+		var b := center + rim[(i + 1) % 10]
+		var c := center + rim[i] * 1.32 + Vector3.DOWN * drop
+		var d := center + rim[(i + 1) % 10] * 1.32 + Vector3.DOWN * drop
+		faces.triangle(center, a, b, upper, upper, upper)
+		faces.triangle(a, c, b, upper, lower, upper)
+		faces.triangle(b, c, d, upper, lower, lower)
+	_large(parts, faces.mesh(), Transform3D.IDENTITY)
+
+
+static func landmark(parts: LevelParts, foot: Vector3, factor: float, keep_west := 0.0) -> void:
+	var cone := Parts.model("palm_volcano")
+	if cone == null:
+		var built := Land.build_volcano(Vector3.UP * 4.2)
+		cone = built["near"] as ArrayMesh
+	if keep_west > 0.0:
+		cone = _drawn_in(cone, keep_west)
+	var bounds := cone.get_aabb()
+	var node := MeshInstance3D.new()
+	node.mesh = cone
+	node.position = foot - Vector3.UP * bounds.position.y * factor
+	node.scale = Vector3.ONE * factor
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parts._root.add_child(node)
+	_smoke(parts, foot + Vector3.UP * bounds.size.y * factor, factor)
+
+
+## The same cone, broader to the east, its western flank drawn in so that the raft lane stays open.
+static func _drawn_in(source: ArrayMesh, keep: float) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in vertices.size():
+		if vertices[i].x > 0.0:
+			vertices[i].x *= 1.18
+		elif vertices[i].x < -keep:
+			vertices[i].x = -keep + (vertices[i].x + keep) * 0.25
+	return Parts._colored_mesh(vertices, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
+
+
+static func _smoke(parts: LevelParts, summit: Vector3, factor: float) -> void:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color("fffcf3", 0.92))
+	gradient.set_color(1, Color("d4dce4", 0.0))
+	gradient.add_point(0.52, Color("e9e9e5", 0.78))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	paint.billboard_keep_scale = true
+	paint.albedo_texture = texture
+	var card := QuadMesh.new()
+	card.material = paint
+	card.size = Vector2(13.0, 11.5) * factor
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = card
+	batch.instance_count = 3
+	for i in 3:
+		var center := summit + Vector3(i * 3.2, 3.0 + i * 5.4, 0.0) * factor
+		batch.set_instance_transform(i, Parts.at(center, Vector3.ONE * (1.0 + i * 0.18)))
+	var plume := MultiMeshInstance3D.new()
+	plume.multimesh = batch
+	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plume.add_to_group("palm_smoke")
+	parts._root.add_child(plume)
+
+
+## Rounded tree crowns: squashed icospheres with smooth normals, lighter on top, merged into one mesh.
+class Crowns:
+	const GREENS: Array[Color] = [Color("2f7a40"), Color("398a45"), Color("47994b")]
+	static var _points := PackedVector3Array()
+	static var _faces := PackedInt32Array()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func add(center: Vector3, radius: float, seed: int) -> void:
+		if _points.is_empty():
+			_sphere()
+		var first := vertices.size()
+		var green := GREENS[posmod(seed, 3)]
+		var turn := Basis(Vector3.UP, seed * 1.3)
+		for i in _points.size():
+			var dir := turn * _points[i]
+			var lump := 1.0 + 0.13 * sin(i * 2.7 + seed)
+			var at := dir * radius * lump * Vector3(1.0, 0.72, 1.0)
+			# The open rim hangs down as a skirt, so a raised crown never shows a flat cut.
+			if dir.y < 0.1:
+				at.y = -radius * 0.6
+			vertices.append(center + at)
+			normals.append((dir * Vector3(1.0, 1.4, 1.0)).normalized())
+			var tone := green.lightened(0.2 * smoothstep(0.1, 1.0, dir.y)).darkened(0.22 * smoothstep(0.0, 0.8, -dir.y))
+			colors.append(Color(tone, Parts.MODEL_ALPHA - 0.05 * smoothstep(0.2, 1.0, dir.y)))
+		for index in _faces:
+			indices.append(first + index)
+
+	func mesh() -> ArrayMesh:
+		return Parts._colored_mesh(vertices, normals, colors, indices)
+
+	## One subdivision of an icosahedron, without the faces that only look at the ground.
+	static func _sphere() -> void:
+		var t := (1.0 + sqrt(5.0)) * 0.5
+		var points: Array[Vector3] = []
+		for p: Vector3 in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+				Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+				Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]:
+			points.append(p.normalized())
+		var halves := {}
+		for f: Vector3i in [Vector3i(0, 11, 5), Vector3i(0, 5, 1), Vector3i(0, 1, 7), Vector3i(0, 7, 10), Vector3i(0, 10, 11),
+				Vector3i(1, 5, 9), Vector3i(5, 11, 4), Vector3i(11, 10, 2), Vector3i(10, 7, 6), Vector3i(7, 1, 8),
+				Vector3i(3, 9, 4), Vector3i(3, 4, 2), Vector3i(3, 2, 6), Vector3i(3, 6, 8), Vector3i(3, 8, 9),
+				Vector3i(4, 9, 5), Vector3i(2, 4, 11), Vector3i(6, 2, 10), Vector3i(8, 6, 7), Vector3i(9, 8, 1)]:
+			var mid := PackedInt32Array()
+			for edge: Vector2i in [Vector2i(f.x, f.y), Vector2i(f.y, f.z), Vector2i(f.z, f.x)]:
+				var key := Vector2i(mini(edge.x, edge.y), maxi(edge.x, edge.y))
+				if not halves.has(key):
+					halves[key] = points.size()
+					points.append((points[edge.x] + points[edge.y]).normalized())
+				var at: int = halves[key]
+				mid.append(at)
+			for tri: Vector3i in [Vector3i(f.x, mid[0], mid[2]), Vector3i(f.y, mid[1], mid[0]),
+					Vector3i(f.z, mid[2], mid[1]), Vector3i(mid[0], mid[1], mid[2])]:
+				var a := points[tri.x]
+				var b := points[tri.y]
+				var c := points[tri.z]
+				if (a.y + b.y + c.y) / 3.0 < -0.05:
+					continue
+				# Godot's front faces wind clockwise.
+				if (b - a).cross(c - a).dot(a + b + c) > 0.0:
+					_faces.append_array(PackedInt32Array([tri.x, tri.z, tri.y]))
+				else:
+					_faces.append_array(PackedInt32Array([tri.x, tri.y, tri.z]))
+		for p in points:
+			_points.append(p)
+
+
+## The broad jungle foot of the middle volcano: a sand rim, small palms, then a belt of crowns.
+## Nothing reaches the raft lane at x = -16.
+static func volcano_foot(parts: LevelParts, foot: Vector3) -> void:
+	var base := foot + Vector3.UP * 0.58
+	var shore := PackedVector2Array()
+	var sand := Kit.Facets.new()
+	var tone := Color(Land.SAND_MAIN, Parts.MODEL_ALPHA)
+	var wet := Color(Land.SAND_EDGE, Parts.MODEL_ALPHA)
+	var rim := PackedVector3Array()
+	for i in 28:
+		var angle := TAU * i / 28.0
+		var reach := 22.5 + 1.3 * sin(i * 2.3)
+		var at := base + Vector3(sin(angle), 0.0, cos(angle)) * reach
+		at.x = maxf(at.x, -12.6)
+		rim.append(at)
+		shore.append(Vector2(at.x, at.z))
+	parts._look(Land.shore_foam(shore, 3.28, -INF, INF, 0.6), &"", Transform3D.IDENTITY)
+	for i in 28:
+		var a := rim[i] + Vector3.UP * 0.35
+		var b := rim[(i + 1) % 28] + Vector3.UP * 0.35
+		var c := a + (a - base) * Vector3(0.06, 0.0, 0.06) + Vector3.DOWN * 1.5
+		var d := b + (b - base) * Vector3(0.06, 0.0, 0.06) + Vector3.DOWN * 1.5
+		sand.triangle(base + Vector3.UP * 0.35, a, b, tone, tone, tone)
+		sand.triangle(a, c, b, tone, wet, tone)
+		sand.triangle(b, c, d, tone, wet, wet)
+	_large(parts, sand.mesh(), Transform3D.IDENTITY)
+
+	var crowns := Crowns.new()
+	for i in 30:
+		var angle := TAU * i / 30.0
+		var dir := Vector3(sin(angle), 0.0, cos(angle))
+		# Only the sides the player sees: front, both flanks.
+		if dir.z < -0.55:
+			continue
+		for ring in 2:
+			var radius := (3.3 if ring == 0 else 2.3) + 0.6 * sin(i * 2.2 + ring)
+			var out := (16.2 if ring == 0 else 19.2) + 0.7 * sin(i * 3.1)
+			var at := base + dir * out + Vector3.UP * (radius * (0.75 if ring == 0 else 0.5) + (1.3 if ring == 0 else 0.2))
+			if ring == 0 and i % 3 == 1:
+				at.y += 1.6
+			at.x = maxf(at.x, -12.2 + radius)
+			crowns.add(at, radius, i + ring)
+	_large(parts, crowns.mesh(), Transform3D.IDENTITY)
+	var spots: Array = []
+	for i in 7:
+		var angle := (i - 3.0) * 0.36 + 0.07 * sin(i * 4.0)
+		var at := base + Vector3(sin(angle), 0.0, cos(angle)) * (20.8 + 0.6 * sin(i * 2.0))
+		at.x = maxf(at.x, -11.0)
+		spots.append([at, 0.66, angle + i, Vector2(0.05, 0.1 * sin(angle * 2.0 + 1.0))])
+	palm_group(parts, spots, false)
+
+
+## Two rocks with palms standing in the water left and right of the last island.
+static func final_frame(parts: LevelParts) -> void:
+	for side: float in [-1.0, 1.0]:
+		var pos := Vector3(side * 25.5, 19.28, -440.0 + side * 2.0)
+		var rock := _get_boulder(0, true)
+		_large(parts, rock, Parts.at(pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), Vector3(0, side, 0)))
+		parts._look(Land.water_rock_foam(pos, 3.4), &"", Transform3D.IDENTITY)
+		var ledge := pos + Vector3.UP * 1.9
+		_shelf(parts, ledge, 2.0, 1.6, Land.SAND_MAIN)
+		palm_group(parts, [
+			[ledge, 1.06, side * 1.2, Vector2(0.05, -side * 0.16)],
+			[ledge + Vector3(side * 1.2, 0, -1.1), 0.78, side * 2.3, Vector2(-0.07, -side * 0.18)],
+		], false)
+		bush(parts, ledge + Vector3(-side * 1.1, 0, 0.8), 1.0, side)
+
+
+static func cliff_foot(parts: LevelParts, rim: PackedVector2Array, top: Vector3, index: int) -> void:
+	if index == 0:
+		return
+	if index == 6:
+		for spot: Array in [[-13.0, 2.4], [-9.6, 1.4], [-6.6, 1.0], [7.2, 1.6], [11.8, 2.2]]:
+			var x: float = spot[0]
+			var size: float = spot[1]
+			var pos := Vector3(x, top.y - 4.72, top.z + 26.0 + Land.TALL_FOOT + 0.4 - absf(x) * 0.1)
+			_rock(parts, _get_boulder(roundi(absf(x)) % 3, true), pos - Vector3.UP * 0.3, size, x)
+	var edge := Land._even(rim, 5.6)
+	for i in edge.size():
+		if i % 5 != 0:
+			continue
+		var p := edge[i]
+		if absf(p.x) < 12.5:
+			continue
+		var level := top.y - (5.1 if index == 1 else 4.72)
+		if p.y < top.z - 1.5:
+			level = top.y - (25.1 if index == 6 else 0.72)
+		var pos := Vector3(p.x + signf(p.x) * 2.1, level, p.y)
+		_rock(parts, _get_boulder(i % 2, true), pos - Vector3.UP * 0.42, 1.7, i * 1.2)
+		parts._look(Land.water_rock_foam(pos, 1.9), &"", Transform3D.IDENTITY)
+
+
+## Where the jungle of a bank must stay clear of: [centre, radius] in the XZ plane.
+static func _taken(top: Vector3) -> Array[Vector3]:
+	var level: Script = load("res://scripts/levels/level_palm.gd")
+	var rules := level.get_script_constant_map()
+	var out: Array[Vector3] = []
+	for list: Array in [rules["CAGES"], rules["TREASURES"]]:
+		for at: Vector3 in list:
+			if absf(at.y - top.y) < 0.5:
+				out.append(Vector3(at.x, 4.5, at.z))
+	for entry: Array in rules["CHECKPOINTS"]:
+		var at: Vector3 = entry[0]
+		if absf(at.y - top.y) < 0.5:
+			out.append(Vector3(at.x, 4.5, at.z))
+	for entry: Array in rules["ENEMIES"]:
+		var from: Vector3 = entry[0]
+		var to: Vector3 = entry[1]
+		if absf(from.y - top.y) < 0.5:
+			out.append(Vector3(from.x, 4.0, from.z))
+			out.append(Vector3(to.x, 4.0, to.z))
+	for channel: Array in rules["CHANNELS"]:
+		for at: Vector3 in channel:
+			if absf(at.y - top.y) < 1.5:
+				out.append(Vector3(at.x, 7.5, at.z))
+	return out
+
+
+## The lines the player walks on this bank: the sand curve and the runs of the main path.
+static func _ways(top: Vector3, curve: PackedVector2Array) -> Array[PackedVector2Array]:
+	var ways: Array[PackedVector2Array] = [curve]
+	var level: Script = load("res://scripts/levels/level_palm.gd")
+	var path: Array = level.main_path()
+	for i in range(1, path.size()):
+		var from: Vector3 = path[i - 1][0]
+		var to: Vector3 = path[i][0]
+		if absf(from.y - top.y) < 0.5 and absf(to.y - top.y) < 0.5 and path[i][1] != "ride":
+			ways.append(PackedVector2Array([Vector2(from.x, from.z), Vector2(to.x, to.z)]))
+	return ways
+
+
+static func _room(spot: Vector2, rim: PackedVector2Array, ways: Array[PackedVector2Array], taken: Array[Vector3],
+		from_way: float, from_rim: float) -> bool:
+	if not Geometry2D.is_point_in_polygon(spot, rim) or Land._inside_dist(rim, spot) < from_rim:
+		return false
+	for way in ways:
+		for i in range(way.size() - 1):
+			if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, way[i], way[i + 1])) < from_way:
+				return false
+	for area in taken:
+		if spot.distance_to(Vector2(area.x, area.z)) < area.y:
+			return false
+	return true
+
+
+## Groups of palms, bushes, flowers, logs and rocks along both sides of the way, at uneven steps,
+## and a belt of crowns at the far edges. The ends of the island stay open towards the piers.
+static func _jungle(parts: LevelParts, top: Vector3, index: int) -> void:
+	var depth := 20.0 if index == 0 else (34.0 if index == 1 else 36.0)
+	var rim := Land.merge_convex(Land.bank_shore_pieces(top, depth, index))
+	var curve := Land.bank_curve(top, depth, index)
+	var ways := _ways(top, curve)
+	var taken := _taken(top)
+	if index == 3:
+		taken.append(Vector3(top.x + 6.0, 7.0, top.z))
+	var log := Parts.model("palm_log")
+	var palms: Array = []
+	var steps: Array[float] = [6.5, 9.0, 7.0, 8.5]
+	var k := index
+	for side: float in [-1.0, 1.0]:
+		var walked := 2.0 if side < 0.0 else 5.5
+		var along := 0.0
+		for i in range(curve.size() - 1):
+			var seg := curve[i + 1] - curve[i]
+			var length := seg.length()
+			var dir := seg / maxf(length, 0.01)
+			var across := Vector2(-dir.y, dir.x) * side
+			while walked < along + length:
+				var on := curve[i] + dir * (walked - along)
+				walked += steps[k % 4]
+				k += 1
+				for off: float in [6.2 + 1.6 * absf(sin(k * 2.1)), 8.6, 10.8, 5.2]:
+					var spot := on + across * off
+					if not _room(spot, rim, ways, taken, 4.6, 1.4):
+						continue
+					var foot := Vector3(spot.x, top.y, spot.y)
+					var out := Vector3(across.x, 0.0, across.y)
+					var on_side := Vector3(dir.x, 0.0, dir.y)
+					var yaw := k * 1.27
+					bush(parts, foot, 1.0, yaw)
+					bush(parts, foot + on_side * 1.7 + out * 0.6, 0.72, yaw + 2.0)
+					hibiscus_cluster(parts, foot - out * 1.1 - on_side * 0.6, 0.95, yaw)
+					var palm_at := spot + across * 2.0
+					var tall_here := k % 2 == 1 and _room(palm_at, rim, ways, taken, 6.0, 1.0)
+					if tall_here:
+						palms.append([Vector3(palm_at.x, top.y, palm_at.y), 1.1, yaw, Vector2(0.07, 0.09 * side)])
+						var second := spot + across * 1.2 - dir * 2.4
+						if k % 4 == 1 and _room(second, rim, ways, taken, 6.0, 1.0):
+							palms.append([Vector3(second.x, top.y, second.y), 0.8, yaw + 1.9, Vector2(-0.08, 0.12 * side)])
+					match k % 3:
+						0:
+							if log != null:
+								parts._look(log, &"", Parts.at(foot - on_side * 1.9 + out * 0.5, Vector3.ONE * 0.8, Vector3(0, atan2(dir.x, dir.y) + 0.35, 0)))
+						1:
+							_rock(parts, _get_boulder(k % 3, false), foot - on_side * 1.8 + out * 0.4, 1.15, yaw)
+					break
+			along += length
+	palm_group(parts, palms, false)
+
+	var crowns := Crowns.new()
+	var edge := Land._even(rim, 4.4)
+	var back := curve[curve.size() - 1]
+	var front := curve[0]
+	for i in edge.size():
+		var p := edge[i]
+		# Open towards the pier ahead and behind.
+		if (absf(p.y - back.y) < 8.0 and absf(p.x - back.x) < 11.0) or (absf(p.y - front.y) < 6.0 and absf(p.x - front.x) < 11.0):
+			continue
+		var inward := (top.z - p.y)
+		var centre := p + Vector2(-signf(p.x) * 2.4, signf(inward) * 0.6)
+		if absf(p.x) < 12.0:
+			centre = p + Vector2(0.0, signf(inward) * 2.4)
+		if not _room(centre, rim, ways, taken, 7.5, 1.0):
+			continue
+		var radius := 1.75 + 0.3 * sin(i * 2.4 + index)
+		crowns.add(Vector3(centre.x, top.y + radius * 0.55, centre.y), radius, i + index)
+		var near := centre + Vector2(-signf(centre.x) * 1.7, 1.3 * sin(i * 1.7))
+		if i % 4 == 0 and _room(near, rim, ways, taken, 7.0, 1.0):
+			crowns.add(Vector3(near.x, top.y + 0.55, near.y), 1.1, i + index + 1)
+		if i % 3 == 0:
+			crowns.add(Vector3(centre.x, top.y + radius * 1.4, centre.y + 1.2), radius * 0.72, i + index + 2)
+	if not crowns.vertices.is_empty():
+		_large(parts, crowns.mesh(), Transform3D.IDENTITY)

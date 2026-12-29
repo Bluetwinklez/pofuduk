@@ -1,0 +1,16 @@
+# Fallen palm trunk: 4.0 m long with a root collar and lush jungle moss patches.
+# Origin at floor centre (z=0), lying along Y (-2.0..+2.0 m). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): wood #8C5A3A (0.549, 0.353, 0.227), plant #2E9B57 (0.180, 0.608, 0.341).
+
+def _ring7(cx, cz, rx, rz) = [(cx + rx*cos(k*2*pi/7), cz + rz*sin(k*2*pi/7)) for k in range(7)]
+def _ring6(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/3), cy + ry*sin(k*pi/3)) for k in range(6)]
+
+# 4 m curved fallen trunk lofted along Z then rotated onto ground (rot(90,0,0): +Z -> -Y, +Y -> +Z)
+log_trunk = loft([(0.00, _ring7(0.00, 0.36, 0.40, 0.36)), (1.25, _ring7(0.08, 0.33, 0.34, 0.32)), (2.65, _ring7(0.02, 0.30, 0.31, 0.29)), (3.95, _ring7(-0.08, 0.27, 0.26, 0.26))]) | rot(90, 0, 0) | move(0.0, 2.0, 0.0) | mat("trunk", color=(0.549, 0.353, 0.227)) | smooth(50)
+
+# Darker root collar ring at the base end (+Y)
+root_collar = loft([(0.00, _ring7(0.00, 0.40, 0.46, 0.40)), (0.36, _ring7(0.02, 0.37, 0.41, 0.37))]) | rot(90, 0, 0) | move(0.0, 2.04, 0.0) | mat("trunk_dark", color=(0.400, 0.247, 0.157))
+
+# Two chunky moss cushions draped over the upper flank of the log (embedded cleanly, >= 0.24 m thick)
+moss_main = loft([(0.46, _ring6(0.04, -0.35, 0.30, 0.72)), (0.60, _ring6(0.02, -0.35, 0.25, 0.62)), (0.70, _ring6(0.00, -0.35, 0.15, 0.40))]) | mat("moss", color=(0.180, 0.608, 0.341))
+moss_side = loft([(0.50, _ring6(0.12, 0.85, 0.22, 0.46)), (0.72, _ring6(0.10, 0.85, 0.15, 0.32))]) | mat("moss_light", color=(0.247, 0.678, 0.369))

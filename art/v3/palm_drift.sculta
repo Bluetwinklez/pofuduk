@@ -1,0 +1,15 @@
+# Sun-bleached coastal driftwood: curved 2.8 m main branch with forked prong and broken snag.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): warm sun-bleached tan-sand #F4E3C0/#D9A86C tones.
+
+def _ring6(cx, cz, r) = [(cx + r*cos(k*pi/3), cz + r*sin(k*pi/3)) for k in range(6)]
+def _ring5(cx, cz, r) = [(cx + r*cos(k*2*pi/5), cz + r*sin(k*2*pi/5)) for k in range(5)]
+
+# Main curved bleached trunk lying along X (-1.35..+1.45 m), rising at +X tip to z ~ 0.92 m
+main_log = loft([(0.00, _ring6(-0.24, 0.00, 0.26)), (0.90, _ring6(-0.20, 0.14, 0.22)), (1.90, _ring6(-0.28, 0.04, 0.19)), (2.78, _ring6(-0.78, -0.14, 0.13))]) | rot(0, 90, 0) | move(-1.36, 0.0, 0.0) | mat("drift_light", color=(0.886, 0.808, 0.678)) | smooth(50)
+
+# Forked side branch jutting forward-left (-Y, +X) and upward
+fork_a = loft([(0.00, _ring5(-0.22, 0.00, 0.16)), (0.55, _ring5(-0.34, 0.00, 0.13)), (1.12, _ring5(-0.62, 0.00, 0.09))]) | rot(0, 90, 0) | rot(0, 0, -38) | move(0.15, 0.09, 0.0) | mat("drift", color=(0.761, 0.651, 0.510)) | smooth(50)
+
+# Short rear root spur
+fork_b = loft([(0.00, _ring5(-0.22, 0.00, 0.14)), (0.66, _ring5(-0.42, 0.00, 0.08))]) | rot(0, 90, 0) | rot(0, 0, 148) | move(-0.65, 0.10, 0.0) | mat("drift", color=(0.761, 0.651, 0.510))

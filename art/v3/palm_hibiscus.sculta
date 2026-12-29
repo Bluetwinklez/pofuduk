@@ -1,0 +1,29 @@
+# Hibiscus cluster: 5 broad low leaves + 3 five-petal flowers with simple folded petals (2 tris per petal side).
+# Disjoint petals inside each flower and separate flower/leaf variables avoid CSG intersection splits (244 tris <= 260).
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): plant #2E9B57 (0.180, 0.608, 0.341), accent #E63E5C (0.902, 0.243, 0.361), sand #F2D49B (0.949, 0.831, 0.608).
+
+# 5 broad 3-gon wedge leaves (8 tris each = 40 tris; kept separate so zero CSG overlap splits)
+def _l_ring(xc, w) = [(xc + 0.08, 0.0), (xc - 0.04, w), (xc - 0.04, -w)]
+def _leaf(yaw, len_s) = loft([(0.08, _l_ring(0.0, 0.14)), (0.92*len_s, _l_ring(-0.18, 0.30))]) | rot(0, 78, 0) | rot(0, 0, yaw) | move(0.0, 0.0, 0.08) | mat("leaf", color=(0.180, 0.608, 0.341))
+
+leaf_0 = _leaf(18, 1.02)
+leaf_1 = _leaf(95, 0.96)
+leaf_2 = _leaf(178, 1.04)
+leaf_3 = _leaf(252, 0.90)
+leaf_4 = _leaf(324, 0.78)
+
+# 3 flowers with 5 simple V-folded 4-gon petals (12 tris each, 2 tris per side = 180 tris)
+# Petals start at r=0.08 m with half-width 0.042 (< 0.047) so the 5 petals do not overlap each other.
+def _p_ring(xc, w, cup) = [(xc, 0.0), (xc - cup, -w), (xc + 0.12, 0.0), (xc - cup, w)]
+def _petal(ang, r) = loft([(0.08, _p_ring(0.0, 0.042, 0.02)), (r, _p_ring(-0.04, 0.125, 0.045))]) | rot(0, 74, 0) | rot(0, 0, ang)
+def _flower(r, rx, ry, rz, px, py, pz) = _petal(0, r) | add([_petal(72, r), _petal(144, r), _petal(216, r), _petal(288, r)]) | rot(rx, ry, rz) | move(px, py, pz) | mat("hibiscus", color=(0.902, 0.243, 0.361))
+
+flower_1 = _flower(0.35, 34, 6, 0, 0.00, -0.02, 0.56)
+flower_2 = _flower(0.31, 42, -24, 18, -0.50, -0.16, 0.40)
+flower_3 = _flower(0.31, 44, 24, -16, 0.50, -0.14, 0.38)
+
+# 3 tidy tapered 3-gon flower centers (8 tris each = 24 tris; disjoint so zero CSG splits)
+def _c_ring(r) = [(r*cos(k*2*pi/3), r*sin(k*2*pi/3)) for k in range(3)]
+def _center(rx, ry, rz, px, py, pz) = loft([(-0.04, _c_ring(0.080)), (0.12, _c_ring(0.050))]) | rot(rx, ry, rz) | move(px, py, pz)
+centers = _center(34, 6, 0, 0.00, -0.02, 0.56) | add([_center(42, -24, 18, -0.50, -0.16, 0.40), _center(44, 24, -16, 0.50, -0.14, 0.38)]) | mat("hibiscus_center", color=(0.949, 0.831, 0.608))
