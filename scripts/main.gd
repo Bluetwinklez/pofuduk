@@ -78,6 +78,7 @@ var _staged := false
 
 
 func _ready() -> void:
+	if Tour.wanted(): Tour.stage("main start")
 	var title := not Game.skip_title and not Game.in_hub
 	Game.boot_main_start(title)
 	Game.reset_run()
@@ -94,6 +95,7 @@ func _ready() -> void:
 		Game.preparing_saved_level.connect(_prepare_saved_level)
 	if not _staged:
 		_build_world(village)
+	if Tour.wanted(): Tour.stage("level built")
 
 	_hud = HudScript.new()
 	_hud.name = "Hud"

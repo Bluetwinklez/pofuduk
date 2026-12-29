@@ -65,7 +65,7 @@ jobs:
   ios:
     name: ${{ inputs.mode }}
     runs-on: macos-26
-    timeout-minutes: ${{ inputs.tour && 60 || 45 }}
+    timeout-minutes: ${{ inputs.tour && 90 || 45 }}
     defaults:
       run:
         shell: bash
@@ -285,7 +285,8 @@ jobs:
 
       - name: Start it in the simulator
         if: inputs.mode == 'check' && inputs.simulator
-        timeout-minutes: ${{ inputs.tour && 40 || 25 }}
+        # The tour: the simulator draws in software, a level and its picture take minutes.
+        timeout-minutes: ${{ inputs.tour && 70 || 25 }}
         run: |
           set -o pipefail
           xcodebuild build -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
@@ -328,15 +329,28 @@ jobs:
           tour_failed=0
           if [ "$TOUR" = true ]; then
             log=build/logs/game_oslog.txt
-            # wait_for_tour <line> <seconds>
+            # wait_for_tour <line> <most seconds>. The game writes a "tour: beat" line every 10 s with
+            # the number of its frames, also during a long frame: no line means it hangs as a whole,
+            # an unchanged number means the game loop hangs, a rising one means it is only slow.
             wait_for_tour() {
-              local deadline=$((SECONDS + $2))
+              local start=$SECONDS beats=0 beat_at=$SECONDS frames= frames_at=$SECONDS now why
               until grep -aFq "$1" "$log"; do
-                if grep -aEq 'tour: .* STUCK' "$log" || [ "$SECONDS" -ge "$deadline" ]; then
-                  echo "::error::Missing $1"
+                now=$(grep -ac 'tour: beat ' "$log" || true)
+                if [ "$now" != "$beats" ]; then beats=$now; beat_at=$SECONDS; fi
+                now=$(grep -a 'tour: beat ' "$log" | tail -1 | grep -oE 'frames=[0-9]+' || true)
+                if [ "$now" != "$frames" ]; then frames=$now; frames_at=$SECONDS; fi
+                why=
+                if grep -aEq 'tour: .* STUCK' "$log"; then why="STUCK line"
+                elif [ $((SECONDS - beat_at)) -ge 90 ]; then why="stuck, no heartbeat for 90 s"
+                elif [ $((SECONDS - frames_at)) -ge 300 ]; then why="stuck, no new frame for 300 s"
+                elif [ $((SECONDS - start)) -ge "$2" ]; then why="too slow, not there after $2 s"
+                fi
+                if [ -n "$why" ]; then
+                  echo "::error::Tour $why, waiting for '$1'"
+                  grep -a 'tour: ' "$log" | tail -5
                   return 1
                 fi
-                sleep 1
+                sleep 2
               done
             }
             # A picture proves its place only when the line that ends the wait there has not arrived
@@ -350,10 +364,10 @@ jobs:
             }
             # The tour stays on the title for tour_title_s (ios/add_tour.py, 360 s) from its start.
             still_there "tour: go" build/logs/simulator_title.png || tour_failed=1
-            wait_for_tour "tour: go" 420 || tour_failed=1
+            wait_for_tour "tour: go" 600 || tour_failed=1
             previous=""
             for id in meadow snow forest desert sky lantern cave palm hub; do
-              if [ "$tour_failed" -ne 0 ] || ! wait_for_tour "tour: $id view" 240; then
+              if [ "$tour_failed" -ne 0 ] || ! wait_for_tour "tour: $id view" 900; then
                 tour_failed=1
                 break
               fi
@@ -368,7 +382,7 @@ jobs:
               previous="$picture"
             done
             if [ "$tour_failed" -eq 0 ]; then
-              wait_for_tour "tour: done 9" 240 || tour_failed=1
+              wait_for_tour "tour: done 9" 300 || tour_failed=1
             fi
           fi
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
