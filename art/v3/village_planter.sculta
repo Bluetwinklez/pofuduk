@@ -1,0 +1,21 @@
+# Village Round Stone Planter with leafy mound and large flowers.
+# Origin at floor centre (z=0). ~1.48 m wide, ~1.05 m high. All parts >= 0.12 m thick.
+# Village palette (sRGB): stone #E6D2AE, plant #3F8F4F, bloom_red #D9603B, bloom_cream #FFF1D6, timber_dark #5C361E.
+
+def _oct(r, b) = [(-r+b,-r), (r-b,-r), (r,-r+b), (r,r-b), (r-b,r), (-r+b,r), (-r,r-b), (-r,-r+b)]
+def _pent(cx, cy, r) = [(cx + r*cos(k*2*pi/5), cy + r*sin(k*2*pi/5)) for k in range(5)]
+def _tri(cx, cy, r) = [(cx + r*cos(k*2*pi/3), cy + r*sin(k*2*pi/3)) for k in range(3)]
+
+# Round bevelled stone planter bowl (z = 0.0..0.54)
+bowl = loft([(0.0, _oct(0.68, 0.18)), (0.38, _oct(0.74, 0.20)), (0.54, _oct(0.68, 0.18))]) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Smooth leafy mound filling the bowl
+mound = icosphere(0.58, subdiv=1) | scale(1.06, 0.96, 0.65) | move(0.0, 0.0, 0.62) | smooth(60) | mat("plant", color=(0.247, 0.561, 0.310))
+
+# Three large chunky flowers on the mound (unequal sizes & tilts)
+def _flw(x, y, z, r, rx, ry) = loft([(0.0, _pent(0, 0, r*0.54)), (0.14, _pent(0, 0, r))]) | rot(rx, ry, 0) | move(x, y, z)
+def _eye(x, y, z, r, rx, ry) = loft([(0.0, _tri(0, 0, r*0.36)), (0.12, _tri(0, 0, r*0.20))]) | rot(rx, ry, 0) | move(x, y, z+0.08)
+
+flw_red = _flw(-0.22, -0.18, 0.88, 0.23, 24, -18) | add(_flw(0.28, -0.10, 0.82, 0.19, 20, 22)) | mat("bloom_red", color=(0.851, 0.376, 0.231))
+flw_cream = _flw(0.02, 0.22, 0.92, 0.21, -18, 6) | mat("bloom_cream", color=(1.000, 0.945, 0.839))
+flw_eyes = _eye(-0.22, -0.18, 0.88, 0.23, 24, -18) | add([_eye(0.28, -0.10, 0.82, 0.19, 20, 22), _eye(0.02, 0.22, 0.92, 0.21, -18, 6)]) | mat("timber_dark", color=(0.361, 0.212, 0.118))

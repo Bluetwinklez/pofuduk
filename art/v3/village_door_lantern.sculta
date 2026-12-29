@@ -1,0 +1,29 @@
+# Lantern Valley Gateway: dark red wooden gate with two glowing lanterns.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.12 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Lantern Valley palette (sRGB): dark_red #A82822, night_wood #23306B, stone #6C7AA6, paper #E9DFC6, glow_lantern #FF9A3C.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# Stone pedestal feet
+feet = loft([(0.0, _hex(-2.05, 0.0, 0.44)), (0.48, _hex(-2.05, 0.0, 0.38))]) | add(loft([(0.0, _hex(2.05, 0.0, 0.44)), (0.48, _hex(2.05, 0.0, 0.38))])) | mat("stone", color=(0.424, 0.478, 0.651))
+
+# Tapered dark-red wooden columns
+col_l = loft([(0.40, _hex(-2.05, 0.0, 0.36)), (4.42, _hex(-2.05, 0.0, 0.30))]) | mat("dark_red", color=(0.659, 0.157, 0.133))
+col_r = loft([(0.40, _hex(2.05, 0.0, 0.36)), (4.42, _hex(2.05, 0.0, 0.30))]) | mat("dark_red", color=(0.659, 0.157, 0.133))
+
+# Lower crossbeam + blank paper plate (2.6 x 0.6 m, front at y = -0.52)
+cross = box(4.64, 0.56, 0.48) | move(0.0, 0.0, 3.74) | mat("dark_red", color=(0.659, 0.157, 0.133))
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.84) | mat("paper", color=(0.914, 0.875, 0.776))
+
+# Upturned curved shrine eaves beam (outer width 5.0 m, z = 4.35..5.10)
+_eave_poly = [(-2.50, 4.78), (-1.45, 4.38), (1.45, 4.38), (2.50, 4.78), (2.42, 5.10), (1.40, 4.76), (-1.40, 4.76), (-2.42, 5.10)]
+top_eave = extrude2d(_eave_poly, -0.45, 0.45, plane="xz") | mat("night_wood", color=(0.137, 0.188, 0.420))
+
+# Lantern brackets on outside/front of columns (at x = +-2.05, outside 3.2 m opening)
+brackets = box(0.20, 0.58, 0.16) | move(-2.05, -0.46, 2.92) | add(box(0.20, 0.58, 0.16) | move(2.05, -0.46, 2.92)) | mat("night_wood", color=(0.137, 0.188, 0.420))
+
+# Two glowing orange paper lanterns + dark caps
+lamp_l = loft([(2.18, _hex(-2.05, -0.62, 0.22)), (2.50, _hex(-2.05, -0.62, 0.34)), (2.82, _hex(-2.05, -0.62, 0.22))]) | mat("glow_lantern", color=(1.000, 0.604, 0.235))
+lamp_r = loft([(2.18, _hex(2.05, -0.62, 0.22)), (2.50, _hex(2.05, -0.62, 0.34)), (2.82, _hex(2.05, -0.62, 0.22))]) | mat("glow_lantern", color=(1.000, 0.604, 0.235))
+lamp_caps = box(0.36, 0.36, 0.14) | move(-2.05, -0.62, 2.86) | add([box(0.36, 0.36, 0.14) | move(-2.05, -0.62, 2.12), box(0.36, 0.36, 0.14) | move(2.05, -0.62, 2.86), box(0.36, 0.36, 0.14) | move(2.05, -0.62, 2.12)]) | mat("night_wood", color=(0.137, 0.188, 0.420))

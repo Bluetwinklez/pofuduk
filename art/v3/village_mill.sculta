@@ -1,0 +1,42 @@
+# Pawhop Village landmark windmill (WITHOUT sails), 14.0 m high. Origin at floor centre (z=0), front is -Y.
+# Sails attach to axle at (0, -1.88, 10.20) with 4.5 m radius (clears balcony at z=4.3..5.25).
+# Village palette (sRGB): plaster #FFF1D6, stone #E6D2AE, stone_dark #B99A72, roof #D9603B, roof_dark #B8492A, timber #905834, timber_dark #5C361E, teal #2E8C8A.
+
+def _circle(r, n) = [(r*cos(k*2*pi/n), r*sin(k*2*pi/n)) for k in range(n)]
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+def _arch(w, h) = [(-w, 0.0), (w, 0.0), (w, h*0.62), (w*0.72, h*0.90), (0.0, h), (-w*0.72, h*0.90), (-w, h*0.62)]
+
+# Stepped stone foot (z = 0.0..1.65)
+foot_base = loft([(0.0, _circle(2.65, 12)), (0.48, _circle(2.55, 12))]) | mat("stone_dark", color=(0.725, 0.604, 0.447))
+foot_wall = loft([(0.40, _circle(2.48, 12)), (1.66, _circle(2.28, 12))]) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Cream round tapering tower (z = 1.52..10.65)
+tower = loft([(1.52, _circle(2.28, 12)), (10.65, _circle(1.48, 12))]) | smooth(60) | mat("plaster", color=(1.000, 0.945, 0.839))
+
+# Balcony gallery around z = 4.35..5.25 (6-fold, rotated 30 deg so posts flank front cleanly)
+balcony_deck = loft([(4.35, _circle(1.98, 12)), (4.65, _circle(2.60, 12))]) | mat("timber", color=(0.565, 0.345, 0.204))
+def _corbel(a) = box(0.20, 0.56, 0.46) | move(0.0, -2.18, 4.18) | rot(0, 0, a)
+corbels = _corbel(30) | add([_corbel(90), _corbel(150), _corbel(210), _corbel(270), _corbel(330)]) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+def _bpost(a) = box(0.16, 0.16, 0.68) | move(0.0, -2.42, 4.96) | rot(0, 0, a)
+posts = _bpost(30) | add([_bpost(90), _bpost(150), _bpost(210), _bpost(270), _bpost(330)]) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+def _brail(a) = box(2.42, 0.18, 0.16) | move(0.0, -2.10, 5.18) | rot(0, 0, a)
+rails = _brail(0) | add([_brail(60), _brail(120), _brail(180), _brail(240), _brail(300)]) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Terracotta cap roof (z = 10.45..13.75) + eaves collar + finial to 14.0 m
+eaves_collar = loft([(10.40, _circle(1.58, 12)), (10.68, _circle(1.52, 12))]) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+cap = loft([(10.55, _circle(1.88, 12)), (10.82, _circle(1.90, 12)), (12.25, _circle(1.16, 12)), (13.72, _circle(0.22, 12))]) | smooth(60) | mat("roof", color=(0.851, 0.376, 0.231))
+finial = loft([(13.66, _circle(0.24, 6)), (14.00, _circle(0.14, 6))]) | mat("roof_dark", color=(0.722, 0.286, 0.165))
+
+# Axle housing and hub socket on -Y at z = 10.20
+axle_box = box(0.68, 0.65, 0.72) | move(0.0, -1.52, 10.20) | mat("timber", color=(0.565, 0.345, 0.204))
+axle = cyl(0.24, 0.42, segs=8) | rot(90, 0, 0) | move(0.0, -1.84, 10.20) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Round-arched door at -Y base with stone step
+door_step = box(1.55, 0.62, 0.22) | move(0.0, -2.58, 0.11) | mat("stone_dark", color=(0.725, 0.604, 0.447))
+door_frame = extrude2d(_arch(0.66, 2.02), -2.52, -2.14, plane="xz") | move(0.0, 0.0, 0.18) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+door_leaf = extrude2d(_arch(0.50, 1.84), -2.56, -2.20, plane="xz") | move(0.0, 0.0, 0.21) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Two windows stacked on the front (-Y) face at z = 6.50 and z = 8.40
+win_frames = box(0.84, 0.24, 0.96) | move(0.0, -1.82, 6.50) | add(box(0.76, 0.24, 0.84) | move(0.0, -1.66, 8.40)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+win_panes = box(0.58, 0.24, 0.70) | move(0.0, -1.86, 6.50) | add(box(0.52, 0.24, 0.60) | move(0.0, -1.70, 8.40)) | mat("glass", color=(0.165, 0.208, 0.282))
+win_shutters = box(0.22, 0.14, 0.78) | move(-0.54, -1.88, 6.50) | add(box(0.22, 0.14, 0.78) | move(0.54, -1.88, 6.50)) | mat("teal", color=(0.180, 0.549, 0.541))

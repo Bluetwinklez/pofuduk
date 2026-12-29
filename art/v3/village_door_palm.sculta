@@ -1,0 +1,30 @@
+# Palm Volcano Island Gateway: bamboo posts, thatch roof, and hibiscus.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.15 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Palm Island palette (sRGB): bamboo #F4E3C0, thatch #D9A86C, wood #8C5A3A, lava #6B4E4A, palm #2E9B57, hibiscus #E63E5C, gold #FFC330.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _pent(cx, cy, r) = [(cx + r*cos(k*2*pi/5), cy + r*sin(k*2*pi/5)) for k in range(5)]
+
+# Lava rock bases
+feet = loft([(0.0, _hex(-2.05, 0.0, 0.44)), (0.38, _hex(-2.05, 0.0, 0.38))]) | add(loft([(0.0, _hex(2.05, 0.0, 0.44)), (0.38, _hex(2.05, 0.0, 0.38))])) | mat("lava", color=(0.420, 0.306, 0.290))
+
+# Paired segmented bamboo posts (|x| >= 1.68)
+def _bamboo(x, y) = loft([(0.28, _hex(x, y, 0.16)), (3.62, _hex(x, y, 0.14))])
+posts = _bamboo(-1.86, -0.14) | add([_bamboo(-2.22, 0.14), _bamboo(1.86, -0.14), _bamboo(2.22, 0.14)]) | mat("bamboo", color=(0.957, 0.890, 0.753))
+def _node(x, y, z) = box(0.36, 0.36, 0.14) | move(x, y, z)
+joints = _node(-1.86, -0.14, 1.45) | add([_node(-1.86, -0.14, 2.55), _node(1.86, -0.14, 1.45), _node(1.86, -0.14, 2.55)]) | mat("wood", color=(0.549, 0.353, 0.227))
+
+# Layered thatch gable roof (outer width 5.0 m, z = 3.46..5.14)
+_thatch_poly = [(-2.50, 3.68), (-2.30, 3.46), (2.30, 3.46), (2.50, 3.68), (2.36, 4.10), (1.30, 4.46), (0.0, 5.14), (-1.30, 4.46), (-2.36, 4.10)]
+thatch = extrude2d(_thatch_poly, -0.45, 0.45, plane="xz") | mat("thatch", color=(0.851, 0.659, 0.424))
+ridge = box(1.20, 0.96, 0.22) | move(0.0, 0.0, 5.06) | mat("wood", color=(0.549, 0.353, 0.227))
+
+# Blank name plate (2.6 x 0.6 m, front at y = -0.52)
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.82) | mat("bamboo", color=(0.957, 0.890, 0.753))
+
+# Two palm fronds + two bold hibiscus blossoms
+fronds = box(1.05, 0.34, 0.14) | rot(0, -24, 0) | move(-2.00, -0.26, 4.30) | add(box(0.95, 0.34, 0.14) | rot(0, 26, 0) | move(2.02, -0.26, 4.24)) | mat("palm", color=(0.180, 0.608, 0.341))
+def _hib(x, y, z, r) = loft([(0.0, _pent(0, 0, r*0.52)), (0.14, _pent(0, 0, r))]) | rot(82, 0, 0) | move(x, y, z)
+hibiscus = _hib(-1.82, -0.42, 4.12, 0.34) | add(_hib(1.88, -0.34, 2.75, 0.30)) | mat("hibiscus", color=(0.902, 0.243, 0.361))
+hib_eyes = box(0.16, 0.14, 0.16) | move(-1.82, -0.50, 4.12) | add(box(0.14, 0.14, 0.14) | move(1.88, -0.42, 2.75)) | mat("gold", color=(1.000, 0.765, 0.188))

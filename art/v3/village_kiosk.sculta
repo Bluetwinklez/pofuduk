@@ -1,0 +1,18 @@
+# Village Notice Kiosk with small tiled roof and two blank panels.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Village palette (sRGB): stone #E6D2AE, timber #905834, timber_dark #5C361E, paper #FFF1D6, roof #D9603B, roof_dark #B8492A.
+
+# Stone pedestal feet
+feet = box(0.42, 0.42, 0.34) | move(-1.66, 0.0, 0.17) | add([box(0.42, 0.42, 0.34) | move(0.0, 0.0, 0.17), box(0.42, 0.42, 0.34) | move(1.66, 0.0, 0.17)]) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Three timber posts + top/bottom frame rails
+posts = box(0.22, 0.22, 2.52) | move(-1.66, 0.0, 1.54) | add([box(0.22, 0.22, 2.52) | move(0.0, 0.0, 1.54), box(0.22, 0.22, 2.52) | move(1.66, 0.0, 1.54)]) | mat("timber", color=(0.565, 0.345, 0.204))
+rails = box(3.58, 0.26, 0.18) | move(0.0, 0.0, 0.96) | add(box(3.58, 0.26, 0.18) | move(0.0, 0.0, 2.66)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Two blank panels side by side
+panels = box(1.36, 0.14, 1.58) | move(-0.83, 0.0, 1.81) | add(box(1.36, 0.14, 1.58) | move(0.83, 0.0, 1.81)) | mat("paper", color=(1.000, 0.945, 0.839))
+
+# Small tiled gable roof (slightly curved terracotta slab + ridge & eave trim)
+_roof_poly = [(-2.05, 2.64), (-1.92, 2.60), (-0.98, 2.98), (0.0, 3.26), (0.98, 2.98), (1.92, 2.60), (2.05, 2.64), (2.08, 2.82), (1.02, 3.16), (0.0, 3.46), (-1.02, 3.16), (-2.08, 2.82)]
+roof = extrude2d(_roof_poly, -0.52, 0.52, plane="xz") | mat("roof", color=(0.851, 0.376, 0.231))
+ridge = box(0.28, 1.12, 0.16) | move(0.0, 0.0, 3.48) | mat("roof_dark", color=(0.722, 0.286, 0.165))

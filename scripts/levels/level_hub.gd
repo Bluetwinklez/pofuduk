@@ -7,10 +7,10 @@ extends Node3D
 ##
 ## The village grows with the save: freed friends move in (villagers.gd), every finished level gets a
 ## monument by its gate and every treasure stands in the case (hub_decor.gd). The goal board shows
-## three optional goals (hub_goals.gd, scripts/goals.gd). When all levels are finished more bunting
-## hangs over the square, and the first time there are fireworks.
+## three optional goals (hub_goals.gd, scripts/goals.gd). The first complete visit has fireworks.
 
 const Parts := preload("res://scripts/level_parts.gd")
+const Market := preload("res://scripts/levels/village_market.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const PortalScript := preload("res://scripts/things/level_portal.gd")
 const SpotScript := preload("res://scripts/things/hub_spot.gd")
@@ -52,9 +52,15 @@ const STALL_RING := 3.0
 const SIGN_AIM := Vector3(0, 0, 4.5)
 const TENT_RING := 3.5
 const MILL := Vector2(0, 16.8)
-## Seen from the arrival both boards end below the gates.
+## The kiosk uses the original village totals footprint.
 const BOARD := Vector3(-4.75, 0, 5.2)
 const BOARD_SIZE := 0.64
+const KIOSK_OFFSET := Vector3(-0.72, 0, 0)
+const MILL_SCALE := Vector3(0.84, 1.0, 0.66)
+const AXLE := Vector3(0, 10.2, 1.88)
+const WELL_LIFT := 0.058
+const WELL_STRETCH := 1.066
+const WATER_LEVEL := WELL_LIFT + Decor.BASIN_Y * WELL_STRETCH
 const ISLET := Vector3(0, 0.4, 24.2)
 const TREES: Array[Vector2] = [Vector2(57, 17.7), Vector2(-57, 17.7), Vector2(23, 18.1), Vector2(-23, 18.1), Vector2(91, 17.4), Vector2(-91, 17.5),
 	Vector2(112, 17.6), Vector2(-111, 17.6), Vector2(140, 17.7), Vector2(-140, 17.6), Vector2(168, 17.2), Vector2(-168, 17.4)]
@@ -96,8 +102,6 @@ const HEDGE_REACH := 18.5
 const MONUMENT := Vector2(2.75, 4.2)
 ## The windmill island far away: angle, distance, size.
 const FAR_MILL := Vector3(16.8, 95.0, 0.82)
-## Extra strings of bunting for a finished village, between two POLES each.
-const FEAST_LINES: Array[Vector2i] = [Vector2i(1, 8), Vector2i(2, 7), Vector2i(3, 6)]
 
 ## Sign texts [from, to] metres from the camera: they fade in over the first band and out over the
 ## second. So a text never lies across the screen, and none is a smudge far away.
@@ -143,8 +147,10 @@ var _marker_height := 0.0
 var _time := 0.0
 var _water_material: ShaderMaterial
 var _water_phase: float = 0.0
-var _gate_sweep: StandardMaterial3D
-var _gate_sweep_phase: float = 0.0
+var _market := Market.new()
+var _new_well := false
+var _new_mill := false
+var _sail_angle := 0.0
 var _water_audio: AudioStreamPlayer3D
 var _splash_left: float = 0.0
 var _splash_stream: int = 0
@@ -263,18 +269,18 @@ func _on_state_changed(state: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_sails.rotation.z = -_time * 0.6
-	_marker.position.y = _marker_height + 0.25 * absf(sin(_time * 3.0))
-	_marker.rotation.y = _time * 1.5
+	if _sails:
+		_sail_angle -= delta * (0.085 if Motion.reduced() else 0.17)
+		_sails.rotation.z = _sail_angle
+	if _marker:
+		_marker.position.y = _marker_height + 0.25 * absf(sin(_time * 3.0))
+		_marker.rotation.y = _time * 1.5
 	if flame:
 		flame.scale = Vector3(1.0 + 0.07 * sin(_time * 9.0), 1.0 + 0.13 * sin(_time * 7.3) + 0.06 * sin(_time * 17.0), 1.0 + 0.07 * cos(_time * 8.1))
 		flame.rotation.y = 0.3 * sin(_time * 1.7)
 	_update_signs()
 	_update_card()
 	_update_fountain(delta)
-	if _gate_sweep and not Motion.reduced():
-		_gate_sweep_phase = fposmod(_gate_sweep_phase + delta * 0.16, 1.0)
-		_gate_sweep.uv1_offset = Vector3(-_gate_sweep_phase, 0.0, 0.0)
 	_update_distance_looks()
 
 
@@ -307,6 +313,8 @@ func _update_fountain(delta: float) -> void:
 		_splash_left = FOUNTAIN_SPLASH_INTERVAL
 		var hit: Vector3 = Decor.stream_direction(_splash_stream) * Decor.STREAM_LANDING + Vector3.UP * Decor.BASIN_Y
 		_splash_stream = (_splash_stream + 3) % Decor.STREAMS
+		if _new_well:
+			hit.y = WATER_LEVEL
 		Fx.step(self, to_global(hit))
 
 
@@ -330,6 +338,8 @@ func _update_signs() -> void:
 	if eye == null:
 		return
 	for label in signs:
+		if label.has_meta(&"market_name") and label.get_meta(&"market_name") != label.atr(label.text):
+			Market.fit_name(label)
 		var way := eye.global_position - label.global_position
 		var far := way.length()
 		var hanging := label in hanging_signs
@@ -432,20 +442,25 @@ func _build_shadows() -> void:
 
 func _build_ground() -> void:
 	var parts := HubParts.new(self, "Ground")
+	var count := Game.LEVELS.size()
+	var angles: Array[float] = []
+	for i in count:
+		var angle := gate_angle(i, count)
+		angles.append(angle)
+		var end := around(angle, GATE_REACH - PortalScript.SPOT.z)
+		parts.market_route.append(Vector2.ZERO)
+		parts.market_route.append(Vector2(end.x, end.z))
+	parts.market_route.append(Vector2.ZERO)
+	parts.market_route.append(Vector2(0, RADIUS - 0.9))
 	parts.island(Vector3.ZERO, RADIUS, RADIUS)
 	parts.plaza(Vector3.ZERO, PLAZA)
-	var count := Game.LEVELS.size()
-	for i in count:
-		_ring_way(parts, gate_angle(i, count), GATE_REACH - PortalScript.SPOT.z)
+	for angle in angles:
+		_ring_way(parts, angle, GATE_REACH - PortalScript.SPOT.z)
+	Market.planters(parts, self, angles)
 	_ring_way(parts, STALL.x, STALL.y - STALL_RING)
 	_ring_way(parts, TENT.x, TENT.y - TENT_RING)
 	_main_way(parts)
 	_plaza_edge(parts)
-	# To the doors: by the main way or straight from the square.
-	parts.stones(around(HOUSES[0].x, PLAZA + 1.0), around(HOUSES[0].x, HOUSES[0].y - 2.7))
-	parts.stones(Vector3(2.2, 0, 11.0), around(HOUSES[1].x, HOUSES[1].y - 2.7))
-	parts.stones(Vector3(-2.2, 0, 11.0), around(HOUSES[2].x, HOUSES[2].y - 2.7))
-	parts.stones(around(HOUSES[3].x, HOUSES[3].y - 4.6), around(HOUSES[3].x, HOUSES[3].y - 2.7))
 	parts.dirt_round(FIRE, 2.0)
 	_hedges(parts)
 	# One mesh with the islet behind the houses: a draw call less.
@@ -455,26 +470,26 @@ func _build_ground() -> void:
 	_finish(parts)
 
 
-## From the square to a ring, and round the ring: earth, flat stones and a kerb on both sides.
+## Worn earth from the square to the ring, with a soft edge around the approach.
 func _ring_way(parts: HubParts, angle: float, reach: float) -> void:
 	var ring := around(angle, reach)
 	var start := around(angle, PLAZA)
 	var opening := asin((NARROW + 0.1) / RING_PLACE)
-	if HubParts.VILLAGE_NEW["planting"]:
-		var side := 1.0 if cos(deg_to_rad(angle * 6.0)) > 0.0 else -1.0
-		var verge := around(angle + 90.0, (NARROW + 0.48) * side)
-		parts.tuft(around(angle, PLAZA + 1.48) + verge, deg_to_rad(angle))
 	if HubParts.VILLAGE_NEW["paving"]:
-		parts.dirt(start, around(angle, reach - 1.05), NARROW)
-		parts.dirt_round(ring, RING_PLACE, 18, start - ring, NARROW)
-		parts.stones(around(angle, PLAZA + 0.15), around(angle, reach - 1.30), 0.28, 1.0, 1.05)
-		for side: float in [-1.0, 1.0]:
-			var edge := around(angle + 90.0, (NARROW + 0.27) * side)
-			parts.kerb(PackedVector3Array([start + edge, around(angle, PLAZA + 1.65) + edge]))
+		var half := 1.5 if reach > STALL.y else NARROW
+		parts.dirt(start, around(angle, reach - 1.05), half)
+		parts.dirt_round(ring, RING_PLACE, 18, start - ring, half)
+		if reach > STALL.y:
+			for side: float in [-1.0, 1.0]:
+				var line := PackedVector3Array()
+				for j in 7:
+					var dist := lerpf(PLAZA + 0.95, reach - RING_PLACE, j / 6.0)
+					var width := 1.57 + 0.10 * sin(j * 1.6 + deg_to_rad(angle))
+					line.append(around(angle, dist) + around(angle + 90.0, width * side))
+				parts.kerb(line)
 		return
 	parts.dirt(start, ring, NARROW)
 	parts.dirt_round(ring, RING_PLACE)
-	parts.stones(around(angle, PLAZA + 0.75), around(angle, reach - 2.0), 0.36, 0.85)
 	var home := deg_to_rad(-angle)
 	for side: float in [-1.0, 1.0]:
 		var beside := around(angle + 90.0, (NARROW + 0.1) * side)
@@ -490,7 +505,6 @@ func _ring_way(parts: HubParts, angle: float, reach: float) -> void:
 func _main_way(parts: HubParts) -> void:
 	var last := RADIUS - 0.9
 	parts.dirt(around(180, PLAZA - 0.1), around(180, last), BROAD)
-	parts.stones(around(180, PLAZA + 0.9), around(180, last - 0.6), 0.75, 0.72)
 	for side: float in [-1.0, 1.0]:
 		var x := (BROAD + 0.1) * side
 		# Opens like a funnel toward the square.
@@ -503,7 +517,7 @@ func _main_way(parts: HubParts) -> void:
 func _plaza_edge(parts: HubParts) -> void:
 	var edge := PLAZA + 0.13
 	var gaps: Array[Vector2] = [Vector2(0.0, asin((BROAD + 0.95) / edge))]
-	var narrow := asin((NARROW + 0.24) / edge)
+	var narrow := asin(1.65 / edge)
 	var ways: Array[float] = [STALL.x, TENT.x]
 	for i in Game.LEVELS.size():
 		ways.append(gate_angle(i, Game.LEVELS.size()))
@@ -513,7 +527,8 @@ func _plaza_edge(parts: HubParts) -> void:
 	gaps.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	for i in gaps.size():
 		var next := gaps[(i + 1) % gaps.size()] + (Vector2(TAU, 0) if i == gaps.size() - 1 else Vector2.ZERO)
-		parts.kerb_arc(Vector3.ZERO, edge, gaps[i].x + gaps[i].y, next.x - next.y)
+		if next.x - next.y > gaps[i].x + gaps[i].y:
+			parts.kerb_arc(Vector3.ZERO, edge, gaps[i].x + gaps[i].y, next.x - next.y)
 
 
 ## Two pieces along every side of the island. Open in the south, where the islet is, and in the north
@@ -534,21 +549,54 @@ var _middle: HubParts
 func _build_middle() -> void:
 	_middle = HubParts.new(self, "Middle")
 	var parts := _middle
-	var fountain: ArrayMesh = Parts.model("village_fountain") if HubParts.VILLAGE_NEW["fountain"] else null
+	var fountain := Parts.model("village3_well")
+	_new_well = fountain != null
+	if not _new_well:
+		fountain = Parts.model("village_fountain")
 	if fountain == null:
 		fountain = Decor.fountain_stone()
 	if fountain:
 		parts._look(fountain, &"", Transform3D.IDENTITY)
+	if _new_well:
+		Parts.camera_box(self, Vector3.UP * 2.16, Vector3(0.68, 0.88, 0.68))
+		for i in 12:
+			var yaw := TAU * i / 12.0
+			var ray := Vector3.BACK.rotated(Vector3.UP, yaw)
+			Parts.camera_box(self, ray * 2.12 + Vector3.UP * 0.45, Vector3(1.24, 0.90, 0.75), yaw)
 	parts.solid_prism(Vector3.UP * 0.6, 2.2, 2.2, 0.6)
 	parts.solid_prism(Vector3.UP * 1.75, 0.9, 0.9, 1.4)
 	parts._cast(Parts.cylinder(2.1, 2.1, 0.5, 12), Parts.at(Vector3.UP * 0.25))
 	parts._cast(Parts.cylinder(0.85, 0.3, 1.4, 8), Parts.at(Vector3.UP * 1.0))
+	var lamp: Array = Market.Batches.model_pair("village3_light")
 	for i in LAMPS.size():
-		parts.post("hub_lamp", around(LAMPS[i].x, LAMPS[i].y), i * 0.5, 0.26, 3.1)
+		var foot := around(LAMPS[i].x, LAMPS[i].y)
+		var lit := i not in [2, 3]
+		parts.post("hub_lamp", foot, i * 0.5, 0.26, 3.1, lit and lamp[0] == null)
+		if not lit:
+			Market.tree_on_post(parts, self, foot, 3.1, LAMPS[i].x)
+		elif lamp[0] != null:
+			var pose := Parts.at(foot, Vector3.ONE, Vector3(0, i * 0.5, 0))
+			parts._look(lamp[0], &"", pose)
+			if lamp[1] != null:
+				_market.glow.append([lamp[1], &"", pose])
+			parts._cast(Parts.cylinder(0.20, 0.23, 3.0, 8), Parts.at(foot + Vector3.UP * 1.5))
+			Parts.camera_box(self, foot + Vector3.UP * 3.04, Vector3(0.84, 0.74, 0.84))
 	_build_board(parts)
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
-	parts.post("hub_mill", mill, 0.0, 1.75, 6.0)
+	var tower := Parts.model("village3_mill")
+	_new_mill = tower != null and Parts.model("village3_sails") != null
+	parts.post("hub_mill", mill, 0.0, 1.75, 6.0, not _new_mill)
+	if _new_mill:
+		# Narrow the footprint around the two coins behind the tower.
+		parts._look(tower, &"", Parts.at(mill, MILL_SCALE))
+		parts._cast(Parts.cylinder(2.28, 2.65, 1.66, 10), Parts.at(mill + Vector3.UP * 0.83, MILL_SCALE))
+		Parts.camera_box(self, mill + Vector3.UP * 0.84, Vector3(4.46, 1.68, 3.82))
+		Parts.camera_box(self, mill + Vector3.UP * 3.48, Vector3(3.8, 3.92, 3.0))
+		Parts.camera_box(self, mill + Vector3.UP * 4.75, Vector3(4.42, 1.14, 3.48))
+		Parts.camera_box(self, mill + Vector3.UP * 9.9, Vector3(3.2, 9.3, 2.52))
+		Parts.camera_box(self, mill + AXLE * MILL_SCALE + Vector3.BACK * 0.06, Vector3(9.0, 9.0, 0.58))
+		parts._cast(Parts.cylinder(1.48, 2.28, 9.13, 10), Parts.at(mill + Vector3.UP * 6.085, MILL_SCALE))
 
 
 func _build_middle_gates() -> void:
@@ -556,13 +604,18 @@ func _build_middle_gates() -> void:
 	_batch_gates(parts)
 	_build_stall(parts)
 	_build_tent(parts)
-	for i: int in POLES.size():
-		parts.pole(around(POLES[i].x, POLES[i].y), POLE_HEIGHT, HubParts.FLAGS[i % 3])
-		if i > 0:
-			parts.bunting(_pole_top(i - 1), _pole_top(i))
-	if Game.all_levels_done():
-		for pair: Vector2i in FEAST_LINES:
-			parts.bunting(_pole_top(pair.x), _pole_top(pair.y), 0.5, 1.25)
+	# Keep the old solid order. Only the ends of the single garland need supports.
+	for i in POLES.size():
+		var foot := around(POLES[i].x, POLES[i].y)
+		parts.solid_prism(foot + Vector3.UP * POLE_HEIGHT, 0.16, 0.16, POLE_HEIGHT)
+		if i == 0 or i == POLES.size() - 1:
+			parts.paint(Parts.cylinder(0.12, 0.17, POLE_HEIGHT, 8), Color("905834"), Parts.at(foot + Vector3.UP * 2.8))
+			parts._cast(Parts.cylinder(0.12, 0.16, POLE_HEIGHT, 6), Parts.at(foot + Vector3.UP * 2.8))
+		else:
+			Market.tree_on_post(parts, self, foot, POLE_HEIGHT, POLES[i].x)
+	var spacing := 0.86 if Game.all_levels_done() else 1.35
+	parts.bunting(_pole_top(0), _pole_top(POLES.size() - 1), 0.88, spacing)
+	_market.finish_light(self)
 
 
 func _build_middle_end() -> void:
@@ -575,19 +628,24 @@ func _build_middle_end() -> void:
 	treats.plaza = get_node("Middle/Looks") as MeshInstance3D
 	add_child(treats)
 	var water: MeshInstance3D = Decor.fountain_water()
+	if _new_well:
+		# Retain the shared water mesh, its UVs and the shader's local spray height.
+		# Basin 0.57 m, lip 1.87 m, upper fan 0.84 m and landing 1.40 m.
+		water.scale.y = WELL_STRETCH
+		water.position.y = WELL_LIFT
 	add_child(water)
 	_water_material = water.material_override as ShaderMaterial
 	_water_audio = AudioStreamPlayer3D.new()
 	_water_audio.name = "FountainAudio"
-	_water_audio.position.y = Decor.BASIN_Y
+	_water_audio.position.y = WATER_LEVEL if _new_well else Decor.BASIN_Y
 	_water_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	add_child(_water_audio)
 	_sails = Node3D.new()
 	_sails.name = "Sails"
-	_sails.position = mill + Vector3(0, 5.4, 1.62)
+	_sails.position = mill + (AXLE * MILL_SCALE if _new_mill else Vector3(0, 5.4, 1.62))
 	_sails.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var look := MeshInstance3D.new()
-	look.mesh = Parts.model("hub_sails")
+	look.mesh = Parts.model("village3_sails" if _new_mill else "hub_sails")
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sails.add_child(look)
 	add_child(_sails)
@@ -598,10 +656,20 @@ func _build_progress(parts: HubParts) -> void:
 	Decor.fire_place(parts, FIRE)
 	Decor.treasure_case(parts, CASE, HubParts.yaw_to(CASE, SPAWN + Vector3(-1, 0, -2)))
 	var turn := HubParts.yaw_to(GOALS, SPAWN + Vector3(0, 0, 1.5))
-	Decor.goal_board(parts, GOALS, turn, GOALS_SIZE)
+	var kiosk := Parts.model("village3_kiosk")
+	if kiosk:
+		# The former notice has a solid of its own. A slim open trellis
+		# marks its footprint at the entrance to the square.
+		var frame := Parts.at(GOALS, Vector3.ONE * GOALS_SIZE, Vector3(0, turn, 0))
+		parts.solid_turned(frame * Vector3(0, 1.7, 0), Vector3(Decor.WALL.x, 3.4, 0.3) * GOALS_SIZE, Vector3(0, turn, 0))
+		Market.trellis(parts, frame)
+	else:
+		Decor.goal_board(parts, GOALS, turn, GOALS_SIZE)
 	goal_board = GoalsScript.new()
 	goal_board.name = "Goals"
 	goal_board.transform = Parts.at(GOALS, Vector3.ONE * GOALS_SIZE, Vector3(0, turn, 0))
+	if kiosk:
+		goal_board.transform = _kiosk_pose().translated_local(KIOSK_OFFSET) * Parts.at(Vector3(-0.83, 1.06, 0.08), Vector3.ONE * 0.41)
 	add_child(goal_board)
 	for i in Game.LEVELS.size():
 		if Game.level_record(Game.LEVELS[i].id).done:
@@ -627,31 +695,61 @@ func _light_fire() -> void:
 	add_child(flame)
 
 
-## Totals of all levels, turned to the arriving player.
+## Both displays use the same two-panel kiosk, turned toward the arrival.
+static func _kiosk_yaw() -> float:
+	return HubParts.yaw_to(BOARD, SPAWN + Vector3(0, 0, 3))
+
+
+static func _kiosk_pose() -> Transform3D:
+	return Parts.at(BOARD, Vector3.ONE, Vector3(0, _kiosk_yaw(), 0))
+
+
 func _build_board(parts: HubParts) -> void:
-	var turn := Vector3(0, HubParts.yaw_to(BOARD, SPAWN + Vector3(0, 0, 3)), 0)
-	var place := Parts.at(BOARD, Vector3.ONE * BOARD_SIZE, turn)
-	var mesh := Parts.model("village_board" if HubParts.VILLAGE_NEW["boards"] else "hub_board")
+	var frame := _kiosk_pose()
+	var turn := Vector3(0, _kiosk_yaw(), 0)
+	parts.solid_turned(BOARD + Vector3.UP * 1.3, Vector3(2.5, 2.6, 0.3), turn)
+	var mesh := Parts.model("village3_kiosk")
+	var modern := mesh != null
+	var place := frame
+	if modern:
+		place = frame.translated_local(KIOSK_OFFSET)
+		Market.kiosk_back(parts, place)
+		Parts.camera_box(self, place.origin + Vector3.UP * 1.4, Vector3(3.75, 2.8, 0.68), turn.y)
+		Parts.camera_box(self, place.origin + Vector3.UP * 3.1, Vector3(4.16, 0.94, 1.12), turn.y)
+	else:
+		mesh = Parts.model("village_board" if HubParts.VILLAGE_NEW["boards"] else "hub_board")
+		place = frame.scaled_local(Vector3.ONE * BOARD_SIZE)
 	if mesh:
 		parts._look(mesh, &"", place)
-	parts.solid_turned(BOARD + Vector3.UP * 1.3, Vector3(2.5, 2.6, 0.3), turn)
 	parts._cast(Parts.box(Vector3(3.3, 2.5, 0.1)), place.translated_local(Vector3.UP * 2.0))
-	parts._look(Parts.model("hub_star"), &"", place.translated_local(Vector3(-0.95, 2.0, 0.12)).scaled_local(Vector3.ONE * 0.72))
-	parts._look(Parts.model("hub_nut"), &"", place.translated_local(Vector3(-0.95, 1.25, 0.12)).scaled_local(Vector3.ONE * 0.66))
+	var holder := Node3D.new()
+	holder.name = "Board"
+	holder.transform = place
+	if modern:
+		holder.transform = place * Parts.at(Vector3(0.83, 1.81, 0.10), Vector3.ONE * 0.41)
+	add_child(holder)
 	var texts := {
 		"Heading": [Game.HUB.name, 0.46, Vector3(0, 2.72, 0.12)],
 		"Stars": ["%d/%d" % [Game.total_stars(), Game.max_stars()], 0.72, Vector3(0.4, 2.0, 0.12)],
 		"Treasures": ["%d/%d" % [Game.total_treasures(), Game.max_treasures()], 0.72, Vector3(0.4, 1.25, 0.12)],
 	}
-	var holder := Node3D.new()
-	holder.name = "Board"
-	holder.transform = place
-	add_child(holder)
 	for key: String in texts:
-		var label := HubParts.label(texts[key][0], texts[key][1], 2.9, Color("fff3b0") if key == "Heading" else Color.WHITE)
+		var color := Color("fff3b0") if key == "Heading" else Color.WHITE
+		var label := HubParts.label(texts[key][0], texts[key][1], 2.9, color)
 		label.name = key
 		label.position = texts[key][2]
+		if modern:
+			label.position -= Vector3(0, 1.92, 0.12)
+			label.modulate = Market.INK
+			label.outline_size = 0
 		holder.add_child(label)
+	for i in 2:
+		var icon := Parts.model("hub_star" if i == 0 else "hub_nut")
+		var pos := Vector3(-0.95, 2.0 - i * 0.75, 0.12)
+		if modern:
+			pos -= Vector3(0, 1.92, 0.12)
+		if icon:
+			parts._look(icon, &"", holder.transform * Parts.at(pos, Vector3.ONE * (0.72 if i == 0 else 0.66)))
 
 
 func _build_houses() -> void:
@@ -664,6 +762,11 @@ func _build_houses() -> void:
 		parts.house(foot, HubParts.yaw_to(foot, Vector3.ZERO), HubParts.ROOFS[i % HubParts.ROOFS.size()], far_pieces)
 	_finish(parts)
 	_distance_looks.append(parts.distance_look(center / HOUSES.size(), far_pieces))
+	var ridge := HubParts.new(self, "MarketSkyline")
+	Market.skyline(ridge, self)
+	_finish(ridge)
+	# Scenery only: without shapes its body would be an empty entry in the world.
+	ridge._body.free()
 
 
 static func _pole_top(index: int) -> Vector3:
@@ -680,76 +783,41 @@ func _build_gate(i: int) -> void:
 	gate.rotation.y = HubParts.yaw_to(gate.position, Vector3.ZERO)
 	add_child(gate)
 	portals.append(gate)
-	for piece: Array in gate.shadows:
-		_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
 	if Game.LEVELS[i].id == Game.level_id():
 		_build_marker(gate)
 
 
-## Keep gate triggers and labels on their own nodes. Bake the arch and sign geometry into
-## the middle section, and batch the unshaded pictures by tint.
+## Keep gate triggers and labels on their own nodes. Only missing imports
+## use the original arch, picture and sign.
 func _batch_gates(parts: HubParts) -> void:
-	var open_pictures: Array[Array] = []
-	var locked_pictures: Array[Array] = []
-	var first_open: MeshInstance3D
-	var first_locked: MeshInstance3D
-	for i: int in portals.size():
-		var gate: Node3D = portals[i]
-		var arch: MeshInstance3D = gate.get_node("Arch/Looks") as MeshInstance3D
-		parts._look(arch.mesh, &"", gate.transform)
+	var fallback: Array[Array] = []
+	var holder: MeshInstance3D
+	for gate in portals:
+		var arch := gate.get_node("Arch/Looks") as MeshInstance3D
+		var picture := gate.get_node("Picture") as MeshInstance3D
+		if not _market.door(parts, gate):
+			for piece: Array in gate.shadows:
+				_shadows.append([piece[0], piece[1], gate.transform * piece[2]])
+			parts._look(arch.mesh, &"", gate.transform)
+			if holder == null:
+				holder = picture
+			fallback.append([picture.mesh, &"", gate.transform * picture.transform])
+		gate.shadows.clear()
 		arch.mesh = null
-		var picture: MeshInstance3D = gate.get_node("Picture") as MeshInstance3D
-		if Game.level_unlocked(String(Game.LEVELS[i].id)):
-			if first_open == null:
-				first_open = picture
-			open_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
-		else:
-			if first_locked == null:
-				first_locked = picture
-			locked_pictures.append([picture.mesh, &"", gate.transform * picture.transform])
 		picture.mesh = null
-	_merge_gate_pictures(first_open, open_pictures, Color.WHITE, HubParts.VILLAGE_NEW["sweep"])
-	_merge_gate_pictures(first_locked, locked_pictures, Color.WHITE, false)
-
-
-func _merge_gate_pictures(holder: MeshInstance3D, pieces: Array[Array], tint: Color, sweep: bool) -> void:
-	if holder == null:
-		return
-	var into_local: Transform3D = holder.global_transform.affine_inverse() * global_transform
-	for piece: Array in pieces:
-		piece[2] = into_local * (piece[2] as Transform3D)
-	var mesh: ArrayMesh = Parts.merge(pieces)
-	var material: StandardMaterial3D = HubParts.unshaded(tint, true)
-	if sweep:
-		var uv := PackedVector2Array()
-		for i in pieces.size():
-			var source: Mesh = pieces[i][0]
-			var points: PackedVector3Array = source.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-			for point in points:
-				# Hold a white texel row under the marks. Each aperture gets its own phase.
-				uv.append(Vector2(point.x * 0.65 + point.y * 0.21 + i * 0.17, 0.25 if point.z < 0.0 else 0.75))
-		var arrays: Array = mesh.surface_get_arrays(0)
-		arrays[Mesh.ARRAY_TEX_UV] = uv
-		mesh = ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var band := Image.create_empty(128, 4, false, Image.FORMAT_RGB8)
-		band.fill(Color.WHITE)
-		for x in band.get_width():
-			var glow := 0.91 + 0.09 * exp(-pow((float(x) / 127.0 - 0.5) * 8.0, 2.0))
-			for y in 2:
-				band.set_pixel(x, y, Color(glow, glow, 0.96 + (glow - 0.91) * 0.44))
-		material.albedo_texture = ImageTexture.create_from_image(band)
-		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		_gate_sweep = material
-	mesh.surface_set_material(0, material)
-	holder.mesh = mesh
+	if holder:
+		var local := holder.global_transform.affine_inverse() * global_transform
+		for piece in fallback:
+			piece[2] = local * (piece[2] as Transform3D)
+		holder.mesh = Parts.merge(fallback)
+		holder.material_override = HubParts.unshaded(Color.WHITE, true)
 
 
 ## A bouncing arrow over the gate of the level chosen on the title screen (or played last).
 func _build_marker(gate: Node3D) -> void:
 	_marker = Node3D.new()
 	_marker.name = "Marker"
-	_marker_height = 5.05
+	_marker_height = 5.43
 	_marker.position = gate.position + Vector3.UP * _marker_height
 	_marker.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var pieces: Array[Array] = [
@@ -771,9 +839,14 @@ func _build_stall(batch: HubParts) -> void:
 	var turn := Vector3(0, HubParts.yaw_to(foot, Vector3.ZERO), 0)
 	var place := Parts.at(foot, Vector3.ONE, turn)
 	var parts := HubParts.new(self, "Stall")
-	var mesh := Parts.model("village_stall" if HubParts.VILLAGE_NEW["market"] else "hub_stall")
+	var mesh := Parts.model("village3_stand")
+	var new_stand := mesh != null
+	if not new_stand:
+		mesh = Parts.model("village_stall" if HubParts.VILLAGE_NEW["market"] else "hub_stall")
 	if mesh:
 		parts._look(mesh, &"", place)
+	if new_stand:
+		Parts.camera_box(self, place * Vector3(0, 2.36, 1.13), Vector3(4.1, 0.47, 0.18), turn.y)
 	parts.solid_turned(place * Vector3(0, 1.3, 0.2), Vector3(4.1, 2.6, 2.1), turn)
 	parts.solid_turned(place * Vector3(0, 2.86, 0), Vector3(4.2, 0.2, 2.5), Vector3(deg_to_rad(16), turn.y, 0))
 	parts._cast(Parts.box(Vector3(4.1, 0.08, 2.4)), place * Parts.at(Vector3(0, 2.84, 0), Vector3.ONE, Vector3(deg_to_rad(16), 0, 0)))
@@ -785,6 +858,8 @@ func _build_stall(batch: HubParts) -> void:
 		if look == null or shown >= 6:
 			continue
 		var spot := Vector3(-1.25 + 1.25 * (shown % 3), 1.02 if shown < 3 else 1.62, 0.6 if shown < 3 else -0.62)
+		if new_stand:
+			spot.y = 0.98 if shown < 3 else 1.63
 		# The counter and the back wall hide one side of them for good.
 		var turned := Vector3(0, PI + 0.3, 0)
 		var hidden := (Basis.from_euler(turned).inverse() * Vector3.FORWARD).snapped(Vector3.ONE * 0.001)
@@ -864,7 +939,12 @@ func _build_plants() -> void:
 			if int(fposmod(tree.x, 360.0) / 90.0) != quarter:
 				continue
 			var foot := around(tree.x, tree.y)
-			parts.village_tree("tree_fruit" if i % 3 == 0 else "tree_round", Parts.at(foot, Vector3.ONE * (0.95 + 0.12 * (i % 3)), Vector3(0, i * 1.9, 0)), distant)
+			var asset := "village3_tree" if Parts.model("village3_tree") else "tree_round"
+			var height := 0.75 if absf(tree.x) >= 140.0 else 1.0
+			var tree_scale := Vector3(0.73, height, 0.73)
+			var yaw := HubParts.yaw_to(foot, Vector3.ZERO) + 0.42 * sin(i * 1.9)
+			parts.village_tree(asset, Parts.at(foot, tree_scale, Vector3(0, yaw, 0)), distant)
+			Parts.camera_box(self, foot + Vector3.UP * 3.48 * height, Vector3(3.0, 3.1 * height, 2.4), yaw)
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
 			if village_planting:
 				var inward := -foot.normalized()
@@ -878,7 +958,7 @@ func _build_plants() -> void:
 			var spot := Vector3(FLOWERS[i].x, 0, FLOWERS[i].y)
 			if int(fposmod(rad_to_deg(atan2(spot.x, -spot.z)), 360.0) / 90.0) == quarter:
 				if village_planting:
-					if i not in [0, 1, 2, 3, 6, 7, 10, 11, 21, 22, 30, 32]:
+					if i not in [0, 1, 6, 7, 10, 11, 30, 32]:
 						continue
 					if bloom:
 						var place := Parts.at(spot, Vector3.ONE * (0.90 + 0.17 * (i % 3)), Vector3(0, i * 2.17, 0))
@@ -949,7 +1029,7 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 	add_child(node)
 
 
-## Clouds, a windmill island on the horizon, and behind every gate a small island far away in the colours of its level.
+## Clouds and the distant islands behind the market.
 func _build_far() -> void:
 	var pieces: Array[Array] = []
 	var puff: SphereMesh = Parts.ball(1.0, 7)
@@ -964,9 +1044,7 @@ func _build_far() -> void:
 		for k in 3:
 			var offset := Vector3((k - 1) * size * 1.1, _rng.randf_range(-0.1, 0.1) * size, _rng.randf_range(-0.3, 0.3) * size)
 			pieces.append([cloud, &"", Parts.at(pos + offset, Vector3(1.4, 0.7, 1.0) * size * (1.0 if k == 1 else 0.7))])
-	var horizon: ArrayMesh = Parts.model("village_horizon") if HubParts.VILLAGE_NEW["horizon"] else null
-	if horizon:
-		pieces.append([horizon, &"", Parts.at(Vector3(0.0, 11.0, -105.0))])
+	if HubParts.VILLAGE_NEW["horizon"]:
 		var islands: ArrayMesh = HubParts.Kit.far_ring(PackedVector3Array(), HubParts.PALETTE)
 		pieces.append([HubParts.hazy(islands, Color("97bbcd"), 0.36), &"", Transform3D.IDENTITY])
 	else:
