@@ -1,0 +1,26 @@
+# Stream Market Awning (3.0 x 2.0 m, 2.80 m high): striped blue & cream awning with scalloped front edge,
+# two crates and one barrel underneath. Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber #8A5A34, timber_dark #6A4225, awning_blue #399AB5, plaster #F5E8CF, stone #B9B09E.
+
+# Four chunky corner posts + two front knee braces
+posts = box(0.18, 0.18, 2.18) | move(-1.34, -0.78, 1.09) | add([box(0.18, 0.18, 2.18) | move(1.34, -0.78, 1.09), box(0.18, 0.18, 2.66) | move(-1.34, 0.82, 1.33), box(0.18, 0.18, 2.66) | move(1.34, 0.82, 1.33)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+braces = box(0.14, 0.52, 0.14) | rot(38, 0, 0) | move(-1.34, -0.58, 1.96) | add(box(0.14, 0.52, 0.14) | rot(38, 0, 0) | move(1.34, -0.58, 1.96)) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Thick blue & cream striped sloped awning (3.0 m wide X, 2.0 m deep Y, peak 2.80 m) + scalloped front flaps
+def _stripe(i, w, h) = box(w, 2.04, h) | rot(16, 0, 0) | move(-1.25 + 0.50*i, 0.0, 2.44)
+_flap_poly = [(-0.24, 0.0), (0.24, 0.0), (0.22, -0.18), (0.0, -0.28), (-0.22, -0.18)]
+def _flap(i, y0, y1) = extrude2d(_flap_poly, y0, y1, plane="xz") | move(-1.25 + 0.50*i, 0.0, 2.12)
+
+awning_blue = _stripe(0, 0.50, 0.17) | add([_stripe(2, 0.50, 0.17), _stripe(4, 0.50, 0.17), _flap(0, -1.01, -0.85), _flap(2, -1.01, -0.85), _flap(4, -1.01, -0.85)]) | mat("awning_blue", color=(0.224, 0.604, 0.710))
+awning_cream = _stripe(1, 0.52, 0.15) | add([_stripe(3, 0.52, 0.15), _stripe(5, 0.52, 0.15), _flap(1, -0.99, -0.86), _flap(3, -0.99, -0.86), _flap(5, -0.99, -0.86)]) | mat("plaster", color=(0.961, 0.910, 0.812))
+
+# Two framed wooden crates under the left/center of the awning
+def _crate_body(x, y, s, h) = box(s, s, h) | move(x, y, h*0.5)
+def _crate_trim(x, y, s, h) = (box(s+0.04, s+0.04, 0.13) | move(x, y, 0.065)) | add(box(s+0.04, s+0.04, 0.13) | move(x, y, h - 0.065))
+crates_mid = _crate_body(-0.68, 0.08, 0.62, 0.56) | add(_crate_body(-0.12, -0.26, 0.54, 0.48)) | mat("timber", color=(0.541, 0.353, 0.204))
+crates_trim = _crate_trim(-0.68, 0.08, 0.62, 0.56) | add(_crate_trim(-0.12, -0.26, 0.54, 0.48)) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# One bulging barrel with two hoops under the right side of the awning
+def _hept(cx, cy, r) = [(cx + r*cos(k*2*pi/7), cy + r*sin(k*2*pi/7)) for k in range(7)]
+barrel_wood = loft([(0.0, _hept(0.68, 0.02, 0.31)), (0.44, _hept(0.68, 0.02, 0.38)), (0.88, _hept(0.68, 0.02, 0.31))]) | mat("timber", color=(0.541, 0.353, 0.204))
+barrel_hoops = loft([(0.16, _hept(0.68, 0.02, 0.36)), (0.29, _hept(0.68, 0.02, 0.375))]) | add(loft([(0.59, _hept(0.68, 0.02, 0.375)), (0.72, _hept(0.68, 0.02, 0.36))])) | mat("stone", color=(0.725, 0.690, 0.620))

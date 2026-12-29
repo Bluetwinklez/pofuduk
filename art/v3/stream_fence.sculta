@@ -1,0 +1,9 @@
+# Stream Fence Piece (3.0 m long along X, 0.90 m high, 3 posts, 2 rails).
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber #8A5A34, timber_dark #6A4225.
+
+# Three slightly tilted chunky fence posts (z = 0.0..0.90 m)
+posts = (box(0.18, 0.18, 0.90) | rot(0, -2, 0) | move(-1.32, 0.0, 0.45)) | add([box(0.18, 0.18, 0.88) | rot(0, 1.5, 0) | move(0.0, 0.0, 0.44), box(0.18, 0.18, 0.90) | rot(0, 2.5, 0) | move(1.32, 0.0, 0.45)]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Two chunky horizontal rails (3.00 m long, >= 0.14 m thick, placed slightly proud on -Y face)
+rails = (box(3.00, 0.14, 0.14) | rot(0, -1, 0) | move(0.0, -0.05, 0.34)) | add(box(3.00, 0.14, 0.14) | rot(0, 0.8, 0) | move(0.0, -0.05, 0.68)) | mat("timber", color=(0.541, 0.353, 0.204))

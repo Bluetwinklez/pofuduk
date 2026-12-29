@@ -32,10 +32,13 @@ var rock_dark := ROCK_DARK
 var skirt_light := Color(0.33, 0.58, 0.26)
 var skirt_dark := Color(0.24, 0.45, 0.23)
 
+var _stream_section := false
+
 static var _outlines := {}
 static var _water: ShaderMaterial
 static var _fall: ShaderMaterial
 static var _puff: ArrayMesh
+static var _bark: ArrayMesh
 static var _meadow_flowers: Array[ArrayMesh] = []
 static var _old_props: Dictionary[String, ArrayMesh] = {}
 
@@ -79,8 +82,68 @@ func front_fence(pose: Transform3D) -> void:
 		_cast(shadow, pose)
 
 
+# The section owns the merged visual. Only the tall parts need a camera surface.
+func stream_prop(kind: String, pose: Transform3D, camera_from := INF) -> bool:
+	var mesh := model("stream_" + kind)
+	if mesh == null:
+		return false
+	_look(mesh, &"", pose)
+	if camera_from < INF:
+		camera_mesh(_root, mesh, pose, camera_from)
+	return true
+
+
+func stream_tree(foot: Vector3, size: float) -> void:
+	solid_box(foot + Vector3.UP * 1.1 * size, Vector3(0.5, 2.2, 0.5) * size)
+	if KIT_LAND:
+		var kind := "oak"
+		# Right of the raft's flag a tall poplar hid the way on.
+		if is_equal_approx(foot.x, 48.0) and is_equal_approx(foot.z, -122.0):
+			size *= 0.68
+		elif foot.y >= 8.4 or is_equal_approx(foot.z, -18.0):
+			kind = "poplar"
+		elif foot.x < -6.0 and foot.z > -16.0:
+			kind = "apple"
+		var tree_scale := Vector3.ONE * size
+		if kind == "apple":
+			tree_scale.y *= 1.25
+		var pose := at(foot, tree_scale, Vector3(0, foot.x * 0.41, 0))
+		if stream_prop(kind, pose, foot.y + 1.6):
+			_cast(cylinder(0.65, 0.32, 3.6, 6), at(foot + Vector3.UP * 1.8 * size, tree_scale))
+			return
+	tree_visual(foot, size)
+
+
+func stream_banks(key: String) -> void:
+	match key:
+		"start":
+			stream_prop("awning", at(Vector3(-7.3, 0, 6.7), Vector3.ONE * 0.88), 0.0)
+			stream_prop("cottage_b", at(Vector3(-10.2, 0, -2.5), Vector3.ONE, Vector3(0, 0.9, 0)), 0.0)
+			stream_prop("stones", at(Vector3(3.2, -0.32, 6.2), Vector3.ONE * 0.8))
+			stream_prop("fence", at(Vector3(2.9, 0, 8.2), Vector3.ONE, Vector3(0, 1.25, 0)))
+			stream_prop("poppies", at(Vector3(2.25, 0, 4.7)))
+			stream_prop("poppies", at(Vector3(2.7, 0, 4.1), Vector3.ONE * 0.66))
+		"mill":
+			stream_prop("cottage_b", at(Vector3(-11.0, 2.4, -43.2)), 2.4)
+			stream_prop("cottage_a", at(Vector3(-12.0, 2.4, -56.4)), 2.4)
+			stream_prop("cottage_b", at(Vector3(-15.1, 2.4, -51.0), Vector3.ONE * 0.84), 2.4)
+			stream_prop("stones", at(Vector3(-5.9, 2.25, -60.6), Vector3.ONE * 0.6))
+		"high":
+			for x: float in [-15.3, -12.5, -9.6]:
+				var pos := Vector3(x, 8.4, -113.7)
+				stream_prop("poplar", at(pos, Vector3.ONE * (0.93 + 0.12 * sin(x))), 8.4)
+		"tree":
+			stream_prop("poppies", at(Vector3(40.4, 13.4, -174.5)))
+			stream_prop("bush", at(Vector3(45.2, 13.4, -176.5), Vector3(0.8, 0.72, 0.8)))
+
+
 func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
 	# This comparison is for the large rock on the starting meadow.
+	if _stream_section:
+		var stone_scale := Vector3(radius / 1.23, height / 0.88, radius / 0.73)
+		if stream_prop("stones", at(foot, stone_scale), foot.y):
+			_cast(ball(0.7, 6), at(foot + Vector3.UP * height * 0.4, Vector3(radius, height * 0.65, radius)))
+			return
 	if MEADOW_NEW["rock"] or not is_zero_approx(foot.y):
 		super(foot, radius, height)
 		return
@@ -238,6 +301,7 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 		_cast(cylinder(0.96, 0.92, depth - 0.2, 12), at(Vector3(one[0], y - 0.1 - depth * 0.5, one[1]), Vector3(one[2], 1, one[3])))
 	var rim := outline(lobes)
 	if KIT_LAND and not key.is_empty():
+		_stream_section = true
 		_kit_land(rim, y, key, lobes, depth, openings)
 		return
 	if kind != "base":
@@ -249,8 +313,7 @@ func land(data: Array, key := "", openings: Array[PackedVector3Array] = []) -> v
 func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, depth: float, openings: Array[PackedVector3Array]) -> void:
 	var style := PALETTE.duplicate()
 	var limit := 8.2
-	style.rounded_cliff = true
-	style.raised_path = true
+	style.path_lift = 0.018
 	# The loft rests on the mill. The high meadow sits on the massif beside the cave.
 	# Short landings and the crown keep their exposed edge at the original step height.
 	match key:
@@ -259,24 +322,18 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 			style.cliff_overhang = 0.0
 			style.lip_width = 0.0
 			style.lip_tongues = Vector2(0.15, minf(0.5, depth * 0.33))
-			var band := clampf(depth * 0.49, 0.35, 1.62)
-			style.depth = Vector2(band, depth - band)
 		"massif":
 			limit = depth
 			style.cliff_overhang = 0.0
-			style.cliff_wall = true
-			style.depth = Vector2(1.74, depth - 1.74)
 		"mill":
 			limit = 4.1
 		"thorn", "tree":
 			limit = 5.2
 		"pillar_a", "pillar_b", "shelf_b", "shelf_c", "stone":
 			limit = depth
-			style.depth = Vector2(0.95, 0.55)
 			style.cliff_overhang = 0.0
 			style.lip_width = 0.0
-	style.cliff_limit = limit
-	var cliff := Kit.cliff(rim, y, style)
+	var cliff := _chalk_banks(rim, y, limit, style)
 	var top := _top(rim, y, true, key == "massif")
 	_look(top, &"", Transform3D.IDENTITY)
 	if cliff.get_surface_count() == 0:
@@ -286,8 +343,6 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 		_look(cliff, &"", Transform3D.IDENTITY)
 	if key != "massif":
 		var border := _even(rim, 1.5)
-		var colors: PackedColorArray = top.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-		style.lip_colors = colors.slice(0, border.size())
 		_look(Kit.lip(border, y, style), &"", Transform3D.IDENTITY)
 	if key == "gate":
 		style.kerb_group_spacing = 50.0
@@ -296,26 +351,81 @@ func _kit_land(rim: PackedVector2Array, y: float, key: String, lobes: Array, dep
 	if MEADOW_NEW["stones"] and key != "massif":
 		for leg in route:
 			if absf(leg[0].y - y) < 0.05 and absf(leg[1].y - y) < 0.05:
-				_path_stones(rim, leg, style)
+				_edge_stones(rim, leg)
 
 
-func _path_stones(rim: PackedVector2Array, leg: PackedVector3Array, style: Dictionary) -> void:
-	var span := leg[0].distance_to(leg[1])
-	if span < 3.0:
-		return
-	var steps := ceili(span / 0.65)
-	var start := Vector3.INF
-	var last := Vector3.ZERO
-	for i in steps + 1:
-		var point := leg[0].lerp(leg[1], i / float(steps))
-		var grounded := i > 0 and i < steps and inside(rim, Vector2(point.x, point.z)) > 1.25
-		if grounded:
-			if start == Vector3.INF:
-				start = point
-			last = point
-		elif start != Vector3.INF:
-			_look(Kit.path_stones(PackedVector3Array([start, last]), style), &"", Transform3D.IDENTITY)
-			start = Vector3.INF
+# Broad chalk courses in three warm tones, each ending in a narrow grassy ledge.
+func _chalk_banks(rim: PackedVector2Array, y: float, depth: float, style: Dictionary) -> ArrayMesh:
+	var edge := _even(rim, 1.5)
+	var center := _bounds(rim).get_center()
+	if Geometry2D.is_polygon_clockwise(edge):
+		edge.reverse()
+	var faces := Kit.Facets.new()
+	var rings: Array[PackedVector3Array] = []
+	var taper: float = style.get("cliff_overhang", 1.0)
+	var rock_tone: Color = style.rock
+	var base_tone: Color = style.rock_base
+	# Depth share, how far the ring is drawn in, and the tone of the rock there.
+	var courses: Array[Array] = [
+		[0.0, 0.0, rock_tone.darkened(0.2)],
+		[0.34, 0.03, rock_tone.darkened(0.17)], [0.38, -0.012, rock_tone.darkened(0.09)],
+		[0.44, 0.015, rock_tone.lerp(base_tone, 0.45)], [0.64, 0.055, rock_tone.lerp(base_tone, 0.62)],
+		[0.69, 0.03, rock_tone.lerp(base_tone, 0.3)], [0.76, 0.1, base_tone],
+		[1.0, 0.34, base_tone.darkened(0.14)]]
+	var tall := depth > 2.0
+	for course in courses:
+		var ring := PackedVector3Array()
+		var fraction: float = course[0]
+		var inset: float = course[1]
+		for point in edge:
+			var wave := 0.5 + 0.5 * sin(point.x * 0.45 + point.y * 0.32)
+			var p := point.lerp(center, inset * taper * (0.7 + 0.3 * wave))
+			var dip := 0.0
+			if fraction > 0.0 and fraction < 1.0:
+				dip = 0.09 * depth * sin(point.x * 0.27 - point.y * 0.36)
+			ring.append(Vector3(p.x, y - clampf(depth * fraction + dip, 0.0, depth), p.y))
+		rings.append(ring)
+	for row in range(1, rings.size()):
+		for i in edge.size():
+			var j := (i + 1) % edge.size()
+			var a := rings[row - 1][i]
+			var b := rings[row - 1][j]
+			var c := rings[row][j]
+			var d := rings[row][i]
+			var mottle_a := 1.0 + 0.05 * sin(i * 1.3 + row * 0.7)
+			var mottle_b := 1.0 + 0.05 * sin((i + 1) * 1.3 + row * 0.7)
+			var upper: Color = courses[row - 1][2]
+			var lower: Color = courses[row][2]
+			var ua := Color(upper * mottle_a, MODEL_ALPHA)
+			var ub := Color(upper * mottle_b, MODEL_ALPHA)
+			var la := Color(lower * mottle_a, MODEL_ALPHA)
+			var lb := Color(lower * mottle_b, MODEL_ALPHA)
+			faces.triangle(a, c, b, ua, lb, ub)
+			faces.triangle(a, d, c, ua, la, lb)
+	var low := Color(base_tone.darkened(0.14), MODEL_ALPHA)
+	var floor_ring: PackedVector3Array = rings[rings.size() - 1]
+	var floor_points := PackedVector2Array()
+	for point in floor_ring:
+		floor_points.append(Vector2(point.x, point.z))
+	var triangles := Geometry2D.triangulate_polygon(floor_points)
+	for i in range(0, triangles.size(), 3):
+		var a := floor_ring[triangles[i]]
+		var b := floor_ring[triangles[i + 1]]
+		var c := floor_ring[triangles[i + 2]]
+		faces.triangle(a, c, b, low, low, low)
+	if tall and not faces.points.is_empty():
+		# Grass tufts that have taken root on the ledges.
+		for i in edge.size():
+			if posmod(i * 7 + int(y * 3.0), 5) != 0:
+				continue
+			var ledge: PackedVector3Array = rings[2 if i % 2 == 0 else 5]
+			var spot := ledge[i].lerp(ledge[(i + 1) % edge.size()], 0.5)
+			var out := Vector2(spot.x, spot.z) - center
+			var yaw := atan2(out.x, out.y)
+			var size := 0.34 + 0.13 * sin(i * 2.1)
+			var leaf: Color = style.ground if i % 3 != 0 else style.ground_shade
+			_blob(leaf, at(spot, Vector3(size * 1.3, size * 0.75, size * 0.75), Vector3(0, yaw, 0)), 6)
+	return faces.mesh()
 
 
 ## Grass: a loose net of triangles, finer along the drawn path so its edge stays soft.
@@ -333,8 +443,10 @@ func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> 
 		var along := leg[1] - leg[0]
 		var side := along.normalized().orthogonal()
 		for i in int(along.length() / 1.15):
-			for offset: float in [-1.55, -0.65, 0.65, 1.55]:
+			for offset: float in ([-1.6, -1.3, -0.98, 0.98, 1.3, 1.6] if meadow else [-1.55, -0.65, 0.65, 1.55]):
 				var spot := leg[0] + along.normalized() * (i + 0.5) * 1.15 + side * offset
+				if meadow:
+					spot += side * signf(offset) * _path_wave(spot)
 				if inside(rim, spot) > 0.5:
 					points.append(spot)
 	var bounds := _bounds(rim)
@@ -363,9 +475,16 @@ func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> 
 			for leg in legs:
 				var near := Geometry2D.get_closest_point_to_segment(points[i], leg[0], leg[1])
 				nearest = minf(nearest, near.distance_to(points[i]))
-			var sand := 1.0 - smoothstep(0.57, 1.5, nearest)
+			var wear := _path_wave(points[i])
+			var sand := 1.0 - smoothstep(1.02, 1.28, nearest - wear)
+			var edge := smoothstep(0.0, 1.9, inside(rim, points[i]))
+			tint = PALETTE.ground_shade.lerp(tint, edge)
+			# A darker rim of trodden grass outlines the path.
+			tint = tint.darkened(0.14 * (1.0 - smoothstep(1.3, 1.75, nearest - wear)))
+			var trodden: Color = PALETTE.path.lerp(Color("d2b07c"), 0.35)
+			tint = tint.lerp(trodden.darkened(0.05 * (1.0 - patch)), sand)
 			# Alpha 1: the grass takes a little of the painted ground detail; bare rock none.
-			colors.append(Color(PALETTE.rock, MODEL_ALPHA) if bare else Color(tint.lerp(PALETTE.path, sand), 1.0))
+			colors.append(Color(PALETTE.rock, MODEL_ALPHA) if bare else Color(tint, 1.0))
 		else:
 			colors.append(_grass_color(noise, place, top, reach))
 	var indices := PackedInt32Array()
@@ -380,6 +499,36 @@ func _top(rim: PackedVector2Array, y: float, meadow := false, bare := false) -> 
 		# Seen from above, front faces run clockwise; z points down on that map.
 		indices.append_array(PackedInt32Array([net[i], net[i + 1], net[i + 2]] if turn > 0.0 else [net[i], net[i + 2], net[i + 1]]))
 	return _colored_mesh(verts, normals, colors, indices)
+
+
+## A low ball of one plain colour: pebbles and tufts.
+func _blob(tone: Color, pose: Transform3D, segments := 5) -> void:
+	var arrays := merge([[ball(1.0, segments), &"white", Transform3D.IDENTITY]]).surface_get_arrays(0)
+	var tones: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	tones.fill(Color(tone, MODEL_ALPHA))
+	_look(_colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], tones, arrays[Mesh.ARRAY_INDEX]), &"", pose)
+
+
+## The slow wave of both path edges.
+static func _path_wave(spot: Vector2) -> float:
+	return 0.11 * sin(spot.x * 0.83 + spot.y * 0.61) + 0.05 * sin(spot.y * 1.9 - spot.x * 0.4)
+
+
+## A few low stones beside the path.
+func _edge_stones(rim: PackedVector2Array, leg: PackedVector3Array) -> void:
+	var span := leg[0].distance_to(leg[1])
+	if span < 4.0 or absf(leg[0].y - leg[1].y) > 0.05:
+		return
+	var side := (leg[1] - leg[0]).normalized().cross(Vector3.UP)
+	var count := floori(span / 2.3)
+	for i in count:
+		var flip := -1.0 if i % 2 == 0 else 1.0
+		var spot := leg[0].lerp(leg[1], (i + 0.6) / count)
+		spot += side * flip * (1.28 + _path_wave(Vector2(spot.x, spot.z)))
+		if inside(rim, Vector2(spot.x, spot.z)) < 0.8:
+			continue
+		var size := 0.2 + 0.06 * sin(i * 3.7 + spot.z)
+		_blob((PALETTE.rock as Color).darkened(0.17), at(spot, Vector3(size * 1.35, size * 0.45, size), Vector3(0, i * 1.7, 0)))
 
 
 ## Tongues of grass that hang over the edge.
@@ -546,15 +695,23 @@ func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) 
 		var p1 := _curve(a, b, rise, t1)
 		var low0 := p0 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t0 * 2.0 - 1.0), 2.0))
 		var low1 := p1 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t1 * 2.0 - 1.0), 2.0))
-		var shade := 0.95 + 0.07 * sin(i * 2.7)
-		for strip: Array in [[-1.0, -0.45, grass], [-0.45, 0.45, Color(0.74, 0.58, 0.38)], [0.45, 1.0, grass]]:
-			facets.quad(p0 + side * strip[0], p0 + side * strip[1], p1 + side * strip[1], p1 + side * strip[0], Vector3.UP, strip[2] * shade)
+		# One even tone on the meadow: alternating shades read as a chequered path.
+		var shade := 1.0 if _stream_section else 0.95 + 0.07 * sin(i * 2.7)
+		var border := 0.45 + 0.12 * sin(i * 1.7) if _stream_section else 0.45
+		var soil: Color = PALETTE.path if _stream_section else Color(0.74, 0.58, 0.38)
+		var next_border := 0.45 + 0.12 * sin((i + 1) * 1.7) if _stream_section else 0.45
+		var left: Array[float] = [-1.0, -border, border, 1.0]
+		var right: Array[float] = [-1.0, -next_border, next_border, 1.0]
+		var turf: Color = (PALETTE.ground_shade as Color).lerp(PALETTE.ground, 0.4) if _stream_section else grass
+		var colors: Array[Color] = [turf, soil, turf]
+		for j in 3:
+			facets.quad(p0 + side * left[j], p0 + side * left[j + 1], p1 + side * right[j + 1], p1 + side * right[j], Vector3.UP, colors[j] * shade)
 		for s: float in [-1.0, 1.0]:
 			var out := side * s
 			var lip := out * 1.05 + Vector3.DOWN * (0.32 + 0.14 * sin(i * 3.0 + s))
 			facets.quad(p0 + out, p1 + out, p1 + lip, p0 + lip, out + Vector3.UP * 0.1, Color(0.30, 0.54, 0.25))
-			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, ROCK * shade)
-		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, ROCK_DARK * shade)
+			facets.quad(p0 + out * 0.97, p1 + out * 0.97, low1 + out * 0.8, low0 + out * 0.8, out, (PALETTE.rock if _stream_section else ROCK) * shade)
+		facets.quad(low0 - side * 0.8, low0 + side * 0.8, low1 + side * 0.8, low1 - side * 0.8, Vector3.DOWN, (PALETTE.rock_base if _stream_section else ROCK_DARK) * shade)
 	for i in facets.colors.size():
 		facets.colors[i].a = MODEL_ALPHA if KIT_LAND else 1.0
 	_add_facets(facets)
@@ -574,6 +731,8 @@ func cottage(foot: Vector3, yaw: float) -> void:
 	roof.points = PackedVector3Array([Vector3(-2.4, 2.4, 2.2), Vector3(2.4, 2.4, 2.2), Vector3(0, 4.45, 2.2), Vector3(-2.4, 2.4, -2.2), Vector3(2.4, 2.4, -2.2), Vector3(0, 4.45, -2.2)])
 	_add_shape(roof, foot)
 	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
+	if _stream_section and stream_prop("cottage_a", at(foot, Vector3(0.93, 0.89, 1.02), Vector3(0, yaw, 0)), foot.y):
+		return
 	if not MEADOW_NEW["cottage"] or not prop("meadow_cottage", at(foot, Vector3(0.91, 1.0, 0.91), Vector3(0, yaw, 0))):
 		_look(box(Vector3(4.2, 2.7, 3.7)), &"white", at(foot + Vector3.UP * 1.35, Vector3.ONE, Vector3(0, yaw, 0)))
 		_look(cylinder(0.1, 3.2, 1.8, 4), &"red", at(foot + Vector3.UP * 3.5, Vector3.ONE, Vector3(0, yaw + PI / 4, 0)))
@@ -581,6 +740,8 @@ func cottage(foot: Vector3, yaw: float) -> void:
 
 func windmill(foot: Vector3, yaw: float, size: float) -> void:
 	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
+	if _stream_section and stream_prop("mill", at(foot, Vector3(0.83, 1.05, 0.94), Vector3(0, PI, 0)), foot.y):
+		return
 	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
 		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
 
@@ -655,6 +816,28 @@ static func _front_box(size: Vector3) -> ArrayMesh:
 ## `open_from`..`open_to` (degrees): the side where the crown leaves room for the last steps.
 func landmark_tree(base: Vector3, radius: float, height: float, open_from: float, open_to: float) -> void:
 	solid_prism(base + Vector3.UP * height, radius, radius, height)
+	var trunk := _warm_trunk() if _stream_section else null
+	if trunk != null:
+		var trunk_pose := at(base, Vector3(1, height / 13.6, 1))
+		_look(trunk, &"", trunk_pose)
+		camera_mesh(_root, model("stream_trunk"), trunk_pose, base.y + 1.0)
+		_cast(cylinder(radius * 0.72, radius * 0.72, height, 10), at(base + Vector3.UP * height * 0.5))
+		# The outer lobes sit below the final eastern steps. The inner leaves
+		# cover the branch stubs and end below the walkable crown.
+		var offsets: Array[Vector3] = [
+			Vector3(-2.5, -1.1, 0), Vector3(2.3, -1.1, 0.6),
+			Vector3(0, -1.0, -2.8), Vector3(0, -1.4, 3.1),
+			Vector3(-4.4, -0.8, 2.5), Vector3(3.6, -0.9, -2.8),
+			Vector3(5.6, -5.0, 2.7), Vector3(0.4, -3.1, 5.7),
+			Vector3(-5.6, -2.9, -1.4)]
+		for i in offsets.size():
+			var lobe_center := base + Vector3.UP * height + offsets[i]
+			var kind := "leaf_a" if i < 2 or i >= 6 else "leaf_b"
+			var lobe_scale := Vector3(0.96, 0.87, 0.96) if i >= 6 else Vector3(0.84, 0.68, 0.84)
+			var yaw := 0.0 if i >= 6 else i * 1.8
+			if stream_prop(kind, at(lobe_center, lobe_scale, Vector3(0, yaw, 0)), base.y):
+				_cast(ball(1.65, 6), at(lobe_center))
+		return
 	var downs: Array[float] = [-0.1, 0.9, 2.6, height * 0.5, height - 2.5, height]
 	var wide: Array[float] = [1.0, 0.98, 0.96, 0.97, 0.98, 1.0]
 	var facets := Facets.new()
@@ -682,18 +865,36 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 			var angle := deg_to_rad(degrees)
 			var spot := base + Vector3(sin(angle) * ring[1], height - ring[2], cos(angle) * ring[1])
 			var size: float = ring[3]
-			var scale := Vector3.ONE * size
+			var tree_scale := Vector3.ONE * size
 			# The last three steps approach the nest from the east and pass under both rings.
 			if degrees >= 46.0 and degrees <= 172.0:
-				scale *= Vector3(0.85, 0.58, 0.85)
-				spot.y = maxf(spot.y + 1.8, base.y + height + 3.65 + 2.0 * scale.y)
-			var pose := at(spot, scale, Vector3(0, angle * 2.0, 0))
+				tree_scale *= Vector3(0.85, 0.58, 0.85)
+				spot.y = maxf(spot.y + 1.8, base.y + height + 3.65 + 2.0 * tree_scale.y)
+			var pose := at(spot, tree_scale, Vector3(0, angle * 2.0, 0))
 			var leaves := _soft_puff()
 			if leaves != null:
 				_look(leaves, &"", pose)
 				_cast(ball(1.3, 8), pose)
 			else:
 				_look(ball(2.0, 8), &"leaf", pose)
+
+
+## The trunk model with rounded shading and a lighter, warmer bark: it stands in the crown's shade
+## for most of the climb and read as black.
+static func _warm_trunk() -> ArrayMesh:
+	if _bark == null:
+		var source := model("stream_trunk")
+		if source == null:
+			return null
+		var arrays := source.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			var lifted := colors[i].lerp(Color(0.66, 0.42, 0.24), 0.36)
+			lifted.a = colors[i].a
+			colors[i] = lifted
+		var normals := soft_normals(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX], 75.0)
+		_bark = _colored_mesh(arrays[Mesh.ARRAY_VERTEX], normals, colors, arrays[Mesh.ARRAY_INDEX])
+	return _bark
 
 
 ## The crown of the great tree: the light leaf model with rounded shading and a deeper green,
@@ -784,20 +985,22 @@ static func fall_material() -> ShaderMaterial:
 
 const WATER_SHADER := "
 shader_type spatial;
-render_mode unshaded, shadows_disabled;
+render_mode unshaded, shadows_disabled, cull_disabled;
 varying vec3 place;
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	// red: 1 at the bank, green: 1 in the middle. Two bent waves meet in a net of soft light lines.
+	// red: 1 at the bank. Slow bent waves, a shallow greener rim and a thin broken line of foam.
 	vec2 bent = place.xz + 0.45 * sin(place.zx * 1.9 + vec2(TIME * 0.7, -TIME * 0.6));
 	float net = 1.0 - abs(sin(bent.x * 1.5 + bent.y * 0.7 + TIME * 0.35) + sin(bent.y * 1.7 - bent.x * 0.6 - TIME * 0.3)) * 0.5;
-	vec3 color = mix(vec3(0.42, 0.84, 0.90), vec3(0.12, 0.52, 0.80), smoothstep(-0.7, 0.8, COLOR.g - COLOR.r));
-	color = mix(color, vec3(0.66, 0.93, 0.97), smoothstep(0.80, 1.0, net) * 0.6);
-	float lap = COLOR.r + 0.10 * sin(place.x * 2.6 + TIME * 1.1) * sin(place.z * 2.3 - TIME * 0.8) + 0.06 * sin(TIME * 1.4);
-	color = mix(color, vec3(0.80, 0.96, 0.98), smoothstep(0.28, 0.34, lap) * (1.0 - smoothstep(0.38, 0.48, lap)) * 0.7);
-	color = mix(color, vec3(0.94, 0.99, 1.0), smoothstep(0.58, 0.68, lap));
+	vec3 color = mix(vec3(0.17, 0.52, 0.70), vec3(0.30, 0.65, 0.74), smoothstep(0.15, 0.75, COLOR.r));
+	color = mix(color, vec3(0.55, 0.82, 0.88), smoothstep(0.84, 1.0, net) * 0.45 * (1.0 - COLOR.r));
+	color = mix(color, vec3(0.25, 0.45, 0.42), smoothstep(0.82, 1.0, COLOR.r));
+	float wobble = 0.05 * sin(place.x * 2.6 + TIME * 1.1) * sin(place.z * 2.3 - TIME * 0.8);
+	float line = 1.0 - smoothstep(0.02, 0.09, abs(COLOR.r + wobble - 0.76));
+	float broken = smoothstep(0.15, 0.55, sin(place.x * 2.9 + place.z * 1.3 - TIME * 0.9) * sin(place.z * 2.2 - place.x * 0.8 + TIME * 0.5));
+	color = mix(color, vec3(0.84, 0.94, 0.94), line * broken * 0.85);
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));
 	}
@@ -806,24 +1009,25 @@ void fragment() {
 
 const FALL_SHADER := "
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never;
 uniform float cover = 0.93;
 void fragment() {
-	float across = UV.x * 9.0 + 0.25 * sin(UV.y * 5.0 + TIME);
+	float across = UV.x * 7.0 + 0.12 * sin(UV.y * 5.0 + TIME);
 	float lane = floor(across);
-	float speed = 0.7 + 0.35 * fract(sin(lane * 12.9) * 43.7);
-	float run = fract(UV.y * 1.1 - TIME * speed + fract(sin(lane * 78.2) * 91.3));
-	float streak = smoothstep(0.2, 0.75, run) * (1.0 - smoothstep(0.75, 1.0, run)) * pow(sin(fract(across) * 3.1416), 1.5);
-	vec3 color = mix(vec3(0.36, 0.76, 0.93), vec3(0.95, 1.0, 1.0), streak * 0.8);
-	// Ragged, fading sides: a hard straight edge read as a glass pane.
-	float side = min(UV.x, 1.0 - UV.x) + 0.03 * sin(UV.y * 23.0 - TIME * 5.0 + step(0.5, UV.x) * 2.0);
-	color = mix(color, vec3(0.97, 1.0, 1.0), 1.0 - smoothstep(0.05, 0.17, side));
-	color = mix(color, vec3(0.97, 1.0, 1.0), smoothstep(0.82, 1.0, UV.y + 0.06 * sin(UV.x * 30.0 + TIME * 6.0)));
+	float speed = 0.75 + 0.3 * fract(sin(lane * 12.9) * 43.7);
+	float run = fract(UV.y * 1.2 - TIME * speed + fract(sin(lane * 78.2) * 91.3));
+	float streak = smoothstep(0.1, 0.7, run) * (1.0 - smoothstep(0.7, 1.0, run)) * pow(abs(sin(fract(across) * 3.1416)), 2.0);
+	vec3 color = mix(vec3(0.34, 0.68, 0.84), vec3(0.82, 0.93, 0.95), streak * 0.75);
+	float side = min(UV.x, 1.0 - UV.x) + 0.025 * sin(UV.y * 19.0 - TIME * 5.0 + step(0.5, UV.x) * 2.0);
+	// A little foam where the water breaks over the lip, and where it lands in a pool.
+	float foam = 1.0 - smoothstep(0.05, 0.13, UV.y + 0.025 * sin(UV.x * 31.0 + TIME * 3.0));
+	foam = max(foam, smoothstep(0.35, 0.9, COLOR.g + 0.12 * sin(UV.x * 23.0 + TIME * 5.0) * COLOR.g));
+	color = mix(color, vec3(0.90, 0.96, 0.96), foam * 0.9);
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));
 	}
 	ALBEDO = color;
-	ALPHA = cover * smoothstep(0.0, 0.14, side);
+	ALPHA = cover * COLOR.a * smoothstep(0.0, 0.18, side);
 }"
 
 

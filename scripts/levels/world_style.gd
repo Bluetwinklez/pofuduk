@@ -120,12 +120,12 @@ const PREVIOUS := {
 const ROWS := {
 	"meadow": {
 		"plant": Color("2f7a45"), "structure_light": Color("f6ead0"), "structure_dark": Color("9a5f3c"),
-		"water": Color("39b6d8"), "sky_top": Color("3187db"), "sky_horizon": Color("b6def9"),
-		"worn_path": false, "dark_lip": false, "soft_patches": false, "edge_blocks": false,
-		"seed": 1501, "ground": Color("7fb544"), "ground_shade": Color("5f9a3a"), "lip": Color("3f8a46"),
-		"rock": Color("d9c7a0"), "rock_base": Color("a8926c"), "path": Color("c29b70"), "wood": Color("9a5f3c"),
+		"water": Color("39b6d8"), "sky_top": Color("4fa8ee"), "sky_horizon": Color("d1ebfa"),
+		"worn_path": true, "dark_lip": true, "soft_patches": true, "edge_blocks": false,
+		"seed": 1501, "ground": Color("6fa03c"), "ground_shade": Color("4c8139"), "lip": Color("3f8a46"),
+		"rock": Color("d9c7a0"), "rock_base": Color("a8926c"), "path": Color("c7a47a"), "wood": Color("9a5f3c"),
 		"accent": Color("e5483b"), "crest_tint": Color("2f7a45"), "horizon": Color("b6def9"),
-		"depth": Vector2(1.62, 3.6), "wedges": 3, "kerb_model": 0, "stone_density": 1.0,
+		"depth": Vector2(1.62, 3.6), "wedges": 3, "kerb_model": 0, "stone_density": 0.33,
 		"cliff_rock_width": Vector2(2.3, 3.5), "cliff_bulge": Vector2(0.34, 0.53),
 		"lip_width": 0.37, "lip_tongues": Vector2(0.15, 0.5),
 		"path_stone": Color("c9b79a"), "path_slab": Vector2(0.72, 1.50), "path_relief": 0.055,

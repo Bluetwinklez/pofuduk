@@ -15,6 +15,7 @@ const CoinFieldScript := preload("res://scripts/things/coin_field.gd")
 const CageScript := preload("res://scripts/things/cage.gd")
 const CrateScript := preload("res://scripts/things/crate.gd")
 const EnemyScript := preload("res://scripts/things/enemy.gd")
+const Stream := preload("res://scripts/levels/meadow_stream.gd")
 const MovingPlatformScript := preload("res://scripts/things/meadow_raft.gd")
 const SpringScript := preload("res://scripts/things/spring.gd")
 const CheckpointScript := preload("res://scripts/things/checkpoint.gd")
@@ -100,7 +101,7 @@ const PILLARS: Array[Array] = [
 const PONDS: Array[Array] = [
 	[Vector3(9.5, 0, 0.5), 4.2, 3.2], [Vector3(9, 8.4, -99.2), 3.4, 3.6], [Vector3(9, 2.4, -91.9), 3.8, 2.4],
 ]
-const FALL := {"top": Vector3(9, 8.42, -94.15), "bottom": 2.4, "width": 5.2}
+const FALL := {"top": Vector3(9, 8.42, -94.15), "bottom": 2.4, "width": 3.6}
 
 ## Caged friends: position, yaw in degrees, move needed ("" = on or next to the main path).
 const CAGES: Array[Array] = [
@@ -224,6 +225,7 @@ static func spiral_step(index: int) -> Vector3:
 var _coins := PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 var _sails: MeshInstance3D
+var _turn_wheel := false
 var _cover := 0.93
 var landmark_position := GOAL + Vector3.UP * 5.0
 
@@ -253,7 +255,10 @@ func _ready() -> void:
 
 ## The windmill turns; the waterfall grows thin while the player is in the cave behind it.
 func _process(delta: float) -> void:
-	_sails.rotate_object_local(Vector3.BACK, delta * 0.7)
+	if _turn_wheel:
+		_sails.rotate_object_local(Vector3.RIGHT, delta * 0.38)
+	else:
+		_sails.rotate_object_local(Vector3.BACK, delta * 0.7)
 	var player := Game.player as Node3D
 	var hidden := false
 	if is_instance_valid(player) and player.is_inside_tree():
@@ -274,6 +279,9 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 		if key in ["massif", "crown"]:
 			continue
 		_dress(parts, key)
+		if Parts.KIT_LAND:
+			parts.stream_banks(key)
+			Stream.dress(parts, key, ISLANDS)
 		_decorate(parts, key)
 	match section_name:
 		"Start":
@@ -297,7 +305,10 @@ func _section(section_name: String, legs: Array[PackedVector3Array], openings: A
 func _dress(parts: Parts, key: String) -> void:
 	for entry in TREES:
 		if _room(entry[0], key) > 0.0:
-			parts.tree(entry[0], entry[1])
+			if Parts.KIT_LAND:
+				parts.stream_tree(entry[0], entry[1])
+			else:
+				parts.tree(entry[0], entry[1])
 	for entry in BOULDERS:
 		if _room(entry[0], key) > 0.0:
 			parts.boulder(entry[0], entry[1], entry[2])
@@ -392,6 +403,8 @@ func _decorate(parts: Parts, key: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	var kinds: Array[String] = ["fence", "bush", "mushroom", "fence", "log", "fence", "bush"]
+	if Parts.KIT_LAND:
+		kinds = ["fence", "bush", "poppies", "stones", "bush", "fence", "poppies"]
 	var busy := _busy_spots()
 	var route := _route()
 	var height: float = ISLANDS[key][0]
@@ -419,7 +432,21 @@ func _decorate(parts: Parts, key: String) -> void:
 		# Fences follow the edge; the rest is turned freely.
 		var yaw := atan2(inward.x, inward.y) if kind == "fence" else rng.randf() * TAU
 		var size := 1.0 if kind == "fence" else rng.randf_range(0.85, 1.2)
-		if kind == "fence":
+		# A fence is long: it stays further from the water than a tuft does.
+		if Parts.KIT_LAND and kind == "fence" and Stream.clear_of(pos, ISLANDS) < 1.6:
+			continue
+		if Parts.KIT_LAND:
+			var prop_scale := Vector3.ONE * size
+			if kind == "bush":
+				prop_scale.y = 0.75
+			if kind == "stones":
+				pos.y -= 0.23
+			parts.stream_prop(kind, Parts.at(pos, prop_scale, Vector3(0, yaw, 0)))
+			if kind == "poppies":
+				var bud := pos + Vector3(0.52, 0, 0.28)
+				if _room(bud, key) > 0.4:
+					parts.stream_prop(kind, Parts.at(bud, Vector3.ONE * 0.68))
+		elif kind == "fence":
 			var pose := Parts.at(pos, Vector3.ONE, Vector3(0, yaw, 0))
 			if key in ["start", "foot"]:
 				parts.front_fence(pose)
@@ -437,6 +464,13 @@ func _covered(pos: Vector3, key: String) -> bool:
 		var height: float = ISLANDS[other][0]
 		if other != key and height > pos.y and height < pos.y + 6.5:
 			if Parts.inside(Parts.outline(ISLANDS[other][1]), Vector2(pos.x, pos.z)) > -0.5:
+				return true
+	if Parts.KIT_LAND:
+		if Stream.clear_of(pos, ISLANDS) < 0.8:
+			return true
+		# No scenery against a challenge post either.
+		for one: Dictionary in ChallengeList.LIST["meadow"]:
+			if pos.distance_to(one.post) < 2.0:
 				return true
 	for entry in PONDS:
 		if absf(entry[0].y - pos.y) < 0.5 and Vector2((pos.x - entry[0].x) / (entry[1] + 0.6), (pos.z - entry[0].z) / (entry[2] + 0.6)).length() < 1.0:
@@ -508,8 +542,11 @@ func _build_tower(parts: Parts) -> void:
 
 func _build_water() -> void:
 	var pieces: Array[Array] = []
-	for entry in PONDS:
-		pieces.append([Parts.pond(entry[0] + Vector3.UP * 0.03, entry[1], entry[2]), &"", Transform3D.IDENTITY])
+	if Parts.KIT_LAND:
+		pieces.append([Stream.channel(ISLANDS), &"", Transform3D.IDENTITY])
+	else:
+		for entry in PONDS:
+			pieces.append([Parts.pond(entry[0] + Vector3.UP * 0.03, entry[1], entry[2]), &"", Transform3D.IDENTITY])
 	var water := MeshInstance3D.new()
 	water.name = "Water"
 	water.mesh = Parts.merge(pieces)
@@ -534,7 +571,7 @@ func _build_water() -> void:
 			tool.add_vertex(line[i] + Vector3(side * FALL.width, 0, 0))
 	var fall := MeshInstance3D.new()
 	fall.name = "Waterfall"
-	fall.mesh = tool.commit()
+	fall.mesh = Stream.falls(ISLANDS, FALL) if Parts.KIT_LAND else tool.commit()
 	fall.material_override = Parts.fall_material()
 	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Parts.fall_material().set_shader_parameter("cover", _cover)
@@ -544,6 +581,14 @@ func _build_water() -> void:
 func _build_sails() -> void:
 	_sails = MeshInstance3D.new()
 	_sails.name = "Sails"
+	if Parts.KIT_LAND:
+		_sails.mesh = Parts.model("stream_wheel")
+		if _sails.mesh != null:
+			_turn_wheel = true
+			_sails.position = WINDMILL[0] + Vector3(2.4, 2.1, 0)
+			add_child(_sails)
+			Parts.camera_mesh(_sails, _sails.mesh, Transform3D.IDENTITY)
+			return
 	_sails.mesh = Parts.model("hub_sails")
 	if _sails.mesh == null:
 		_sails.mesh = Parts.merge([[Parts.box(Vector3(5.0, 0.5, 0.1)), &"white", Transform3D.IDENTITY], [Parts.box(Vector3(0.5, 5.0, 0.1)), &"white", Transform3D.IDENTITY]])
@@ -572,6 +617,8 @@ func _build_things() -> void:
 		mover.name = "Mover%d" % i
 		mover.setup(MOVERS[i][0], MOVERS[i][1], MOVERS[i][2])
 		add_child(mover)
+		if Parts.KIT_LAND:
+			Stream.raft(mover)
 	for i in ENEMIES.size():
 		var enemy := EnemyScript.new()
 		enemy.name = "Enemy%d" % i
@@ -593,6 +640,10 @@ func _build_things() -> void:
 		hint.text = HINTS[i][2]
 		_put(hint, "Hint%d" % i, HINTS[i][0])
 	_put(GateScript.new(), "Gate", GATE)
+	if Parts.KIT_LAND:
+		var material := get_node("Gate").get("_veil_material") as StandardMaterial3D
+		if material != null:
+			Stream.veil(material)
 	_put(GoalScript.new(), "Goal", GOAL)
 	for i in TREASURES.size():
 		var treasure := TreasureScript.new()
@@ -750,6 +801,9 @@ func _scatter_plants() -> void:
 			thinned.append(grass[i])
 	_multimesh("Grass", tuft if tuft else _grass_mesh(), thinned)
 	var colors: Array[Color] = [Color(1, 0.95, 0.6), Color(1, 0.6, 0.7), Color(0.95, 0.95, 1), Color(0.75, 0.6, 1)]
+	if Parts.KIT_LAND:
+		# The bank clusters already share the section mesh.
+		return
 	var daisy := _daisy_mesh()
 	_multimesh("Flowers", daisy if daisy else _flower_mesh(), flowers, colors)
 
@@ -910,9 +964,10 @@ func _build_backdrop() -> void:
 		var out := Vector3(sin(angle), 0, cos(angle)) * _rng.randf_range(230, 280)
 		var height := _rng.randf_range(35, 80)
 		places.append(Parts.at(Vector3(18, height * 0.5 - 40, -90) + out, Vector3(height * 0.6, height, height * 0.6)))
-	var peak := Parts.cylinder(0.12, 1.0, 1.0, 7)
-	peak.material = _unshaded(Color(0.66, 0.81, 0.93))
-	_multimesh("Backdrop", peak, places)
+	if not Parts.KIT_LAND:
+		var peak := Parts.cylinder(0.12, 1.0, 1.0, 7)
+		peak.material = _unshaded(Color(0.66, 0.81, 0.93))
+		_multimesh("Backdrop", peak, places)
 	if Parts.MEADOW_NEW["far"] and _build_far_meadow():
 		return
 	var far: Array[Transform3D] = []

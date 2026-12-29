@@ -1,0 +1,18 @@
+# Stream Apple Tree (3.6 m high): low and wide crown of 3 masses with 6 bright red apples.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Stream palette (sRGB): timber_dark #6A4225, crown_light #5CA84B, crown_green #3F8A3E, crown_shade #2F6E35, poppy #E5402F.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _oval(cx, cy, rx, ry, s) = [(cx + rx*cos(k*pi/3)*(1.0 + 0.04*cos(2*k + s)), cy + ry*sin(k*pi/3)*(1.0 + 0.04*sin(2*k + s))) for k in range(6)]
+
+# Low stout leaning trunk (z = 0.0..1.85 m)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.38)), (0.85, _hex(-0.04, 0.02, 0.26)), (1.85, _hex(-0.08, 0.04, 0.22))]) | mat("timber_dark", color=(0.416, 0.259, 0.145))
+
+# Three low wide overlapping leaf masses (width ~4.5 m, top reaches 3.60 m)
+crown_left = loft([(1.28, _oval(-0.96, 0.20, 0.72, 0.66, 0)), (2.06, _oval(-0.96, 0.20, 1.38, 1.26, 1)), (2.86, _oval(-0.96, 0.20, 0.70, 0.64, 2))]) | smooth(60) | mat("crown_shade", color=(0.184, 0.431, 0.208))
+crown_right = loft([(1.24, _oval(0.96, -0.24, 0.70, 0.64, 2)), (2.02, _oval(0.96, -0.24, 1.34, 1.22, 3)), (2.82, _oval(0.96, -0.24, 0.68, 0.62, 4))]) | smooth(60) | mat("crown_green", color=(0.247, 0.541, 0.243))
+crown_top = loft([(1.88, _oval(-0.04, 0.04, 0.86, 0.78, 4)), (2.74, _oval(-0.04, 0.04, 1.62, 1.46, 5)), (3.60, _oval(-0.04, 0.04, 0.80, 0.72, 0))]) | smooth(60) | mat("crown_light", color=(0.361, 0.659, 0.294))
+
+# Six chunky red apples nestled visibly around the outer canopy
+def _apple(x, y, z) = icosphere(0.20, subdiv=0) | move(x, y, z)
+apples = _apple(-1.55, -0.82, 2.02) | add([_apple(-0.42, -1.32, 2.86), _apple(1.18, -1.34, 2.12), _apple(1.98, 0.34, 2.05), _apple(0.45, 1.36, 2.68), _apple(-1.52, 1.02, 2.18)]) | mat("poppy", color=(0.898, 0.251, 0.184))

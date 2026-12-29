@@ -152,7 +152,7 @@ const PREVIOUS := {
 
 const PLACES := {
 	"meadow": {
-		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.67, "ground_size": 3.4, "wall_size": 5.8, "leafy": 1.0,
+		"world": {"broad": 0.48, "pale_soft": 0.40, "ground_amount": 0.46, "detail_strength": 1.0, "wall_amount": 0.12, "ground_size": 3.4, "wall_size": 5.8, "leafy": 1.0,
 			"dark_tint": Color("d1ddec"), "light_tint": Color("fffce9"),
 			"top_tint": Color("fffce9"), "top_strength": 0.32,
 			"side_tint": Color("f0f1ff"), "side_strength": 0.44,
