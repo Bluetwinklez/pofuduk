@@ -16,7 +16,7 @@ const KINDS := {
 }
 ## Setting "haptic_strength" -> share of the time and of the strength (browsers only know the time).
 const STRENGTHS: Array[Array] = [[0.7, 0.6], [1.0, 1.0], [1.5, 1.4]]
-## At least this long from the start of one vibration to the start of the next.
+## Only a stronger kind can start again within this gap.
 const GAP_MSEC := 60
 
 ## Tests put a function (milliseconds, strength) here; it then stands in for the device.
@@ -25,6 +25,7 @@ static var backend := Callable()
 static var clock := Callable()
 
 static var _last := -GAP_MSEC
+static var _last_power := 0.0
 static var _able := -1  ## can this device vibrate: -1 not asked yet, 0 no, 1 yes
 
 
@@ -35,10 +36,11 @@ static func tap(kind: StringName) -> bool:
 	if not backend.is_valid() and not supported():
 		return false
 	var now: int = clock.call() if clock.is_valid() else Time.get_ticks_msec()
-	if now - _last < GAP_MSEC:
+	var entry: Array = KINDS[kind]
+	if now - _last < GAP_MSEC and float(entry[1]) <= _last_power:
 		return false
 	_last = now
-	var entry: Array = KINDS[kind]
+	_last_power = float(entry[1])
 	var share := STRENGTHS[clampi(int(Game.setting("haptic_strength")), 0, STRENGTHS.size() - 1)]
 	var msec := roundi(entry[0] * share[0])
 	var power := minf(entry[1] * share[1], 1.0)

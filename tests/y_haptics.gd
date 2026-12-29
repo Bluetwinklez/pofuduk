@@ -49,6 +49,22 @@ func _test_module() -> void:
 		_now += 10
 	_check(_calls.size() == 17, "a storm of 100 calls in 1 s gives %d, 60 ms apart" % _calls.size())
 	_calls.clear()
+	_now += 1000
+	Haptics.tap(&"stomp")
+	Haptics.tap(&"pound")
+	_check(_calls == [Haptics.KINDS.stomp, Haptics.KINDS.pound], "pound follows stomp: %s" % [_calls])
+	_calls.clear()
+	_now += 1000
+	Haptics.tap(&"pound")
+	Haptics.tap(&"stomp")
+	_check(_calls == [Haptics.KINDS.pound], "stomp gives way to pound")
+	_calls.clear()
+	_now += 1000
+	Haptics.tap(&"coin_streak")
+	_now += 10
+	Haptics.tap(&"hurt")
+	_check(_calls == [Haptics.KINDS.coin_streak, Haptics.KINDS.hurt], "hurt follows coins")
+	_calls.clear()
 	_now += 59 - 40
 	_check(not Haptics.tap(&"unknown") and _calls.is_empty(), "an unknown kind does nothing")
 	_now += 1000
@@ -77,6 +93,20 @@ func _test_level() -> void:
 	var treasure := _with_script(level, "treasure.gd")
 	await _expect("treasure", treasure.body_entered.emit.bind(player))
 	await _expect("pound", player._land_pound)
+	var beetle: Node3D
+	for enemy: Node3D in level.find_children("Enemy*", "Node3D", true, false):
+		if enemy.get_script() and enemy.get_script().resource_path.ends_with("things/enemy.gd") and not enemy.defeated:
+			beetle = enemy
+			break
+	_check(beetle != null, "a live beetle for the pound")
+	if beetle:
+		_calls.clear()
+		_now += 1000
+		player.global_position = beetle.global_position + Vector3.UP * 0.2
+		player._hit_ids.clear()
+		player._land_pound()
+		_check(beetle.defeated and not _calls.is_empty() and _calls.back() == Haptics.KINDS.pound,
+				"pound on a beetle ends with pound: %s" % [_calls])
 	await _ticks(60)
 	player._invulnerable = 0.0
 	await _expect("hurt", player.take_hit.bind(player.global_position + Vector3.BACK))

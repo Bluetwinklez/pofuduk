@@ -295,7 +295,7 @@ func _speak(nearest: int, delta: float) -> void:
 		_line_time = 0.0
 		one.line += 1
 	if one.line < lines.size():
-		bubble.say(lines[one.line], one.pos + Vector3.UP * 1.62)
+		bubble.say(lines[one.line], one.pos + Vector3.UP * 1.62, 0.9 + 0.07 * (speaker % 6))
 	else:
 		bubble.hush()
 

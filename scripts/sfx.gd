@@ -77,6 +77,8 @@ var _build_gain := 1.0
 var _build_pack_pos := 0
 var _build_notes: Array[Callable] = []  ## of the bar under way, without buffer and rate
 var _music_fade := 0.0
+var _duck := 1.0
+var _duck_until := 0
 var _fading_out := false
 
 
@@ -121,6 +123,11 @@ func _process(delta: float) -> void:
 			if Time.get_ticks_usec() - start_usec >= BUILD_BUDGET_USEC:
 				break
 	_update_music_transition(delta)
+	var target := 0.4 if Time.get_ticks_msec() < _duck_until else 1.0
+	var next := move_toward(_duck, target, delta * (6.0 if target < _duck else 1.2))
+	if next != _duck:
+		_duck = next
+		_apply_music_volume()
 
 
 func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
@@ -132,8 +139,11 @@ func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
 		stream = _step_variants[_play_rng.randi_range(0, _step_variants.size() - 1)]
 	else:
 		stream = streams[sound]
+	if sound in [&"treasure", &"win", &"medal"] or (sound == &"friend" and volume_db > -3.0):
+		var length := stream.get_length() / maxf(pitch, 0.05)
+		_duck_until = maxi(_duck_until, Time.get_ticks_msec() + ceili(length * 1000.0))
 	var jitter := 0.04
-	if _EXACT_PITCH.has(sound):
+	if _EXACT_PITCH.has(sound) or sound.begins_with("babble_"):
 		jitter = 0.0
 	elif _SOFT_JITTER.has(sound):
 		jitter = float(_SOFT_JITTER[sound])
@@ -145,6 +155,10 @@ func play(sound: StringName, pitch := 1.0, volume_db := 0.0) -> void:
 	player.pitch_scale = maxf(pitch * scale, 0.05)
 	player.volume_db = volume_db + linear_to_db(maxf(loud, 0.001))
 	player.play()
+
+
+func babble(vowel: int, pitch: float) -> void:
+	play(StringName("babble_%d" % vowel), pitch, -10.0)
 
 
 ## An ambient loop for a world-owned positional player. The effect pool plays one-shots.
@@ -329,7 +343,7 @@ func _start_music() -> void:
 func _apply_music_volume() -> void:
 	if music_player == null:
 		return
-	var gain := music_volume * _music_fade
+	var gain := music_volume * _music_fade * _duck
 	music_player.volume_db = MUSIC_VOLUME_DB + linear_to_db(maxf(gain, 0.0005))
 
 
@@ -507,6 +521,11 @@ func _effect_makers() -> Dictionary:
 		&"ui_close": _sfx_ui_toggle.bind(false),
 		&"star": _sfx_star,
 		&"medal": _sfx_medal,
+		&"babble_0": _sfx_babble.bind(0),
+		&"babble_1": _sfx_babble.bind(1),
+		&"babble_2": _sfx_babble.bind(2),
+		&"babble_3": _sfx_babble.bind(3),
+		&"babble_4": _sfx_babble.bind(4),
 	}
 
 
@@ -892,6 +911,40 @@ func _sfx_medal() -> PackedFloat32Array:
 	_bell(buf, 0.32, 0.52, 1046.50, 0.22, 0.20, 2.3)
 	_bell(buf, 0.36, 0.48, 1396.91, 0.28, 0.25, 2.3)
 	return _polish(buf, 0.56, 0.006, 0.05)
+
+
+# Adapted from bibibobo (MIT), Copyright (c) 2026 hakihakii (Lumoswitch)
+func _sfx_babble(vowel: int) -> PackedFloat32Array:
+	const DUR := 0.09
+	const FORMANTS := [Vector2(800, 1200), Vector2(400, 2200), Vector2(350, 800),
+			Vector2(600, 1700), Vector2(300, 2600)]
+	var pair: Vector2 = FORMANTS[vowel] * 1.1
+	var first := 2.0 * sin(PI * minf(pair.x, RATE / 6.0) / RATE)
+	var second := 2.0 * sin(PI * minf(pair.y, RATE / 6.0) / RATE)
+	var low := Vector2.ZERO
+	var band := Vector2.ZERO
+	var phase := 0.0
+	var base := midi_hz(79)
+	var buf := _buffer(DUR)
+	for i in buf.size():
+		var x := float(i) / RATE
+		var chirp := pow(2.0, 1.5 * exp(-30.0 * x) / 12.0)
+		var step := base * chirp * (1.0 + 0.012 * sin(TAU * 6.0 * x)) / RATE
+		var saw := 2.0 * phase - 1.0
+		# Smooth the jump on either side of the wrap.
+		if phase < step:
+			var t := phase / step
+			saw += (1.0 - t) * (1.0 - t)
+		elif phase > 1.0 - step:
+			var t := (phase - 1.0) / step
+			saw -= (1.0 + t) * (1.0 + t)
+		phase = fposmod(phase + step, 1.0)
+		low.x += first * band.x
+		low.y += second * band.y
+		band.x += first * (saw - low.x - band.x / 4.0)
+		band.y += second * (saw - low.y - band.y / 5.0)
+		buf[i] = (band.x + 0.7 * band.y) * minf(1.0, x * 200.0) * minf(1.0, (DUR - x) * 40.0)
+	return _polish(buf, 0.55)
 
 
 # --- music -----------------------------------------------------------------

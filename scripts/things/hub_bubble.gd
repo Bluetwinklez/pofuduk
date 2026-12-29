@@ -3,6 +3,7 @@ extends Node3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
+const BABBLE := true
 const WIDTH := 3.1
 const TEXT_HEIGHT := 0.25
 const PAPER := Color(1.0, 0.99, 0.95)
@@ -31,6 +32,10 @@ var _paint: StandardMaterial3D
 var _faded := false
 var _open := 0.0
 var _wanted := false
+var _clips: Array[int] = []
+var _voice := 1.0
+var _question := false
+var _wait := 0.0
 
 
 func _ready() -> void:
@@ -55,9 +60,23 @@ func _ready() -> void:
 
 
 ## Shows a line with the tip of the bubble at `tip`.
-func say(text: String, tip: Vector3) -> void:
+func say(text: String, tip: Vector3, voice := 1.0) -> void:
 	_tip = tip
 	if label.text != text:
+		_clips.clear()
+		_voice = voice
+		_question = text.ends_with("?")
+		_wait = 0.0
+		if BABBLE:
+			var vowels: Array[int] = []
+			for letter: String in text.to_lower():
+				var index := "aeıioöuü".find(letter)
+				if index >= 0:
+					vowels.append(index % 5)
+			var count := mini(8, vowels.size())
+			for i in count:
+				var at := roundi(float(i) * (vowels.size() - 1) / maxi(1, count - 1))
+				_clips.append(vowels[at])
 		label.text = text
 		var font := ThemeDB.fallback_font
 		var box := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, label.width, label.font_size) * label.pixel_size
@@ -70,9 +89,19 @@ func say(text: String, tip: Vector3) -> void:
 
 func hush() -> void:
 	_wanted = false
+	_clips.clear()
 
 
 func _process(delta: float) -> void:
+	if not _clips.is_empty():
+		_wait -= delta
+		if _wait <= 0.0:
+			var vowel: int = _clips.pop_front()
+			var pitch := _voice * randf_range(0.97, 1.03)
+			if _question and _clips.is_empty():
+				pitch *= 1.25
+			Sfx.babble(vowel, pitch)
+			_wait += 0.13
 	_toast_left = maxf(_toast_left - delta, 0.0)
 	var eye := get_viewport().get_camera_3d()
 	var shown := _wanted and not (eye != null and _covers_board(eye))
