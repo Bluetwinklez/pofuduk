@@ -40,7 +40,12 @@ def call(method, path, body=None, query=None, allow=()):
             return error.code, None
         # Only the code words: the long texts can quote what was sent.
         try:
-            codes = ", ".join(one.get("code", "?") for one in json.load(error)["errors"])
+            found = json.load(error)["errors"]
+            for one in list(found):
+                for path_name, more in ((one.get("meta") or {}).get("associatedErrors") or {}).items():
+                    found += [{"code": path_name.split("/")[2] + " " + m.get("code", "?") + " " +
+                               str((m.get("source") or {}).get("pointer", ""))} for m in more]
+            codes = ", ".join(one.get("code", "?") for one in found)
         except (ValueError, KeyError):
             codes = "?"
         sys.exit("::error::%s %s: HTTP %d (%s)" % (method, path.split("/")[1], error.code, codes))
@@ -125,4 +130,5 @@ def main():
         show(one)
 
 
-main()
+if __name__ == "__main__":
+    main()

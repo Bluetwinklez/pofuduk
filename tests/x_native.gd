@@ -133,6 +133,7 @@ func _background() -> void:
 	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
 	check(FileAccess.file_exists(Game.SAVE_PATH) and not Game._unsaved, "going to the background saves")
 	_state(Game.State.PLAYING)
+	Sfx.finish_music()
 	Game.set_paused(true)
 	check(Sfx.music_player.stream_paused, "the pause stops the music")
 	Game.set_paused(false)

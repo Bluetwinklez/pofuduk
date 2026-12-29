@@ -91,6 +91,8 @@ func build(hud: CanvasLayer, column: VBoxContainer) -> void:
 	scroll.add_child(_more, false, Node.INTERNAL_MODE_BACK)
 	scroll.get_v_scroll_bar().value_changed.connect(func(_to: float) -> void: _look_below())
 	scroll.get_v_scroll_bar().changed.connect(_look_below)
+	# The container puts every child of it, the arrow too, at its own top left without a size.
+	scroll.sort_children.connect(_look_below)
 	foot = hud._grid(column, 16, 8)
 	note = hud._label(foot, "", 25)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -8,7 +8,7 @@ const RATE := 22050
 const MUSIC_RATE := 11025
 const POOL_SIZE := 8
 const MUSIC_VOLUME_DB := -14.0
-const BUILD_BUDGET_USEC := 3000
+const BUILD_BUDGET_USEC := 8000
 const PACK_CHUNK := 28000
 const FADE_OUT_SEC := 0.3
 const FADE_IN_SEC := 0.3
@@ -75,6 +75,7 @@ var _build_step := 0
 var _build_bars := 8
 var _build_gain := 1.0
 var _build_pack_pos := 0
+var _build_notes: Array[Callable] = []  ## of the bar under way, without buffer and rate
 var _music_fade := 0.0
 var _fading_out := false
 
@@ -310,6 +311,8 @@ func _swap_to_theme(theme_id: StringName) -> void:
 	_apply_music_volume()
 	if music_wanted and not music_player.stream_paused:
 		music_player.play()
+		# A pause that came while the theme was still being made had nothing to hold.
+		music_player.stream_paused = Game.state == Game.State.PAUSED and not Game.room_active
 
 
 func _start_music() -> void:
@@ -1015,23 +1018,30 @@ func _init_themes() -> void:
 	}
 
 
+## A note of the bar under way, rendered later: a whole bar in one frame is a visible hitch.
+func _note(start: float, length: float, f0: float, f1: float, wave: Wave, volume: float,
+		attack: float, release: float, exp_sweep: bool, decay_rate: float) -> void:
+	_build_notes.append(_tone.bind(start, length, f0, f1, wave, volume, attack, release,
+			exp_sweep, decay_rate, 0.0, 0.0, true))
+
+
 func _music_bass(start: float, length: float, midi: int, volume: float, pluck := false) -> void:
 	var f := midi_hz(midi)
-	_tone(_build_buf, MUSIC_RATE, start, length, f, f, Wave.SINE, volume, 0.012, length * 0.35, false, 2.2 if pluck else 0.9, 0.0, 0.0, true)
+	_note(start, length, f, f, Wave.SINE, volume, 0.012, length * 0.35, false, 2.2 if pluck else 0.9)
 	# Subtle octave overtone helps the bass read warmly on small phone speakers.
-	_tone(_build_buf, MUSIC_RATE, start, length * 0.85, f * 2.0, f * 2.0, Wave.TRIANGLE, volume * 0.24, 0.010, length * 0.35, false, 2.8 if pluck else 1.4, 0.0, 0.0, true)
+	_note(start, length * 0.85, f * 2.0, f * 2.0, Wave.TRIANGLE, volume * 0.24, 0.010, length * 0.35, false, 2.8 if pluck else 1.4)
 
 
 func _music_drum_kick(start: float, volume: float) -> void:
-	_tone(_build_buf, MUSIC_RATE, start, 0.14, 138.0, 56.0, Wave.SINE, volume, 0.005, 0.08, true, 3.6, 0.0, 0.0, true)
+	_note(start, 0.14, 138.0, 56.0, Wave.SINE, volume, 0.005, 0.08, true, 3.6)
 
 
 func _music_drum_hat(start: float, volume: float, cut := 0.55) -> void:
-	_tone(_build_buf, MUSIC_RATE, start, 0.06, cut, cut * 0.6, Wave.BAND_NOISE, volume, 0.004, 0.035, false, 4.5, 0.0, 0.0, true)
+	_note(start, 0.06, cut, cut * 0.6, Wave.BAND_NOISE, volume, 0.004, 0.035, false, 4.5)
 
 
 func _music_drum_wood(start: float, freq: float, volume: float) -> void:
-	_tone(_build_buf, MUSIC_RATE, start, 0.075, freq, freq * 0.92, Wave.PLUCK, volume, 0.004, 0.04, true, 5.0, 0.0, 0.0, true)
+	_note(start, 0.075, freq, freq * 0.92, Wave.PLUCK, volume, 0.004, 0.04, true, 5.0)
 
 
 func _render_bar(theme: Dictionary, bar: int) -> void:
@@ -1052,15 +1062,15 @@ func _render_bar(theme: Dictionary, bar: int) -> void:
 		_music_bass(start + 2.0 * beat, beat * 1.9, root + 7, 0.24, false)
 		for i in 8:
 			var cn: int = chord[i % 3]
-			_tone(_build_buf, MUSIC_RATE, start + i * half, half * 1.5, midi_hz(cn), midi_hz(cn),
-					Wave.PLUCK, 0.11, 0.012, half * 0.8, false, 2.8, 0.0, 0.0, true)
+			_note(start + i * half, half * 1.5, midi_hz(cn), midi_hz(cn),
+					Wave.PLUCK, 0.11, 0.012, half * 0.8, false, 2.8)
 			var note: int = line[i]
 			if note > 0:
 				var f := midi_hz(note)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, beat * 0.95, f, f,
-						Wave.SINE, 0.30, 0.018, beat * 0.45, false, 1.4, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, beat * 0.7, f, f,
-						Wave.TRIANGLE, 0.10, 0.018, beat * 0.35, false, 2.0, 0.0, 0.0, true)
+				_note(start + i * half, beat * 0.95, f, f,
+						Wave.SINE, 0.30, 0.018, beat * 0.45, false, 1.4)
+				_note(start + i * half, beat * 0.7, f, f,
+						Wave.TRIANGLE, 0.10, 0.018, beat * 0.35, false, 2.0)
 		_music_drum_kick(start, 0.16)
 		_music_drum_hat(start + beat, 0.07, 0.42)
 		_music_drum_hat(start + 3.0 * beat, 0.07, 0.42)
@@ -1076,35 +1086,35 @@ func _render_bar(theme: Dictionary, bar: int) -> void:
 			# Sunny offbeat chord pluck.
 			for j in 3:
 				var cf := midi_hz(int(chord[j]))
-				_tone(_build_buf, MUSIC_RATE, start + b * beat + half, half * 0.85, cf, cf,
-						Wave.PLUCK, 0.085, 0.008, half * 0.45, false, 3.6, 0.0, 0.0, true)
+				_note(start + b * beat + half, half * 0.85, cf, cf,
+						Wave.PLUCK, 0.085, 0.008, half * 0.45, false, 3.6)
 		for i in 8:
 			var note: int = line[i]
 			if note > 0:
 				var f := midi_hz(note)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 1.12, f, f,
-						Wave.TRIANGLE, 0.26, 0.010, half * 0.42, false, 2.0, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 0.9, f * 2.0, f * 2.0,
-						Wave.SINE, 0.06, 0.010, half * 0.4, false, 3.4, 0.0, 0.0, true)
+				_note(start + i * half, half * 1.12, f, f,
+						Wave.TRIANGLE, 0.26, 0.010, half * 0.42, false, 2.0)
+				_note(start + i * half, half * 0.9, f * 2.0, f * 2.0,
+						Wave.SINE, 0.06, 0.010, half * 0.4, false, 3.4)
 	elif style == &"snow":
 		_music_bass(start, beat * 2.2, root, 0.24, false)
 		_music_bass(start + 2.0 * beat, beat * 2.2, root + 7, 0.18, false)
 		for i in 8:
 			var cn: int = chord[i % 3] + (12 if i >= 4 else 0)
 			var cf := midi_hz(cn)
-			_tone(_build_buf, MUSIC_RATE, start + i * half, half * 2.1, cf, cf,
-					Wave.SINE, 0.10, 0.012, half * 1.1, false, 2.6, 0.0, 0.0, true)
-			_tone(_build_buf, MUSIC_RATE, start + i * half, half * 1.2, cf * 2.0, cf * 2.0,
-					Wave.SINE, 0.04, 0.010, half * 0.7, false, 3.8, 0.0, 0.0, true)
+			_note(start + i * half, half * 2.1, cf, cf,
+					Wave.SINE, 0.10, 0.012, half * 1.1, false, 2.6)
+			_note(start + i * half, half * 1.2, cf * 2.0, cf * 2.0,
+					Wave.SINE, 0.04, 0.010, half * 0.7, false, 3.8)
 			var note: int = line[i]
 			if note > 0:
 				var f := midi_hz(note)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, beat * 1.15, f, f,
-						Wave.SINE, 0.28, 0.010, beat * 0.65, false, 2.4, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, beat * 0.85, f * 2.0, f * 2.0,
-						Wave.SINE, 0.10, 0.010, beat * 0.45, false, 3.5, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 1.0, f, f,
-						Wave.TRIANGLE, 0.07, 0.014, half * 0.5, false, 2.8, 0.0, 0.0, true)
+				_note(start + i * half, beat * 1.15, f, f,
+						Wave.SINE, 0.28, 0.010, beat * 0.65, false, 2.4)
+				_note(start + i * half, beat * 0.85, f * 2.0, f * 2.0,
+						Wave.SINE, 0.10, 0.010, beat * 0.45, false, 3.5)
+				_note(start + i * half, half * 1.0, f, f,
+						Wave.TRIANGLE, 0.07, 0.014, half * 0.5, false, 2.8)
 			if i % 2 == 0:
 				_music_drum_hat(start + i * half, 0.055, 0.78)
 		_music_drum_kick(start, 0.12)
@@ -1119,18 +1129,18 @@ func _render_bar(theme: Dictionary, bar: int) -> void:
 			# Playful offbeat marimba chord.
 			var c_note: int = chord[b % 3]
 			var cf := midi_hz(c_note)
-			_tone(_build_buf, MUSIC_RATE, start + b * beat + half, half * 0.9, cf, cf,
-					Wave.PLUCK, 0.14, 0.008, half * 0.5, false, 3.8, 0.0, 0.0, true)
-			_tone(_build_buf, MUSIC_RATE, start + b * beat + half, half * 0.8, midi_hz(int(chord[(b + 1) % 3])), midi_hz(int(chord[(b + 1) % 3])),
-					Wave.SINE, 0.09, 0.008, half * 0.45, false, 3.6, 0.0, 0.0, true)
+			_note(start + b * beat + half, half * 0.9, cf, cf,
+					Wave.PLUCK, 0.14, 0.008, half * 0.5, false, 3.8)
+			_note(start + b * beat + half, half * 0.8, midi_hz(int(chord[(b + 1) % 3])), midi_hz(int(chord[(b + 1) % 3])),
+					Wave.SINE, 0.09, 0.008, half * 0.45, false, 3.6)
 		for i in 8:
 			var note: int = line[i]
 			if note > 0:
 				var f := midi_hz(note)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 0.92, f, f,
-						Wave.PLUCK, 0.24, 0.009, half * 0.42, false, 2.8, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 0.86, f, f,
-						Wave.SQUARE, 0.075, 0.012, half * 0.4, false, 2.8, 0.0, 0.0, true)
+				_note(start + i * half, half * 0.92, f, f,
+						Wave.PLUCK, 0.24, 0.009, half * 0.42, false, 2.8)
+				_note(start + i * half, half * 0.86, f, f,
+						Wave.SQUARE, 0.075, 0.012, half * 0.4, false, 2.8)
 	elif style == &"desert":
 		_music_bass(start, beat * 1.6, root, 0.28, true)
 		_music_bass(start + 2.0 * beat, beat * 1.6, root + 7, 0.24, true)
@@ -1146,18 +1156,18 @@ func _render_bar(theme: Dictionary, bar: int) -> void:
 		for i in 8:
 			var cn: int = chord[i % 3]
 			var cf := midi_hz(cn)
-			_tone(_build_buf, MUSIC_RATE, start + i * half, half * 0.95, cf, cf,
-					Wave.PLUCK, 0.10, 0.008, half * 0.5, false, 3.6, 0.0, 0.0, true)
+			_note(start + i * half, half * 0.95, cf, cf,
+					Wave.PLUCK, 0.10, 0.008, half * 0.5, false, 3.6)
 			var note: int = line[i]
 			if note > 0:
 				var f := midi_hz(note)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 1.05, f, f,
-						Wave.TRIANGLE, 0.25, 0.010, half * 0.45, false, 2.0, 0.0, 0.0, true)
-				_tone(_build_buf, MUSIC_RATE, start + i * half, half * 0.8, f, f,
-						Wave.SQUARE, 0.06, 0.012, half * 0.4, false, 2.6, 0.0, 0.0, true)
+				_note(start + i * half, half * 1.05, f, f,
+						Wave.TRIANGLE, 0.25, 0.010, half * 0.45, false, 2.0)
+				_note(start + i * half, half * 0.8, f, f,
+						Wave.SQUARE, 0.06, 0.012, half * 0.4, false, 2.6)
 
 
-## Builds one incremental slice of _target_theme (one bar, normalize, or one PCM pack chunk).
+## Builds one incremental slice of _target_theme (one bar's notes listed, one note, normalize, or one PCM pack chunk).
 func _build_music_step() -> void:
 	if _target_theme == &"" or _music_cache.has(_target_theme):
 		return
@@ -1174,6 +1184,10 @@ func _build_music_step() -> void:
 		_build_buf = PackedFloat32Array()
 		_build_buf.resize(maxi(int(round(seconds * MUSIC_RATE)), 1))
 		_build_bytes = PackedByteArray()
+		_build_notes.clear()
+		return
+	if not _build_notes.is_empty():
+		(_build_notes.pop_front() as Callable).call(_build_buf, MUSIC_RATE)
 		return
 	if _build_step < _build_bars:
 		_render_bar(_themes[_building_theme], _build_step)

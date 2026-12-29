@@ -2,18 +2,21 @@ name: App Store
 
 # check: is the key right, is the app there, which builds are ready. Changes nothing, takes a minute.
 # invite: waits for a build and invites the account holder to TestFlight.
+# status: what the store page holds and what is empty. Changes nothing.
+# media: puts the pictures of store/ios/screens and the films of the release "store-media" on the page.
+# submit: picks a build and hands the version to Apple's review.
 on:
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [check, invite]
+        options: [check, invite, status, media, submit]
         default: check
       bundle_id:
         type: string
         default: com.bluetwinklez.pfoduk
       build_number:
-        description: "invite only: the build to wait for"
+        description: "invite and submit: the build"
         type: string
         default: ""
 
@@ -29,6 +32,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+      - name: Fetch the films
+        if: inputs.mode == 'media'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download store-media --repo "$GITHUB_REPOSITORY" --dir films
       - name: Ask App Store Connect
         env:
           MODE: ${{ inputs.mode }}
@@ -37,4 +45,8 @@ jobs:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: python3 -u ios/app_store.py "$MODE"
+        run: |
+          case "$MODE" in
+            check|invite) python3 -u ios/app_store.py "$MODE" ;;
+            *) python3 -u ios/store_page.py "$MODE" ;;
+          esac
