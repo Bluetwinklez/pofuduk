@@ -17,6 +17,11 @@ on:
         type: choice
         options: ["off", test, live]
         default: "off"
+      share:
+        description: "Photo sharing on device only"
+        type: choice
+        options: ["off", trial]
+        default: "off"
       store_build:
         description: "Release for store review (false for TestFlight only)"
         type: boolean
@@ -62,6 +67,7 @@ jobs:
         shell: bash
     env:
       MODE: ${{ inputs.mode }}
+      SHARE: ${{ inputs.share }}
       ADS: ${{ inputs.ads }}
       STORE_BUILD: ${{ inputs.store_build }}
       PRIVACY_URL: ${{ vars.PRIVACY_URL }}
@@ -69,6 +75,12 @@ jobs:
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
     steps:
+      - name: Reject incompatible sharing builds
+        if: inputs.share == 'trial' && (inputs.store_build || inputs.simulator)
+        run: |
+          echo "::error::Trial sharing requires store_build and simulator to be false"
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -183,6 +195,16 @@ jobs:
           print("rooms:", "on" if relay else "off")
           PY
 
+      - name: Prepare trial sharing
+        if: inputs.share == 'trial'
+        run: |
+          mkdir -p ~/share-dl
+          file=SharePlugin-iOS-v6.0.zip
+          base="$GITHUB_SERVER_URL/godot-mobile-plugins/godot-share/releases/download/v6.0"
+          curl --fail --location --silent --show-error --retry 3 -o "$HOME/share-dl/$file" "$base/$file"
+          echo "20d88bcd2b249b29845e20172b18c1732df2f39c43211a8ea8e705e9366b40b0  $HOME/share-dl/$file" | shasum -a 256 -c
+          python3 ios/add_share.py
+
       - name: Export the Xcode project
         run: |
           mkdir -p build/ios build/logs
@@ -196,6 +218,10 @@ jobs:
           python3 ios/clean_project.py build/ios
           plutil -lint build/ios/Pofuduk/Pofuduk-Info.plist build/ios/PrivacyInfo.xcprivacy
           if [ "$MODE" = release ] && grep -rl CHANGEME build/ios/Pofuduk.xcodeproj; then echo "::error::A placeholder is left"; exit 1; fi
+
+      - name: Limit photo library access to additions
+        if: inputs.share == 'trial'
+        run: python3 ios/add_share.py plist
 
       - name: Check the export
         env:

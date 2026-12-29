@@ -5,6 +5,7 @@ extends RefCounted
 ## The pictures are no part of the save: "delete progress" leaves them, the photo page deletes them.
 
 const MOST := 12
+const Share := preload("res://scripts/share.gd")
 const LONG_SIDE := 1600  ## a larger screen picture is made smaller, to save memory and room
 const THUMB := Vector2i(240, 135)
 const QUALITY := 0.92
@@ -108,15 +109,19 @@ static func forget(number: int) -> void:
 
 # --- Out of the game ---
 
-## Only a browser can hand a picture over: the phone app has no way into the photo library.
+## A browser can hand a picture over; the phone app only where the share plugin is built in (share.gd).
 static func can_share() -> bool:
-	return OS.has_feature("web")
+	return OS.has_feature("web") or Share.available()
 
 
-## The share sheet on a phone or tablet, otherwise a download. Call it from a press of a button.
+## In a browser the share sheet on a phone or tablet, otherwise a download; in the app the plugin's
+## sheet. Call it from a press of a button.
 static func share(number: int) -> void:
+	if not OS.has_feature("web"):
+		Share.image(path_of(number))
+		return
 	var image := picture(number)
-	if image == null or not can_share():
+	if image == null:
 		return
 	var bytes := image.save_png_to_buffer()
 	image = null
@@ -139,5 +144,7 @@ static func share_code(bytes: PackedByteArray, file: String) -> String:
 
 ## Where the pictures are, in plain words.
 static func where_text() -> String:
-	return "Fotoğrafların bu tarayıcıda, oyunun içinde durur. Dışarı almak için Paylaş'a bas." if can_share() \
+	if OS.has_feature("web"):
+		return "Fotoğrafların bu tarayıcıda, oyunun içinde durur. Dışarı almak için Paylaş'a bas."
+	return "Fotoğrafların oyunun içinde durur. Dışarı almak için Paylaş'a bas." if can_share() \
 			else "Fotoğrafların oyunun içinde durur, telefonun galerisinde görünmez."

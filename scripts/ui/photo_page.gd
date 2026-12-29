@@ -59,7 +59,8 @@ func build(hud: CanvasLayer) -> void:
 	delete_button = hud._button(_row, "Sil", Vector2(224, 84), _ask)
 	hud._set_icon(delete_button, &"trash", 36)
 	share_button = hud._button(_row, "Paylaş", Vector2(224, 84), func() -> void: Store.share(shown))
-	hud._make_primary(share_button)
+	if OS.has_feature("web"):
+		hud._make_primary(share_button)
 	_ask_row = hud._row(column, 12)
 	no_button = hud._button(_ask_row, "Vazgeç", Vector2(290, 84), show_picture_buttons)
 	yes_button = hud._button(_ask_row, "Evet, sil", Vector2(290, 84), _delete)
@@ -88,6 +89,7 @@ func open(number := 0) -> void:
 
 ## Nothing stays in memory while the page is closed.
 func close() -> void:
+	Store.Share.release()
 	picture.texture = null
 	shown = 0
 	numbers.clear()
@@ -122,6 +124,8 @@ func show_all() -> void:
 	_row.visible = true
 	delete_button.visible = false
 	share_button.visible = false
+	back_button.custom_minimum_size.x = 224
+	delete_button.custom_minimum_size.x = 224
 
 
 func show_one(number: int) -> void:
@@ -146,6 +150,10 @@ func show_picture_buttons() -> void:
 	_row.visible = true
 	delete_button.visible = true
 	share_button.visible = Store.can_share()
+	# In the app the three are narrower, so that they also fit an upright screen.
+	var width := 196.0 if share_button.visible and not OS.has_feature("web") else 224.0
+	for button: Button in [back_button, delete_button, share_button]:
+		button.custom_minimum_size.x = width
 	_hud._focus_later.call_deferred(back_button)
 
 
