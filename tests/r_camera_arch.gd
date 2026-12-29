@@ -10,6 +10,7 @@ extends Node
 
 const RigScript := preload("res://scripts/camera_rig.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 const Forest := preload("res://scripts/levels/parts_forest.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const Portal := preload("res://scripts/things/level_portal.gd")
@@ -119,7 +120,13 @@ func _arches(id: String) -> Array[Dictionary]:
 			for i in consts.ARCHES.size():
 				var entry: Array = consts.ARCHES[i]
 				var yaw := deg_to_rad(entry[2])
-				out.append(_arch("ice_%d" % i, Parts.model("snow_arch_wds"), Parts.at(entry[0], Vector3(entry[1] / 4.4, 1.0, 1.0), Vector3(0, yaw, 0)), entry[0], Basis(Vector3.UP, yaw).z))
+				# The arch the level draws (parts_snow.gd ice_arch); the older model where that one is missing.
+				var mesh: ArrayMesh = SnowDecor.model_pair("pass_arch")[0]
+				var wide := 5.08
+				if mesh == null:
+					mesh = Parts.model("snow_arch_wds")
+					wide = 4.4
+				out.append(_arch("ice_%d" % i, mesh, Parts.at(entry[0], Vector3(entry[1] / wide, 1.0, 1.0), Vector3(0, yaw, 0)), entry[0], Basis(Vector3.UP, yaw).z))
 		"forest":
 			var dais: Array = consts.DAIS
 			var rows: Array[Array] = [[Vector3(0, 0, -10.6), 5.4, 8.6, 0.55], [Vector3(-7, 15.6, -91.6), 4.6, 6.4, 0.55], [dais[0] + Vector3(0, 0, -1.6), 4.4, 6.6, 0.7]]

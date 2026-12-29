@@ -9,6 +9,7 @@ extends Node3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const SnowParts := preload("res://scripts/levels/parts_snow.gd")
+const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 const CoinFieldScript := preload("res://scripts/things/coin_field.gd")
 const CageScript := preload("res://scripts/things/cage.gd")
 const CrateScript := preload("res://scripts/things/crate.gd")
@@ -88,7 +89,7 @@ const WINDS: Array[Array] = [
 const CLIMB: Array[StringName] = [&"ice", &"plate", &"ice", &"plate", &"snow"]
 const CLIMB_RING := {"radius": 9.5, "first_angle": -28.0, "angle_step": -38.0, "rise": 1.5, "size": 1.9, "first_size": 2.35}
 const SUMMIT := Vector3(21, 37, -143)
-const SUMMIT_LIGHT := SUMMIT + Vector3(-1.4, 13.1, -6.2)
+const SUMMIT_LIGHT := SUMMIT + Vector3(-2.8, 8.0, -7.8)
 const SUMMIT_VIEWS: Array[Vector3] = [SPAWN, Vector3(0, 1, -18), Vector3(21, 17, -97)]
 const SUMMIT_RADIUS := 6.3
 const MOUNTAIN_FOOT := 7.2
@@ -185,11 +186,8 @@ const CRYSTALS: Array[Array] = [
 ]
 ## Arches of ice over the way: foot, width inside, yaw.
 const ARCHES: Array[Array] = [[Vector3(0, 1, -25.2), 4.4, 0.0], [Vector3(-5, 17, -91), 5.0, 90.0]]
-## Lamps and fences: model, foot, yaw, size.
+## Fences at turns: model, foot, yaw, size.
 const PROPS: Array[Array] = [
-	["hub_lamp", Vector3(-3.4, 0, 6), 0.0, 1.0], ["hub_lamp", Vector3(3.2, 0, -10), 0.0, 1.0],
-	["hub_lamp", Vector3(-18, 1.8, -40), 0.0, 1.0], ["hub_lamp", Vector3(-23.2, 1.8, -51), 0.0, 1.0],
-	["hub_lamp", Vector3(18, 22.6, -110), 0.0, 1.0],
 	["fence", Vector3(-12.5, 0, 8.4), -30.0, 1.0], ["fence", Vector3(-15.4, 0, 1.0), 80.0, 1.0], ["fence", Vector3(4.6, 0, 9.8), 25.0, 1.0],
 	["fence", Vector3(-24.5, 1.8, -36.6), 10.0, 1.0], ["fence", Vector3(-30.2, 1.8, -52), 80.0, 1.0],
 	["fence", Vector3(-54.4, 4.2, -73.4), 60.0, 1.0], ["fence", Vector3(-4.2, 17, -83.4), 30.0, 1.0],
@@ -257,9 +255,10 @@ var _rng := RandomNumberGenerator.new()
 var _grounds: Array[Vector3] = []
 var _snowfall: CPUParticles3D
 var _tick := 0
-var _legs: Array[PackedVector3Array] = []
 var _window_paint: StandardMaterial3D
 var _window_time := 0.0
+var _window_glow: Array[Array] = []
+var _bell_glow: Array[Array] = []
 
 
 func _ready() -> void:
@@ -273,9 +272,9 @@ func _ready() -> void:
 	_build_things()
 	_limit_ranges()
 	_place_coins()
-	_scatter_snow()
 	_build_clouds()
 	_build_backdrop()
+	_build_glow()
 	_build_window_light()
 	_build_snowfall()
 	_collect_grounds()
@@ -341,6 +340,7 @@ func _build_sections() -> void:
 	_section("High", ["high", "ledge"], [2, 3], legs, openings)
 	_section("Gate", ["gate"], [], legs, openings)
 	_section("Peak", ["peak"], [], legs, openings)
+	Parts.share_shadows(self, [["SnowPerch", "SnowNeedle"], ["SnowGate", "SnowPeak"]])
 
 
 ## The way on foot, drawn as trodden snow, and small paths to the doors.
@@ -362,8 +362,6 @@ func _section(section_name: String, islands: Array, slabs: Array, legs: Array[Pa
 	for key: String in islands:
 		parts.land(ISLANDS[key], legs, key, openings, POND)
 		_dress(parts, key)
-		if not SnowParts.SNOW_NEW["stones"]:
-			parts.edge_blocks(_edge_blocks(key))
 	for index: int in slabs:
 		parts.ice_slab(ICE_SLABS[index][0], ICE_SLABS[index][1])
 	match section_name:
@@ -380,6 +378,9 @@ func _section(section_name: String, islands: Array, slabs: Array, legs: Array[Pa
 			_build_climb(parts)
 			for wall in SHAFT:
 				parts.block(wall[0], wall[1])
+	SnowDecor.dress_section(section_name, parts._pieces, _window_glow, parts._shadows)
+	_window_glow.append_array(parts.take_glow())
+	_bell_glow.append_array(parts.take_bell_glow())
 	parts.finish()
 
 
@@ -482,6 +483,8 @@ func _build_window_light() -> void:
 	var places: Array[Array] = []
 	for entry in CABINS:
 		places.append([entry[0], deg_to_rad(entry[1]), 1.0])
+	for row: Array in SnowDecor.checkpoint_cabins():
+		places.append([row[0], row[1], row[2]])
 	var far: Array = FAR_SHELVES[0]
 	var yaw := deg_to_rad(far[3])
 	places.append([far[0] + Basis(Vector3.UP, yaw) * Vector3(far[1] * 0.42, 0, -far[1] * 0.2), yaw, 1.1])
@@ -504,7 +507,6 @@ func _build_climb(parts: SnowParts) -> void:
 	parts.summit(ISLAND_TOP.peak, SUMMIT, MOUNTAIN_FOOT, MOUNTAIN_NECK, SUMMIT_RADIUS)
 	# Open on the side where the last wind sets the player down.
 	parts.crown(SUMMIT, SUMMIT_RADIUS - 0.8, 147.0, 48.0)
-	_build_star()
 	for i in CLIMB.size():
 		match CLIMB[i]:
 			&"ice":
@@ -522,25 +524,6 @@ func _build_summit_views() -> void:
 		view.set_meta(&"camera", {"radius": 9.0, "distance": 0.0, "pitch": deg_to_rad(5.0 if i == 2 else -3.0)})
 		view.add_to_group(&"camera_hint")
 		add_child(view)
-
-
-## The light over the summit is visible from several directions, including from below.
-func _build_star() -> void:
-	var star := MeshInstance3D.new()
-	star.name = "Star"
-	var core := Parts.ball(1.65, 6)
-	var glint := Parts.cylinder(0.0, 0.82, 2.5, 4)
-	var rays: Array[Array] = [[core, &"", Transform3D.IDENTITY]]
-	for direction: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK, Vector3.UP, Vector3.DOWN]:
-		var turn := Basis(Vector3.RIGHT, PI) if direction == Vector3.DOWN else Basis(Quaternion(Vector3.UP, direction))
-		rays.append([glint, &"", Transform3D(turn, direction * 2.3)])
-	star.mesh = Parts.merge(rays)
-	var gold := _unshaded(Color(1.0, 0.75, 0.16))
-	gold.disable_fog = true
-	star.mesh.surface_set_material(0, gold)
-	star.position = SUMMIT_LIGHT
-	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(star)
 
 
 func _build_things() -> void:
@@ -709,51 +692,6 @@ func _build_sky() -> void:
 	add_child(sun)
 
 
-## Low snow mounds and small blue crystals on the islands, never on the pond.
-func _scatter_snow() -> void:
-	_legs = _route()
-	var mounds: Array[Transform3D] = []
-	var crystals: Array[Transform3D] = []
-	for key: String in ISLANDS:
-		if ISLANDS[key][2] == "base":
-			continue
-		for one: Array in ISLANDS[key][1]:
-			var area: float = one[2] * one[3]
-			for i in int(area * 0.08):
-				_scatter_one(key, one, mounds)
-			for i in int(area * 0.05):
-				_scatter_one(key, one, crystals)
-	var mound := SnowParts.merge([[Parts.ball(0.48, 5 if SnowParts.SNOW_NEW["land"] else 7), &"snow_shade", Parts.at(Vector3.ZERO, Vector3(1.3, 0.28, 1.0))]])
-	_multimesh("Mounds", mound, mounds)
-	if SnowParts.SNOW_NEW["crystals"]:
-		var shard := Parts.cylinder(0.0, 0.10, 0.52, 4)
-		var crystal := SnowParts.merge([
-			[shard, &"ice", Parts.at(Vector3(0, 0.22, 0))],
-			[shard, &"icicle", Parts.at(Vector3(0.11, 0.15, 0.03), Vector3.ONE * 0.72, Vector3(0, 0, -0.5))],
-		])
-		_multimesh("Crystals", crystal, crystals)
-	else:
-		var shard := Parts.cylinder(0.0, 0.1, 0.55, 5)
-		var crystal := SnowParts.merge([
-			[shard, &"ice", Parts.at(Vector3(0, 0.22, 0))],
-			[shard, &"icicle", Parts.at(Vector3(0.12, 0.15, 0.03), Vector3.ONE * 0.7, Vector3(0, 0, -0.5))],
-			[shard, &"ice", Parts.at(Vector3(-0.1, 0.14, -0.06), Vector3.ONE * 0.65, Vector3(0.3, 0, 0.5))],
-		])
-		_multimesh("Crystals", crystal, crystals)
-
-
-func _scatter_one(key: String, one: Array, out: Array[Transform3D]) -> void:
-	var angle := _rng.randf() * TAU
-	var reach := sqrt(_rng.randf())
-	var pos := Vector3(one[0] + sin(angle) * one[2] * reach, ISLANDS[key][0], one[1] + cos(angle) * one[3] * reach)
-	if _room(pos, key) < 0.7 or Vector2(pos.x - POND[0].x, pos.z - POND[0].z).length() < POND[1] + 0.5:
-		return
-	for leg in _legs:
-		if absf(leg[0].y - pos.y) < 0.5 and Geometry3D.get_closest_point_to_segment(pos, leg[0], leg[1]).distance_to(pos) < 1.4:
-			return
-	out.append(Parts.at(pos, Vector3.ONE * _rng.randf_range(0.7, 1.4), Vector3(0, _rng.randf() * TAU, 0)))
-
-
 func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -832,14 +770,14 @@ func _build_backdrop() -> void:
 			var spot := Vector3(-13, -48, -75) + out
 			pieces.append([mountain, &"", Parts.at(spot, Vector3(height * _rng.randf_range(0.55, 0.78), height, height * 0.56), Vector3(0, _rng.randf() * TAU, 0))])
 		for shelf: Array in [
-			[Vector3(5.0, 3.0, -66.0), 7.5, 0.4, 0.12],
 			[Vector3(-72.0, 6.0, -122.0), 10.0, -0.8, 0.20],
 			[Vector3(56.0, 15.0, -135.0), 9.5, 1.1, 0.20],
 		]:
 			pieces.append_array(SnowParts.far_shelf_pieces(shelf[0], shelf[1], shelf[2], shelf[3]))
+		SnowDecor.dress_backdrop(pieces, _window_glow)
 		var node := MeshInstance3D.new()
 		node.name = "Backdrop"
-		node.mesh = Parts.merge(pieces)
+		node.mesh = SnowParts.merge(pieces)
 		node.mesh.surface_set_material(0, _unshaded(Color.WHITE, true))
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -884,13 +822,32 @@ func _mountain_mesh() -> ArrayMesh:
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	for i in colors.size():
 		var h := clampf(verts[i].y, 0.0, 1.0)
-		colors[i] = Color(0.32, 0.52, 0.86).lerp(Color(0.84, 0.92, 1.0), smoothstep(0.28, 0.88, h))
+		colors[i] = Color("4a6594").lerp(Color("dbe8f7"), smoothstep(0.28, 0.88, h))
 	return Parts._colored_mesh(verts, normals, colors, arrays[Mesh.ARRAY_INDEX])
+
+
+func _build_glow() -> void:
+	if not _window_glow.is_empty():
+		var win := MeshInstance3D.new()
+		win.name = "WindowGlow"
+		win.mesh = Parts.merge(_window_glow)
+		win.mesh.surface_set_material(0, _unshaded(Color.WHITE, true))
+		win.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(win)
+	if not _bell_glow.is_empty():
+		var bell := MeshInstance3D.new()
+		bell.name = "BellGlow"
+		bell.mesh = Parts.merge(_bell_glow)
+		var gold := _unshaded(Color.WHITE, true)
+		gold.disable_fog = true
+		bell.mesh.surface_set_material(0, gold)
+		bell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bell)
 
 
 ## Light snowfall that follows the player.
 func _build_snowfall() -> void:
-	var flake := Parts.ball(0.04, 6)
+	var flake := Parts.ball(0.04, 4)  # 16 triangles a flake instead of 48
 	flake.material = _unshaded(Color(1, 1, 1))
 	_snowfall = CPUParticles3D.new()
 	_snowfall.name = "Snowfall"

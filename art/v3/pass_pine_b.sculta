@@ -1,0 +1,22 @@
+# Bell Pass Pine B: 5 m tall, three tiers, snow ONLY on windward (-X) side (<= 200 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): timber_dark #5C3722, pine #2F6B54, pine_dark #24543F, snow #F3F7FC.
+
+def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
+def _left_shell(cx, r, pad) = [(cx - 0.04*r, 0.82*r), (cx - 0.50*(r+pad), 0.866*(r+pad)), (cx - (r+pad), 0.0), (cx - 0.50*(r+pad), -0.866*(r+pad)), (cx - 0.04*r, -0.82*r)]
+
+# Leaning tapered trunk (z = 0.0 .. 2.75)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.28)), (1.10, _hex(0.06, 0.0, 0.22)), (2.75, _hex(0.16, 0.0, 0.16))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# 3 tiered pine bough cones leaning +X
+_t1 = loft([(0.90, _hex(0.08, 0.0, 1.44)), (2.35, _hex(0.16, 0.0, 0.50))])
+_t3 = loft([(3.05, _hex(0.24, 0.0, 0.82)), (4.85, _hex(0.32, 0.0, 0.18))])
+tiers_dark = _t1 | add(_t3) | mat("pine_dark", color=(0.141, 0.329, 0.247))
+
+tiers_light = loft([(2.00, _hex(0.16, 0.0, 1.14)), (3.45, _hex(0.24, 0.0, 0.38))]) | mat("pine", color=(0.184, 0.420, 0.329))
+
+# Thin snow shell on each tier over the left (-x) half only, following each tier's hex profile
+_s1 = loft([(1.18, _left_shell(0.10, 1.26, 0.15)), (1.80, _left_shell(0.13, 0.86, 0.14)), (2.40, _left_shell(0.16, 0.48, 0.12))])
+_s2 = loft([(2.24, _left_shell(0.17, 1.01, 0.15)), (2.86, _left_shell(0.21, 0.69, 0.14)), (3.48, _left_shell(0.24, 0.37, 0.12))])
+_s3 = loft([(3.35, _left_shell(0.25, 0.71, 0.14)), (4.15, _left_shell(0.29, 0.43, 0.12)), (4.70, _left_shell(0.31, 0.23, 0.10)), (5.00, _left_shell(0.32, 0.12, 0.08))])
+snow_windward = _s1 | add([_s2, _s3]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))

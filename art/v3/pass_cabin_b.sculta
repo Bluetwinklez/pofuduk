@@ -1,0 +1,67 @@
+# Bell Pass Cabin B (4 x 4 m, 5.6 m high, steeper roof, <= 480 tris).
+# Origin at floor centre (z=0). Front faces -Y (Godot +Z). Wind from -X -> +X.
+# Palette (sRGB): red #C8402F, timber #7A4B2E, timber_dark #5C3722, slate #5D6B80, slate_dark #465166,
+#                 snow #F3F7FC, glow_window #FFC65A.
+
+def _oct(cx, cy, sx, sy, b) = [(cx-sx+b,cy-sy), (cx+sx-b,cy-sy), (cx+sx,cy-sy+b), (cx+sx,cy+sy-b), (cx+sx-b,cy+sy), (cx-sx+b,cy+sy), (cx-sx,cy+sy-b), (cx-sx,cy-sy+b)]
+def _hex(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/3), cy+ry*sin(k*pi/3)) for k in range(6)]
+
+# Grounded dark slate stone plinth
+plinth = loft([(0.0, _oct(0, 0, 1.66, 1.66, 0.14)), (0.32, _oct(0, 0, 1.62, 1.62, 0.14))]) | mat("slate_dark", color=(0.275, 0.318, 0.400))
+
+# Red plank walls + tall steep gables
+_wall_core = extrude2d([(-1.56, 0.22), (1.56, 0.22), (1.56, 2.34), (0.0, 5.04), (-1.56, 2.34)], -1.56, 1.56, plane="xz")
+_plank_1 = box(3.20, 3.20, 0.24, at=(0.0, 0.0, 0.80))
+_plank_2 = box(3.20, 3.20, 0.24, at=(0.0, 0.0, 1.66))
+walls = _wall_core | add([_plank_1, _plank_2]) | mat("red", color=(0.784, 0.251, 0.184))
+
+# Four chunky timber corner posts (4-sided tapered)
+def _sq(cx, cy, s) = [(cx-s, cy-s), (cx+s, cy-s), (cx+s, cy+s), (cx-s, cy+s)]
+def _cpost(x, y) = loft([(0.0, _sq(x, y, 0.18)), (2.42, _sq(x, y, 0.16))])
+corner_posts = _cpost(-1.54, -1.54) | add([_cpost(1.54, -1.54), _cpost(1.54, 1.54), _cpost(-1.54, 1.54)]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Front steep gable timber collar and king-post
+_gbeam = extrude2d([(-1.32, 2.30), (1.32, 2.30), (1.16, 2.50), (-1.16, 2.50)], -1.70, -1.46, plane="xz")
+_gkpost = extrude2d([(-0.12, 2.44), (0.12, 2.44), (0.10, 4.94), (-0.10, 4.94)], -1.70, -1.46, plane="xz")
+gable_trim = _gbeam | add(_gkpost) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Front timber door (right side of -Y front)
+door_frame = box(0.98, 0.24, 1.86, at=(0.66, -1.60, 1.11)) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+door_slab = box(0.74, 0.18, 1.70, at=(0.66, -1.58, 1.05)) | mat("timber", color=(0.478, 0.294, 0.180))
+door_handle = box(0.14, 0.14, 0.22, at=(0.44, -1.66, 1.06)) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Two warm glow_window panes (0.9 x 0.9 m, 0.03 m proud of -1.60 / +1.60 planks), thin frame round, thin cross in front
+_wf_1 = box(1.04, 0.07, 1.04, at=(-0.66, -1.575, 1.34))
+_wf_2 = box(0.07, 1.04, 1.04, at=(1.575, 0.0, 1.34))
+win_frames = _wf_1 | add(_wf_2) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+_wg_1 = box(0.90, 0.07, 0.90, at=(-0.66, -1.595, 1.34))
+_wg_2 = box(0.07, 0.90, 0.90, at=(1.595, 0.0, 1.34))
+win_glow = _wg_1 | add(_wg_2) | mat("glow_window", color=(1.000, 0.776, 0.353))
+
+_wc_1v = box(0.08, 0.05, 0.94, at=(-0.66, -1.645, 1.34))
+_wc_1h = box(0.94, 0.05, 0.08, at=(-0.66, -1.645, 1.34))
+_wc_2v = box(0.05, 0.08, 0.94, at=(1.645, 0.0, 1.34))
+_wc_2h = box(0.05, 0.94, 0.08, at=(1.645, 0.0, 1.34))
+win_bars = _wc_1v | add([_wc_1h, _wc_2v, _wc_2h]) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Tall stone chimney on -X roof slope (5-sided)
+def _pent(cx, cy, r) = [(cx+r*cos(2*pi*k/5), cy+r*sin(2*pi*k/5)) for k in range(5)]
+chimney_shaft = loft([(3.10, _pent(-0.82, 0.68, 0.36)), (5.24, _pent(-0.82, 0.68, 0.32))]) | mat("slate", color=(0.365, 0.420, 0.502))
+chimney_cap = loft([(5.16, _pent(-0.82, 0.68, 0.42)), (5.42, _pent(-0.82, 0.68, 0.40))]) | mat("slate_dark", color=(0.275, 0.318, 0.400))
+chimney_snow = loft([(5.36, _pent(-0.88, 0.68, 0.34)), (5.58, _pent(-0.82, 0.68, 0.20))]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# Steep red gable roof fascia/slopes (two convex slabs meeting under ridge)
+_roof_l = extrude2d([(-1.90, 1.94), (0.0, 4.98), (0.0, 5.26), (-1.98, 2.20)], -1.94, 1.94, plane="xz")
+_roof_r = extrude2d([(0.0, 4.98), (1.90, 1.94), (1.98, 2.20), (0.0, 5.26)], -1.94, 1.94, plane="xz")
+roof_red = _roof_l | add(_roof_r) | mat("red", color=(0.784, 0.251, 0.184))
+
+# Closed snow slab over both roof sides, leaving 0.35 m red band at gable edges (y=+/-1.59) and wavy ~0.35 m band at eaves, >= 0.18 m outward normal offset
+def _rx(s, d) = 1.98*s + 0.840*d
+def _rz(s, d) = 5.26 - 3.06*s + 0.543*d
+def _r_prof(se, d, rz) = [(_rx(se, -0.04), _rz(se, -0.04)), (_rx(se+0.02, d*0.82), _rz(se+0.02, d*0.82)), (_rx(0.45, d), _rz(0.45, d)), (0.0, rz), (-0.02, 5.22)]
+def _l_prof(se, d, rz) = [(0.02, 5.22), (0.0, rz), (-_rx(0.45, d), _rz(0.45, d)), (-_rx(se+0.02, d*0.82), _rz(se+0.02, d*0.82)), (-_rx(se, -0.04), _rz(se, -0.04))]
+
+_snow_r = loft([(-1.59, _r_prof(0.90, 0.15, 5.52)), (-1.50, _r_prof(0.90, 0.22, 5.60)), (-0.75, _r_prof(0.87, 0.22, 5.60)), (0.0, _r_prof(0.92, 0.22, 5.60)), (0.75, _r_prof(0.88, 0.22, 5.60)), (1.50, _r_prof(0.91, 0.22, 5.60)), (1.59, _r_prof(0.91, 0.15, 5.52))]) | rot(90, 0, 0)
+_snow_l = loft([(-1.59, _l_prof(0.91, 0.15, 5.52)), (-1.50, _l_prof(0.91, 0.22, 5.60)), (-0.75, _l_prof(0.88, 0.22, 5.60)), (0.0, _l_prof(0.92, 0.22, 5.60)), (0.75, _l_prof(0.87, 0.22, 5.60)), (1.50, _l_prof(0.90, 0.22, 5.60)), (1.59, _l_prof(0.90, 0.15, 5.52))]) | rot(90, 0, 0)
+roof_snow = _snow_r | add(_snow_l) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))

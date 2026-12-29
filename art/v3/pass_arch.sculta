@@ -1,0 +1,19 @@
+# Bell Pass Ice Arch: natural faceted ice arch, inner opening 5.08 m wide x 4.59 m high, continuous snow on top (<= 320 tris).
+# Origin at floor centre (z=0). Path passes along Y (Godot Z). Wind from -X -> +X.
+# Palette (sRGB): ice #A9D8F2, snow #F3F7FC.
+
+def _hex(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/3), cy+ry*sin(k*pi/3)) for k in range(6)]
+
+# Grounded vertical flared ice piers (inner clearance >= 5.08 m)
+_pier_l = loft([(0.0, _hex(-3.26, 0.0, 0.78, 1.06)), (2.25, _hex(-3.22, 0.0, 0.68, 0.96))])
+_pier_r = loft([(0.0, _hex(3.26, 0.0, 0.78, 1.06)), (2.25, _hex(3.22, 0.0, 0.68, 0.96))])
+
+# Continuous thick faceted curve of 7 overlapping segments along R = 3.22 centred at (0, 0, 2.05)
+def _seg(th) = loft([(-0.92, _hex(0, 0, 0.68, 0.96)), (0.93, _hex(0, 0, 0.68, 0.96))]) | rot(0, 90 + th, 0) | move(3.22*sin(th*pi/180), 0.0, 2.05 + 3.22*cos(th*pi/180))
+
+arch_ice = _pier_l | add([_pier_r, _seg(-75), _seg(-50), _seg(-25), _seg(0), _seg(25), _seg(50), _seg(75)]) | flat() | mat("ice", color=(0.663, 0.847, 0.949))
+
+# Continuous soft snow layer across the top curve (-35 deg to +35 deg, x = -2.25 .. +2.25), thickest in the middle, never crossing ice
+def _arch_ring(z_top, z_sh, z_side, z_bot, y_sh, y_side, y_bot) = [(-z_top, -0.24), (-z_sh, -y_sh), (-z_side, -y_side), (-z_bot, -y_bot), (-z_bot, y_bot), (-z_side, y_side), (-z_sh, y_sh), (-z_top, 0.24)]
+
+arch_snow = loft([(-2.25, _arch_ring(5.50, 5.38, 5.00, 4.76, 0.62, 1.04, 0.86)), (-1.65, _arch_ring(5.84, 5.68, 5.26, 4.98, 0.66, 1.08, 0.90)), (-0.85, _arch_ring(6.26, 6.08, 5.62, 5.30, 0.70, 1.12, 0.92)), (0.0, _arch_ring(6.32, 6.12, 5.60, 5.32, 0.72, 1.14, 0.92)), (0.85, _arch_ring(6.26, 6.08, 5.62, 5.30, 0.70, 1.12, 0.92)), (1.65, _arch_ring(5.84, 5.68, 5.26, 4.98, 0.66, 1.08, 0.90)), (2.25, _arch_ring(5.50, 5.38, 5.00, 4.76, 0.62, 1.04, 0.86))]) | rot(0, 90, 0) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
