@@ -1,0 +1,20 @@
+# Cluster of 5 shelf fungi of varied sizes on a mossy bark root piece, 2.4 m wide.
+# Origin at floor centre (z=0), front to -Y.
+# Canopy Hollow palette (sRGB): bark #7A5A3E/#5E4430, moss #6E9E3F, cap ochre #D99A3C, gills #E7C58F.
+
+def _hex(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/3), cy + ry*sin(k*pi/3)) for k in range(6)]
+def _pent(cx, cy, rx, ry) = [(cx + rx*cos(2*k*pi/5), cy + ry*sin(2*k*pi/5)) for k in range(5)]
+
+# Chunky gnarled bark root base (2.4 m wide across X, ~1.7 m tall)
+root = loft([(0.00, _hex(-0.10, 0.22, 1.20, 0.56)), (0.55, _hex(0.00, 0.18, 0.96, 0.48)), (1.15, _hex(0.12, 0.24, 0.72, 0.42)), (1.68, _hex(0.24, 0.30, 0.44, 0.32))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(50)
+
+# Lush moss cushion on upper root slope (0.24 m thick, embedded into root top)
+moss = loft([(1.06, _hex(0.08, 0.22, 0.68, 0.38)), (1.22, _hex(0.14, 0.24, 0.64, 0.34)), (1.72, _hex(0.24, 0.30, 0.38, 0.26))]) | mat("moss_light", color=(0.431, 0.620, 0.247)) | smooth(55)
+
+# 5 tiered shelf fungi of different sizes (ochre tops + warm gill undersides, embedded into root)
+def _shelf_top(x, y, z, rx, ry, rot_z) = loft([(z - 0.06, _hex(0.0, 0.0, rx, ry)), (z, _hex(0.0, 0.0, rx*0.86, ry*0.86))]) | rot(0, 0, rot_z) | move(x, y, 0.0)
+def _shelf_bot(x, y, z, rx, ry, rot_z) = loft([(z - 0.18, _pent(0.0, 0.0, rx*0.58, ry*0.55)), (z - 0.04, _pent(0.0, 0.0, rx*0.95, ry*0.95))]) | rot(0, 0, rot_z) | move(x, y, 0.0)
+
+shelves_top = _shelf_top(-0.48, -0.26, 0.56, 0.56, 0.44, -18) | add([_shelf_top(0.46, -0.22, 0.82, 0.44, 0.36, 16), _shelf_top(-0.18, -0.28, 1.10, 0.36, 0.30, -8), _shelf_top(0.28, -0.14, 1.38, 0.27, 0.23, 12), _shelf_top(-0.78, -0.12, 0.38, 0.22, 0.18, -28)]) | mat("cap_ochre", color=(0.851, 0.604, 0.235)) | smooth(50)
+
+shelves_gill = _shelf_bot(-0.48, -0.26, 0.56, 0.56, 0.44, -18) | add([_shelf_bot(0.46, -0.22, 0.82, 0.44, 0.36, 16), _shelf_bot(-0.18, -0.28, 1.10, 0.36, 0.30, -8), _shelf_bot(0.28, -0.14, 1.38, 0.27, 0.23, 12), _shelf_bot(-0.78, -0.12, 0.38, 0.22, 0.18, -28)]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)

@@ -1,0 +1,24 @@
+# Mossy root arch over the path: one continuous asymmetrical root made of 9 overlapping tapering
+# segments along one curve (1.3 m thick at feet, 0.8 m at top), joints covered, two side roots at
+# each foot, and three moss pads on top. Inner opening >= 6 m wide, >= 5 m high. Origin at floor (z=0).
+# Canopy Hollow palette (sRGB): bark #7A5A3E/#5E4430, moss #6E9E3F/#4F7F3A.
+
+def _hex(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/3), cy + ry*sin(k*pi/3)) for k in range(6)]
+def _pent(cx, cy, rx, ry) = [(cx + rx*cos(2*k*pi/5), cy + ry*sin(2*k*pi/5)) for k in range(5)]
+
+# Overlapping tapering arch segment (3 slices: inset tail -> full mid -> inset tip so joints stay covered)
+def _seg(px, py, pz, az, phi, L, r0, r1, t0, t1) = loft([(t0, _hex(0.0, 0.0, r0*0.86, r0*0.86)), (L*0.5, _hex(0.0, 0.0, (r0+r1)*0.52, (r0+r1)*0.52)), (L + t1, _hex(0.0, 0.0, r1*0.86, r1*0.86))]) | rot(0, phi, 0) | rot(0, 0, az) | move(px, py, pz)
+
+# 9 continuous overlapping segments along one asymmetrical curve from left foot to right foot
+arch = _seg(-4.15, -0.10, -0.05, -7.60, 4.55, 1.906, 0.65, 0.59, 0.00, 0.18) | add([_seg(-4.00, -0.12, 1.85, 5.08, 13.68, 1.904, 0.59, 0.53, -0.18, 0.18), _seg(-3.55, -0.08, 3.70, 3.43, 32.90, 1.846, 0.53, 0.47, -0.18, 0.18), _seg(-2.55, -0.02, 5.25, 2.15, 59.86, 1.852, 0.47, 0.42, -0.18, 0.18), _seg(-0.95, 0.04, 6.18, 0.90, 88.19, 1.901, 0.42, 0.40, -0.18, 0.18), _seg(0.95, 0.07, 6.24, 1.04, 116.97, 1.852, 0.40, 0.46, -0.18, 0.18), _seg(2.60, 0.10, 5.40, 2.08, 144.62, 1.901, 0.46, 0.52, -0.18, 0.18), _seg(3.70, 0.14, 3.85, 2.29, 165.22, 1.965, 0.52, 0.59, -0.18, 0.18), _seg(4.20, 0.16, 1.95, 5.71, 174.28, 2.010, 0.59, 0.65, -0.18, 0.00)]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(55)
+
+# Two grounded side roots at each foot resting flat on z = 0.00
+_rl1 = loft([(0.00, _pent(-5.15, -1.05, 0.38, 0.34)), (0.95, _pent(-4.15, -0.15, 0.46, 0.42))])
+_rl2 = loft([(0.00, _pent(-5.05,  0.95, 0.36, 0.32)), (0.90, _pent(-4.15, -0.05, 0.44, 0.40))])
+_rr1 = loft([(0.00, _pent( 5.45, -0.90, 0.40, 0.35)), (0.95, _pent( 4.40,  0.12, 0.48, 0.44))])
+_rr2 = loft([(0.00, _pent( 5.30,  1.18, 0.36, 0.32)), (0.88, _pent( 4.40,  0.24, 0.44, 0.40))])
+side_roots = _rl1 | add([_rl2, _rr1, _rr2]) | mat("bark_shade", color=(0.369, 0.267, 0.188)) | smooth(50)
+
+# Three moss pads perched along the top of the arch
+moss_light = loft([(-0.14, _hex(0.0, 0.0, 0.86, 0.42)), (0.14, _hex(0.0, 0.0, 0.54, 0.28))]) | rot(0, -30.1, 0) | move(-1.75, 0.01, 6.08) | add(loft([(-0.15, _hex(0.0, 0.0, 1.00, 0.46)), (0.16, _hex(0.0, 0.0, 0.62, 0.30))]) | rot(0, -1.8, 0) | move(0.00, 0.055, 6.60)) | mat("moss_light", color=(0.431, 0.620, 0.247)) | smooth(55)
+moss_dark = loft([(-0.14, _hex(0.0, 0.0, 0.88, 0.42)), (0.14, _hex(0.0, 0.0, 0.56, 0.28))]) | rot(0, 27.0, 0) | move(1.78, 0.085, 6.18) | mat("moss_dark", color=(0.310, 0.498, 0.227)) | smooth(55)

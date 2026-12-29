@@ -1,0 +1,20 @@
+# Spin mushroom cap: SAME size as forest_spin_wdf in sizes.txt (~1.96 x 1.96 x 0.33 m, base z = -0.32 m, flat top z = 0).
+# Ochre cap with 4 large curved cream arrow shapes on top, all pointing counter-clockwise.
+# Canopy Hollow palette (sRGB): cap_ochre #D99A3C, gills #E7C58F, arrows #FFF1D0.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+
+# Ochre cap with walkable flat top at z = 0.00 (1.96 m wide)
+cap = loft([(-0.18, _circ(0.0, 0.0, 0.84, 16)), (-0.08, _circ(0.0, 0.0, 0.98, 16)), (0.00, _circ(0.0, 0.0, 0.88, 16))]) | mat("cap_ochre", color=(0.851, 0.604, 0.235)) | smooth(50)
+
+# Warm gill underside down to base z = -0.32 m
+gills = loft([(-0.32, _circ(0.0, 0.0, 0.30, 12)), (-0.18, _circ(0.0, 0.0, 0.78, 12)), (-0.08, _circ(0.0, 0.0, 0.82, 12))]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+
+# Single curved arrow built from 3 convex CCW polygons (plain numbers, z-staggered to avoid coplanar faces)
+_seg1 = loft([(-0.11, [(0.489, 0.034), (0.658, 0.046), (0.583, 0.310), (0.433, 0.230)]), (0.011, [(0.489, 0.034), (0.658, 0.046), (0.583, 0.310), (0.433, 0.230)])])
+_seg2 = loft([(-0.11, [(0.438, 0.195), (0.612, 0.273), (0.412, 0.528), (0.296, 0.378)]), (0.012, [(0.438, 0.195), (0.612, 0.273), (0.412, 0.528), (0.296, 0.378)])])
+_head = loft([(-0.11, [(0.243, 0.252), (0.549, 0.568), (0.138, 0.553)]), (0.013, [(0.243, 0.252), (0.549, 0.568), (0.138, 0.553)])])
+_arrow = _seg1 | add([_seg2, _head])
+
+# 4 large curved arrows pointing the same way round
+arrows = _arrow | add([_arrow | rot(0, 0, 90), _arrow | rot(0, 0, 180), _arrow | rot(0, 0, 270)]) | mat("arrows_cream", color=(1.000, 0.945, 0.816))

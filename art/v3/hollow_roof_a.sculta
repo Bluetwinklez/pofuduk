@@ -1,0 +1,24 @@
+# Canopy roof mushroom A: flat wide ochre-brown roof cap 12 m wide, 11 m high, seen from below
+# with prominent warm radial gills, thick bevelled rim, and rooted bark trunk. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): ochre-brown cap #B57C36, gills #E7C58F/#C9A36B, bark #7A5A3E/#5E4430.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+def _cap_ring(cx, cy, r) = [(cx + r*(1.0 + 0.03*sin(k*pi/3 + 0.3))*cos(k*pi/7), cy + r*(1.0 - 0.02*cos(k*pi/3))*sin(k*pi/7)) for k in range(14)]
+def _pent_at(cx, cy, r) = [(cx + r*cos(2*k*pi/5), cy + r*sin(2*k*pi/5)) for k in range(5)]
+
+# Flat wide ochre-brown roof cap (12 m wide, z = 9.15..11.00) with thick bevelled lip
+cap = loft([(9.15, _cap_ring(0.00, 0.00, 5.82)), (9.65, _cap_ring(0.00, 0.00, 6.00)), (10.35, _cap_ring(0.04, -0.03, 5.20)), (10.85, _cap_ring(0.06, -0.04, 2.80)), (11.00, _cap_ring(0.06, -0.04, 0.35))]) | mat("cap_ochre_brown", color=(0.710, 0.486, 0.212)) | smooth(55)
+
+# Gill underside curved up into the canopy ceiling
+gills = loft([(9.22, _circ(0.00, 0.00, 5.58, 14)), (9.75, _circ(0.00, 0.00, 3.60, 14)), (9.50, _circ(0.05, -0.04, 1.10, 14))]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+
+# 8 bold radial gill ribs visible from below
+def _rib(a) = extrude2d([(1.15, 9.28), (3.45, 9.60), (5.45, 9.14), (5.30, 9.52), (1.15, 9.85)], -0.08, 0.08, plane="xz") | rot(0, 0, a)
+gill_ribs = _rib(0) | add([_rib(45*k) for k in range(1, 8)]) | mat("gills_shade", color=(0.788, 0.639, 0.420))
+
+# Tall bark trunk with subtle lean
+trunk = loft([(0.02, _circ(0.00, 0.00, 1.28, 10)), (2.40, _circ(-0.14, 0.08, 0.96, 10)), (5.40, _circ(-0.18, 0.10, 0.86, 10)), (8.10, _circ(-0.04, 0.02, 0.92, 10)), (9.75, _circ(0.05, -0.04, 1.15, 10))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(55)
+
+# 3 chunky bark root flares resting flat on z = 0.00
+def _root(az, r_out, r_in, rad, h) = loft([(0.00, _pent_at(r_out, 0.0, rad)), (h*0.45, _pent_at((r_out+r_in)*0.55, 0.0, rad*0.72)), (h, _pent_at(r_in, 0.0, rad*0.38))]) | rot(0, 0, az)
+roots = _root(-110, 1.85, 0.68, 0.54, 1.65) | add([_root(20, 2.00, 0.72, 0.58, 1.80), _root(145, 1.75, 0.65, 0.50, 1.55)]) | mat("bark_shade", color=(0.369, 0.267, 0.188)) | smooth(50)

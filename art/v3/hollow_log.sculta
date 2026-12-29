@@ -1,0 +1,25 @@
+# Fallen hollow log: 5.0 m long (along X: -2.50..+2.50), round 10-sided slightly conical trunk
+# (1.68..1.48 m wide, 1.60..1.41 m tall, 0.20 m wall), dark inside, lighter wood ring-shaped ends,
+# one short broken branch stub, and two moss pads lying on the round top. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): bark #7A5A3E, bark_dark #38261A, wood_end #C9B083, moss #6E9E3F/#4F7F3A.
+
+def _hex(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/3), cy + ry*sin(k*pi/3)) for k in range(6)]
+def _stave(k, ri0, ro0, c0, z0, ri1, ro1, c1, z1) = loft([(z0, [(-c0 + ri0*cos((k+0.5)*pi/5), ri0*sin((k+0.5)*pi/5)), (-c0 + ro0*cos((k+0.5)*pi/5), ro0*sin((k+0.5)*pi/5)), (-c0 + ro0*cos((k+1.5)*pi/5), ro0*sin((k+1.5)*pi/5)), (-c0 + ri0*cos((k+1.5)*pi/5), ri0*sin((k+1.5)*pi/5))]), (z1, [(-c1 + ri1*cos((k+0.5)*pi/5), ri1*sin((k+0.5)*pi/5)), (-c1 + ro1*cos((k+0.5)*pi/5), ro1*sin((k+0.5)*pi/5)), (-c1 + ro1*cos((k+1.5)*pi/5), ro1*sin((k+1.5)*pi/5)), (-c1 + ri1*cos((k+1.5)*pi/5), ri1*sin((k+1.5)*pi/5))])]) | rot(0, 90, 0) | move(-2.50, 0.0, 0.0)
+
+# Outer 10-sided bark shell (x = -2.38..+2.38), resting flat on z = 0.00, tapering from R=0.84 to R=0.74
+bark = _stave(0, 0.698, 0.838, 0.798, 0.12, 0.602, 0.742, 0.706, 4.88) | add([_stave(k, 0.698, 0.838, 0.798, 0.12, 0.602, 0.742, 0.706, 4.88) for k in range(1, 10)]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(50)
+
+# Dark inner hollow tunnel (R_in = 0.64..0.54 -> 0.20 m total wall thickness)
+inside = _stave(0, 0.638, 0.758, 0.798, 0.11, 0.542, 0.662, 0.706, 4.89) | add([_stave(k, 0.638, 0.758, 0.798, 0.11, 0.542, 0.662, 0.706, 4.89) for k in range(1, 10)]) | mat("bark_dark", color=(0.220, 0.149, 0.102)) | smooth(50)
+
+# Lighter wood ring-shaped cut ends (x = -2.50..-2.34 and x = +2.34..+2.50, >= 0.16 m deep)
+end_l = _stave(0, 0.645, 0.835, 0.800, 0.00, 0.642, 0.832, 0.797, 0.16) | add([_stave(k, 0.645, 0.835, 0.800, 0.00, 0.642, 0.832, 0.797, 0.16) for k in range(1, 10)])
+end_r = _stave(0, 0.548, 0.738, 0.707, 4.84, 0.545, 0.735, 0.704, 5.00) | add([_stave(k, 0.548, 0.738, 0.707, 4.84, 0.545, 0.735, 0.704, 5.00) for k in range(1, 10)])
+ends = end_l | add(end_r) | mat("wood_end", color=(0.788, 0.690, 0.514)) | smooth(45)
+
+# One short broken branch stub protruding from upper-front flank
+stub = loft([(0.00, _hex(0.0, 0.0, 0.24, 0.21)), (0.56, _hex(0.0, 0.0, 0.16, 0.14))]) | rot(0, 44, 0) | rot(0, 0, -108) | move(-0.35, -0.42, 1.24) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(45)
+
+# Two moss pads lying ON the round top (embedded across full width so no edges float)
+moss_a = loft([(1.38, _hex(-1.25, 0.04, 0.75, 0.43)), (1.71, _hex(-1.25, 0.04, 0.42, 0.24))]) | rot(0, 1.1, 0) | mat("moss_light", color=(0.431, 0.620, 0.247)) | smooth(55)
+moss_b = loft([(1.34, _hex(1.05, -0.04, 0.65, 0.39)), (1.65, _hex(1.05, -0.04, 0.36, 0.21))]) | rot(0, 1.1, 0) | mat("moss_dark", color=(0.310, 0.498, 0.227)) | smooth(55)

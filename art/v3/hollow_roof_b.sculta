@@ -1,0 +1,30 @@
+# Canopy roof mushroom B: deep green-brown cap 9 m wide, 8.5 m high, tilted 8 degrees so gills
+# show from below, on a forked bark stem with a small companion cap. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): cap green-brown #5F6B3A, gills #E7C58F/#C9A36B, bark #7A5A3E/#5E4430.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+def _pent_at(cx, cy, r) = [(cx + r*cos(2*k*pi/5), cy + r*sin(2*k*pi/5)) for k in range(5)]
+
+# Main 9 m green-brown cap tilted 8 degrees (front -Y lifted up so gills and rim face the viewer)
+cap_main = loft([(-0.45, _circ(0.0, 0.0, 4.35, 12)), (0.00, _circ(0.0, 0.0, 4.50, 12)), (0.65, _circ(0.0, 0.0, 3.60, 12)), (1.15, _circ(0.0, 0.0, 0.30, 12))]) | rot(-8, 0, 0) | move(0.20, 0.0, 7.35) | mat("cap_green", color=(0.373, 0.420, 0.227)) | smooth(55)
+
+gills_main = loft([(-0.38, _circ(0.0, 0.0, 4.18, 12)), (0.05, _circ(0.0, 0.0, 2.55, 12)), (-0.15, _circ(0.0, 0.0, 0.85, 12))]) | rot(-8, 0, 0) | move(0.20, 0.0, 7.35) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+
+# 6 radial gill ribs matching the 8-degree tilt
+def _rib(a) = extrude2d([(0.88, -0.32), (2.55, -0.04), (4.05, -0.44), (3.92, -0.10), (0.88, 0.14)], -0.075, 0.075, plane="xz") | rot(0, 0, a) | rot(-8, 0, 0) | move(0.20, 0.0, 7.35)
+gill_ribs = _rib(0) | add([_rib(60*k) for k in range(1, 6)]) | mat("gills_shade", color=(0.788, 0.639, 0.420))
+
+# Forked bark stem: lower trunk splits at z ~ 3.4 into main tall stem + side fork
+trunk_base = loft([(0.02, _circ(0.0, 0.0, 1.05, 8)), (1.80, _circ(-0.08, 0.04, 0.80, 8)), (3.80, _circ(-0.05, 0.02, 0.76, 8))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(55)
+
+fork_main = loft([(3.40, _circ(-0.02, 0.02, 0.62, 8)), (5.50, _circ(0.12, 0.00, 0.58, 8)), (7.30, _circ(0.20, 0.00, 0.84, 8))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(55)
+
+fork_side = loft([(3.15, _circ(-0.18, 0.08, 0.46, 6)), (4.45, _circ(-1.05, 0.22, 0.34, 6)), (5.55, _circ(-1.85, 0.35, 0.38, 6))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(55)
+
+# Small companion green-brown cap on the side fork
+cap_side = loft([(-0.22, _circ(0.0, 0.0, 1.32, 8)), (0.00, _circ(0.0, 0.0, 1.38, 8)), (0.36, _circ(0.0, 0.0, 0.22, 8))]) | rot(-5, -10, 0) | move(-1.88, 0.36, 5.65) | mat("cap_green", color=(0.373, 0.420, 0.227)) | smooth(55)
+gills_side = loft([(-0.18, _circ(0.0, 0.0, 1.24, 8)), (0.00, _circ(0.0, 0.0, 0.35, 8))]) | rot(-5, -10, 0) | move(-1.88, 0.36, 5.65) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+
+# 3 chunky root flares resting flat on z = 0.00
+def _root(az, r_out, r_in, rad, h) = loft([(0.00, _pent_at(r_out, 0.0, rad)), (h*0.45, _pent_at((r_out+r_in)*0.55, 0.0, rad*0.72)), (h, _pent_at(r_in, 0.0, rad*0.38))]) | rot(0, 0, az)
+roots = _root(-120, 1.55, 0.55, 0.46, 1.40) | add([_root(35, 1.65, 0.60, 0.50, 1.50), _root(165, 1.45, 0.52, 0.40, 1.25)]) | mat("bark_shade", color=(0.369, 0.267, 0.188)) | smooth(50)

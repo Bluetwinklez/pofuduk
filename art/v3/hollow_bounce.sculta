@@ -1,0 +1,20 @@
+# Bounce mushroom: SAME size as forest_bounce in sizes.txt (2.00 x 2.00 x 0.66 m, base z = -0.22 m).
+# Red cap with broad cream rim band, 5 unequal cream spots, and squat cream-shade stem.
+# Canopy Hollow palette (sRGB): cap_red #D2483A, rim #EAD9B4, spots #FFF1D0, stem #C9B083.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+def _pent(r) = [(r*cos(2*k*pi/5), r*sin(2*k*pi/5)) for k in range(5)]
+
+# Red bouncy cap dome (z = 0.08..0.44)
+cap = loft([(0.08, _circ(0.0, 0.0, 0.94, 12)), (0.20, _circ(0.0, 0.0, 0.89, 12)), (0.36, _circ(0.0, 0.0, 0.62, 12)), (0.44, _circ(0.0, 0.0, 0.20, 12))]) | mat("cap_red", color=(0.824, 0.282, 0.227)) | smooth(60)
+
+# Broad cream rim band (radius 1.00 -> exact 2.00 m width & depth)
+rim = loft([(-0.06, _circ(0.0, 0.0, 0.86, 12)), (0.03, _circ(0.0, 0.0, 1.00, 12)), (0.13, _circ(0.0, 0.0, 0.92, 12))]) | mat("rim_cream", color=(0.918, 0.851, 0.706)) | smooth(60)
+
+# Squat stem down to base z = -0.22 (total height 0.66 m)
+stem = loft([(-0.22, _circ(0.0, 0.0, 0.54, 8)), (-0.12, _circ(0.0, 0.0, 0.44, 8)), (0.00, _circ(0.0, 0.0, 0.62, 8))]) | mat("stem_shade", color=(0.788, 0.690, 0.514)) | smooth(55)
+
+# 5 unequal cream spots (0.20..0.29 m wide) centered on cap facets and tilted to the facet slope:
+# lower edge is 0.015 m (<= 0.02 m) under the surface, top is +0.050 m above (world z <= 0.44 m).
+def _spot(mx, my, mz, az, tilt, rad) = loft([(-0.015, _pent(rad)), (0.050, _pent(rad*0.62))]) | rot(0, tilt, 0) | rot(0, 0, az) | move(mx, my, mz)
+spots = _spot(0.1165, -0.4347, 0.3894, -75.0, 11.16, 0.145) | add([_spot(0.3253, 0.3253, 0.3874, 45.0, 11.16, 0.135), _spot(-0.3323, 0.3323, 0.3854, 135.0, 11.16, 0.125), _spot(0.7003, -0.1876, 0.2825, -15.0, 31.53, 0.115), _spot(-0.5162, -0.5162, 0.2794, -135.0, 31.53, 0.100)]) | mat("spots_cream", color=(1.000, 0.945, 0.816)) | smooth(50)

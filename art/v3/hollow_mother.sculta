@@ -1,0 +1,34 @@
+# Mother Mushroom: 18 m wide, 15 m high red cap with 10 flat cream spots, visible radial gills,
+# slightly leaning cream stem with 5 root flares, and upper skirt ring. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): cap_red #D2483A, spots #FFF1D0, gills #E7C58F/#C9A36B, stem #EAD9B4/#C9B083.
+
+def _cap_ring(cx, cy, r) = [(cx + r*(1.0 + 0.025*sin(k*pi/4 + 0.4))*cos(k*pi/8), cy + r*(1.0 - 0.02*cos(k*pi/4))*sin(k*pi/8)) for k in range(16)]
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+def _hept(r) = [(r*cos(2*k*pi/7), r*sin(2*k*pi/7)) for k in range(7)]
+def _pent_at(cx, cy, r) = [(cx + r*cos(2*k*pi/5), cy + r*sin(2*k*pi/5)) for k in range(5)]
+
+# Huge 18 m red cap (z = 9.35..15.00), slightly offset/tilted for organic toy silhouette
+cap = loft([(9.35, _cap_ring(0.00, 0.00, 8.75)), (10.00, _cap_ring(0.00, 0.00, 9.00)), (11.65, _cap_ring(0.05, -0.05, 8.35)), (13.35, _cap_ring(0.10, -0.08, 6.20)), (14.55, _cap_ring(0.12, -0.10, 3.20)), (15.00, _cap_ring(0.12, -0.10, 0.35))]) | mat("cap_red", color=(0.824, 0.282, 0.227)) | smooth(60)
+
+# Warm gill underside curving from rim up into cap hollow and down to stem top
+gills = loft([(9.42, _circ(0.00, 0.00, 8.50, 16)), (10.10, _circ(0.00, 0.00, 6.60, 16)), (10.55, _circ(0.08, -0.05, 4.00, 16)), (9.80, _circ(0.12, -0.08, 1.95, 16))]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+
+# 12 chunky radial gill ribs under the cap (0.18 m thick, embedded cleanly into gill bell)
+def _rib(a) = extrude2d([(2.05, 9.55), (5.10, 10.02), (8.25, 9.34), (8.05, 9.85), (2.05, 10.30)], -0.09, 0.09, plane="xz") | rot(0, 0, a)
+gill_ribs = _rib(0) | add([_rib(30*k) for k in range(1, 12)]) | mat("gills_shade", color=(0.788, 0.639, 0.420))
+
+# 10 cream spots (1.32..2.44 m wide) as 7-sided domes lying cleanly above the red cap facets:
+# each spot is placed at the exact facet midpoint and tilted to the facet normal, with its lower edge
+# 0.07 m (<= 0.10 m) under the surface and its crown +0.22 m above.
+def _spot(mx, my, mz, az, tilt, rad) = loft([(-0.07, _hept(rad)), (0.07, _hept(rad*0.85)), (0.22, _hept(rad*0.38))]) | rot(0, tilt, 0) | rot(0, 0, az) | move(mx, my, mz)
+spots = _spot(1.435, -7.184, 12.500, -77.48, 38.98, 1.22) | add([_spot(2.612, -3.954, 13.950, -54.06, 22.44, 0.82), _spot(5.917, -4.009, 12.500, -34.23, 40.01, 1.14), _spot(-1.650, -8.514, 10.825, -102.13, 69.72, 0.72), _spot(-2.498, -3.954, 13.950, -124.28, 22.00, 0.85), _spot(-7.036, -1.437, 12.500, -170.31, 37.90, 1.18), _spot(7.186, 1.307, 12.500, 9.69, 39.05, 1.06), _spot(2.718, 3.774, 13.950, 55.72, 21.93, 0.78), _spot(-1.285, 7.054, 12.500, 102.52, 37.93, 1.20), _spot(-3.664, 2.458, 13.950, 145.78, 22.24, 0.66)]) | mat("spots_cream", color=(1.000, 0.945, 0.816)) | smooth(50)
+
+# Thick slightly leaning cream stem (z = 0.02..10.40)
+stem = loft([(0.02, _circ(0.00, 0.00, 2.45, 12)), (1.60, _circ(-0.15, 0.08, 1.85, 12)), (4.20, _circ(-0.35, 0.15, 1.60, 12)), (6.80, _circ(-0.25, 0.10, 1.55, 12)), (8.80, _circ(-0.05, 0.00, 1.72, 12)), (10.40, _circ(0.12, -0.08, 2.05, 12))]) | mat("stem_cream", color=(0.918, 0.851, 0.706)) | smooth(60)
+
+# 5 asymmetrical root flares resting flat on z = 0.00 and sweeping smoothly into stem
+def _root(az, r_out, r_in, rad, h) = loft([(0.00, _pent_at(r_out, 0.0, rad)), (h*0.42, _pent_at((r_out+r_in)*0.55, 0.0, rad*0.72)), (h, _pent_at(r_in, 0.0, rad*0.42))]) | rot(0, 0, az)
+roots = _root(-105, 3.25, 1.25, 0.84, 2.2) | add([_root(-30, 2.95, 1.15, 0.72, 1.9), _root(42, 3.45, 1.30, 0.90, 2.4), _root(118, 3.05, 1.20, 0.76, 2.0), _root(175, 2.85, 1.15, 0.66, 1.8)]) | mat("stem_shade", color=(0.788, 0.690, 0.514)) | smooth(50)
+
+# Upper drooping skirt ring (z = 6.80..7.95, >= 0.25 m thick, not an eggcup collar)
+skirt = loft([(7.95, _circ(-0.14, 0.04, 1.45, 12)), (7.55, _circ(-0.14, 0.04, 2.15, 12)), (6.80, _circ(-0.14, 0.04, 2.50, 12)), (7.02, _circ(-0.14, 0.04, 1.45, 12))]) | mat("stem_shade", color=(0.788, 0.690, 0.514)) | smooth(50)
