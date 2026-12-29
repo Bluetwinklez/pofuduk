@@ -14,7 +14,7 @@ const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 ## One switch per visual group so each replacement can be compared with the previous look.
 const SNOW_NEW := {
 	"land": true,
-	"stones": false,
+	"stones": true,
 	"pines": true,
 	"arch": true,
 	"cabin": true,
@@ -44,11 +44,11 @@ const COLORS := {
 	&"coal": Color(0.13, 0.15, 0.22, Parts.MODEL_ALPHA),
 	&"carrot": Color(0.98, 0.52, 0.16, Parts.MODEL_ALPHA),
 	&"scarf": Color(0.90, 0.24, 0.28, Parts.MODEL_ALPHA),
-	&"ice": Color(0.435, 0.839, 0.933),
-	&"ice_edge": Color(0.212, 0.475, 0.690),
-	&"ice_scratch": Color(0.722, 0.918, 1.0),
-	&"ice_streak": Color(0.196, 0.486, 0.710),
-	&"icicle": Color(0.561, 0.859, 0.941),
+	&"ice": Color(0.545, 0.757, 0.914),
+	&"ice_edge": Color(0.247, 0.455, 0.682),
+	&"ice_scratch": Color(0.804, 0.890, 0.980),
+	&"ice_streak": Color(0.267, 0.471, 0.690),
+	&"icicle": Color(0.647, 0.816, 0.941),
 	&"crack": Color(0.165, 0.396, 0.588, Parts.MODEL_ALPHA),
 	&"far_rock": Color("5d6b80"),
 	&"far_snow": Color("e6edf5"),
@@ -101,8 +101,8 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 		var color := warm_top.lerp(blue_drift, smoothstep(-0.02, 0.30, broad_drift) * 0.95)
 		color = color.lerp(deep_hollow, smoothstep(0.12, 0.38, hollow) * 0.75)
 		color = color.lerp(rim_cool, smoothstep(0.76, 1.0, reach) * 0.55)
-		var trail := 1.0 - smoothstep(0.75, 1.85, nearest)
-		return color.lerp(Color("b4c7e3"), trail * 0.72)
+		var trail := 1.0 - smoothstep(0.66, 1.5, nearest)
+		return color.lerp(Color("8fa0c4"), trail * 0.9)
 
 	## Builds the frozen solid prisms and shadow proxies identically to land(), then emits the new snow/ice visuals.
 	func snow_land(data: Array, key: String, openings: Array[PackedVector3Array], pond: Array) -> void:
@@ -157,36 +157,57 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 		if key not in ["floe", "needle", "islet", "bed", "cliff_foot", "ledge"]:
 			_look(Kit.kerbs(rim, y, style, openings), &"", Transform3D.IDENTITY)
 		if SNOW_NEW["stones"] and kind != "base" and key not in ["floe", "needle", "islet"]:
-			_snow_path_stones(rim, y, style, pond)
+			_snow_path_stones(rim, y, pond)
 
-	func _snow_path_stones(rim: PackedVector2Array, y: float, style: Dictionary, pond: Array) -> void:
+	## Flat stones half buried in the snow along the way, one to two every 2.8 m. Looks only:
+	## they stand 4 cm out of the ground.
+	func _snow_path_stones(rim: PackedVector2Array, y: float, pond: Array) -> void:
 		var pond_pos := Vector2((pond[0] as Vector3).x, (pond[0] as Vector3).z)
 		var pond_r := float(pond[1]) + 0.55
 		var pond_y := (pond[0] as Vector3).y
+		var facets := Shapes.Facets.new()
+		var placed := PackedVector2Array()
 		for leg in route:
 			if absf(leg[0].y - y) >= 0.08 or absf(leg[1].y - y) >= 0.08:
 				continue
 			var span := leg[0].distance_to(leg[1])
-			if span < 3.0:
-				continue
-			var steps := ceili(span / 0.65)
-			var start := Vector3.INF
-			var last := Vector3.ZERO
-			for i in steps + 1:
-				var point := leg[0].lerp(leg[1], i / float(steps))
-				var flat := Vector2(point.x, point.z)
-				var on_pond := absf(y - pond_y) < 0.2 and flat.distance_to(pond_pos) < pond_r
-				var grounded := i > 0 and i < steps and not on_pond and inside(rim, flat) > 1.2
-				if grounded:
-					if start == Vector3.INF:
-						start = point
-					last = point
-				elif start != Vector3.INF:
-					if start.distance_to(last) >= 2.2:
-						_look(Kit.path_stones(PackedVector3Array([start, last]), style), &"", Transform3D.IDENTITY)
-					start = Vector3.INF
-			if start != Vector3.INF and start.distance_to(last) >= 2.2:
-				_look(Kit.path_stones(PackedVector3Array([start, last]), style), &"", Transform3D.IDENTITY)
+			var side := (leg[1] - leg[0]).normalized().cross(Vector3.UP)
+			var count := int(span / 2.8)
+			for i in count:
+				var point := leg[0].lerp(leg[1], (i + 0.5) / count)
+				var mix := absf(sin(point.x * 12.9 + point.z * 7.8))
+				for k in (2 if i % 3 == 0 else 1):
+					var spot := point + side * (0.3 if (i + k) % 2 == 0 else -0.3) + (leg[1] - leg[0]).normalized() * k * 0.7
+					var flat := Vector2(spot.x, spot.z)
+					var on_pond := absf(y - pond_y) < 0.2 and flat.distance_to(pond_pos) < pond_r
+					if on_pond or not inside(rim, flat) > 0.9:
+						continue
+					var close := false
+					for other in placed:
+						close = close or other.distance_to(flat) < 0.9
+					if close:
+						continue
+					placed.append(flat)
+					_flat_stone(facets, Vector3(spot.x, y, spot.z), (0.46 if k == 0 else 0.3) + 0.1 * mix, mix * TAU)
+		if not facets.colors.is_empty():
+			for i in facets.colors.size():
+				facets.colors[i].a = Parts.MODEL_ALPHA
+			_look(Parts._colored_mesh(facets.verts, facets.normals, facets.colors, PackedInt32Array(range(facets.verts.size()))), &"", Transform3D.IDENTITY)
+
+	func _flat_stone(facets: Shapes.Facets, foot: Vector3, radius: float, yaw: float) -> void:
+		var top := PackedVector3Array()
+		var low := PackedVector3Array()
+		for i in 5:
+			var way := Vector3(sin(yaw + TAU * i / 5.0), 0, cos(yaw + TAU * i / 5.0))
+			var wide := radius * (0.85 + 0.25 * absf(sin(i * 2.3 + yaw)))
+			top.append(foot + way * wide * 0.82 + Vector3.UP * 0.045)
+			low.append(foot + way * wide * 1.12 + Vector3.UP * 0.004)
+		for i in 5:
+			var next := (i + 1) % 5
+			var out := (top[i] + top[next]) * 0.5 - foot
+			facets.quad(low[i], low[next], top[next], top[i], out + Vector3.UP, Color("d6e1f1"))
+		for i in range(1, 4):
+			facets.tri(top[0], top[i], top[i + 1], Vector3.UP, Color("67769a"), Color("67769a"), Color("67769a"))
 
 
 var _root: Node3D
@@ -379,38 +400,73 @@ func block(base: Vector3, size: Vector3) -> void:
 	_block_snow(base, size)
 
 
-## Faceted dark slate cliff faces without any brick courses.
+## Courses of blue-grey stones over a darker backing. The stones stand at most 9 cm out of the solid.
 func _slate_rock_block(base: Vector3, size: Vector3) -> Shapes.Facets:
 	var facets := Shapes.Facets.new()
-	var rows := maxi(roundi(size.y / 1.8), 2)
-	var slate_hi := Color("5d6b80")
-	var slate_lo := Color("465166")
+	var rows := maxi(roundi(size.y / 0.95), 2)
+	var high := size.y / rows
+	var tones: Array[Color] = [Color("8797b3"), Color("98a8c3"), Color("7d8ca9"), Color("91a0ba")]
 	for face in 4:
 		var turn := Basis(Vector3.UP, face * PI / 2)
 		var wide := size.x if face % 2 == 0 else size.z
 		var out := (size.z if face % 2 == 0 else size.x) * 0.5
 		var facing := turn * Vector3.BACK
-		var net: Array[PackedVector3Array] = []
-		for row in rows + 1:
-			var line := PackedVector3Array()
-			for k in 3:
-				var edge := k == 0 or k == 2
-				var bulge := 0.0 if edge else 0.06 + 0.08 * sin(row * 2.1 + face * 1.7)
-				line.append(base + turn * Vector3((k * 0.5 - 0.5) * wide, row * size.y / rows, out + bulge))
-			net.append(line)
+		var half := wide * 0.5
+		facets.quad(base + turn * Vector3(-half, 0, out - 0.02), base + turn * Vector3(half, 0, out - 0.02), base + turn * Vector3(half, size.y, out - 0.02), base + turn * Vector3(-half, size.y, out - 0.02), facing, Color("5b6984"))
+		var count := maxi(roundi(wide / 1.4), 1)
 		for row in rows:
-			var tone := slate_lo.lerp(slate_hi, float(row) / float(rows))
-			for k in 2:
-				var shade := tone * (0.94 + 0.08 * sin(row * 2.7 + k * 1.9 + face))
-				facets.quad(net[row][k], net[row][k + 1], net[row + 1][k + 1], net[row + 1][k], facing, shade)
+			var joints := PackedFloat32Array([-half - 0.03])
+			var shift := 0.5 if row % 2 == 1 else 0.0
+			for k in range(1, count + (1 if row % 2 == 1 else 0)):
+				joints.append(-half + wide * (k - shift + 0.2 * sin(row * 2.9 + k * 4.1 + face)) / count)
+			joints.append(half + 0.03)
+			for k in joints.size() - 1:
+				var u0 := joints[k] + 0.03
+				var u1 := joints[k + 1] - 0.03
+				var v0 := row * high + 0.03 + (0.17 * sin(row * 4.7 + face) if row > 0 else 0.0)
+				var v1 := (row + 1) * high - 0.03 + (0.17 * sin((row + 1) * 4.7 + face) if row < rows - 1 else 0.0)
+				var deep := out + 0.055 + 0.03 * absf(sin(row * 1.7 + k * 2.3 + face * 3.1))
+				var bevel := minf(0.12, (u1 - u0) * 0.2)
+				var back: Array[Vector3] = [base + turn * Vector3(u0, v0, out - 0.01), base + turn * Vector3(u1, v0, out - 0.01), base + turn * Vector3(u1, v1, out - 0.01), base + turn * Vector3(u0, v1, out - 0.01)]
+				var front: Array[Vector3] = [base + turn * Vector3(u0 + bevel, v0 + bevel, deep), base + turn * Vector3(u1 - bevel, v0 + bevel, deep), base + turn * Vector3(u1 - bevel, v1 - bevel, deep), base + turn * Vector3(u0 + bevel, v1 - bevel, deep)]
+				var tone := tones[(row * 3 + k + face) % tones.size()]
+				facets.quad(front[0], front[1], front[2], front[3], facing, tone)
+				# Light from above: the upper bevel pale, the lower one in shade.
+				var shades: Array[Color] = [tone.darkened(0.22), tone.darkened(0.08), tone.lightened(0.22), tone.darkened(0.08)]
+				var ways: Array[Vector3] = [Vector3.DOWN, turn * Vector3.RIGHT, Vector3.UP, turn * Vector3.LEFT]
+				for edge in 4:
+					var next := (edge + 1) % 4
+					facets.quad(back[edge], back[next], front[next], front[edge], facing + ways[edge], shades[edge])
 	return facets
 
 
 func _block_snow(base: Vector3, size: Vector3) -> void:
-	_look(Parts.box(Vector3(size.x + 0.12, 0.34, size.z + 0.12)), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(base + Vector3.UP * (size.y - 0.16)))
+	_look(Parts.box(Vector3(size.x + 0.16, 0.34, size.z + 0.16)), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(base + Vector3.UP * (size.y - 0.16)))
+	if SNOW_NEW["land"]:
+		_snow_drips(base, size)
 	for i in 4:
 		var angle := TAU * (i + 0.4) / 4.0
 		_look(Parts.ball(1.0, 5), &"snow_shade", Parts.at(base + Vector3(sin(angle) * size.x * 0.52, 0.02, cos(angle) * size.z * 0.52), Vector3(0.85, 0.32, 0.85)))
+
+
+## The snow of the cap hangs down over the edges in uneven tongues.
+func _snow_drips(base: Vector3, size: Vector3) -> void:
+	var facets := Shapes.Facets.new()
+	for face in 4:
+		var turn := Basis(Vector3.UP, face * PI / 2)
+		var wide := (size.x if face % 2 == 0 else size.z) + 0.2
+		var out := (size.z if face % 2 == 0 else size.x) * 0.5 + 0.1
+		var parts := maxi(roundi(wide / 0.55), 3)
+		var upper := PackedVector3Array()
+		var lower := PackedVector3Array()
+		for k in parts + 1:
+			var u := -wide * 0.5 + wide * k / parts
+			var hang := 0.42 + (0.34 * absf(sin(k * 2.6 + face * 1.3)) if k % 2 == 1 else 0.0)
+			upper.append(base + turn * Vector3(u, size.y - 0.14, out))
+			lower.append(base + turn * Vector3(u, size.y - hang, out))
+		for k in parts:
+			facets.quad(lower[k], lower[k + 1], upper[k + 1], upper[k], turn * Vector3.BACK, Color("dfe8f5"))
+	_add_facets(facets, Parts.MODEL_ALPHA)
 
 
 func _add_facets(facets: Shapes.Facets, alpha := 1.0) -> void:
@@ -600,8 +656,15 @@ func _add_crack_seg(from: Vector3, to: Vector3, width: float) -> void:
 		return
 	var yaw := atan2(-along.z, along.x)
 	var mid := (from + to) * 0.5
-	_look(Parts.box(Vector3(length + 0.04, 0.008, width)), &"ice_streak", Parts.at(mid, Vector3.ONE, Vector3(0.0, yaw, 0.0)))
-	_look(Parts.box(Vector3(length + 0.04, 0.005, width * 0.55)), &"ice_scratch", Parts.at(mid + Vector3(0.03, -0.001, 0.03), Vector3.ONE, Vector3(0.0, yaw, 0.0)))
+	_look(_strip(length + 0.04, width), &"ice_streak", Parts.at(mid + Vector3.UP * 0.002, Vector3.ONE, Vector3(0.0, yaw, 0.0)))
+	_look(_strip(length + 0.04, width * 0.55), &"ice_scratch", Parts.at(mid + Vector3(0.03, 0.004, 0.03), Vector3.ONE, Vector3(0.0, yaw, 0.0)))
+
+
+## Flat strip that lies on the ice.
+static func _strip(length: float, width: float) -> PlaneMesh:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(length, width)
+	return mesh
 
 
 ## Pale skating marks, so that the surface reads as ice even without reflections.
@@ -664,7 +727,7 @@ func summit(base: Vector3, top: Vector3, foot: float, neck: float, radius: float
 	for i in 12:
 		var angle := TAU * i / 12.0
 		var rim := Vector3(sin(angle), 0, cos(angle)) * radius * 0.88
-		_look(Parts.ball(1.0, 6), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(top + rim + Vector3.DOWN * 0.56, Vector3(0.95, 0.46, 0.95)))
+		_look(Parts.ball(1.0, 5), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(top + rim + Vector3.DOWN * 0.56, Vector3(0.95, 0.46, 0.95)))
 
 
 ## Crown of ice needles around the summit and the Bell Tower landmark on the north crag.
@@ -771,6 +834,13 @@ func ice_curtain(a: Vector3, b: Vector3, drop: float) -> void:
 
 # --- Decoration ---------------------------------------------------------------------------------
 
+static func _trunk_shadow() -> CylinderMesh:
+	var mesh := Parts.cylinder(0.16, 0.22, 1.2, 5)
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	return mesh
+
+
 func pine(foot: Vector3, size := 1.0) -> void:
 	_solid.solid_box(foot + Vector3.UP * 1.5 * size, Vector3(0.6, 3.0, 0.6) * size)
 	var pair := SnowDecor.model_pair("pass_pine_c") if SNOW_NEW["pines"] else [null, null]
@@ -778,7 +848,7 @@ func pine(foot: Vector3, size := 1.0) -> void:
 	if pass_mesh != null:
 		var yaw := SnowDecor.wind_yaw(foot, 0.18)
 		_look(pass_mesh, &"", Parts.at(foot, Vector3.ONE * size * 1.12, Vector3(0.0, yaw, 0.0)))
-		_cast(Parts.cylinder(0.16, 0.22, 1.2, 5), Parts.at(foot + Vector3.UP * 0.6 * size, Vector3.ONE * size))
+		_cast(_trunk_shadow(), Parts.at(foot + Vector3.UP * 0.6 * size, Vector3.ONE * size))
 		_cast(Parts.cylinder(0.0, 0.68, 2.2, 6), Parts.at(foot + Vector3.UP * 2.1 * size, Vector3.ONE * size))
 		return
 	var mesh: ArrayMesh = Parts.model("snow_pine_wds") if SNOW_NEW["pines"] else null
@@ -808,7 +878,7 @@ func rock(foot: Vector3, radius: float, height: float) -> void:
 		var yaw := SnowDecor.wind_yaw(foot, 0.28)
 		var fit := Vector3(radius / 1.55, height / 2.6, radius / 1.35) if big else Vector3(radius / 0.88, height / 1.32, radius / 0.72)
 		_look(pass_mesh, &"", Parts.at(foot, fit, Vector3(0.0, yaw, 0.0)))
-		_cast(Parts.ball(1.0, 6), Parts.at(foot + Vector3.UP * height * 0.45, Vector3(radius * 0.85, height * 0.52, radius * 0.85)))
+		_cast(Parts.ball(1.0, 5), Parts.at(foot + Vector3.UP * height * 0.45, Vector3(radius * 0.85, height * 0.52, radius * 0.85)))
 		return
 	var mesh: ArrayMesh = Parts.model("snow_boulder_wds") if SNOW_NEW["boulders"] else null
 	if mesh != null:
@@ -824,7 +894,7 @@ func rock(foot: Vector3, radius: float, height: float) -> void:
 func snowman(foot: Vector3, yaw := 0.0) -> void:
 	_solid.solid_prism(foot + Vector3.UP * 1.9, 0.6, 0.6, 1.9)
 	for part: Vector2 in [Vector2(0.72, 0.6), Vector2(0.5, 1.45), Vector2(0.36, 2.1)]:
-		_cast(Parts.ball(part.x, 6), Parts.at(foot + Vector3.UP * part.y))
+		_cast(Parts.ball(part.x, 5), Parts.at(foot + Vector3.UP * part.y))
 	var mesh: ArrayMesh = Parts.model("snowman_wds") if SNOW_NEW["snowman"] else null
 	if mesh != null:
 		_look(mesh, &"", Parts.at(foot, Vector3.ONE, Vector3(0.0, yaw, 0.0)))
@@ -983,17 +1053,16 @@ static func far_shelf_pieces(top: Vector3, radius: float, yaw: float, haze_mix :
 		facets.triangle(mid_ring[i], tip_ring[nxt], tip_ring[i], mid_c, lo, lo)
 		facets.triangle(mid_ring[i], mid_ring[nxt], tip_ring[nxt], mid_c, mid_c, lo)
 	out.append([facets.mesh(), &"", Transform3D.IDENTITY])
-	var pine_a: ArrayMesh = SnowDecor.model_pair("pass_pine_a")[0]
-	var pine_b: ArrayMesh = SnowDecor.model_pair("pass_pine_b")[0]
+	var pine_small: ArrayMesh = SnowDecor.model_pair("pass_pine_c")[0]
 	var legacy_pine := Parts.model("snow_pine_far_wds")
 	if legacy_pine == null:
 		legacy_pine = Parts.model("snow_pine_wds")
 	for spot: Array in [[Vector3(-0.72, 0, -0.42), 1.05], [Vector3(-0.35, 0, -0.62), 0.85], [Vector3(0.78, 0, 0.12), 0.95], [Vector3(0.12, 0, -0.58), 0.80]]:
 		var foot := top + turn * ((spot[0] as Vector3) * radius)
 		var size: float = spot[1]
-		var chosen := (pine_a if size > 0.9 else pine_b) if (pine_a != null and pine_b != null) else legacy_pine
+		var chosen := pine_small if pine_small != null else legacy_pine
 		if chosen != null:
-			out.append([chosen, &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, SnowDecor.wind_yaw(foot, 0.15), 0.0))])
+			out.append([chosen, &"", Parts.at(foot, Vector3.ONE * size * (1.9 if chosen == pine_small else 1.0), Vector3(0.0, SnowDecor.wind_yaw(foot, 0.15), 0.0))])
 		else:
 			for i in 2:
 				out.append([Parts.cylinder(0.0, 1.5 - i * 0.45, 2.0, 6), &"pine", Parts.at(foot + Vector3.UP * (1.2 + i * 1.3) * size, Vector3.ONE * size)])
@@ -1023,7 +1092,7 @@ func far_shelf(top: Vector3, radius: float, with_cabin: bool, yaw := 0.0) -> voi
 		_look(pond, &"", Parts.at(top + turn * Vector3(-radius * 0.28, 0.02, radius * 0.18), Vector3(0.85, 1, 0.85), Vector3(0, yaw, 0)))
 	if with_cabin:
 		var cabin_xform := Parts.at(top + turn * Vector3(radius * 0.42, 0, -radius * 0.2), Vector3.ONE * 1.1, Vector3(0, yaw, 0))
-		if SNOW_NEW["cabin"] and SnowDecor.add_model(_pieces, _glow_pieces, "pass_cabin_a", cabin_xform) != null:
+		if SNOW_NEW["cabin"] and SnowDecor.add_model(_pieces, _glow_pieces, "pass_cabin_a", cabin_xform, true) != null:
 			return
 		var cabin_model: ArrayMesh = Parts.model("snow_cabin_wds") if SNOW_NEW["cabin"] else null
 		if cabin_model == null:

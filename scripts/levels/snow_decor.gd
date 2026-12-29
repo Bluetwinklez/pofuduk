@@ -8,8 +8,9 @@ const Parts := preload("res://scripts/level_parts.gd")
 const Kit := preload("res://scripts/levels/land_kit.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 
-const SLATE := Color("5d6b80")
-const SLATE_DARK := Color("465166")
+## Boulders and crags: a lighter blue-grey than the cliffs, so that they do not weigh on the picture.
+const SLATE := Color("8b9ab6")
+const SLATE_DARK := Color("72819e")
 const SNOW_CAP := Color("e2eaf4")
 const SNOW_RIM := Color("aec6e8")
 
@@ -20,28 +21,30 @@ static var _pairs: Dictionary = {}
 ## Loads res://models/<model_name>.glb and splits matt vs glow_window surfaces.
 ## Preserves authored normals (flat crags stay flat, smooth snow caps stay smooth)
 ## and tags matt vertices with MODEL_ALPHA so the world shader keeps their colours.
-static func model_pair(model_name: String) -> Array:
-	if _pairs.has(model_name):
-		return _pairs[model_name]
+static func model_pair(model_name: String, far := false) -> Array:
+	var key := model_name + ("#far" if far else "")
+	if _pairs.has(key):
+		return _pairs[key]
 	var path := "res://models/%s.glb" % model_name
 	if not ResourceLoader.exists(path):
-		_pairs[model_name] = [null, null]
-		return _pairs[model_name]
+		_pairs[key] = [null, null]
+		return _pairs[key]
 	var scene := load(path) as PackedScene
 	if scene == null:
-		_pairs[model_name] = [null, null]
-		return _pairs[model_name]
+		_pairs[key] = [null, null]
+		return _pairs[key]
 	var root := scene.instantiate()
 	if root == null:
-		_pairs[model_name] = [null, null]
-		return _pairs[model_name]
+		_pairs[key] = [null, null]
+		return _pairs[key]
 	var matt_pieces: Array[Array] = []
 	var glow_pieces: Array[Array] = []
 	var nodes: Array[Node] = [root]
 	nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
 	for node in nodes:
 		var instance := node as MeshInstance3D
-		if instance == null or instance.mesh == null:
+		# A cabin seen from far off goes without its window bars (110 triangles).
+		if instance == null or instance.mesh == null or (far and String(instance.name).begins_with("win_bars")):
 			continue
 		var xform := instance.transform
 		var above := instance.get_parent()
@@ -64,6 +67,15 @@ static func model_pair(model_name: String) -> Array:
 				var colors := PackedColorArray()
 				colors.resize(points.size())
 				colors.fill(color)
+				if mat_name.begins_with("slate"):
+					var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+					var stone := SLATE_DARK if mat_name == "slate_dark" else SLATE
+					for i in colors.size():
+						# Every facet its own tone: lit from the upper left.
+						var tone := stone.lightened(clampf(normals[i].y * 0.3 - normals[i].x * 0.16 + normals[i].z * 0.05, 0.0, 0.25))
+						tone = tone.darkened(clampf(normals[i].x * 0.12, 0.0, 0.12))
+						tone.a = Parts.MODEL_ALPHA
+						colors[i] = tone
 				var copy := arrays.duplicate()
 				copy[Mesh.ARRAY_COLOR] = colors
 				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, copy)
@@ -74,8 +86,8 @@ static func model_pair(model_name: String) -> Array:
 	root.free()
 	var matt_mesh: ArrayMesh = null if matt_pieces.is_empty() else Parts.merge(matt_pieces)
 	var glow_mesh: ArrayMesh = null if glow_pieces.is_empty() else Parts.merge(glow_pieces)
-	_pairs[model_name] = [matt_mesh, glow_mesh]
-	return _pairs[model_name]
+	_pairs[key] = [matt_mesh, glow_mesh]
+	return _pairs[key]
 
 
 ## Consistent wind-aligned yaw around 0 rad (+X wind) with small organic variation.
@@ -84,8 +96,8 @@ static func wind_yaw(spot: Vector3, max_rad := 0.22) -> float:
 
 
 ## Appends a pass_* model to `matt_out` and `glow_out` (returns matt mesh or null).
-static func add_model(matt_out: Array[Array], glow_out: Array[Array], model_name: String, xform: Transform3D) -> ArrayMesh:
-	var pair := model_pair(model_name)
+static func add_model(matt_out: Array[Array], glow_out: Array[Array], model_name: String, xform: Transform3D, far := false) -> ArrayMesh:
+	var pair := model_pair(model_name, far)
 	var matt_mesh: ArrayMesh = pair[0]
 	var glow_mesh: ArrayMesh = pair[1]
 	if matt_mesh != null:
@@ -175,7 +187,7 @@ static func dress_section(section_name: String, matt_out: Array[Array], glow_out
 		matt_out.append([shelf_crag(foot, rx, rz, depth), &"", Transform3D.IDENTITY])
 		shadows_out.append([Parts.cylinder(rx * 0.9, rx * 0.35, depth * 0.85, 8), &"", Parts.at(foot + Vector3.DOWN * depth * 0.45)])
 		var xform := Parts.at(foot, Vector3.ONE * sz, Vector3(0.0, yaw, 0.0))
-		if add_model(matt_out, glow_out, model_id, xform) == null:
+		if add_model(matt_out, glow_out, model_id, xform, true) == null:
 			matt_out.append([Parts.box(Vector3(3.6, 2.5, 3.4)), &"bark", Parts.at(foot + Vector3.UP * 1.25, Vector3.ONE, Vector3(0.0, yaw, 0.0))])
 		shadows_out.append([Parts.box(Vector3(3.6, 2.8, 3.4) * sz), &"", Parts.at(foot + Vector3.UP * 1.4 * sz, Vector3.ONE, Vector3(0.0, yaw, 0.0))])
 
@@ -228,7 +240,7 @@ static func _section_clusters(section_name: String) -> Array:
 			return [
 				[Vector3(-19.0, 0.0, 3.2), 3.6, 3.2, 4.4, [
 					["pass_pine_a", Vector3(-0.4, 0.0, -0.5), Vector3.ONE * 1.10, 0.0],
-					["pass_pine_b", Vector3(1.1, 0.0, 1.2), Vector3.ONE * 0.90, 0.05],
+					["pass_pine_c", Vector3(1.1, 0.0, 1.2), Vector3.ONE * 1.44, 0.05],
 					["pass_rock_a", Vector3(-1.4, 0.0, 1.1), Vector3.ONE * 0.85, 0.1],
 					["pass_drift_a", Vector3(0.8, 0.0, -1.6), Vector3(0.85, 0.85, 0.85), 0.0],
 				]],
@@ -252,13 +264,13 @@ static func _section_clusters(section_name: String) -> Array:
 			]
 		"Camp":
 			return [
-				[Vector3(-34.0, 1.8, -52.0), 3.4, 3.2, 4.6, [
+				[Vector3(-33.2, 0.5, -56.0), 3.2, 3.0, 4.2, [
 					["pass_pine_a", Vector3(-0.4, 0.0, -0.4), Vector3.ONE * 1.08, 0.0],
-					["pass_pine_b", Vector3(0.9, 0.0, 1.1), Vector3.ONE * 0.95, -0.06],
-					["pass_rock_a", Vector3(-1.2, 0.0, 1.0), Vector3.ONE * 0.85, 0.12],
+					["pass_pine_c", Vector3(0.9, 0.0, 1.1), Vector3.ONE * 1.52, -0.06],
+					["pass_rock_a", Vector3(-0.8, 0.0, 0.6), Vector3.ONE * 0.6, 0.12],
 				]],
 				[Vector3(-12.2, 1.8, -53.5), 2.9, 2.7, 4.4, [
-					["pass_pine_b", Vector3(0.2, 0.0, 0.0), Vector3.ONE * 1.05, 0.0],
+					["pass_pine_c", Vector3(0.2, 0.0, 0.0), Vector3.ONE * 1.68, 0.0],
 					["pass_rock_b", Vector3(-0.9, 0.0, -0.8), Vector3.ONE * 1.0, 0.1],
 					["pass_drift_b", Vector3(0.8, 0.0, 1.1), Vector3.ONE * 0.95, 0.0],
 				]],
@@ -291,7 +303,7 @@ static func _section_clusters(section_name: String) -> Array:
 			return [
 				[Vector3(-1.8, 17.0, -80.2), 3.0, 2.6, 5.0, [
 					["pass_pine_a", Vector3(0.0, 0.0, -0.4), Vector3.ONE * 1.05, 0.0],
-					["pass_pine_b", Vector3(-1.1, 0.0, 0.6), Vector3.ONE * 0.92, 0.05],
+					["pass_pine_c", Vector3(-1.1, 0.0, 0.6), Vector3.ONE * 1.47, 0.05],
 					["pass_rock_b", Vector3(1.1, 0.0, 0.8), Vector3.ONE * 1.0, -0.12],
 				]],
 				[Vector3(27.8, 16.5, -94.0), 2.6, 2.4, 5.0, [
@@ -303,7 +315,7 @@ static func _section_clusters(section_name: String) -> Array:
 			return [
 				[Vector3(4.2, 22.6, -113.5), 3.2, 2.8, 5.4, [
 					["pass_pine_a", Vector3(-0.3, 0.0, -0.2), Vector3.ONE * 1.05, 0.0],
-					["pass_pine_b", Vector3(0.9, 0.0, 1.0), Vector3.ONE * 0.9, 0.05],
+					["pass_pine_c", Vector3(0.9, 0.0, 1.0), Vector3.ONE * 1.44, 0.05],
 					["pass_rock_a", Vector3(-1.1, 0.0, 1.1), Vector3.ONE * 0.85, -0.1],
 					["pass_drift_a", Vector3(0.8, 0.0, -1.2), Vector3.ONE * 0.78, 0.0],
 				]],
@@ -317,7 +329,7 @@ static func _section_clusters(section_name: String) -> Array:
 			return [
 				[Vector3(3.2, 23.4, -148.5), 3.1, 2.9, 5.8, [
 					["pass_pine_a", Vector3(-0.3, 0.0, -0.2), Vector3.ONE * 1.05, 0.0],
-					["pass_pine_b", Vector3(0.9, 0.0, 1.0), Vector3.ONE * 0.9, 0.05],
+					["pass_pine_c", Vector3(0.9, 0.0, 1.0), Vector3.ONE * 1.44, 0.05],
 					["pass_rock_a", Vector3(-1.1, 0.0, 1.0), Vector3.ONE * 0.88, -0.1],
 				]],
 				[Vector3(39.5, 23.4, -150.5), 3.0, 2.8, 5.8, [
@@ -411,12 +423,12 @@ static func dress_backdrop(matt_out: Array[Array], glow_out: Array[Array]) -> vo
 	var center := Vector3(6.5, 4.5, -66.0)
 	matt_out.append([shelf_crag(center, 7.2, 6.2, 9.5), &"", Transform3D.IDENTITY])
 	var cabin_xf := Parts.at(center + Vector3(0.4, 0.0, 0.4), Vector3.ONE * 1.15, Vector3(0.0, deg_to_rad(-18.0), 0.0))
-	if add_model(matt_out, glow_out, "pass_cabin_b", cabin_xf) == null:
+	if add_model(matt_out, glow_out, "pass_cabin_b", cabin_xf, true) == null:
 		matt_out.append([Parts.box(Vector3(4.2, 3.0, 4.2)), &"bark", cabin_xf.translated_local(Vector3.UP * 1.5)])
 	for item: Array in [
-		["pass_pine_a", Vector3(-3.6, 0.0, -1.2), Vector3.ONE * 1.25],
-		["pass_pine_b", Vector3(-2.1, 0.0, -2.6), Vector3.ONE * 1.05],
-		["pass_pine_a", Vector3(3.8, 0.0, -1.6), Vector3.ONE * 1.15],
+		["pass_pine_c", Vector3(-3.6, 0.0, -1.2), Vector3.ONE * 2.7],
+		["pass_pine_c", Vector3(-2.1, 0.0, -2.6), Vector3.ONE * 1.68],
+		["pass_pine_c", Vector3(3.8, 0.0, -1.6), Vector3.ONE * 2.5],
 		["pass_rock_a", Vector3(-4.2, 0.0, 1.4), Vector3.ONE * 1.1],
 		["pass_flags", Vector3(2.8, 0.0, 2.2), Vector3.ONE * 1.0],
 	]:

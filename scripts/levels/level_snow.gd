@@ -847,7 +847,7 @@ func _build_glow() -> void:
 
 ## Light snowfall that follows the player.
 func _build_snowfall() -> void:
-	var flake := Parts.ball(0.04, 6)
+	var flake := Parts.ball(0.04, 4)  # 16 triangles a flake instead of 48
 	flake.material = _unshaded(Color(1, 1, 1))
 	_snowfall = CPUParticles3D.new()
 	_snowfall.name = "Snowfall"
