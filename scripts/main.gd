@@ -42,7 +42,7 @@ const WAIT_BUDGET_MS := 100
 const WARM_MOST_FRAMES := 60
 ## For this long after an input the title counts as being touched.
 const TOUCHED_MS := 1500
-## Frames the title gets before the first step: the menu icons are drawn over the first two.
+## Frames the title gets before the first step, so that it is on screen before the work starts.
 const QUIET_FRAMES := 3
 
 ## Tests only: build in steps without a screen too.

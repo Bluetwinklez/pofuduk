@@ -1,7 +1,8 @@
 extends RefCounted
-## More drawings in the style of icons.gd, for the buttons and the rows of the menus. Only the
-## baker of ui_atlas.gd calls draw(): on screen every icon is a piece of one picture. The light
-## glyphs can be tinted with ink where they stand on gold or cream.
+## More drawings in the style of icons.gd, for the buttons and the rows of the menus. The game does
+## not draw them: tests/icon_atlas.tscn calls draw() to make textures/ui/menu_icons.png, and on screen
+## every icon is a piece of that picture (ui_atlas.gd). The light glyphs can be tinted with ink where
+## they stand on gold or cream. A change here, or in icons.gd, needs the picture remade.
 
 const Icons := preload("res://scripts/icons.gd")
 const FlatMesh := preload("res://scripts/ui/flat_mesh.gd")
