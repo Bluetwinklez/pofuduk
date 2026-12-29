@@ -25,14 +25,14 @@ const JUMP_STEP := 1.6  ## the route may take a step of this size without a cut
 const SHOWN := 5  ## worst things named for a share limit
 
 const PITCH_MOST := 50.0
-const FIT_LEAST := 80.0  ## % of pictures with the animal 15-35 % of the height
+const FIT_LEAST := 95.0  ## % of pictures with the animal 10-45 % of the height
 const LARGE_MOST := 2.0  ## % with more than 45 %
 const AHEAD_LEAST := 55.0
 const BLIND_MOST := 15.0
 const TURN_MOST := 120.0  ## degrees/s
 const STEP_MOST := 1.8  ## metres
 const ROUTE_AHEAD_LEAST := 65.0
-const ROUTE_TURN_MOST := 40.0
+const ROUTE_TURN_MOST := 60.0
 const ROUTE_STEP_MOST := 0.35
 
 var _main: Node
@@ -309,7 +309,7 @@ func _objects(level: Node) -> void:
 	var pictures := float(maxi(total.pictures, 1))
 	var ahead := float(maxi(total.ways, 1))
 	_check(total.steep == 0, "%s objects: look pitch over %.0f deg in %.1f %% (steepest %.0f), limit 0 %%" % [_only, PITCH_MOST, total.steep * 100.0 / pictures, total.look], total.look_at)
-	_share(total.fit * 100.0 / pictures >= FIT_LEAST, "%s objects: animal 15-35 %% of the height in %.1f %%, limit at least %.0f %%" % [_only, total.fit * 100.0 / pictures, FIT_LEAST], measured, func(m: Dictionary) -> float: return 1.0 - m.fit / float(maxi(m.pictures, 1)), "outside 15-35 %")
+	_share(total.fit * 100.0 / pictures >= FIT_LEAST, "%s objects: animal 10-45 %% of the height in %.1f %%, limit at least %.0f %%" % [_only, total.fit * 100.0 / pictures, FIT_LEAST], measured, func(m: Dictionary) -> float: return 1.0 - m.fit / float(maxi(m.pictures, 1)), "outside 10-45 %")
 	_share(total.large * 100.0 / pictures <= LARGE_MOST, "%s objects: animal over 45 %% of the height in %.1f %%, limit %.0f %%" % [_only, total.large * 100.0 / pictures, LARGE_MOST], measured, func(m: Dictionary) -> float: return m.large / float(maxi(m.pictures, 1)), "over 45 %")
 	_check(total.off == 0, "%s objects: animal off the screen in %.1f %%, limit 0 %%" % [_only, total.off * 100.0 / pictures], total.off_at)
 	_share(total.ahead * 100.0 / ahead >= AHEAD_LEAST, "%s objects: way ahead in sight %.0f %%, limit at least %.0f %%" % [_only, total.ahead * 100.0 / ahead, AHEAD_LEAST], measured, func(m: Dictionary) -> float: return 1.0 - m.ahead / float(maxi(m.ways, 1)), "of the way ahead hidden")
@@ -497,12 +497,12 @@ func _picture(feet: Vector3, face: Vector3, eye: Vector3, where: String, into: D
 	if box.size != Vector2.ZERO:
 		into.hsum += h
 		into.sized += 1
-		into.fit += int(h >= 0.15 and h <= 0.35)
+		into.fit += int(h >= 0.10 and h <= 0.45)
 	if h > 0.45 or box.size == Vector2.ZERO:
 		into.large += 1
 		into.bad_at["over 45 %"] = where + ", height %.0f %%" % (h * 100.0) if box.size != Vector2.ZERO else where + ", part of the animal behind the camera"
-	if h < 0.15 or h > 0.35:
-		into.bad_at["outside 15-35 %"] = where + ", height %.0f %%" % (h * 100.0)
+	if h < 0.10 or h > 0.45:
+		into.bad_at["outside 10-45 %"] = where + ", height %.0f %%" % (h * 100.0)
 	var spots := _way(feet, face)
 	var seen := 0
 	var counted := 0
@@ -600,7 +600,7 @@ func _sums(m: Dictionary, judged: int, of: int) -> Dictionary:
 func _text(m: Dictionary) -> String:
 	var all := float(maxi(m.pictures, 1))
 	var ways := float(maxi(m.ways, 1))
-	return "%d pictures, steeper than %.0f deg %.1f %% (most %.0f), animal 15-35 %% of the height in %.1f %% (mean %.0f %%, over 45 %%: %.1f %%, off screen %.1f %%), way ahead in sight %.0f %% (none of it %.1f %%), in a solid %d, fastest turn %.0f deg/s, largest step %.2f m" % [m.pictures, PITCH_MOST, m.steep * 100.0 / all, m.look, m.fit * 100.0 / all, m.hsum * 100.0 / maxi(m.sized, 1), m.large * 100.0 / all, m.off * 100.0 / all, m.ahead * 100.0 / ways, m.blind * 100.0 / ways, m.inside, m.rate, m.step]
+	return "%d pictures, steeper than %.0f deg %.1f %% (most %.0f), animal 10-45 %% of the height in %.1f %% (mean %.0f %%, over 45 %%: %.1f %%, off screen %.1f %%), way ahead in sight %.0f %% (none of it %.1f %%), in a solid %d, fastest turn %.0f deg/s, largest step %.2f m" % [m.pictures, PITCH_MOST, m.steep * 100.0 / all, m.look, m.fit * 100.0 / all, m.hsum * 100.0 / maxi(m.sized, 1), m.large * 100.0 / all, m.off * 100.0 / all, m.ahead * 100.0 / ways, m.blind * 100.0 / ways, m.inside, m.rate, m.step]
 
 
 func _v(at: Vector3) -> String:

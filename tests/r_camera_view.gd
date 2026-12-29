@@ -187,7 +187,7 @@ func _watch(seconds: float, grace := 0.0, each := Callable()) -> Dictionary:
 
 
 func _tell() -> void:
-	print("      cut: %s feet %s speed %s arm %.1f yaw %.0f to %.0f tight %.2f lift %.2f close %.2f tilt %.0f focus %s move %s" % [_frame(), _p.global_position.snapped(Vector3.ONE * 0.1), _p.velocity.snapped(Vector3.ONE * 0.1), _rig._arm, rad_to_deg(_rig.yaw), rad_to_deg(_rig._swing), _rig._tight_time, _rig._lift, _rig._close, rad_to_deg(_rig.rotation.x), (_rig._focus - _p.global_position).snapped(Vector3.ONE * 0.1), _p.move])
+	print("      cut: %s feet %s speed %s arm %.1f yaw %.0f to %.0f tight %.2f steep %.0f close %.2f tilt %.0f focus %s move %s" % [_frame(), _p.global_position.snapped(Vector3.ONE * 0.1), _p.velocity.snapped(Vector3.ONE * 0.1), _rig._arm, rad_to_deg(_rig.yaw), rad_to_deg(_rig._swing), _rig._tight_time, rad_to_deg(_rig._steep), _rig._close, rad_to_deg(_rig.rotation.x), (_rig._focus - _p.global_position).snapped(Vector3.ONE * 0.1), _p.move])
 
 
 func _save_picture(shot: String) -> void:
@@ -342,7 +342,8 @@ func _blocked() -> void:
 		var got := await _standing()
 		var eye: Vector3 = _rig.camera.global_position
 		var clear: bool = not _rig._is_covered(_p.global_position + Vector3.UP * 0.8, eye)
-		_check(least > 5.5 and _rig._arm > 5.5 and got.ok and clear, "post %.1f m behind: arm %.1f, later %.1f m, animal %s, turned by %.0f degrees" % [far, least, _rig._arm, "free" if clear else "COVERED", rad_to_deg(absf(_rig.yaw))])
+		var look := -rad_to_deg(_rig.global_rotation.x)
+		_check(least > 5.5 and _rig._arm > 5.5 and got.ok and clear and look <= 30.0, "post %.1f m behind: arm %.1f, later %.1f m, animal %s, turned by %.0f degrees, %.0f down" % [far, least, _rig._arm, "free" if clear else "COVERED", rad_to_deg(absf(_rig.yaw)), look])
 		post.free()
 	# A wide wall: only another direction helps.
 	var wall := _box(Vector3(0, 5, 1.2), Vector3(12, 10, 0.6))
@@ -352,10 +353,14 @@ func _blocked() -> void:
 		_rig._since_look = 0.0 if look == "after a drag" else 100.0
 		var got := await _watch(1.8, 0.4)
 		if look == "turns":
-			got = await _standing()
-			_check(got.ok and _rig._arm > 5.0, "wall behind: %s" % got.text)
+			var fastest := [0.0, _rig.yaw]  # degrees/s, yaw of the last picture
+			got = await _watch(SETTLE + 0.5, SETTLE, func() -> void:
+				fastest[0] = maxf(fastest[0], rad_to_deg(absf(angle_difference(fastest[1], _rig.yaw))) / maxf(_delta, 0.001))
+				fastest[1] = _rig.yaw)
+			var down := -rad_to_deg(_rig.global_rotation.x)
+			_check(got.cut == 0 and got.frame.size.y < LARGEST and _rig._arm > 5.0 and down <= 50.0 and fastest[0] <= 120.0, "wall behind: %.0f %% of the height, arm %.1f m, %.0f down, turned at most %.0f degrees/s" % [got.frame.size.y * 100.0, _rig._arm, down, fastest[0]])
 		else:
-			_check(_rig.yaw == 0.0 and got.cut == 0, "wall behind, %s: no turning, whole animal all the same (cut in %d pictures), arm %.1f m, %.0f %% of the height" % [look, got.cut, _rig._arm, got.frame.size.y * 100.0])
+			_check(_rig.yaw == 0.0 and got.cut == 0 and got.frame.size.y <= 0.45 and _rig._arm >= 3.0, "wall behind, %s: no turning, whole animal all the same (cut in %d pictures), arm %.1f m, %.0f %% of the height" % [look, got.cut, _rig._arm, got.frame.size.y * 100.0])
 	Game.save.cam_assist = true
 	wall.free()
 	# Pictures of 0.4 s real time while the engine only counts an eighth: the intro has to end soon.

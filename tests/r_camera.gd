@@ -189,10 +189,10 @@ func _obstacles() -> void:
 	await _place(Vector3.ZERO, 60)
 	wall = _box(Vector3(0, 0.75, 1.9), Vector3(30, 2.6, 0.6))
 	await _ticks(90)
-	_check(_rig._lift > 0.9 and _rig._arm > 4.0 and not _is_hidden(), "low wall: looks over it from %.1f m, arm %.1f m" % [_rig.global_position.y, _rig._arm])
+	_check(_rig._steep > deg_to_rad(10) and _rig.global_rotation.x >= deg_to_rad(-50) and _rig._arm > 4.0 and not _is_hidden(), "low wall: looks over it from %.1f m, arm %.1f m" % [_rig.global_position.y, _rig._arm])
 	wall.free()
 	await _ticks(120)
-	_check(_rig._lift < 0.02 and _rig._arm > 6.3, "and comes back down")
+	_check(_rig._steep < 0.02 and _rig._arm > 6.3, "and comes back down")
 
 
 ## Where on the screen (0 top, 1 bottom) the ground under the player is.
