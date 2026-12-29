@@ -1,0 +1,15 @@
+# Wooden lamp post: 3.2 m high with one 0.8 m round paper lantern hanging from a bracket.
+# Origin at floor centre (z=0), bracket extends toward +X.
+
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+def _oct(r) = [(r*cos(k*pi/4), r*sin(k*pi/4)) for k in range(8)]
+
+# Stone base collar + warm wooden leaning post + horizontal bracket arm
+base = loft([(0.0, _hex(0.28)), (0.34, _hex(0.22))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+post = loft([(0.28, _hex(0.15)), (3.20, _hex(0.11))]) | mat("wood", color=(0.557, 0.369, 0.235))
+arm = box(1.16, 0.22, 0.22) | move(0.46, 0.0, 2.86) | mat("wood", color=(0.557, 0.369, 0.235))
+
+# Hanging 0.8 m round paper lantern (at x=0.88, z=1.68..2.48 m)
+hanger = box(0.14, 0.14, 0.32) | move(0.88, 0.0, 2.62) | mat("dark_rib", color=(0.227, 0.275, 0.341))
+caps = cyl(0.29, 0.14, segs=8) | move(0.88, 0.0, 2.41) | add(cyl(0.29, 0.14, segs=8) | move(0.88, 0.0, 1.75)) | mat("dark_rib", color=(0.227, 0.275, 0.341))
+lantern = loft([(1.78, _oct(0.26)), (1.98, _oct(0.40)), (2.18, _oct(0.40)), (2.38, _oct(0.26))]) | move(0.88, 0.0, 0.0) | mat("glow_paper", color=(1.000, 0.769, 0.420)) | smooth(60)

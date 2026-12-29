@@ -1,0 +1,9 @@
+# River stepping stone B: rounded flat river stone, 2.0 x 1.7 m, 0.5 m high,
+# flat walkable top at z=0.50 m (distinct silhouette from night_river_a). Origin at floor centre (z=0).
+
+# Distinct asymmetric 10-point pebble outline (~2.0 x 1.7 m)
+def _pebble(sx, sy) = [(0.98*sx, -0.08*sy), (0.86*sx, 0.52*sy), (0.28*sx, 0.85*sy), (-0.42*sx, 0.80*sy), (-0.90*sx, 0.44*sy), (-1.00*sx, -0.14*sy), (-0.74*sx, -0.68*sy), (-0.10*sx, -0.85*sy), (0.56*sx, -0.74*sy), (0.94*sx, -0.42*sy)]
+
+# Wet darker belly (z=0.0..0.38 m) + flat walkable lighter stone top (z=0.34..0.50 m)
+belly = loft([(0.0, _pebble(0.92, 0.92)), (0.38, _pebble(1.00, 1.00))]) | mat("stone_shade", color=(0.431, 0.486, 0.533)) | smooth(50)
+top = loft([(0.34, _pebble(0.93, 0.93)), (0.50, _pebble(0.84, 0.84))]) | mat("stone", color=(0.549, 0.604, 0.639))
