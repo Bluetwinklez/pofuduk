@@ -5,6 +5,7 @@ extends Node
 
 const Style := preload("res://scripts/levels/world_style.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const CLOUDS := preload("res://textures/clouds.png")
 const CLOUD_SEA := preload("res://textures/cloud_sea.png")
@@ -317,6 +318,18 @@ static func apply(level: Node3D, wanted := "") -> Node:
 
 
 func _ready() -> void:
+	Cutout.reset()
+	# Perf draws a quad for each material, even on a hidden mesh with no faces.
+	var empty := ArrayMesh.new()
+	for shader: Shader in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
+		var paint := ShaderMaterial.new()
+		paint.shader = shader
+		var sample := MeshInstance3D.new()
+		sample.mesh = empty
+		sample.material_override = paint
+		sample.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sample.visible = false
+		add_child(sample)
 	var level := get_parent()
 	for node in level.find_children("*", "WorldEnvironment", true, false):
 		environment = (node as WorldEnvironment).environment
@@ -458,10 +471,14 @@ func _share_material(level: Node) -> void:
 					mesh.surface_set_material(i, Parts.vertex_material())
 
 
+func _exit_tree() -> void:
+	Cutout.reset()
+
+
 func _on_settings() -> void:
 	var low := int(Game.setting("quality")) == 0
 	var world := Parts.vertex_material()
-	world.shader = Parts.PLAIN_SHADER if low else Parts.WORLD_SHADER
+	Cutout.set_quality(low)
 	# The world material survives level and quality changes.
 	var painted: bool = place != "cave" and Style.V2[place]
 	for key: String in ["top_strength", "side_strength"]:
