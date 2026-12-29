@@ -15,7 +15,7 @@ const ON := Color("5dbb46")
 const OFF := Color("4a5678")
 const SECONDS := 0.17
 
-const PLATE := Color("f3dfb7")
+const PLATE := ToyBox.Tokens.CREAM
 
 var icon_name := &""
 var _on := false
@@ -64,8 +64,10 @@ func _move(way: float) -> void:
 
 
 func _draw() -> void:
-	Atlas.icon(self, icon_name, Vector2(32.0, size.y * 0.5), 38.0, Color(1, 1, 1, 0.45) if disabled else Color.WHITE)
 	var item := get_canvas_item()
+	# The light glyphs need a dark token to stand on.
+	Atlas.box(item, Rect2(8.0, size.y * 0.5 - 24.0, 48.0, 48.0), 24.0, ToyBox.BLUE)
+	Atlas.icon(self, icon_name, Vector2(32.0, size.y * 0.5), 34.0, Color(1, 1, 1, 0.45) if disabled else Color.WHITE)
 	var track := Rect2(Vector2(size.x - EDGE - TRACK.x, (size.y - TRACK.y) * 0.5), TRACK)
 	var share := clampf(_way, 0.0, 1.0)
 	var color := OFF.lerp(ON, share)

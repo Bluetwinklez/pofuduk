@@ -4,6 +4,7 @@ extends RefCounted
 ## (ui_icons.gd) are drawn into it by the graphics chip in the first frame, once per run of the game.
 
 const UiIcons := preload("res://scripts/ui/ui_icons.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
 const CELL := 128
 const COLUMNS := 8
@@ -110,6 +111,12 @@ static func box(item: RID, rect: Rect2, radius: float, color: Color) -> void:
 			if part.size.x > 0.01 and part.size.y > 0.01:
 				RenderingServer.canvas_item_add_texture_rect_region(item, part, from,
 						Rect2(us[column], us[row], us[column + 1] - us[column], us[row + 1] - us[row]), color, false, false)
+
+
+## The soft shadow under a face: three layers, no line.
+static func shadow(item: RID, rect: Rect2, radius: float) -> void:
+	for out: float in [7.0, 4.0, 1.5]:
+		box(item, Rect2(rect.position + Vector2(0, 5), rect.size).grow(out), radius + out, Tokens.SHADOW)
 
 
 ## White, with soft edge pixels that are white too.

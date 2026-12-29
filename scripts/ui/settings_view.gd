@@ -21,7 +21,8 @@ const NAME_X := 54.0
 const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 6.0  ## every name fits it in one size
 const STEP_BUTTON := 94.0
 const SWITCH_NAME_WIDTH := 292.0
-const PLATE := Color("f3dfb7")
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const PLATE := ToyBox.Tokens.CREAM
 const SLIDE := 90.0
 const FOOT := 16.0 + 262.0 + 12.0 + 196.0  ## width of the buttons beside the explanation
 const EDGE := 4.0  ## room for the focus ring inside the scrolled area
@@ -192,7 +193,8 @@ func _row(grid: GridContainer, key: String) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.draw.connect(func() -> void:
 			Atlas.box(row.get_canvas_item(), Rect2(Vector2.ZERO, row.size), 24.0, PLATE)
-			Atlas.icon(row, Rows.ICONS[key], Vector2(32.0, row.size.y * 0.5), 38.0))
+			Atlas.box(row.get_canvas_item(), Rect2(8.0, row.size.y * 0.5 - 24.0, 48.0, 48.0), 24.0, ToyBox.BLUE)
+			Atlas.icon(row, Rows.ICONS[key], Vector2(32.0, row.size.y * 0.5), 34.0))
 		grid.add_child(row)
 		_name(row, Rows.name_of(key), NAME_WIDTH)
 		var control := _stepper(row, key) if not Rows.step_info(key).is_empty() else _choice(row, key)
