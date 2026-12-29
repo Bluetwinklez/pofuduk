@@ -146,12 +146,17 @@ func _key(parent: Node, title: String, size_hint: Vector2, action: Callable) -> 
 	return button
 
 
+## A button alone in a column keeps its own width.
+func _centred(button: Button) -> void:
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
 func _build_start() -> void:
 	var view: VBoxContainer = pages[Page.START]
 	var row: HBoxContainer = _hud._row(view, 18)
 	_start_buttons.append(_key(row, "Oda kur", Vector2(340, 100), _create))
 	_start_buttons.append(_key(row, "Koda katıl", Vector2(340, 100), _show.bind(Page.JOIN)))
-	_key(view, "Geri", Vector2(180, 80), _hud.close_overlay)
+	_centred(_key(view, "Geri", Vector2(180, 80), _hud.close_overlay))
 
 
 func _build_join() -> void:
@@ -179,13 +184,13 @@ func _build_wait() -> void:
 	_hud._heading(view, "Bağlanıyor…", 36)
 	wait_hint = _hud._label(view, "Sunucu uyanıyor olabilir, bir dakika sürebilir.", 24)
 	wait_hint.hide()
-	_key(view, "Vazgeç", Vector2(240, 86), _cancel)
+	_centred(_key(view, "Vazgeç", Vector2(240, 86), _cancel))
 
 
 func _build_error() -> void:
 	var view: VBoxContainer = pages[Page.ERROR]
 	notice = _hud._heading(view, "", 34)
-	_key(view, "Geri", Vector2(240, 86), _back_from_error)
+	_centred(_key(view, "Geri", Vector2(240, 86), _back_from_error))
 
 
 func _build_roster() -> void:

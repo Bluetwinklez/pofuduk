@@ -208,7 +208,7 @@ func _contrast() -> void:
 		for state: String in ["normal", "hover", "pressed", "disabled"]:
 			var style: StyleBox = button.get_theme_stylebox(state)
 			var ink: Color = button.get_theme_color("font_color" if state == "normal" else "font_" + state + "_color")
-			_check(_ratio(ink, style.bg_color) >= 4.5, "title contrast " + state)
+			_check(_ratio(ink, style.face) >= 4.5, "title contrast " + state)
 	var disabled: StyleBox = theme.get_stylebox("disabled", "Button")
 	var disabled_color: Color = disabled.face
 	for i in 3:

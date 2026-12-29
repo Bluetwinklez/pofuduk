@@ -16,7 +16,8 @@ const NAMES: Array[StringName] = [&"", &"heart", &"heart_off", &"coin", &"acorn"
 	&"help", &"back", &"home", &"restart", &"motion", &"sound_on", &"sound_off", &"hat", &"bow", &"camera", &"music",
 	&"eye", &"hand", &"buzz", &"speed", &"shield", &"ghost", &"globe", &"size", &"stick", &"across", &"upright",
 	&"picture", &"shake", &"pad", &"target", &"sun", &"sparkle", &"bars", &"auto", &"trash", &"far", &"move",
-	&"data", &"check"]
+	&"data", &"check", &"card_flame", &"card_star", &"card_hat",
+	&"card_book", &"card_help", &"card_gear", &"card_map", &"card_friends"]
 
 static var _texture: ImageTexture
 static var _image: Image
