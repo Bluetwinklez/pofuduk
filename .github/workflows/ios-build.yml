@@ -242,7 +242,7 @@ jobs:
 
       - name: Start it in the simulator
         if: inputs.mode == 'check' && inputs.simulator
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           set -o pipefail
           xcodebuild build -project build/ios/Pofuduk.xcodeproj -scheme Pofuduk -configuration Release \
@@ -263,20 +263,36 @@ jobs:
             sleep 45
             xcrun simctl terminate "$phone" "$BUNDLE_ID"
           fi
+          # The engine writes its lines as "info", which the system does not keep: listen while it runs.
+          xcrun simctl spawn "$phone" log stream --level info --style compact --predicate 'process == "Pofuduk"' > build/logs/game_oslog.txt 2>&1 &
+          listener=$!
+          sleep 5
           xcrun simctl launch --stdout="$PWD/build/logs/game.log" --stderr="$PWD/build/logs/game_errors.log" "$phone" "$BUNDLE_ID"
           for second in 10 30 50; do
             sleep 20
             xcrun simctl io "$phone" screenshot "build/logs/simulator_$second.png"
           done
+          # Drawing is slow here. The opening picture stands still, the title behind it moves.
+          moved=0
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+            if ! cmp -s build/logs/simulator_10.png build/logs/simulator_50.png; then moved=1; break; fi
+            sleep 20
+            xcrun simctl io "$phone" screenshot build/logs/simulator_50.png
+          done
           xcrun simctl spawn "$phone" launchctl list | grep "$BUNDLE_ID" || { echo "::error::The game is no longer running"; exit 1; }
-          xcrun simctl spawn "$phone" log show --last 15m --style compact --predicate 'process == "Pofuduk"' > build/logs/game_oslog.txt
+          kill "$listener" || true
           cat build/logs/game.log build/logs/game_errors.log build/logs/game_oslog.txt > build/logs/game_all.txt
           failed=0
+          if [ "$moved" -eq 0 ]; then
+            echo "::error::Still on the opening picture"
+            failed=1
+          fi
           if ! grep -aEq 'Godot Engine v|OpenGL API' build/logs/game_all.txt; then
             echo "::error::No Godot output captured"
             failed=1
           fi
-          pattern='SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR: |FATAL|Failed to load'
+          # In the system log the kind of a mistake is the category: [bundle.id:SCRIPT ERROR].
+          pattern='SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR: |:ERROR\]|FATAL|Failed to load'
           allowed=/dev/null
           if [ -f ios/sim_allowed.txt ]; then allowed=ios/sim_allowed.txt; fi
           if grep -aE "$pattern" build/logs/game_all.txt | grep -aEv -f "$allowed"; then
