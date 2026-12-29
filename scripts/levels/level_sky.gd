@@ -78,6 +78,9 @@ const TOWERS: Array[Array] = [
 const WHEELS: Array[Vector3] = [Vector3(43, 9.6, -61), Vector3(0, 13.4, -123), Vector3(0, 14, -136.45)]
 const WHEEL_PERIOD := 14.0
 const MILL_TOPS: Array[float] = [14.6, 19.0, 19.6]
+## Low flower beds of the first court, clear of the way, the walkers and the crate.
+static var START_BEDS: Array[Vector3] = [Vector3(-6.6, 0, -2.2), Vector3(6.4, 0, -2.4), Vector3(-4.8, 0, -8.6),
+	Vector3(4.8, 0, -8.6), Vector3(-5.6, 0, 5.2), Vector3(5.2, 0, 6.0), Vector3(7.6, 0, 0.4)]
 ## Cracked plates (3 m wide) on the way to the castle wall.
 const PLATES: Array[Vector3] = [Vector3(30.9, 11.3, -78), Vector3(26.2, 11.0, -78)]
 ## Castle wall that is walked on: middle of the top, length, width.
@@ -343,6 +346,12 @@ func _section(keys: Array) -> void:
 func _frame_court(parts: SkyParts, key: String) -> void:
 	match key:
 		"start":
+			parts.ring(Vector3(0, 0, 2.6), 3.7)
+			parts.kerb(ISLANDS["start"][0], ISLANDS["start"][1], ISLANDS["start"][2])
+			for i in START_BEDS.size():
+				parts.flower_bed(START_BEDS[i], 0.95 if i % 2 == 0 else 0.75, i)
+			parts.drape(Vector3(7.4, 3.7, -5.93), 1.0, 1.7)
+			parts.drape(Vector3(-7.4, 4.1, -5.93), 0.8, 0.55)
 			parts.arch(Vector3(0, 0, -11.9), 1.25, 1.55)
 			parts.bank("b", Vector3(-17.5, -4.7, 1), 0.38)
 			parts.bank("c", Vector3(15.4, -3.3, -6.1), -0.26)
@@ -391,6 +400,11 @@ func _build_castle(parts: SkyParts) -> void:
 		parts.paint(Parts.cylinder(2.92, 2.92, 0.4, Parts.SIDES), Color(SkyParts.CREAM, Parts.MODEL_ALPHA),
 			Parts.at(roof + Vector3.DOWN * 0.2))
 		parts._cast(Parts.cylinder(2.8, 2.8, 16, 8), Parts.at(roof + Vector3.DOWN * 8.0))
+		parts._look(Noon.model("roof_a"), &"", Parts.at(roof, Vector3(1.4, 1.1 if side < 0.0 else 1.35, 1.4)))
+		parts.paint(Parts.cylinder(2.93, 2.93, 0.18, Parts.SIDES), Color(SkyParts.GOLD, Parts.MODEL_ALPHA),
+			Parts.at(roof + Vector3.DOWN * 0.55))
+		for row: float in [4.0, 8.5]:
+			parts._look(SkyParts._arch_slit(2.93, 0.42, 1.2), &"", Parts.at(roof + Vector3.DOWN * row))
 		parts.bank("c", center + Vector3(side * 0.62, -1.4, 3.2), side * 0.02, Vector3(1.15, 1.1, 0.65))
 
 
@@ -546,8 +560,8 @@ func _build_sky() -> void:
 	env.sky.sky_material = sky_look
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b7d1ff")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_color = Color("aebcee")
+	env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_light_color = horizon
@@ -560,8 +574,8 @@ func _build_sky() -> void:
 	sun.name = "Sun"
 	sun.add_to_group("sun")
 	sun.rotation_degrees = Vector3(-40, -36, 0)
-	sun.light_color = Color("fff2dd")
-	sun.light_energy = 0.68
+	sun.light_color = Color("fff1b8")
+	sun.light_energy = 0.36
 	sun.shadow_enabled = true
 	sun.shadow_normal_bias = 2.0
 	# One shadow pass, close range: the cheapest setting for phones.
@@ -587,12 +601,12 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 ## A few long flat clouds near the horizon.
 func _build_clouds() -> void:
 	var puffs: Array[Transform3D] = []
-	for i in 5:
+	for i in 4:
 		var angle := _rng.randf() * TAU
 		var pos := Vector3(18, _rng.randf_range(38, 66), -85) + Vector3(sin(angle), 0, cos(angle)) * 195.0
-		var size := _rng.randf_range(2.4, 4.1)
+		var size := _rng.randf_range(4.2, 7.2)
 		puffs.append(Parts.at(pos, Vector3(size, size * 0.62, size), Vector3(0, angle, 0)))
-	_multimesh("Clouds", Noon.model("cloud_b"), puffs)
+	_multimesh("Clouds", Noon.model("cloud_c"), puffs)
 
 
 func _build_world() -> void:
@@ -612,10 +626,11 @@ func _build_world() -> void:
 func _sea() -> ArrayMesh:
 	var xs := PackedFloat32Array([-420, -260, -170])
 	var zs := PackedFloat32Array([-560, -390, -300])
-	for i in 19:
-		xs.append(-110 + i * 14.6)
-	for i in 21:
-		zs.append(-245 + i * 15.6)
+	# Far below and only gently billowed: a coarse sheet is enough.
+	for i in 10:
+		xs.append(-110 + i * 29.2)
+	for i in 11:
+		zs.append(-245 + i * 31.2)
 	xs.append_array([210, 290, 460])
 	zs.append_array([120, 200, 380])
 	var verts := PackedVector3Array()

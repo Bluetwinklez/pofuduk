@@ -42,8 +42,8 @@ static func _keel(top: Vector3, edge: PackedVector2Array, bands: Array[Array]) -
 const Shapes := preload("res://scripts/levels/parts_meadow.gd")
 const Style := preload("res://scripts/levels/world_style.gd")
 const Noon := preload("res://scripts/levels/sky_noon.gd")
-const CREAM := Color("e9e4da")
-const MARBLE_SHADE := Color("aec3e4")
+const CREAM := Color("e0d5bf")
+const MARBLE_SHADE := Color("9ea6d2")
 const INLAY := Color("315abb")
 const PAD_BLUE := Color("4d83cf")
 const RIDE_GOLD := Color("f2b632")
@@ -51,13 +51,20 @@ const CLOUD_SHADE := Color("a9bedc")
 const CLOUD_WHITE := Color("f7fbff")
 const GOLD := Color("e8b53a")
 const MILL_LOW := Color("825530")
-const LANDING := Color("dce4f7")
+const LANDING := Color("d6ccba")
 # Shared with the storm court.
 const LILAC := MARBLE_SHADE
 const TILE := CREAM
 static var SKY_STYLE: Dictionary = Style.ROWS["sky"]
 
 var sky_pad_approaches: Array[PackedVector3Array] = []
+var _laid: Array[Vector3] = []
+const SLABS: Array[Color] = [Color("cbbd9f"), Color("d2c6ab"), Color("c4b698")]
+const ARROW := Color("4b68b4")
+const RING_STONE := Color("b9b4c4")
+const RING_BLUE := Color("5a74bc")
+const LEAF := Color("4f9a55")
+const BLOOMS: Array[Color] = [Color("e96f93"), Color("f2eee4"), Color("6b7fe0")]
 static var _planter_hedge: Mesh
 
 
@@ -91,16 +98,16 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 ## The last ring is level and closed. The shoulders sit below the walking surface.
 func _cloud_belly(top: Vector3, edge: PackedVector2Array) -> void:
 	var shell := LandKit.Facets.new()
-	var levels := PackedFloat32Array([0, 0.32, 0.58, 1.45, 2.55, 3.55, 4.05])
-	var widths := PackedFloat32Array([1, 1, 0.98, 1.02, 0.97, 0.87, 0.74])
-	var tones: Array[Color] = [CREAM, LANDING, MARBLE_SHADE, CLOUD_WHITE, CLOUD_WHITE, CLOUD_SHADE, CLOUD_SHADE]
+	var levels := PackedFloat32Array([0, 0.5, 1.45, 3.4, 4.05])
+	var widths := PackedFloat32Array([1, 0.99, 1.02, 0.9, 0.74])
+	var tones: Array[Color] = [CREAM, MARBLE_SHADE, CLOUD_WHITE, CLOUD_SHADE, CLOUD_SHADE]
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
 	var order := PackedInt32Array()
 	for row in levels.size():
 		for i in EDGE:
 			var scale: float = widths[row]
-			if row > 2:
+			if row > 1:
 				scale += 0.045 * sin(i * TAU / 6.0 + top.z)
 			var spot: Vector2 = edge[i] * scale
 			points.append(top + Vector3(spot.x, -levels[row], spot.y))
@@ -141,7 +148,7 @@ func _court_cap(top: Vector3, rx: float, rz: float, edge: PackedVector2Array, ri
 	return ground.mesh()
 
 
-## Two narrow courses of blue stone. Cut back the corners at changes of direction.
+## Stone slabs lead onwards, with a small blue arrow head set into every second one.
 func pave(top: Vector3, rx: float, rz: float, _keep_clear: Array[Vector3]) -> void:
 	var inlay := LandKit.Facets.new()
 	for leg: PackedVector3Array in route + sky_pad_approaches:
@@ -149,26 +156,108 @@ func pave(top: Vector3, rx: float, rz: float, _keep_clear: Array[Vector3]) -> vo
 			continue
 		var a := Vector3(leg[0].x, top.y, leg[0].z)
 		var b := Vector3(leg[1].x, top.y, leg[1].z)
-		if table_reach(a, top, rx, rz) > 1.0 or table_reach(b, top, rx, rz) > 1.0:
+		if a.distance_to(b) < 0.5 or table_reach(a, top, rx, rz) > 1.0 or table_reach(b, top, rx, rz) > 1.0:
 			continue
 		var along := (b - a).normalized()
 		var across := along.cross(Vector3.UP)
-		var count := maxi(1, ceili(a.distance_to(b) / 2.4))
+		var count := maxi(1, roundi(a.distance_to(b) / 1.7))
+		var long := a.distance_to(b) / count * 0.5 - 0.07
 		for i in count:
-			var start := a.lerp(b, float(i) / count) + along * 0.035
-			var end := a.lerp(b, float(i + 1) / count) - along * 0.035
-			for side: float in [-1.0, 1.0]:
-				var offset := across * side * 1.48
-				if maxf(table_reach(start + offset, top, rx, rz), table_reach(end + offset, top, rx, rz)) > 0.99:
-					continue
-				var lift := Vector3.UP * (0.012 + 0.002 * side)
-				var left := offset - across * 0.10 + lift
-				var right := offset + across * 0.10 + lift
-				var tone := Color(INLAY, MODEL_ALPHA)
-				inlay.triangle(start + left, end + left, end + right, tone, tone, tone)
-				inlay.triangle(start + left, end + right, start + right, tone, tone, tone)
+			var mid := a.lerp(b, (i + 0.5) / count)
+			if _laid_near(mid):
+				continue
+			var wide := 1.3
+			if maxf(table_reach(mid + across * wide, top, rx, rz), table_reach(mid - across * wide, top, rx, rz)) > 0.97:
+				continue
+			var turn := _laid.size()
+			_laid.append(mid)
+			var lift := Vector3.UP * (0.012 + 0.0012 * (turn % 4))
+			var corners: Array[Vector3] = []
+			for spot: Vector2 in [Vector2(-wide + 0.24, -long), Vector2(wide - 0.24, -long), Vector2(wide, -long + 0.2),
+					Vector2(wide, long - 0.2), Vector2(wide - 0.24, long), Vector2(-wide + 0.24, long),
+					Vector2(-wide, long - 0.2), Vector2(-wide, -long + 0.2)]:
+				corners.append(mid + across * spot.x + along * spot.y + lift)
+			_flat(inlay, corners, SLABS[turn % SLABS.size()])
+			if turn % 2 == 0:
+				var up := mid + lift + Vector3.UP * 0.006
+				_flat(inlay, [up + along * 0.38, up + across * 0.44 - along * 0.2, up + along * 0.02], ARROW)
+				_flat(inlay, [up + along * 0.38, up + along * 0.02, up - across * 0.44 - along * 0.2], ARROW)
 	if not inlay.points.is_empty():
 		_look(inlay.mesh(), &"", Transform3D.IDENTITY)
+
+
+func _laid_near(spot: Vector3) -> bool:
+	for other in _laid:
+		if other.distance_to(spot) < 1.25:
+			return true
+	return false
+
+
+## A flat convex shape on the ground, seen from above.
+static func _flat(surface: LandKit.Facets, corners: Array, color: Color) -> void:
+	var tone := Color(color, MODEL_ALPHA)
+	for i in range(1, corners.size() - 1):
+		var a: Vector3 = corners[0]
+		var b: Vector3 = corners[i]
+		var c: Vector3 = corners[i + 1]
+		if (c - a).cross(b - a).y < 0.0:
+			surface.triangle(a, c, b, tone, tone, tone)
+		else:
+			surface.triangle(a, b, c, tone, tone, tone)
+
+
+## A ring of set stones around a court's middle.
+func ring(center: Vector3, radius: float) -> void:
+	var surface := LandKit.Facets.new()
+	var count := 16
+	for i in count:
+		var from := TAU * (i + 0.04) / count
+		var to := TAU * (i + 0.96) / count
+		var near := radius - 0.34
+		var lift := center + Vector3.UP * 0.022
+		_flat(surface, [lift + Vector3(sin(from), 0, cos(from)) * near, lift + Vector3(sin(from), 0, cos(from)) * radius,
+			lift + Vector3(sin(to), 0, cos(to)) * radius, lift + Vector3(sin(to), 0, cos(to)) * near],
+			RING_BLUE if i % 4 == 0 else RING_STONE)
+	_look(surface.mesh(), &"", Transform3D.IDENTITY)
+
+
+## A low round flower bed, walked through like grass.
+func flower_bed(foot: Vector3, radius: float, turn := 0) -> void:
+	paint(cylinder(radius, radius * 1.08, 0.16, 8), Color(LANDING, MODEL_ALPHA), at(foot + Vector3.UP * 0.08))
+	paint(cylinder(radius * 0.62, radius * 0.86, 0.14, 8), Color(LEAF, MODEL_ALPHA), at(foot + Vector3.UP * 0.21))
+	for i in 7:
+		var angle := TAU * i / 6.0 + turn
+		var out := radius * (0.55 if i < 6 else 0.0)
+		var spot := foot + Vector3(sin(angle) * out, 0.31 if i < 6 else 0.38, cos(angle) * out)
+		paint(ball(0.13, 3), Color(BLOOMS[(turn + i / 2) % BLOOMS.size()], MODEL_ALPHA), at(spot, Vector3(1, 0.7, 1)))
+
+
+## A knee-high stone edging along the rim, with a gap where the way leads on (towards -Z).
+func kerb(top: Vector3, rx: float, rz: float) -> void:
+	var edge := outline(top, rx, rz)
+	for i in EDGE:
+		var a: Vector2 = edge[i] * 0.95
+		var b: Vector2 = edge[(i + 1) % EDGE] * 0.95
+		var mid := (a + b) * 0.5
+		if mid.y < 0.0 and absf(mid.x) < 4.5:
+			continue
+		var span := b - a
+		var yaw := -span.angle()
+		paint(box(Vector3(span.length() + 0.1, 0.24, 0.34)), Color(LANDING, MODEL_ALPHA),
+			at(top + Vector3(mid.x, 0.12, mid.y), Vector3.ONE, Vector3(0, yaw, 0)))
+		if i % 2 == 0:
+			paint(box(Vector3(0.46, 0.5, 0.46)), Color(CREAM, MODEL_ALPHA), at(top + Vector3(a.x, 0.25, a.y), Vector3.ONE, Vector3(0, yaw, 0)))
+			paint(cylinder(0.02, 0.3, 0.22, 4), Color(INLAY, MODEL_ALPHA), at(top + Vector3(a.x, 0.61, a.y), Vector3.ONE, Vector3(0, yaw + PI * 0.25, 0)))
+
+
+## A cloth hung flat on a tower's face (+Z).
+func drape(top: Vector3, width: float, drop: float) -> void:
+	paint(box(Vector3(width + 0.24, 0.1, 0.12)), Color(GOLD, MODEL_ALPHA), at(top))
+	paint(box(Vector3(width, drop, 0.06)), Color(INLAY, MODEL_ALPHA), at(top + Vector3.DOWN * (drop * 0.5)))
+	paint(cylinder(0.02, width * 0.5, 0.4, 4), Color(INLAY, MODEL_ALPHA),
+		at(top + Vector3.DOWN * (drop + 0.2), Vector3(1.4, 1, 0.08), Vector3(PI, 0, 0)))
+	paint(box(Vector3(width * 0.3, width * 0.3, 0.02)), Color(GOLD, MODEL_ALPHA),
+		at(top + Vector3(0, -drop * 0.45, 0.045), Vector3.ONE, Vector3(0, 0, PI * 0.25)))
 
 
 func _place(id: String, pose: Transform3D, camera := false) -> void:
@@ -201,7 +290,7 @@ func arch(foot: Vector3, width: float, height: float) -> void:
 		var support := at(base + Vector3.DOWN * 1.48)
 		_look(pier, &"", support)
 		camera_mesh(_root, pier, support)
-		_cast(box(Vector3(2.1 * width, 6, 1.4)), at(base + Vector3.UP * 3))
+		_cast(box(Vector3(1.9 * width, 6, 1.0)), at(base + Vector3.UP * 3))
 
 
 func keep_block(foot: Vector3, size: Vector3) -> void:
@@ -238,10 +327,12 @@ static func storm_mesh(body: StaticBody3D) -> ArrayMesh:
 		var size := slab.size
 		if size.z > 1.0:
 			pieces.append([painted(box(size), Color(CREAM, MODEL_ALPHA)), &"", pose])
-			for side: float in [-1.0, 1.0]:
-				var stripe := Vector3(0, size.y * 0.5 + 0.012, side * 1.48)
-				pieces.append([painted(box(Vector3(size.x, 0.024, 0.18)), Color(INLAY, MODEL_ALPHA)),
-					&"", at(pose.origin + stripe)])
+			var count := maxi(1, roundi(size.x / 1.7))
+			var step := size.x / count
+			for i in count:
+				var along := Vector3(step * (i + 0.5) - size.x * 0.5, size.y * 0.5 + 0.004, 0)
+				pieces.append([painted(box(Vector3(step - 0.14, 0.02, minf(2.6, size.z - 0.5))), Color(SLABS[i % SLABS.size()], MODEL_ALPHA)),
+					&"", at(pose.origin + along)])
 		else:
 			_parapet(pieces, pose.origin + Vector3.DOWN * size.y * 0.5, size)
 	return merge(pieces)
@@ -265,8 +356,22 @@ func rampart(top: Vector3, length: float, width: float) -> void:
 		var rail := top + Vector3(0, 0.2, side * (width * 0.5 - 0.2))
 		solid_box(rail, Vector3(length, 0.4, 0.4))
 		_parapet(_pieces, rail + Vector3.DOWN * 0.2, Vector3(length, 0.4, 0.4))
-		paint(box(Vector3(length, 0.025, 0.18)), Color(INLAY, MODEL_ALPHA),
-			at(top + Vector3(0, 0.002, 1.48 * side)))
+	var walk := LandKit.Facets.new()
+	var count := roundi(length / 1.7)
+	var step := length / count
+	for i in count:
+		var mid := top + Vector3(length * 0.5 - step * (i + 0.5), 0.014, 0)
+		var corners: Array[Vector3] = []
+		for spot: Vector2 in [Vector2(-step * 0.5 + 0.27, -1.3), Vector2(step * 0.5 - 0.27, -1.3), Vector2(step * 0.5 - 0.07, -1.06),
+				Vector2(step * 0.5 - 0.07, 1.06), Vector2(step * 0.5 - 0.27, 1.3), Vector2(-step * 0.5 + 0.27, 1.3),
+				Vector2(-step * 0.5 + 0.07, 1.06), Vector2(-step * 0.5 + 0.07, -1.06)]:
+			corners.append(mid + Vector3(spot.x, 0, spot.y))
+		_flat(walk, corners, SLABS[i % SLABS.size()])
+		if i % 2 == 0:
+			var up := mid + Vector3.UP * 0.006
+			_flat(walk, [up + Vector3(-0.38, 0, 0), up + Vector3(0.2, 0, 0.44), up + Vector3(-0.02, 0, 0)], ARROW)
+			_flat(walk, [up + Vector3(-0.38, 0, 0), up + Vector3(-0.02, 0, 0), up + Vector3(0.2, 0, -0.44)], ARROW)
+	_look(walk.mesh(), &"", Transform3D.IDENTITY)
 	var course := LandKit.Facets.new()
 	for side: float in [-1.0, 1.0]:
 		var edge := top + Vector3(0, -0.18, side * width * 0.5)
@@ -288,7 +393,10 @@ func mill_tower(hub: Vector3, top_y: float) -> void:
 		at(foot + Vector3.DOWN * (0.52 + crown * 0.5)))
 	paint(cylinder(2.1, 2.07, 0.26, SIDES), Color(CREAM, MODEL_ALPHA), at(foot + Vector3.DOWN * 0.13))
 	paint(cylinder(2.07, 1.93, 0.26, SIDES), Color(INLAY, MODEL_ALPHA), at(foot + Vector3.DOWN * 0.39))
-	_cast(cylinder(2.0, 2.0, high, 8), at(foot + Vector3.DOWN * (high * 0.5 + 0.1)))
+	_cast(cylinder(1.3, 1.3, high, 8), at(foot + Vector3.DOWN * (high * 0.5 + 0.1)))
+	paint(cylinder(1.97, 1.95, 0.16, SIDES), Color(GOLD, MODEL_ALPHA), at(foot + Vector3.DOWN * 0.6))
+	for turn: float in [0.0, -PI * 0.5]:
+		_look(_arch_slit(1.82, 0.32, 1.0), &"", Transform3D(Basis(Vector3.UP, turn), foot + Vector3.DOWN * 3.0))
 	paint(cylinder(0.32, 0.32, 1.9, 8), Color(GOLD, MODEL_ALPHA),
 		at(hub + Vector3(-2.5, 0, 0), Vector3.ONE, Vector3(0, 0, PI / 2)))
 	bank("c", base + Vector3.DOWN * 3.0, 0.0, Vector3(1.34, 1.0, 1.55))
@@ -389,7 +497,7 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			_look(_hedge_crown(), &"", place)
 		"turret":
 			solid_prism(foot + Vector3.UP * 4.0 * size, 1.05 * size, 1.05 * size, 4.0 * size)
-			_cast(cylinder(0.85, 0.9, 4.05, 8), place * at(Vector3.UP * 2.025))
+			_cast(cylinder(0.66, 0.66, 4.05, 8), place * at(Vector3.UP * 2.025))
 			# Alternate the old paired landings with open, fluted supports.
 			if foot.x > 0.0:
 				paint(cylinder(0.77, 1.05, 3.6, 8), Color(MARBLE_SHADE, MODEL_ALPHA), place * at(Vector3.UP * 1.8))
