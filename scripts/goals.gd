@@ -32,6 +32,8 @@ const POOL: Array[Dictionary] = [
 	{"kind": "coins", "task": "Bütün paraları topla", "coins": 80, "each": "level", "open": "_coins_left", "on": "coins", "done": "_all_coins"},
 	{"kind": "gold", "task": "Altın süreyi geç", "coins": 80, "each": "level", "open": "_gold_left", "on": "finish", "done": "_gold_time"},
 	{"kind": "challenge", "task": "Bir meydan okuma kazan", "coins": 40, "each": "level", "open": "_challenge_left", "on": "challenge", "done": "_always"},
+	{"kind": "photo", "task": "Bir fotoğraf çek", "coins": 30, "each": "", "open": "_always_open", "on": "photo", "done": "_always", "again": true},
+	{"kind": "dance", "task": "Köylülerle dans et", "coins": 30, "each": "", "open": "_always_open", "on": "dance", "done": "_always", "again": true},
 ]
 ## How many coins the village hides (level_hub.gd, coin_places()).
 const VILLAGE_COINS := 20
@@ -62,6 +64,8 @@ func _ready() -> void:
 	Game.seconds_changed.connect(func(_seconds: int) -> void: daily_wish())
 	Game.level_completed.connect(_on_level_completed)
 	Game.treasure_collected.connect(func(_index: int, _count: int) -> void: _check("treasure"))
+	Game.photo_taken.connect(_check.bind("photo"))
+	Game.villagers_danced.connect(_check.bind("dance"))
 	# A village coin is noted in the save right after it is paid.
 	Game.bank_changed.connect(func(_bank: int) -> void:
 		if Game.in_hub:
@@ -240,7 +244,11 @@ func _next(state: Dictionary) -> Dictionary:
 ## The first level (repeatable goals: another one each time) where this kind makes sense.
 func _offer(entry: Dictionary, state: Dictionary) -> Dictionary:
 	if entry.each == "":
-		return _make(entry, "", "") if call(entry.open, "") else {}
+		var alone := _make(entry, "", "")
+		# A photo or a dance takes seconds: once done it waits its turn like the others, or it would
+		# come back at once when nothing else is new and pay again and again.
+		var done_before: bool = entry.on in ["photo", "dance"] and state.seen.has(alone.key)
+		return alone if not done_before and call(entry.open, "") else {}
 	var animals: Array[String] = [""]
 	if entry.each == "animal":
 		animals.clear()

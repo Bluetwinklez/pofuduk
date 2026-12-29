@@ -4,6 +4,7 @@ extends Node
 ## bash tools_g.sh --headless --fixed-fps 60 --quit-after 30000 res://tests/z_goals.tscn
 
 const Goals := preload("res://scripts/goals.gd")
+const Store := preload("res://scripts/photo_store.gd")
 
 var _fails := 0
 var _paid: Array = []
@@ -26,6 +27,9 @@ func _ready() -> void:
 	await _finish_goals()
 	await _counted_goals()
 	await _village()
+	_event_goals()
+	_no_endless_photo()
+	await _real_events()
 	_save_file()
 	_broken_saves()
 	Game.in_hub = false
@@ -298,6 +302,113 @@ func _village() -> void:
 	Game.in_hub = false
 
 
+func _event_goals() -> void:
+	print("[photo and dance goals]")
+	_fresh({"meadow": _record(1, 1, 0)})
+	Game.save.goals = {"active": [], "done": 0, "seen": [], "next": Goals.POOL.size() - 2}
+	Game.goals.fill()
+	_check(_kinds().has("photo") and _kinds().has("dance"), "photo and dance goals offered: %s" % [_kinds()])
+	for goal: Dictionary in Game.goals.active():
+		if goal.kind in ["photo", "dance"]:
+			_check(Goals.reward(goal) == 30 and Goals.place_name(goal) == "Pawhop Köyü", "%s reward/place" % goal.kind)
+	_fresh({"meadow": _record(1, 1, 0)})
+	_hang("photo", "")
+	Game.in_hub = true
+	Game.photo_taken.emit()
+	_check(_paid == [["photo::", 30]] and Game.bank() == 30, "photo goal pays 30")
+	Game.photo_taken.emit()
+	_check(_paid.size() == 1 and Game.bank() == 30, "photo goal pays once")
+	_fresh({"meadow": _record(1, 1, 0)})
+	_hang("dance", "")
+	Game.villagers_danced.emit()
+	_check(_paid == [["dance::", 30]] and Game.bank() == 30, "dance goal pays 30")
+	Game.villagers_danced.emit()
+	_check(_paid.size() == 1 and Game.bank() == 30, "dance goal pays once")
+	Game.in_hub = false
+
+
+## Nothing else is new: the finished photo goal must not come straight back and pay again.
+func _no_endless_photo() -> void:
+	print("[no endless photo]")
+	var seen: Array = []
+	for entry: Dictionary in Goals.POOL:
+		if entry.kind in ["photo", "dance"]:
+			continue
+		for level: Dictionary in Game.LEVELS:
+			seen.append("%s:%s:" % [entry.kind, level.id])
+			for character: Dictionary in Game.CHARACTERS:
+				seen.append("%s:%s:%s" % [entry.kind, level.id, character.id])
+	_fresh(_all_levels(1, 1, 0))
+	Game.save.goals = {"active": [], "done": 0, "seen": [], "next": Goals.POOL.size() - 2}
+	Game.goals.fill()
+	Game.save.goals.seen = seen
+	Game.in_hub = true
+	for i in 5:
+		Game.photo_taken.emit()
+	_check(_paid == [["photo::", 30]] and not _kinds().has("photo") and Game.goals.active().size() == 3,
+			"five photos in a row pay once, the board shows %s" % [_kinds()])
+	Game.in_hub = false
+
+
+## In the village, by the real photo mode and a real dance, not by emitting the signals:
+## the board goals and the daily wish.
+func _real_events() -> void:
+	print("[real photo and dance]")
+	var today: String = Game.goals.wish_date_source.call()
+	# An empty board: a kind that hangs there is passed over by the wish.
+	_fresh({"meadow": _record(1, 1, 0)})
+	var offered := {}
+	for seed: int in Goals.POOL.size():
+		offered[Game.goals._pick_wish(seed).get("kind", "")] = true
+	_check(offered.has("photo") and offered.has("dance"), "the daily wish can be a photo or a dance")
+	_fresh({"meadow": _record(1, 1, 0)})
+	_hang("photo", "")
+	Game.save.goals.active.append({"key": "dance::", "kind": "dance", "level": "", "animal": "", "progress": 0, "start": 0})
+	Game.save.daily_wish = {"date": today, "paid": false, "goal": {"key": "photo::", "kind": "photo", "level": "", "animal": "", "progress": 0, "start": 0}}
+	Game.in_hub = true
+	Game.skip_title = true
+	Game.reset_run()
+	var main: Node = load("res://main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(main)
+	await _ticks(150)
+	var hud: CanvasLayer = main.get_node("Hud")
+	var taken := Store.list()
+	var bank := Game.bank()
+	Game.set_paused(true)
+	await _ticks(3)
+	hud.open_photo()
+	await _ticks(3)
+	hud.photo_view.take()
+	await _ticks(8)
+	_check(_paid == [["photo::", 30]], "a photo taken in photo mode completes the goal: %s" % [_paid])
+	_check(Game.save.daily_wish.paid and Game.bank() == bank + 30 + Goals.WISH_REWARD, "and the photo wish pays: %d" % (Game.bank() - bank))
+	for number: int in Store.list():
+		if number not in taken:
+			Store.forget(number)
+	hud.close_overlay()
+	hud.close_overlay()
+	Game.set_paused(false)
+	await _ticks(10)
+	Game.save.daily_wish = {"date": today, "paid": false, "goal": {"key": "dance::", "kind": "dance", "level": "", "animal": "", "progress": 0, "start": 0}}
+	bank = Game.bank()
+	var folk: Node3D = main.get_node("Level").villagers
+	Game.player.set_physics_process(false)
+	Game.player.global_position = folk._folk[1].pos + Vector3(0, 0.1, 1.6)
+	await _ticks(60)
+	Game.set_dance("wave")
+	await _ticks(120)
+	_check(_paid == [["photo::", 30], ["dance::", 30]], "a dance with the villagers completes the goal: %s" % [_paid])
+	_check(Game.save.daily_wish.paid and Game.bank() == bank + 30 + Goals.WISH_REWARD, "and the dance wish pays: %d" % (Game.bank() - bank))
+	Game.set_dance("")
+	Game.save.daily_wish = {}
+	main.queue_free()
+	await _ticks(3)
+	get_tree().paused = false
+	Game.in_hub = false
+	Game.reset_run()
+
+
 func _save_file() -> void:
 	print("[save file]")
 	_fresh({"meadow": _record(1, 1, 1)})
@@ -331,6 +442,15 @@ func _broken_saves() -> void:
 		Game._load()
 		Game.goals.fill()
 		_check(Game.goals.active().size() == 3 and Game.goals.done_count() == 0 and Game.level_coins("meadow") == Vector2i.ZERO, "a save without the fields starts with three goals")
+		for old_next: int in [11, 25]:
+			var past := old.duplicate(true)
+			past.goals = {"active": [], "done": 2, "seen": [], "next": old_next}
+			FileAccess.open(file_path, FileAccess.WRITE).store_string(JSON.stringify(past))
+			Game.save.goals = {}
+			Game._load()
+			Game.goals.fill()
+			_check(Game.goals.active().size() == 3 and Game.save.goals.next >= 0 and Game.save.goals.next < Goals.POOL.size(),
+					"old save with next=%d past old pool end loads: %s" % [old_next, _kinds()])
 	for bad: Variant in [{"active": "x", "done": "y", "seen": 5, "next": -3}, {"active": [1, {}, {"kind": "nope"}, {"kind": "finish", "level": "moon"}, {"kind": "animal", "level": "meadow", "animal": "cow"}, {"kind": "stomps", "level": "meadow", "progress": "a"}]},
 			{"next": 999.0, "done": 3.0, "active": [{"kind": "finish", "level": "meadow"}, {"kind": "treasure", "level": "snow"}, {"kind": "coins", "level": "sky"}, {"kind": "gold", "level": "sky"}]}]:
 		Game.save.goals = bad

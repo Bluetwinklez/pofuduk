@@ -481,6 +481,8 @@ const EN := {
 	"%d gizli altın bul": "Find %d of the hidden coins",
 	"Bütün paraları topla": "Collect all the coins",
 	"Altın süreyi geç": "Beat the gold time",
+	"Bir fotoğraf çek": "Take a photo",
+	"Köylülerle dans et": "Dance with the villagers",
 	# Challenges and the compass
 	"Yıldız turu": "Star round",
 	"Yıldızları sırayla topla": "Collect the stars in order",
@@ -613,6 +615,8 @@ const EN := {
 	"TEST REKLAM": "TEST AD",
 	"Reklamlar ve gizlilik": "Ads and privacy",
 	"Gizlilik politikası": "Privacy policy",
+	"Lisanslar": "Licences",
+	"Açık kaynak lisansları": "Open-source licences",
 	"Reklam tercihleri": "Ad preferences",
 	"Bu oyun ücretsizdir ve Google reklamları gösterir. Reklamlar kişiye göre seçilmez. Uygunsuz bir reklam görürseniz reklamın köşesindeki bilgi işaretine dokunup bildirebilirsiniz.": "This game is free and shows Google ads. Ads are not personalised. To report an inappropriate ad, tap the information icon in its corner.",
 	"Kumanda boyu": "Stick size",

@@ -6,6 +6,7 @@ extends RefCounted
 const Anim := preload("res://scripts/ui/ui_anim.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const I18n := preload("res://scripts/i18n.gd")
+const LicenceNotes := preload("res://scripts/ui/licence_notes.gd")
 const Rows := preload("res://scripts/ui/setting_rows.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const StepBar := preload("res://scripts/ui/step_bar.gd")
@@ -20,6 +21,8 @@ const CONTROL := 300.0  ## width of a choice or a stepper
 const NAME_X := 60.0  ## clear of the round token of the icon
 const NAME_WIDTH := ROW.x - NAME_X - CONTROL - 6.0  ## every name fits it in one size
 const STEP_BUTTON := 94.0
+const LICENCE_FIRST := 2  ## pieces of the licences laid out on opening
+const LICENCE_STEP := 2  ## and then per frame
 const SWITCH_NAME_WIDTH := 292.0
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 const PLATE := ToyBox.Tokens.CREAM
@@ -45,11 +48,28 @@ var privacy_panel: PanelContainer
 var privacy_text: Label
 var privacy_options: Button
 var privacy_back: Button
+var licences_screen: Control
+var licences_panel: PanelContainer
+var licences_scroll: ScrollContainer
+var licences_text: Label  ## first piece of the text
+var licences_box: VBoxContainer  ## all pieces, one Label each
+var licences_ready := false  ## every piece is there
+var licences_back: Button
 
 var _hud: CanvasLayer
 var _more: Control  ## arrow at the lower edge while there is more below
 var _note_key := ""
 var _room_name: Button
+var _room := Vector2(1140, 620)
+
+
+class _LicencesCancel extends Control:
+	var on_cancel: Callable
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if is_visible_in_tree() and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+			on_cancel.call()
+			get_viewport().set_input_as_handled()
 
 
 func build(hud: CanvasLayer, column: VBoxContainer) -> void:
@@ -110,6 +130,7 @@ func build(hud: CanvasLayer, column: VBoxContainer) -> void:
 
 ## Fits the pages into the free height. One column of rows where the screen is upright.
 func lay_out(room: Vector2, upright: bool) -> void:
+	_room = room
 	var columns := 1 if upright else 2
 	tab_bar.box.columns = 3 if upright else tabs.size()
 	foot.columns = columns
@@ -124,6 +145,7 @@ func lay_out(room: Vector2, upright: bool) -> void:
 	var other := 36.0 + 20.0 + tab_rows * 80.0 + (156.0 if upright else 86.0) + 16.0
 	scroll.custom_minimum_size = Vector2(wide, minf(need, maxf(room.y - other, ROW.y * 2.0))) + Vector2.ONE * 2.0 * EDGE
 	_look_below()
+	_fit_licences()
 
 
 func _shown_rows(grid: Control) -> int:
@@ -232,7 +254,8 @@ func _text_width(text: String) -> float:
 
 
 func _action(grid: GridContainer, key: String) -> Control:
-	var button: Button = _hud._button(grid, Rows.name_of(key), ROW, func() -> void: _hud.settings_action(key))
+	var press: Callable = _open_licences if key == "licences" else func() -> void: _hud.settings_action(key)
+	var button: Button = _hud._button(grid, Rows.name_of(key), ROW, press)
 	button.icon = Atlas.piece(Rows.ACTIONS[key].icon)
 	button.add_theme_font_size_override("font_size", 27)
 	if key == "erase_progress":
@@ -259,6 +282,100 @@ func open_privacy() -> Button:
 	privacy_text.visible = OS.get_name() == "iOS" and Ads.mode() in ["test", "live"]
 	privacy_options.visible = privacy_text.visible and Ads.backend != null and Ads.backend.privacy_options_needed()
 	return privacy_back
+
+
+func open_licences() -> Button:
+	if not licences_screen:
+		var parts: Array = _hud._build_dialog(30.0)
+		licences_screen = parts[0]
+		licences_panel = parts[1]
+		var column: VBoxContainer = parts[2]
+		licences_scroll = ScrollContainer.new()
+		licences_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		licences_scroll.scroll_deadzone = 14
+		column.add_child(licences_scroll)
+		licences_box = VBoxContainer.new()
+		licences_box.add_theme_constant_override("separation", 0)
+		licences_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		licences_scroll.add_child(licences_box)
+		licences_back = _hud._back_button(column)
+		for conn: Dictionary in licences_back.pressed.get_connections():
+			licences_back.pressed.disconnect(conn.callable)
+		licences_back.pressed.connect(func() -> void:
+			Sfx.play(&"click")
+			close_licences())
+		var cancel := _LicencesCancel.new()
+		cancel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cancel.on_cancel = close_licences
+		licences_screen.add_child(cancel)
+		Game.state_changed.connect(func(_state: int) -> void:
+			if is_instance_valid(licences_screen) and licences_screen.visible:
+				licences_screen.visible = false)
+		_fit_licences()
+		_write_licences(LicenceNotes.chunks())
+	licences_scroll.scroll_vertical = 0
+	return licences_back
+
+
+## The text is long: what fills the window comes at once, the rest a little every frame, so that
+## nothing stands still on a phone.
+func _write_licences(pieces: PackedStringArray) -> void:
+	var tree := _hud.get_tree()
+	for i in pieces.size():
+		if i >= LICENCE_FIRST and (i - LICENCE_FIRST) % LICENCE_STEP == 0:
+			await tree.process_frame
+			if not is_instance_valid(licences_box):
+				return
+		var label: Label = _hud._label(licences_box, pieces[i], 20)
+		label.add_theme_font_size_override("font_size", 20)
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(_licences_width(), 0.0)
+		if i == 0:
+			licences_text = label
+	licences_ready = true
+
+
+func _licences_width() -> float:
+	return licences_scroll.custom_minimum_size.x - 24.0
+
+
+func _open_licences() -> void:
+	Sfx.play(&"ui_open")
+	var back := open_licences()
+	_fit_licences()
+	_hud.settings_screen.visible = false
+	licences_screen.visible = true
+	Anim.settle(licences_screen.get_child(0))
+	Anim.open(licences_panel, licences_panel.get_child(0))
+	_hud._focus_later.call_deferred(back)
+
+
+func close_licences() -> void:
+	if not licences_screen or not licences_screen.visible:
+		return
+	Sfx.play(&"ui_close")
+	licences_screen.visible = false
+	Anim.settle(licences_panel)
+	for child: Control in licences_panel.get_child(0).get_children():
+		Anim.settle(child)
+	if _hud._overlay == "settings":
+		_hud.settings_screen.visible = true
+		Anim.open(_hud.settings_panel, _hud.settings_panel.get_child(0))
+		_hud._focus_later.call_deferred(actions["licences"])
+
+
+func _fit_licences() -> void:
+	if not is_instance_valid(licences_screen):
+		return
+	_hud._fit_safe_dialog(licences_screen)
+	var wide := clampf(_room.x - 100.0, 360.0, 760.0)
+	var high := clampf(_room.y - 220.0, 200.0, 460.0)
+	licences_scroll.custom_minimum_size = Vector2(wide, high)
+	for label: Label in licences_box.get_children():
+		label.custom_minimum_size = Vector2(_licences_width(), 0.0)
 
 
 func _switch(grid: GridContainer, key: String) -> Control:
