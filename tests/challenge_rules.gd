@@ -269,14 +269,32 @@ func _wins() -> void:
 	bank = Game.save.bank
 	Game.save.goals = {}
 	await _win(0, times[0] - 0.5)
-	_check(not _stats.first and _stats.record and _stats.medal == 3 and Game.save.bank == bank, "a better time: gold, a record, no more coins")
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == 2 * List.MEDAL_REWARD
+		and Game.save.bank == bank + 2 * List.MEDAL_REWARD, "bronze to gold: +20 medal coins")
+	bank = Game.save.bank
+	await _win(0, times[0] - 0.8)
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == 0 and Game.save.bank == bank,
+		"faster time with same medal: no extra coins")
 	await _win(0, times[2] - 1.0)
-	_check(not _stats.record and List.medal("meadow", _node.list[0]) == 3, "a slower win takes nothing away")
+	_check(not _stats.record and _stats.coins == 0 and Game.save.bank == bank and List.medal("meadow", _node.list[0]) == 3,
+		"a slower win takes nothing away and pays nothing")
 	Game.save.challenges = {}
 	Game._load()
 	_check(List.medal("meadow", _node.list[0]) == 3, "the win is on the disk")
 	_check(_node.posts[0].look.mesh != _node.posts[1].look.mesh, "the post shows the medal")
 	_check(not Game.goals._challenge_left("nowhere") and Game.goals._challenge_left("meadow"), "goal is offered while one is left")
+	var times1: Array = _node.list[1].times
+	bank = Game.save.bank
+	await _win(1, times1[0] + 1.0)
+	_check(_stats.first and _stats.medal == 2 and _stats.coins == List.REWARD and Game.save.bank == bank + List.REWARD,
+		"first win at silver: pays %d" % List.REWARD)
+	bank = Game.save.bank
+	await _win(1, times1[0] - 0.5)
+	_check(not _stats.first and _stats.record and _stats.medal == 3 and _stats.coins == List.MEDAL_REWARD
+		and Game.save.bank == bank + List.MEDAL_REWARD, "silver to gold: +%d medal coins" % List.MEDAL_REWARD)
+	bank = Game.save.bank
+	await _win(1, times1[1] + 1.0)
+	_check(not _stats.record and _stats.coins == 0 and Game.save.bank == bank, "worse medal on second challenge: 0 coins")
 	var one: Dictionary = _node.list[0].duplicate(true)
 	one.floor = "ice"
 	one.order = false

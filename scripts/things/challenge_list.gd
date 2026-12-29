@@ -5,8 +5,9 @@ extends RefCounted
 ## The save keeps only the best time of every challenge that was won:
 ## Game.save.challenges = {level id: {challenge id: seconds}}. The medal follows from the times below.
 
-## Coins for winning a challenge for the first time. Later wins only better the time.
+## Coins for winning a challenge for the first time, and for each medal step gained on later wins.
 const REWARD := 20
+const MEDAL_REWARD := 10
 const MEDAL_NAMES: Array[String] = ["", "Bronz", "Gümüş", "Altın"]
 
 ## id: never changes, it is in the save. name, goal: texts on the screen.

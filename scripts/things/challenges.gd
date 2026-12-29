@@ -230,16 +230,18 @@ func _win() -> void:
 	var one := entry()
 	var time := clock
 	var before := List.best(level_id, one.id)
+	var before_medal := List.medal_for(one, before)
 	var first := List.note(level_id, one.id, time)
 	var medal := List.medal_for(one, time)
+	var coins := List.REWARD if first else maxi(0, medal - before_medal) * List.MEDAL_REWARD
 	posts[running].look.mesh = Looks.post(List.medal(level_id, one))
 	Fx.treasure(self, Game.player.global_position + Vector3.UP * 1.2)
 	Sfx.play(&"medal" if medal == 3 else &"checkpoint")
 	Haptics.tap(&"treasure")
-	_end("won", {"time": time, "medal": medal, "first": first, "coins": List.REWARD if first else 0,
+	_end("won", {"time": time, "medal": medal, "first": first, "coins": coins,
 		"record": before > 0.0 and time < before})
-	if first:
-		Game.reward_coins(List.REWARD)  # writes the save too
+	if coins > 0:
+		Game.reward_coins(coins)  # writes the save too
 	elif time < before:
 		Game._save()
 	Game.goals._check("challenge")
