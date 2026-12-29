@@ -150,39 +150,36 @@ static func _top_disc(radius: float, y: float, color: Color) -> ArrayMesh:
 	return HubParts._top(points, color)
 
 
-## A rolling wave 3 m wide that comes towards -Z: a low back of water, a round crest of foam that rolls over
-## a shaded hollow, and a scalloped apron of foam on the sand (144 triangles).
+## A rolling wave 3 m wide that comes towards -Z: a long round body in the colours of the sea, one smooth band
+## of foam over the top and a thin low skirt of foam in front; both ends run out flat (160 triangles).
 static func tide() -> ArrayMesh:
 	if _tide != null:
 		return _tide
-	const STATIONS := 12
+	const STATIONS := 10
 	# From the thin water behind to the foam in front: z, y, colour.
 	var profile := [
-		[1.05, 0.01, Color(0.80, 0.91, 0.83)],
-		[0.62, 0.13, Color(0.40, 0.77, 0.77)],
-		[0.18, 0.36, Color(0.36, 0.79, 0.83)],
-		[-0.20, 0.59, Color(0.90, 0.98, 0.97)],
-		[-0.60, 0.52, Color(1.0, 1.0, 0.98)],
-		[-0.58, 0.24, Color(0.60, 0.87, 0.88)],
-		[-0.98, 0.02, Color(1.0, 1.0, 0.96)],
+		[1.15, 0.00, Color(0.32, 0.83, 0.81)],
+		[0.64, 0.14, Color(0.07, 0.52, 0.62)],
+		[0.14, 0.40, Color(0.09, 0.58, 0.67)],
+		[-0.04, 0.48, Color(1.0, 1.0, 1.0)],
+		[-0.34, 0.66, Color(1.0, 1.0, 1.0)],
+		[-0.64, 0.50, Color(1.0, 1.0, 1.0)],
+		[-0.64, 0.24, Color(0.08, 0.54, 0.64)],
+		[-0.94, 0.09, Color(1.0, 1.0, 1.0)],
+		[-1.24, 0.00, Color(0.86, 0.98, 0.96)],
 	]
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var rows := profile.size()
 	for i in STATIONS + 1:
-		var u := 2.0 * i / STATIONS - 1.0  # -1 .. 1 across
-		var full := maxf(0.05, 1.0 - u * u * u * u)
-		var lump := 1.0 if i % 2 == 0 else -1.0
-		for k in rows:
-			var p: Array = profile[k]
-			# The crest is bumpy, the foam in front runs out in tongues, the ends hang back.
-			var rise := full * (1.0 + 0.08 * lump if k in [3, 4] else 1.0)
-			var reach := 0.10 * lump if k in [4, 6] else 0.0
-			verts.append(Vector3(u * 1.5, float(p[1]) * rise, (float(p[0]) - reach) * (0.4 + 0.6 * full) + 0.45 * u * u))
+		var u := sin(PI * 0.5 * (2.0 * i / STATIONS - 1.0))  # -1 .. 1 across, closer at the ends
+		var round_off := sqrt(maxf(0.0, 1.0 - u * u))
+		var rise := pow(maxf(0.0, 1.0 - u * u), 0.7)
+		for p: Array in profile:
+			# The ends get narrower, sink into the sand and hang back.
+			verts.append(Vector3(u * 1.5, 0.012 + float(p[1]) * rise, float(p[0]) * (0.12 + 0.88 * round_off) + 0.5 * u * u))
 			var tone: Color = p[2]
-			if lump < 0.0 and k in [2, 3]:
-				tone = tone.darkened(0.08)  # streaks of water running up into the foam
 			colors.append(Color(tone.r, tone.g, tone.b, Parts.MODEL_ALPHA))
 	for i in STATIONS:
 		for p in rows - 1:

@@ -97,17 +97,42 @@ func _test_level(level_id: String, challenge_id: String) -> void:
 	# 2. Running the bot route wins without being caught, follower freed.
 	await _touch(idx)
 	_ends.clear()
+	var way := 0.0  # what the bot walks, for the slow walker below
+	var last := _p.global_position
 	for i in 60 * 45:
 		if _node.running < 0:
 			break
 		var target: Vector3 = _node.target()
 		_steer(_flat(_p.global_position, target).normalized())
 		await _ticks(1)
+		way += _flat(last, _p.global_position).length()
+		last = _p.global_position
 	_release()
 	_check(_ends == ["won"], "%s: bot route wins without getting caught (%s)" % [challenge_id, _ends])
 	_check(_followers(_node).is_empty(), "%s: follower gone after win" % challenge_id)
 
-	# 3. Follower gone after quit and leaving (unstuck + complete_level).
+	# 3. Slow but steady: at about 90 % of the bronze time the whole way, never caught, bronze won.
+	await _put(_node.stand_place(idx).origin)
+	await _touch(idx)
+	_ends.clear()
+	var bronze := float(one.times[2])
+	var gone := 0.0
+	last = _p.global_position
+	for i in int(bronze * 60) + 60:
+		if _node.running < 0:
+			break
+		if gone < way * _node.clock / (bronze * 0.9):
+			_steer(_flat(_p.global_position, _node.target()).normalized())
+		else:
+			_release()
+		await _ticks(1)
+		gone += _flat(last, _p.global_position).length()
+		last = _p.global_position
+	_release()
+	_check(_ends == ["won"] and _end_clock >= bronze * 0.82 and _end_clock < bronze,
+		"%s: a slow steady walker wins, %.1f s of %.0f (%s)" % [challenge_id, _end_clock, bronze, _ends])
+
+	# 4. Follower gone after quit and leaving (unstuck + complete_level).
 	await _put(_node.stand_place(idx).origin)
 	_ends.clear()
 	_node.start(idx)
@@ -123,12 +148,11 @@ func _test_level(level_id: String, challenge_id: String) -> void:
 	Game.unstuck()
 	_check(_ends == ["left"] and _followers(_node).is_empty(), "%s: follower gone after unstuck" % challenge_id)
 
-	# 4. With "reduce motion" the follower still moves and still catches.
+	# With "reduce motion" the follower still moves and still catches.
 	Game.save.reduce_motion = true
 	Game.settings_changed.emit()
-	await _put(_node.stand_place(idx).origin)
 	_ends.clear()
-	_node.start(idx)
+	await _touch(idx)
 	var start_pos: Vector3 = (_followers(_node)[0] as Node3D).global_position
 	var moved := 0.0
 	for i in int((head + 2.0) * 60):

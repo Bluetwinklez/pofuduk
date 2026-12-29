@@ -357,7 +357,8 @@ func _start_chase() -> void:
 func _advance_chaser(player: CharacterBody3D) -> bool:
 	var one := entry()
 	var head := float(one.chase.head)
-	var speed := _chase_length / maxf(float(one.times[1]), 0.001)
+	# It reaches the last mark just when the bronze time is over.
+	var speed := _chase_length / maxf(float(one.times[2]) - head, 0.001)
 	var front := maxf(0.0, clock - head) * speed
 	_place_chaser(front)
 	var seg := mini(count, _chase_pts.size() - 2)
