@@ -167,7 +167,7 @@ const PINES: Array[Array] = [
 ]
 ## Snowy rocks: foot, radius, height.
 const ROCKS: Array[Array] = [
-	[Vector3(-4.5, 0, 8.2), 1.2, 1.4], [Vector3(-50.5, 10.4, -96), 1.3, 2.0],
+	[Vector3(-4.5, 0, 8.2), 1.1, 1.4], [Vector3(-50.5, 10.4, -96), 1.3, 2.0],
 	[Vector3(15, 22.6, -119.5), 1.6, 2.6], [Vector3(27, 22.6, -119.5), 1.6, 2.6],
 ]
 ## Snowmen: foot, yaw in degrees of the face (0 = +Z).
