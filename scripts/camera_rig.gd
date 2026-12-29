@@ -63,7 +63,8 @@ const PASS_NARROW := 1.8
 const PASS_LONG := 3.6
 const PASS_OVER := 2.0  ## the arm may grow by this to get out behind such a thing
 ## When the camera may not turn away and such a thing hides the whole animal, the camera stands in
-## front of it instead, as long as that leaves this much arm; else it looks over it.
+## front of it instead, as long as that leaves this much arm; else it looks over it, if the first
+## step of OVERHEAD is enough for that. A thing it cannot look over stays: the hole shows the animal.
 const FRONT_ARM := 2.2
 const POLE := 0.56  ## a thing no wider than this never brings the camera in front of it
 const HIDDEN_AFTER := 0.2  ## seconds while it moves: a thing that sweeps past does not move the camera
@@ -170,6 +171,7 @@ static var _intro_shown := ""  ## the last world built: "again" in the same leve
 const Fx := preload("res://scripts/fx.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 
 var target: Node3D
 var camera: Camera3D
@@ -581,6 +583,9 @@ func _update_view(delta: float) -> void:
 	_update_shake(delta)
 	if has_camera_obstacles and not camera.position.is_zero_approx():
 		camera.position *= _free_fraction(place, camera.global_position, Parts.CAMERA_OBSTACLE_LAYER)
+	# A hole round the animal while the camera is behind a passed thing, or something covers it.
+	var passed := not posts.is_empty() and posts[0].y <= (place - pivot).dot(back)
+	Cutout.update(camera, feet + Vector3.UP * (BODY_HEIGHT * 0.5), passed or _covered_time > 0.15, delta, feet.y)
 
 
 ## The pitch at which the whole animal is in the picture, `now` if it is.
@@ -642,7 +647,8 @@ func _under_scenery(feet: Vector3, pivot: Vector3, back: Vector3, arm: float) ->
 ## least rise up to PITCH_CAP that frees it, else the most room; from overhead only when boxed in.
 func _from_above(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> Vector2:
 	var need := distance * NEED_SHARE
-	var room := _way(pivot, view_pitch, view_yaw, distance)
+	var posts: Array[Vector2] = []
+	var room := _way(pivot, view_pitch, view_yaw, distance, posts)
 	var best := Vector2(0.0, room)
 	if room >= need:
 		return Vector2(0.0, distance)
@@ -655,10 +661,11 @@ func _from_above(pivot: Vector3, view_pitch: float, view_yaw: float, distance: f
 		room = _way(pivot, steeper, view_yaw, distance)
 		if room >= need:
 			return Vector2(view_pitch - steeper, room)
-		if room > best.y + RISE_GAIN:
+		if room > best.y + RISE_GAIN or (best.y < BOXED and room >= BOXED):
 			best = Vector2(view_pitch - steeper, room)
-	# Under the thumb or with the help off there is no other way out: then NEAR_ARM is the least.
-	if not _boxed or best.y >= (minf(NEAR_ARM, distance) if not _may_turn() else BOXED):
+	# Against a wall, under the thumb or with the help off, there is no other way out: then
+	# NEAR_ARM is the least. Beside a passed thing the view stays low, with the hole in it.
+	if not _boxed or best.y >= (minf(NEAR_ARM, distance) if not _may_turn() and posts.is_empty() else BOXED):
 		return best
 	for degrees: float in OVERHEAD:
 		var steeper := deg_to_rad(degrees)
@@ -689,10 +696,8 @@ func _uncovered(feet: Vector3, pivot: Vector3, view_pitch: float, view_yaw: floa
 	if posts[0].x >= FRONT_ARM:
 		var view := Basis.from_euler(Vector3(view_pitch - wanted.x, view_yaw, 0.0))
 		return wanted if _pole_between(feet + Vector3.UP * 0.8, pivot + view.z * minf(distance, wanted.y)) else Vector2(wanted.x, posts[0].x)
-	for degrees: float in OVERHEAD:
-		var steeper := deg_to_rad(degrees)
-		if steeper >= view_pitch - wanted.x:
-			continue
+	var steeper := deg_to_rad(OVERHEAD[0])
+	if steeper < view_pitch - wanted.x:
 		var room := minf(_way(pivot, steeper, view_yaw, distance), STEEP_ARM)
 		if not _hidden_at(feet, pivot, steeper, view_yaw, room):
 			return Vector2(view_pitch - steeper, room)
