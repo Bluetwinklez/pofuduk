@@ -1,32 +1,38 @@
 extends StyleBox
-## The face of buttons, panels and plates: a coloured top on a darker underside, a soft light along
-## the upper half and, if wanted, a rim. All of it is one draw call (see ui_atlas.gd).
+## The two surfaces of the menus (ui_tokens.gd): the paper of a panel, with a soft shadow, and the
+## token of a button, a flat face on a darker underside with a light along its upper half. A rim is
+## only for what has to be marked. All of it is one draw call (see ui_atlas.gd).
 
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
+
 const RIM := 4.0
-const PAPER := Color("fff0ce")
+const PAPER := Tokens.PAPER
 const PAPER_EDGE := Color("e7a64c")
-const PAPER_INK := Color("36251d")
-const BLUE := Color("155184")
+const PAPER_INK := Tokens.INK
+const BLUE := Tokens.INK_BLUE
 const GREEN := Color("24632e")
-const YELLOW := Color("ffcb51")
-const RED := Color("9d2c35")
-const DISABLED := Color("4e4750")
-const SHINE := 0.12
+const YELLOW := Tokens.GOLD
+const RED := Tokens.DANGER
+const DISABLED := Tokens.DISABLED
+const SHINE := Tokens.HIGHLIGHT
 
 var face := Color.WHITE
 var under := Color(0, 0, 0, 0)
 var rim := Color(0, 0, 0, 0)
 var shine := 0.0  ## strength of the light on top
-var radius := 28.0
+var radius := Tokens.RADIUS_TOKEN
 var depth := 0.0  ## height of the underside that is seen
 var sink := 0.0  ## how far the face has gone down
 var inset := 0.0  ## room left free around it
 var rim_width := RIM
+var shadow := false
 
 
 func _draw(item: RID, rect: Rect2) -> void:
+	if shadow:
+		Atlas.shadow(item, rect.grow(-inset), radius)
 	paint(item, rect.grow(-inset), face, under, rim, shine, radius, depth, sink, rim_width)
 
 
@@ -49,28 +55,12 @@ static func paint(item: RID, rect: Rect2, top: Color, below: Color, edge: Color,
 					minf(maxf(round_by - 4.0, 1.0), high * share * 0.5), Color(1, 1, 1, light * 0.4))
 
 
-static func card(round_by := 34.0, margin := 22.0) -> StyleBox:
-	var out: StyleBox = plate(PAPER, round_by, PAPER_EDGE)
-	out.rim_width = 7.0
-	out.under = Color("ae6b34")
-	out.depth = 6.0
-	out.shine = 0.18
+static func card(round_by := Tokens.RADIUS_PAPER, margin := 22.0) -> StyleBox:
+	var out: StyleBox = plate(PAPER, minf(round_by, Tokens.RADIUS_PAPER))
+	out.shadow = true
 	out.set_content_margin_all(margin)
 	out.set_meta(&"cream_card", true)
 	return out
-
-
-static func ribbon(control: Control) -> void:
-	var w := control.size.x
-	var h := control.size.y
-	for x: float in [0.0, w]:
-		var direction := 1.0 if x == 0.0 else -1.0
-		control.draw_colored_polygon(PackedVector2Array([
-			Vector2(x, 11), Vector2(x + 37 * direction, 5), Vector2(x + 40 * direction, h - 3),
-			Vector2(x, h - 1), Vector2(x + 10 * direction, h * 0.62),
-		]), Color("75313b"))
-	paint(control.get_canvas_item(), Rect2(23, 0, w - 46, h - 6), RED, Color("6e2532"),
-			Color("c85a57"), SHINE, 17.0, 4.0)
 
 
 ## Link visible buttons in reading order and keep the directional navigation on the page.
@@ -101,9 +91,9 @@ static func link_focus(rows: Array) -> void:
 static func key(color: Color, deep: float, sunk := 0.0, side_margin := 18.0, edge := Color(0, 0, 0, 0)) -> StyleBox:
 	var out: StyleBox = new()
 	out.face = color
-	out.under = color.darkened(0.42)
+	out.under = color.darkened(0.3)
 	out.rim = edge
-	out.shine = 0.2
+	out.shine = SHINE
 	out.depth = deep
 	out.sink = sunk
 	out.content_margin_left = side_margin

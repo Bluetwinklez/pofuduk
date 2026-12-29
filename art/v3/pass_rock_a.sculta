@@ -1,0 +1,20 @@
+# Bell Pass Rock A: 4 x 3 m, 3 m high, faceted slate crags with single closed wavy snow cap per rock (<= 200 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): slate #5D6B80, slate_dark #465166, snow #F3F7FC.
+
+def _crag7(cx, cy, rx, ry) = [(cx+rx*1.00, cy+ry*0.08), (cx+rx*0.42, cy+ry*0.92), (cx-rx*0.52, cy+ry*0.95), (cx-rx*1.00, cy+ry*0.18), (cx-rx*0.72, cy-ry*0.86), (cx+rx*0.15, cy-ry*0.98), (cx+rx*0.88, cy-ry*0.62)]
+def _crag6(cx, cy, rx, ry) = [(cx+rx*0.98, cy+ry*0.15), (cx+rx*0.28, cy+ry*0.96), (cx-rx*0.75, cy+ry*0.72), (cx-rx*0.96, cy-ry*0.25), (cx-rx*0.22, cy-ry*0.98), (cx+rx*0.82, cy-ry*0.64)]
+def _crag7_wavy(cx, cy, rx, ry, w) = [(cx+rx*1.00, cy+ry*0.08), (cx+rx*0.71*w, cy+ry*0.50*w), (cx+rx*0.42, cy+ry*0.92), (cx-rx*0.05*w, cy+ry*0.94*w), (cx-rx*0.52, cy+ry*0.95), (cx-rx*0.76*w, cy+ry*0.56*w), (cx-rx*1.00, cy+ry*0.18), (cx-rx*0.86*w, cy-ry*0.34*w), (cx-rx*0.72, cy-ry*0.86), (cx-rx*0.28*w, cy-ry*0.92*w), (cx+rx*0.15, cy-ry*0.98), (cx+rx*0.52*w, cy-ry*0.80*w), (cx+rx*0.88, cy-ry*0.62), (cx+rx*0.94*w, cy-ry*0.27*w)]
+def _crag6_wavy(cx, cy, rx, ry, w) = [(cx+rx*w*0.98, cy+ry*w*0.15), (cx+rx*0.28, cy+ry*0.96), (cx-rx*w*0.75, cy+ry*w*0.72), (cx-rx*0.96, cy-ry*0.25), (cx-rx*w*0.22, cy-ry*w*0.98), (cx+rx*0.82, cy-ry*0.64)]
+
+# Main steep slate crag (vertical flat facets)
+rock_main = loft([(0.0, _crag7(-0.28, 0.08, 1.56, 1.38)), (1.50, _crag7(-0.22, 0.06, 1.44, 1.24)), (2.66, _crag7(-0.14, 0.02, 1.12, 0.96))]) | flat() | mat("slate", color=(0.365, 0.420, 0.502))
+
+# Flanking dark slate buttress on +X / -Y
+rock_buttress = loft([(0.0, _crag6(1.02, -0.32, 0.96, 1.06)), (1.68, _crag6(0.92, -0.24, 0.68, 0.74))]) | flat() | mat("slate_dark", color=(0.275, 0.318, 0.400))
+
+# Single closed rounded wavy snow cap on main crag (>= 0.18 m outside rock profile, >= 0.15 m overhanging wavy edge)
+snow_main = loft([(2.10, _crag7_wavy(-0.18, 0.04, 1.24, 1.06, 1.00)), (2.26, _crag7_wavy(-0.14, 0.02, 1.44, 1.26, 1.08)), (2.78, _crag7_wavy(-0.12, 0.02, 1.34, 1.18, 1.04)), (3.00, _crag7_wavy(-0.06, 0.02, 0.56, 0.48, 1.00))]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# Single closed rounded wavy snow cap on lower buttress
+snow_side = loft([(1.32, _crag6_wavy(0.94, -0.25, 0.94, 1.01, 1.08)), (1.86, _crag6_wavy(0.92, -0.24, 0.86, 0.92, 1.05)), (2.02, _crag6_wavy(0.96, -0.24, 0.40, 0.42, 1.00))]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))

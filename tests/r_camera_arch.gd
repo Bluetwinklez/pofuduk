@@ -10,9 +10,11 @@ extends Node
 
 const RigScript := preload("res://scripts/camera_rig.gd")
 const Parts := preload("res://scripts/level_parts.gd")
+const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 const Forest := preload("res://scripts/levels/parts_forest.gd")
 const HubParts := preload("res://scripts/levels/parts_hub.gd")
 const Portal := preload("res://scripts/things/level_portal.gd")
+const LanternModels := preload("res://scripts/levels/lantern_models.gd")
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump"]
 
 var _fails := 0
@@ -118,18 +120,24 @@ func _arches(id: String) -> Array[Dictionary]:
 			for i in consts.ARCHES.size():
 				var entry: Array = consts.ARCHES[i]
 				var yaw := deg_to_rad(entry[2])
-				out.append(_arch("ice_%d" % i, Parts.model("snow_arch_wds"), Parts.at(entry[0], Vector3(entry[1] / 4.4, 1.0, 1.0), Vector3(0, yaw, 0)), entry[0], Basis(Vector3.UP, yaw).z))
+				# The arch the level draws (parts_snow.gd ice_arch); the older model where that one is missing.
+				var mesh: ArrayMesh = SnowDecor.model_pair("pass_arch")[0]
+				var wide := 5.08
+				if mesh == null:
+					mesh = Parts.model("snow_arch_wds")
+					wide = 4.4
+				out.append(_arch("ice_%d" % i, mesh, Parts.at(entry[0], Vector3(entry[1] / wide, 1.0, 1.0), Vector3(0, yaw, 0)), entry[0], Basis(Vector3.UP, yaw).z))
 		"forest":
 			var dais: Array = consts.DAIS
 			var rows: Array[Array] = [[Vector3(0, 0, -10.6), 5.4, 8.6, 0.55], [Vector3(-7, 15.6, -91.6), 4.6, 6.4, 0.55], [dais[0] + Vector3(0, 0, -1.6), 4.4, 6.6, 0.7]]
 			for i in rows.size():
 				out.append(_roots("root_%d" % i, rows[i][0], rows[i][1], rows[i][2], rows[i][3]))
 		"lantern":
+			# One gate on the bridge, placed as parts_lantern.gd places it (_bridge_gate).
 			var bridge: Array = consts.BRIDGE
-			for i in 2:
-				var foot: Vector3 = bridge[0] + Vector3((i * 2 - 1) * bridge[1] * 0.385, 0.40, 0)
-				var arch := _arch("torii_%d" % i, Parts.model("lantern_torii"), Parts.at(foot, Vector3(1.77, 1.80, 1.0), Vector3(0, PI * 0.5, 0)), foot - Vector3.UP * 0.4, Vector3.RIGHT)
-				out.append(arch)
+			var foot: Vector3 = bridge[0] + Vector3(-bridge[1] * 0.36, 0, 0)
+			var mesh: ArrayMesh = LanternModels.model_pair("night_gate")[0]
+			out.append(_arch("torii_0", mesh, Parts.at(foot, Vector3.ONE, Vector3(0, PI * 0.5, 0)), foot, Vector3.RIGHT))
 	return out
 
 

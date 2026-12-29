@@ -1,13 +1,13 @@
 extends Control
-## Small, static island portraits drawn in the map's shared art space.
+## The islands of the title's level card, and the landmarks of the world map (landmark()).
 
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const Art := preload("res://scripts/ui/menu_art.gd")
+const FlatMesh := preload("res://scripts/ui/flat_mesh.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
 var level_id := ""
 var portrait_only := false
-var stars := 0
-var locked := false
 
 
 func _draw() -> void:
@@ -20,14 +20,6 @@ func _draw() -> void:
 		draw_texture_rect(sprite, Rect2(centre - extent * 0.5, extent), false)
 	else:
 		_draw_land()
-	if portrait_only:
-		return
-	var x := size.x * 0.5
-	if locked:
-		Atlas.icon(self, &"lock", Vector2(x, size.y - 25), 28.0)
-	else:
-		for i in 3:
-			Atlas.icon(self, &"star" if stars & (1 << i) != 0 else &"star_off", Vector2(x + (i - 1) * 31, size.y - 25), 26.0)
 
 
 func _draw_land() -> void:
@@ -140,3 +132,163 @@ func _poly(coords: Array, color: Color, at := Vector2.ZERO, scale_by := 1.0) -> 
 	for i in range(0, coords.size(), 2):
 		points.append(at + Vector2(float(coords[i]), float(coords[i + 1])) * scale_by)
 	draw_colored_polygon(points, color)
+
+
+# --- Landmarks of the world map ------------------------------------------------------------------
+
+## One landmark as a flat silhouette in a square of `side` round `at`, added to `mesh`. A place not
+## visited yet is printed in the greys of the paper.
+static func landmark(mesh: FlatMesh, id: String, at: Vector2, side: float, grey: bool) -> void:
+	var pen := Pen.new()
+	pen.mesh = mesh
+	pen.place = Transform2D(0.0, Vector2.ONE * side, 0.0, at)
+	pen.grey = grey
+	match id:
+		"meadow":  # the mill tree
+			pen.mound(Color("7fc24a"))
+			pen.poly([-0.08, 0.28, -0.05, -0.04, 0.05, -0.04, 0.09, 0.28], Color("9a6238"))
+			for crown: Vector3 in [Vector3(-0.18, -0.08, 0.17), Vector3(0.18, -0.08, 0.17), Vector3(0.0, -0.2, 0.22)]:
+				pen.disc(crown.x, crown.y, crown.z, Color("2f8a45"))
+			pen.disc(-0.06, -0.26, 0.09, Color("52ab55"))
+			pen.disc(0.2, 0.17, 0.13, Color("b9773f"))
+			pen.disc(0.2, 0.17, 0.085, Color("f3d9a0"))
+			for k in 4:
+				var out := Vector2.from_angle(PI * k / 4.0) * 0.12
+				pen.line([0.2 - out.x, 0.17 - out.y, 0.2 + out.x, 0.17 + out.y], 0.022, Color("8a5530"))
+		"snow":  # the bell tower
+			pen.mound(Color("e4f3fb"))
+			pen.line([-0.13, 0.25, -0.13, -0.14], 0.07, Color("c9483c"))
+			pen.line([0.13, 0.25, 0.13, -0.14], 0.07, Color("c9483c"))
+			pen.box(-0.19, 0.04, 0.38, 0.07, Color("c9483c"))
+			pen.disc(0.0, -0.05, 0.065, Color("f2b133"))
+			pen.poly([-0.09, -0.02, 0.09, -0.02, 0.07, -0.08, -0.07, -0.08], Color("f2b133"))
+			pen.box(-0.21, -0.17, 0.42, 0.06, Color("a93a34"))
+			pen.poly([-0.24, -0.16, 0.0, -0.41, 0.24, -0.16], Color("d9574a"))
+			pen.poly([-0.09, -0.31, 0.0, -0.41, 0.09, -0.31, 0.03, -0.29, -0.02, -0.32], Color("ffffff"))
+			for tree: float in [-0.3, 0.3]:
+				pen.poly([tree - 0.09, 0.26, tree, 0.02, tree + 0.09, 0.26], Color("4f8f86"))
+		"forest":  # the mother mushroom
+			pen.mound(Color("6fae4c"))
+			pen.poly([-0.11, 0.27, -0.07, -0.06, 0.07, -0.06, 0.12, 0.27], Color("efdcae"))
+			pen.dome(0.0, -0.06, 0.34, 0.31, Color("d8473f"))
+			for dot: Vector3 in [Vector3(-0.17, -0.17, 0.055), Vector3(0.03, -0.27, 0.065), Vector3(0.18, -0.14, 0.05)]:
+				pen.disc(dot.x, dot.y, dot.z, Color("fff1d2"))
+			pen.box(0.24, 0.14, 0.07, 0.14, Color("efdcae"))
+			pen.dome(0.275, 0.17, 0.12, 0.11, Color("9a62b8"))
+		"desert":  # the sun temple
+			pen.mound(Color("eac27a"))
+			for k in 8:
+				var out := Vector2.from_angle(PI + PI * (k + 0.5) / 8.0)
+				pen.line([out.x * 0.22, -0.1 + out.y * 0.22, out.x * 0.3, -0.1 + out.y * 0.3], 0.04, Color("f5a623"))
+			pen.dome(0.0, -0.08, 0.18, 0.18, Color("ffc330"))
+			pen.poly([-0.26, 0.05, -0.2, -0.09, 0.2, -0.09, 0.26, 0.05], Color("e0923a"))
+			pen.poly([-0.36, 0.27, -0.28, 0.07, 0.28, 0.07, 0.36, 0.27], Color("c9762e"))
+			pen.dome(0.0, 0.14, 0.085, 0.09, Color("6d3f22"))
+			pen.box(-0.085, 0.13, 0.17, 0.14, Color("6d3f22"))
+		"sky":  # the keep on its cloud
+			for x: float in [-0.21, 0.21]:
+				pen.box(x - 0.08, -0.12, 0.16, 0.34, Color("a79bd3"))
+				pen.poly([x - 0.11, -0.11, x, -0.31, x + 0.11, -0.11], Color("6f5ea8"))
+			pen.box(-0.14, -0.2, 0.28, 0.44, Color("bfb4e4"))
+			pen.poly([-0.17, -0.19, 0.0, -0.39, 0.17, -0.19], Color("8569bd"))
+			pen.line([0.0, -0.39, 0.0, -0.47], 0.022, Color("6f5ea8"))
+			pen.poly([0.01, -0.48, 0.13, -0.44, 0.01, -0.4], Color("ef6851"))
+			pen.dome(0.0, 0.1, 0.07, 0.09, Color("5b4a86"))
+			pen.box(-0.07, 0.09, 0.14, 0.14, Color("5b4a86"))
+			for puff: Vector3 in [Vector3(-0.27, 0.23, 0.11), Vector3(-0.1, 0.27, 0.12), Vector3(0.1, 0.26, 0.13), Vector3(0.27, 0.23, 0.1)]:
+				pen.disc(puff.x, puff.y, puff.z, Color("a9d8f2"))
+		"lantern":  # the great lantern
+			pen.mound(Color("4f9a80"))
+			pen.line([0.0, -0.46, 0.0, -0.34], 0.03, Color("7a4b3a"))
+			pen.oval(0.0, -0.08, 0.25, 0.23, Color("e0503f"))
+			pen.oval(0.0, -0.08, 0.13, 0.23, Color("f2793f"))
+			pen.oval(0.0, -0.08, 0.055, 0.15, Color("ffd45c"))
+			pen.box(-0.14, -0.36, 0.28, 0.08, Color("e8a62a"))
+			pen.box(-0.14, 0.12, 0.28, 0.08, Color("e8a62a"))
+			pen.line([0.0, 0.2, 0.0, 0.28], 0.04, Color("e8a62a"))
+			for x: float in [-0.33, 0.33]:
+				pen.line([x, -0.05, x, 0.26], 0.03, Color("7a4b3a"))
+				pen.oval(x, 0.02, 0.085, 0.095, Color("f2793f"))
+		"cave":  # the geode
+			pen.poly([-0.4, 0.27, -0.37, -0.08, -0.2, -0.33, 0.06, -0.4, 0.29, -0.26, 0.4, 0.02, 0.4, 0.27], Color("70608f"))
+			pen.dome(0.0, 0.08, 0.27, 0.34, Color("3b2f5e"))
+			pen.box(-0.27, 0.07, 0.54, 0.2, Color("3b2f5e"))
+			pen.poly([-0.09, 0.26, -0.12, -0.08, -0.03, -0.21, 0.07, -0.08, 0.06, 0.26], Color("6fdbe6"))
+			pen.poly([-0.03, -0.21, 0.07, -0.08, 0.06, 0.26, 0.0, 0.26], Color("39b3cc"))
+			pen.poly([0.07, 0.26, 0.11, 0.04, 0.2, -0.03, 0.23, 0.1, 0.19, 0.26], Color("b99cf0"))
+			pen.poly([-0.23, 0.26, -0.22, 0.09, -0.15, 0.03, -0.1, 0.26], Color("b99cf0"))
+		"palm":  # the volcano and its palm
+			pen.mound(Color("f0cd85"))
+			pen.disc(-0.02, -0.38, 0.085, Color("b6b1b4"))
+			pen.disc(0.1, -0.43, 0.065, Color("c9c4c6"))
+			pen.poly([-0.37, 0.25, -0.13, -0.26, 0.08, -0.26, 0.3, 0.25], Color("8f5a55"))
+			pen.poly([-0.13, -0.26, 0.08, -0.26, 0.11, -0.16, 0.05, -0.18, 0.02, -0.05, -0.04, -0.17, -0.1, -0.12, -0.16, -0.19], Color("f2793f"))
+			pen.line([0.31, 0.27, 0.29, 0.05, 0.33, -0.09], 0.055, Color("9a6238"))
+			for leaf: Array in [[0.33, -0.09, 0.17, -0.11, 0.12, 0.0], [0.33, -0.09, 0.45, -0.13, 0.48, -0.01],
+					[0.33, -0.09, 0.22, -0.21, 0.14, -0.2], [0.33, -0.09, 0.41, -0.23, 0.48, -0.19]]:
+				pen.line(leaf, 0.06, Color("2f9a57"))
+		"hub":  # the village and its windmill
+			pen.mound(Color("7fc24a"))
+			for x: float in [-0.29, 0.29]:
+				pen.box(x - 0.12, 0.07, 0.24, 0.19, Color("e9c88c"))
+				pen.poly([x - 0.16, 0.09, x, -0.08, x + 0.16, 0.09], Color("d9664a"))
+				pen.box(x - 0.035, 0.15, 0.07, 0.11, Color("2f5fa8"))
+			pen.poly([-0.15, 0.27, -0.09, -0.17, 0.09, -0.17, 0.15, 0.27], Color("e9c88c"))
+			pen.dome(0.0, -0.15, 0.12, 0.14, Color("2f5fa8"))
+			pen.dome(0.0, 0.17, 0.05, 0.06, Color("2f5fa8"))
+			pen.box(-0.05, 0.16, 0.1, 0.11, Color("2f5fa8"))
+			for k in 4:
+				var out := Vector2.from_angle(PI * 0.25 + PI * 0.5 * k)
+				var side_on := out.orthogonal() * 0.075
+				var hub := Vector2(0.0, -0.13)
+				var near := hub + out * 0.08
+				var far := hub + out * 0.29
+				pen.line([hub.x, hub.y, far.x, far.y], 0.024, Color("8a5530"))
+				pen.poly([near.x, near.y, far.x, far.y, far.x + side_on.x, far.y + side_on.y,
+						near.x + side_on.x, near.y + side_on.y], Color("b9773f"))
+			pen.disc(0.0, -0.13, 0.04, Color("6d3f22"))
+
+
+## Draws in the square of a landmark.
+class Pen:
+	var mesh: FlatMesh
+	var place: Transform2D
+	var grey := false
+
+	func shape(points: PackedVector2Array, color: Color) -> void:
+		if grey:
+			color = Color("8b8779").lerp(Color("d6ceb8"), color.get_luminance())
+		mesh.add(place * points, color)
+
+	func poly(coords: Array, color: Color, corner := 0.022) -> void:
+		var points := PackedVector2Array()
+		for i in range(0, coords.size(), 2):
+			points.append(Vector2(coords[i], coords[i + 1]))
+		shape(FlatMesh.rounded(points, corner), color)
+
+	func box(x: float, y: float, wide: float, high: float, color: Color) -> void:
+		shape(FlatMesh.pill(Rect2(x, y, wide, high), 0.022), color)
+
+	func disc(x: float, y: float, radius: float, color: Color) -> void:
+		shape(FlatMesh.disc(Vector2(x, y), radius, 20), color)
+
+	func oval(x: float, y: float, wide: float, high: float, color: Color) -> void:
+		shape(FlatMesh.oval(Vector2(x, y), Vector2(wide, high), 24), color)
+
+	## The upper half of an oval, standing on the line at `y`.
+	func dome(x: float, y: float, wide: float, high: float, color: Color) -> void:
+		var points := PackedVector2Array()
+		for i in 17:
+			var angle := PI + PI * i / 16.0
+			points.append(Vector2(x, y) + Vector2(cos(angle) * wide, sin(angle) * high))
+		shape(FlatMesh.rounded(points, 0.022), color)
+
+	func line(coords: Array, width: float, color: Color) -> void:
+		var points := PackedVector2Array()
+		for i in range(0, coords.size(), 2):
+			points.append(Vector2(coords[i], coords[i + 1]))
+		shape(FlatMesh.stroke(points, width), color)
+
+	## The ground the landmark stands on.
+	func mound(color: Color) -> void:
+		shape(FlatMesh.pill(Rect2(-0.4, 0.21, 0.8, 0.12), 0.06), color)

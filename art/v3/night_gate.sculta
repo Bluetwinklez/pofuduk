@@ -1,0 +1,19 @@
+# Shrine gate (torii): inner opening >= 5.2 m wide and >= 4.65 m high.
+# Two slightly inclined vermilion posts on stone bases, curved double top beam.
+# Origin at floor centre (z=0), path along Y (front to -Y).
+
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+
+# Stone bases (z=0.0..0.52 m)
+bases = (loft([(0.0, _hex(0.46)), (0.52, _hex(0.40))]) | move(-3.15, 0.0, 0.0)) | add(loft([(0.0, _hex(0.46)), (0.52, _hex(0.40))]) | move(3.15, 0.0, 0.0)) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+
+# Slightly inclined vermilion posts (clear inner width: 5.54 m at base, 5.24 m at beam)
+posts = loft([(0.46, [(-3.15+0.32*cos(k*pi/3), 0.32*sin(k*pi/3)) for k in range(6)]), (5.65, [(-2.90+0.27*cos(k*pi/3), 0.27*sin(k*pi/3)) for k in range(6)])]) | add(loft([(0.46, [(3.15+0.32*cos(k*pi/3), 0.32*sin(k*pi/3)) for k in range(6)]), (5.65, [(2.90+0.27*cos(k*pi/3), 0.27*sin(k*pi/3)) for k in range(6)])])) | mat("vermilion", color=(0.824, 0.275, 0.184))
+
+# Curved double top beams (lower tie beam bottom >= 4.65 m; upper main beam + dark tile cap)
+beam_low = extrude2d([(-3.82, 4.82), (-1.90, 4.65), (1.90, 4.65), (3.82, 4.82), (3.76, 5.20), (1.90, 5.02), (-1.90, 5.02), (-3.76, 5.20)], -0.22, 0.22, plane="xz") | mat("vermilion_shade", color=(0.631, 0.212, 0.149))
+beam_top = extrude2d([(-4.35, 5.84), (-2.15, 5.45), (2.15, 5.45), (4.35, 5.84), (4.26, 6.24), (2.15, 5.86), (-2.15, 5.86), (-4.26, 6.24)], -0.32, 0.32, plane="xz") | mat("vermilion", color=(0.824, 0.275, 0.184))
+cap_top = extrude2d([(-4.52, 6.18), (-2.15, 5.80), (2.15, 5.80), (4.52, 6.18), (4.42, 6.46), (2.15, 6.10), (-2.15, 6.10), (-4.42, 6.46)], -0.38, 0.38, plane="xz") | mat("roof_tile", color=(0.247, 0.322, 0.400))
+
+# Center plaque between the two top beams
+tablet = box(0.68, 0.26, 0.54) | move(0.0, 0.0, 5.24) | mat("gold", color=(0.910, 0.710, 0.227))

@@ -1,0 +1,24 @@
+# Small wooden house: 5 x 4 m footprint, 4.8 m high, upturned tiled roof,
+# two glowing paper windows, front veranda (-Y). Origin at floor centre (z=0).
+
+def _oct(rx, ry, b) = [(-rx+b,-ry), (rx-b,-ry), (rx,-ry+b), (rx,ry-b), (rx-b,ry), (-rx+b,ry), (-rx,ry-b), (-rx,-ry+b)]
+
+# Grounded stone plinth (4.8 x 3.8 m, z=0.0..0.38 m)
+plinth = loft([(0.0, _oct(2.44, 1.94, 0.22)), (0.38, _oct(2.38, 1.88, 0.20))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+
+# Wooden cabin body (rear 4.3 x 2.7 m, z=0.34..2.92 m) + closed gable walls up into the roof
+walls = loft([(0.34, [(-2.15,-0.85), (2.15,-0.85), (2.15,1.82), (-2.15,1.82)]), (2.92, [(-2.06,-0.78), (2.06,-0.78), (2.06,1.76), (-2.06,1.76)])]) | add(extrude2d([(-0.82, 2.86), (1.80, 2.86), (1.80, 3.06), (1.10, 3.52), (0.0, 4.64), (-0.82, 3.78)], -2.04, 2.04, plane="yz")) | mat("wood", color=(0.557, 0.369, 0.235))
+
+# Front veranda deck, 4 posts embedded up into roof eaves, and 2 side rails (y=-1.88..-0.75 m)
+veranda = box(4.76, 1.15, 0.20) | move(0.0, -1.32, 0.42) | add([box(0.22, 0.22, 2.66) | move(-2.10, -1.75, 1.75), box(0.22, 0.22, 2.66) | move(-0.78, -1.75, 1.75), box(0.22, 0.22, 2.66) | move(0.78, -1.75, 1.75), box(0.22, 0.22, 2.66) | move(2.10, -1.75, 1.75), box(1.42, 0.16, 0.16) | move(-1.44, -1.75, 0.96), box(1.42, 0.16, 0.16) | move(1.44, -1.75, 0.96)]) | mat("wood", color=(0.557, 0.369, 0.235))
+
+# Front wooden door + outer frames for the two front glowing windows
+trim = box(0.92, 0.16, 1.85) | move(0.0, -0.86, 1.40) | add([box(0.92, 0.16, 0.92) | move(-1.38, -0.86, 1.72), box(0.92, 0.16, 0.92) | move(1.38, -0.86, 1.72)]) | mat("roof_tile", color=(0.247, 0.322, 0.400))
+
+# Two glowing paper windows facing -Y (prouder than frames so no coplanar overlap)
+windows = box(0.66, 0.14, 0.66) | move(-1.38, -0.90, 1.72) | add(box(0.66, 0.14, 0.66) | move(1.38, -0.90, 1.72)) | mat("glow_paper", color=(1.000, 0.769, 0.420))
+
+# Upturned tiled roof (z=2.76..4.80 m) + curved ridge and 4 upturned corner horns
+roof_main = extrude2d([(-2.12, 2.76), (-1.10, 3.40), (0.0, 4.58), (1.10, 3.40), (2.12, 2.76), (2.12, 3.04), (1.10, 3.68), (0.0, 4.74), (-1.10, 3.68), (-2.12, 3.04)], -2.48, 2.48, plane="yz") | mat("roof_tile", color=(0.247, 0.322, 0.400))
+def _horn(a, x, y) = extrude2d([(0.0, 0.0), (0.42, 0.06), (0.52, 0.24), (0.0, 0.20)], -0.11, 0.11, plane="xz") | rot(0, 0, a) | move(x, y, 2.86)
+roof_ridge = extrude2d([(-2.65, 4.66), (-1.20, 4.54), (1.20, 4.54), (2.65, 4.66), (2.62, 4.80), (1.20, 4.74), (-1.20, 4.74), (-2.62, 4.80)], -0.16, 0.16, plane="xz") | add([_horn(38, 2.32, 1.96), _horn(142, -2.32, 1.96), _horn(218, -2.32, -1.96), _horn(322, 2.32, -1.96)]) | mat("roof_ridge", color=(0.369, 0.459, 0.565))

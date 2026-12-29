@@ -1,0 +1,18 @@
+# Bridge railing piece: 4 m long (X: -2..+2), 1 m high (Z: 0..1.0), vermilion,
+# slightly curved top rail, three posts with gold caps. Origin at floor centre (z=0).
+
+def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+
+# Three vermilion posts with shade base blocks
+def _post(x) = box(0.26, 0.26, 0.84) | move(x, 0.0, 0.42)
+posts = _post(-1.82) | add([_post(0.0), _post(1.82)]) | mat("vermilion", color=(0.824, 0.275, 0.184))
+
+# Slightly curved top rail (4 segments, 0.16 m thick)
+top_rail = extrude2d([(-2.00, 0.68), (-1.00, 0.75), (0.0, 0.78), (1.00, 0.75), (2.00, 0.68), (2.00, 0.84), (1.00, 0.91), (0.0, 0.94), (-1.00, 0.91), (-2.00, 0.84)], -0.14, 0.14, plane="xz") | mat("vermilion", color=(0.824, 0.275, 0.184))
+
+# Lower tie rail (0.14 m thick) in vermilion shade
+low_rail = box(3.88, 0.22, 0.14) | move(0.0, 0.0, 0.29) | mat("vermilion_shade", color=(0.631, 0.212, 0.149))
+
+# Gold caps on all three posts (top at z=1.00 m)
+def _cap(x) = loft([(0.82, _hex(0.18)), (1.00, _hex(0.09))]) | move(x, 0.0, 0.0)
+caps = _cap(-1.82) | add([_cap(0.0), _cap(1.82)]) | mat("gold", color=(0.910, 0.710, 0.227))

@@ -19,6 +19,7 @@ const EN := {
 	# World map and result
 	"Harita": "Map",
 	"Dünya haritası": "World map",
+	"Kapat": "Close",
 	"Önceki sayfa": "Previous page",
 	"Sonraki sayfa": "Next page",
 	"%s • Yıldız: %d/3": "%s • Stars: %d/3",

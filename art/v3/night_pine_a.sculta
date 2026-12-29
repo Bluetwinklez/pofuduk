@@ -1,0 +1,15 @@
+# Tall pine A: 7.5 m high, leaning curved trunk toward +X, 5 flat layered needle clouds.
+# Origin at floor centre (z=0), front to -Y.
+
+def _hex_at(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _oct_at(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/4), cy + ry*sin(k*pi/4)) for k in range(8)]
+
+# Leaning curved warm-wood trunk (z=0.0..6.75 m)
+trunk = loft([(0.0, _hex_at(0.0, 0.0, 0.46)), (1.55, _hex_at(-0.08, 0.05, 0.30)), (3.30, _hex_at(0.18, -0.05, 0.25)), (5.05, _hex_at(0.50, 0.05, 0.20)), (6.75, _hex_at(0.58, 0.05, 0.15))]) | mat("wood", color=(0.557, 0.369, 0.235))
+
+# Flat layered needle cloud helper (4-level bevelled cushion pad)
+def _cloud(cx, cy, z0, h, rx, ry) = loft([(z0, _oct_at(cx, cy, rx*0.72, ry*0.72)), (z0+h*0.26, _oct_at(cx, cy, rx, ry)), (z0+h*0.70, _oct_at(cx, cy, rx*0.84, ry*0.84)), (z0+h, _oct_at(cx, cy, rx*0.42, ry*0.42))])
+
+# 5 staggered flat needle clouds (top reaches z=7.50 m)
+foliage_light = _cloud(0.65, -0.18, 3.45, 0.84, 1.65, 1.42) | add([_cloud(0.75, 0.24, 5.42, 0.78, 1.18, 1.04), _cloud(0.46, 0.04, 6.38, 1.12, 0.94, 0.84)]) | mat("pine", color=(0.247, 0.498, 0.416)) | smooth(50)
+foliage_dark = _cloud(-0.24, 0.16, 2.35, 0.90, 1.94, 1.64) | add(_cloud(-0.08, -0.44, 4.44, 0.82, 1.44, 1.28)) | mat("pine_shade", color=(0.184, 0.396, 0.341)) | smooth(50)

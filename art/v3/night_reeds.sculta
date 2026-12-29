@@ -1,0 +1,17 @@
+# Reed clump: 1.6 m tall with 3 thin stalks + round brown cat-tails,
+# 8 thin tapering blades bending outwards in different directions (including a low tuft of short leaves).
+# No base plate. Origin at floor centre; the blades stand on two rings so that none cuts another.
+
+def _tri(cx, cy, r) = [(cx + r*cos(2*k*pi/3), cy + r*sin(2*k*pi/3)) for k in range(3)]
+def _blade(w, h, bend, ang, r) = extrude2d([(-w, 0.0), (w, 0.0), (bend*0.30 + w*0.8, h*0.52), (bend, h), (bend*0.30 - w*0.8, h*0.52)], -0.018, 0.018, plane="xz") | move(r, 0.0, 0.0) | rot(0, 0, ang)
+
+# 3 thin leaning stalks (up to 1.58 m)
+stalks = loft([(0.0, _tri(0.0, 0.0, 0.036)), (1.42, _tri(-0.08, 0.05, 0.028))]) | add([loft([(0.0, _tri(0.07, -0.05, 0.035)), (1.22, _tri(0.18, -0.14, 0.026))]), loft([(0.0, _tri(-0.06, -0.06, 0.034)), (1.04, _tri(-0.18, -0.16, 0.025))])]) | mat("pine", color=(0.247, 0.498, 0.416))
+
+# 8 thin tapering outward-bending blades (5 tall/mid + 3 short low tuft leaves around the base)
+blades_light = _blade(0.044, 1.08, 0.34, 18, 0.10) | add([_blade(0.042, 0.92, 0.30, 152, 0.10), _blade(0.040, 0.74, 0.28, 286, 0.10), _blade(0.038, 0.34, 0.20, 78, 0.19)]) | mat("pine", color=(0.247, 0.498, 0.416))
+blades_dark = _blade(0.042, 0.98, 0.32, 218, 0.10) | add([_blade(0.040, 0.68, 0.27, 342, 0.10), _blade(0.038, 0.38, 0.22, 114, 0.19), _blade(0.036, 0.29, 0.18, 252, 0.19)]) | mat("pine_shade", color=(0.184, 0.396, 0.341))
+
+# 3 round brown cat-tails on the stalk tips
+def _tail(x, y, z, r, h) = icosphere(r, subdiv=0) | scale(1.0, 1.0, h/r) | move(x, y, z)
+cattails = _tail(-0.08, 0.05, 1.40, 0.072, 0.18) | add([_tail(0.18, -0.14, 1.20, 0.068, 0.17), _tail(-0.18, -0.16, 1.02, 0.065, 0.16)]) | mat("wood", color=(0.557, 0.369, 0.235)) | smooth(60)

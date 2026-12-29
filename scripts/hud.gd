@@ -28,6 +28,7 @@ const Art := preload("res://scripts/ui/menu_art.gd")
 const Island := preload("res://scripts/ui/map_island.gd")
 const SaveCodeView := preload("res://scripts/ui/save_code_view.gd")
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 const WaitSign := preload("res://scripts/ui/wait_sign.gd")
 const FocusLook := preload("res://scripts/ui/focus_look.gd")
 const WorldMapView := preload("res://scripts/ui/world_map_view.gd")
@@ -51,7 +52,7 @@ const TOGGLES := Rows.TOGGLES
 const STEPS := Rows.STEPS
 const COMFORT_STEPS := Rows.COMFORT_STEPS
 const BACK_WIDTH := 332.0
-const INK := Color(0.12, 0.16, 0.28)
+const INK := Tokens.INK
 const PANEL := Color("26386b")
 const BLUE := ToyBox.BLUE
 ## The one accent colour: main buttons, chosen values, highlights.
@@ -594,43 +595,48 @@ func _make_theme() -> Theme:
 	_display_font.variation_embolden = 0.55
 	var theme := Theme.new()
 	_button_look(theme, "Button", BLUE, Color.WHITE)
-	var disabled := ToyBox.key(ToyBox.DISABLED, 6.0)
+	var disabled := ToyBox.key(ToyBox.DISABLED, Tokens.THICKNESS)
 	disabled.shine = ToyBox.SHINE
 	theme.set_stylebox("disabled", "Button", disabled)
-	theme.set_color("font_disabled_color", "Button", Color("fff0ce"))
-	theme.set_color("icon_disabled_color", "Button", Color(1, 1, 1, 0.5))
+	theme.set_color("font_disabled_color", "Button", Tokens.DISABLED_INK)
+	theme.set_color("icon_disabled_color", "Button", Color(Tokens.INK, 0.5))
 	theme.set_constant("icon_max_width", "Button", 44)
 	theme.set_constant("h_separation", "Button", 8)
 	theme.set_stylebox("focus", "Button", FocusLook.make(30))
 	theme.set_font("font", "Button", _display_font)
-	theme.set_font_size("font_size", "Button", 32)
+	theme.set_font_size("font_size", "Button", Tokens.TEXT_BUTTON)
 	theme.set_type_variation("Primary", "Button")
-	_button_look(theme, "Primary", ACCENT, INK, 18.0, CREAM)
+	_button_look(theme, "Primary", ACCENT, INK)
+	# The quiet cream button.
 	theme.set_type_variation("Continue", "Button")
-	_button_look(theme, "Continue", ToyBox.GREEN, Color.WHITE)
+	_button_look(theme, "Continue", Tokens.CREAM, INK)
 	theme.set_type_variation("Danger", "Button")
 	_button_look(theme, "Danger", ToyBox.RED, Color.WHITE)
 	for pair: Array in [["Choice", BLUE, Color.WHITE], ["ChoiceOn", ACCENT, INK]]:
 		theme.set_type_variation(pair[0], "Button")
 		_button_look(theme, pair[0], pair[1], pair[2], 4.0)
-		theme.set_font_size("font_size", pair[0], 25)
+		theme.set_font_size("font_size", pair[0], Tokens.TEXT_CAPTION)
 	theme.set_color("font_color", "Label", Color.WHITE)
+	# Only texts that stand over the 3D picture keep a line round them.
 	theme.set_color("font_outline_color", "Label", INK)
 	theme.set_constant("outline_size", "Label", 8)
-	theme.set_font_size("font_size", "Label", 30)
+	theme.set_font_size("font_size", "Label", Tokens.TEXT_LABEL)
 	theme.set_type_variation("Display", "Label")
 	theme.set_font("font", "Display", _display_font)
 	return theme
 
 
 func _button_look(theme: Theme, type: String, color: Color, text: Color, side_margin := 18.0, rim := Color(0, 0, 0, 0)) -> void:
-	var edge := color.darkened(0.32) if rim.a == 0.0 else rim
-	for look: Array in [["normal", color], ["hover", color.lightened(0.035)], ["pressed", color.darkened(0.12)]]:
-		var face: StyleBox = ToyBox.key(look[1], 8.0, 0.0, side_margin, edge)
+	for look: Array in [["normal", color], ["hover", color.lightened(0.035)], ["pressed", color.darkened(0.08)]]:
+		var face: StyleBox = ToyBox.key(look[1], Tokens.THICKNESS, 0.0, side_margin, rim)
 		face.shine = ToyBox.SHINE
 		theme.set_stylebox(look[0], type, face)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		theme.set_color(state, type, text)
+	# The light glyphs turn to ink on gold and cream.
+	var tint := Color.WHITE if text == Color.WHITE else text
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		theme.set_color(state, type, tint)
 
 
 ## Texts on a panel need no outline; texts over the 3D picture keep it.
@@ -674,12 +680,11 @@ func _ribbon(parent: Node, text: String, font_size: int) -> Label:
 	var space := StyleBoxEmpty.new()
 	space.content_margin_left = 56.0
 	space.content_margin_right = 56.0
-	space.content_margin_top = 5.0
-	space.content_margin_bottom = 12.0
+	space.content_margin_top = 2.0
+	space.content_margin_bottom = 6.0
 	ribbon.add_theme_stylebox_override("panel", space)
 	parent.add_child(ribbon)
-	ribbon.draw.connect(ToyBox.ribbon.bind(ribbon))
-	return _label(ribbon, text, font_size, Color.WHITE, true)
+	return _label(ribbon, text, font_size, ToyBox.PAPER_INK, true)
 
 
 func _button(parent: Node, text: String, min_size: Vector2, action: Callable) -> Button:
@@ -1478,7 +1483,6 @@ func _build_result() -> void:
 	reward_chest.build(self, _result_body)
 	var onward := _row(_result_stack, 12)
 	next_level_button = _button(onward, "Sonraki bölüm", Vector2(330, 92), _next_level)
-	next_level_button.theme_type_variation = &"Continue"
 	result_hub_button = _button(onward, "Köye dön", Vector2(298, 92), _go_to_village)
 	var buttons := _row(_result_stack, 12)
 	again_button = _button(buttons, "Tekrar oyna", Vector2(218, 92), func() -> void: Game.restart_level())
@@ -1488,7 +1492,6 @@ func _build_result() -> void:
 		button.add_theme_font_size_override("font_size", 26)
 	_set_icon(result_hub_button, &"home", 36)
 	_set_icon(result_map_button, &"map", 31)
-	_make_primary(result_map_button)
 	_result_show = ResultShow.new(self, [result_screen.get_child(0), result_panel])
 
 
@@ -2120,6 +2123,9 @@ func show_result(stats: Dictionary) -> void:
 	var next := Game.next_level_id()
 	next_level_button.visible = next != "" and Game.level_unlocked(next)
 	result_hub_button.custom_minimum_size.x = 298.0 if next_level_button.visible else 640.0
+	# One gold button: on to the next level, or else to the map.
+	_make_primary(next_level_button)
+	result_map_button.theme_type_variation = &"" if next_level_button.visible else &"Primary"
 	ToyBox.link_focus([[next_level_button, result_hub_button], [again_button, result_map_button, menu_button]])
 	top_bar.visible = false
 	result_screen.visible = true
