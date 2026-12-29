@@ -1,0 +1,18 @@
+# Cluster of 5 small mushrooms with glow_ mint caps, 1.1 m high. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): glow_mint #8FF0C4, stem_cream #EAD9B4.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+
+# 5 curved cream stems of varied heights (thick >= 0.14 m)
+_st1 = loft([(0.00, _circ(0.00, 0.00, 0.13, 5)), (0.86, _circ(-0.04, 0.02, 0.10, 5))])
+_st2 = loft([(0.00, _circ(-0.34, -0.16, 0.11, 4)), (0.68, _circ(-0.42, -0.20, 0.085, 4))])
+_st3 = loft([(0.00, _circ(0.35, -0.12, 0.10, 4)), (0.54, _circ(0.42, -0.15, 0.08, 4))])
+_st4 = loft([(0.00, _circ(-0.18, 0.34, 0.095, 4)), (0.42, _circ(-0.24, 0.40, 0.075, 4))])
+_st5 = loft([(0.00, _circ(0.24, 0.30, 0.09, 4)), (0.33, _circ(0.30, 0.35, 0.075, 4))])
+stems = _st1 | add([_st2, _st3, _st4, _st5]) | mat("stem_cream", color=(0.918, 0.851, 0.706)) | smooth(90)
+
+# 5 glowing mint caps (material named glow_mint for unshaded emission)
+def _cap6(cx, cy, z0, r, h) = loft([(z0, _circ(cx, cy, r*0.92, 6)), (z0 + h*0.35, _circ(cx, cy, r, 6)), (z0 + h, _circ(cx, cy, r*0.22, 6))])
+def _cap5(cx, cy, z0, r, h) = loft([(z0, _circ(cx, cy, r, 5)), (z0 + h, _circ(cx, cy, r*0.28, 5))])
+
+caps = _cap6(-0.04, 0.02, 0.82, 0.36, 0.28) | add([_cap6(-0.42, -0.20, 0.64, 0.28, 0.22), _cap6(0.42, -0.15, 0.50, 0.23, 0.18), _cap5(-0.24, 0.40, 0.39, 0.19, 0.15), _cap5(0.30, 0.35, 0.30, 0.16, 0.13)]) | mat("glow_mint", color=(0.561, 0.941, 0.769)) | smooth(90)

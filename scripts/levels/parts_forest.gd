@@ -8,37 +8,30 @@ const Parts := preload("res://scripts/level_parts.gd")
 const LandKit := preload("res://scripts/levels/land_kit.gd")
 const WorldStyle := preload("res://scripts/levels/world_style.gd")
 
-const FOREST_NEW := {
-	"arena_wall": true, "plants": true, "spin": true,
-	"land": true, "stones": true, "mushrooms": true, "platforms": true,
-	"mother": true, "depth": true,
-}
+const FOREST_NEW := {"land": true, "stones": true, "spin": true, "platforms": true}
 
 ## Colours with MODEL_ALPHA are smooth: the scenery shader paints no rock on them.
 const COLORS := {
-	&"moss": Color(0.15, 0.57, 0.45),
-	&"moss_deep": Color(0.10, 0.44, 0.41),
-	&"moss_light": Color(0.46, 0.70, 0.34),
-	&"moss_edge": Color(0.11, 0.45, 0.42),
-	&"path": Color(0.87, 0.58, 0.46),
-	&"soil": Color(0.44, 0.32, 0.50),
-	&"soil_dark": Color(0.31, 0.22, 0.42),
-	&"stem": Color(0.96, 0.85, 0.75, Parts.MODEL_ALPHA),
-	&"stem_low": Color(0.78, 0.62, 0.70, Parts.MODEL_ALPHA),
-	&"wood": Color(0.66, 0.44, 0.38, Parts.MODEL_ALPHA),
+	&"moss": Color("5e8a3c"),
+	&"moss_deep": Color("356446"),
+	&"moss_light": Color("84ae51"),
+	&"moss_edge": Color("2c6b4a"),
+	&"path": Color("b18b59"),
+	&"soil": Color("5b4430"),
+	&"soil_dark": Color("39291f"),
+	&"stem": Color("ead9b4", Parts.MODEL_ALPHA),
+	&"stem_low": Color("c9b083", Parts.MODEL_ALPHA),
+	&"wood": Color("694939", Parts.MODEL_ALPHA),
 	&"lamp": Color(1.0, 0.80, 0.40),
 }
 ## Colours a cap can have (the material "cap" of the models).
-const RED := Color(0.90, 0.28, 0.30)
-const ORANGE := Color(0.98, 0.55, 0.20)
-const VIOLET := Color(0.60, 0.38, 0.84)
-const BLUE := Color(0.26, 0.56, 0.94)
-const TINTS: Array[Color] = [RED, ORANGE, VIOLET]
+const RED := Color("ca4737")
+const ORANGE := Color("f2dfb7")
+const VIOLET := Color("247568")
+const BLUE := Color("348aab")
 const SIDES := 14
 ## Points on the outline of an island.
 const EDGE := 36
-## Share of a playable cap inside its darker rim band.
-const CAP_BAND := 0.84
 ## Spots of a playable cap: point of the outline, share of the way out to it, radius in metres.
 const CAP_SPOTS: Array[Vector3] = [
 	Vector3(2, 0.64, 0.66), Vector3(6, 0.34, 0.40), Vector3(9, 0.68, 0.52), Vector3(13, 0.56, 0.72),
@@ -46,16 +39,18 @@ const CAP_SPOTS: Array[Vector3] = [
 	Vector3(31, 0.69, 0.54), Vector3(34, 0.50, 0.38),
 	Vector3(4, 0.72, 0.44), Vector3(11, 0.42, 0.50), Vector3(15, 0.74, 0.48), Vector3(22, 0.74, 0.40), Vector3(29, 0.60, 0.46),
 ]
-const BARK := Color(0.52, 0.34, 0.36)
-const BARK_LOW := Color(0.40, 0.26, 0.36)
-const BARK_LIGHT := Color(0.86, 0.64, 0.48)
-const WOOD_TOP := Color(0.90, 0.70, 0.54)
-const WOOD_RING := Color(0.80, 0.56, 0.45)
+const BARK := Color("694939")
+const BARK_LOW := Color("39291f")
+const BARK_LIGHT := Color("9d704c")
+const WOOD_TOP := Color("c99b68")
+const WOOD_RING := Color("865538")
 ## The solid top of a cap is a little smaller than its rounded rim.
 const CAP_SOLID := 0.93
+const MODEL_ALPHA_SMOOTH := 0.9725
+const BARK_BANDS: Array[float] = [1.0, 1.2, 0.87, 1.11, 0.8, 1.06, 0.92]
 const STEM_LENGTH := 16.0
 ## Colour of the haze far below, for the foot of long stems.
-const MIST := Color(0.70, 0.50, 0.66)
+const MIST := Color("31645a")
 ## The rock below a forest island (LandKit).
 const CLIFF := {
 	"rounded_cliff": true, "soil_depth": 0.48, "depth": Vector2(1.90, 9.60), "cliff_overhang": 0.33,
@@ -63,6 +58,7 @@ const CLIFF := {
 	"cliff_rock_width": Vector2(3.8, 6.4), "cliff_bulge": Vector2(0.30, 0.50),
 }
 
+static var reverse_spin := false
 static var _glow: StandardMaterial3D
 ## "model|tint" -> {node name: [legacy matt, glow, baked matt]}, with null for absent meshes.
 static var _nodes := {}
@@ -71,6 +67,10 @@ static var _whole := {}
 ## Route drawn as a sandy path on the moss of islands added after it is set (looks only).
 var route: Array[PackedVector3Array] = []
 
+var trail := PackedVector3Array()
+var pools: Array[Vector3] = []
+var dapples: Array[Vector3] = []
+var trees: Array = []
 var _root: Node3D
 var _solid: Parts
 var _matt_pieces: Array[Array] = []
@@ -88,6 +88,8 @@ func _init(parent: Node3D, section_name: String) -> void:
 
 ## Call once when everything is added: creates the merged mesh.
 func finish() -> void:
+	if _solid._body.get_child_count() == 0:
+		_solid._body.free()
 	var instance := MeshInstance3D.new()
 	instance.name = "Looks"
 	instance.mesh = join(_matt_pieces, _glow_pieces)
@@ -179,13 +181,16 @@ static func _nodes_from_scene(scene: PackedScene, cap_color: Color, model_name: 
 			if coloured:
 				(glow if mat_name.begins_with("glow") else baked).append([one, &"", xform])
 				continue
-			if node == root:
+			if node == root and not model_name.begins_with("hollow_"):
 				continue
 			var color := mat.albedo_color if mat else Color.WHITE
 			if mat_name == "cap" and cap_color.a > 0.0:
 				color = cap_color
 			color.a = Parts.MODEL_ALPHA
-			(glow if mat_name.begins_with("glow") else matt).append([painted(one, color), &"", xform])
+			var flat := painted(one, color)
+			if model_name.begins_with("hollow_"):
+				flat = _smooth_paint(flat, mat_name.begins_with("bark"))
+			(glow if mat_name.begins_with("glow") else matt).append([flat, &"", xform])
 		var pair: Array = [null if matt.is_empty() else Parts.merge(matt), null if glow.is_empty() else Parts.merge(glow)]
 		if not baked.is_empty():
 			pair.append(Parts.merge(baked))
@@ -193,6 +198,26 @@ static func _nodes_from_scene(scene: PackedScene, cap_color: Color, model_name: 
 			out[String(node.name)] = pair
 	root.free()
 	return out
+
+
+## In the forest the shader paints rock on greyish browns down to alpha 0.975: a grid of lines
+## over the big trunks. These stay below that (and above 0.97, where the wind would take them).
+## Bark also gets a warmer brown and a few broad upright bands of tone.
+static func _smooth_paint(mesh: ArrayMesh, bark: bool) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var tone := colors[i]
+		if bark:
+			tone = tone.lerp(Color("85552f"), 0.35) * bark_band(atan2(points[i].x, points[i].z))
+		colors[i] = Color(tone, MODEL_ALPHA_SMOOTH)
+	return Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
+
+
+## Brightness of the upright band of a trunk that faces `angle`.
+static func bark_band(angle: float) -> float:
+	return BARK_BANDS[posmod(floori(angle / TAU * BARK_BANDS.size()), BARK_BANDS.size())]
 
 
 ## The matt part of a model with soft normals and shades, like Parts.model.
@@ -205,8 +230,16 @@ static func _softened(model_name: String, mesh: ArrayMesh) -> ArrayMesh:
 
 ## A whole model: [matt mesh or null, glow mesh or null].
 static func model_pair(model_name: String, cap_color := Color.TRANSPARENT) -> Array:
+	if model_name == "forest_bounce" and ResourceLoader.exists("res://models/hollow_bounce.glb"):
+		var bounce := model_pair("hollow_bounce")
+		if bounce[0] != null:
+			return bounce
 	if model_name == "forest_cap":
 		if cap_color == BLUE and FOREST_NEW["spin"]:
+			if ResourceLoader.exists("res://models/hollow_spin.glb"):
+				var spin := model_pair("hollow_spin")
+				if spin[0] != null:
+					return spin
 			model_name = "forest_spin_wdf"
 		elif cap_color != BLUE and FOREST_NEW["platforms"]:
 			if cap_color == ORANGE:
@@ -232,12 +265,68 @@ static func _combine_nodes(model_name: String, nodes: Dictionary) -> Array:
 			glow.append([pair[1], &"", Transform3D.IDENTITY])
 		if pair.size() > 2:
 			baked.append([pair[2], &"", Transform3D.IDENTITY])
-	var base: ArrayMesh = null if matt.is_empty() else _softened(model_name, Parts.merge(matt))
+	var base: ArrayMesh = null
+	if not matt.is_empty():
+		base = Parts.merge(matt)
+		if not model_name.begins_with("hollow_"):
+			base = _softened(model_name, base)
 	if not baked.is_empty():
 		if base != null:
 			baked.push_front([base, &"", Transform3D.IDENTITY])
 		base = baked[0][0] if baked.size() == 1 else Parts.merge(baked)
+	if base != null and model_name.begins_with("forest_cap_") and model_name.ends_with("_wdf"):
+		base = _tint_platform(base, model_name)
+	if base != null and model_name == "hollow_bounce":
+		base = _fit_dome(base)
 	return [base, null if glow.is_empty() else Parts.merge(glow)]
+
+
+## Keep the mechanism's scale. Fit the red dome and the raised cream spots to
+## the three sloping bands of the existing bounce surface in local coordinates.
+static func _fit_dome(mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		var point := points[i]
+		if point.y < 0.08:
+			continue
+		var reach := Vector2(point.x, point.z).length()
+		var height := 0.42
+		if reach > 0.30:
+			height = lerpf(0.4116, 0.336, clampf((reach - 0.30) / 0.36, 0, 1))
+		if reach > 0.66:
+			height = lerpf(0.336, 0.147, clampf((reach - 0.66) / 0.27, 0, 1))
+		if reach > 0.93:
+			height = lerpf(0.147, 0.0, clampf((reach - 0.93) / 0.02, 0, 1))
+		point.y = minf(point.y, height + 0.024)
+		points[i] = point
+	return Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
+
+
+## Keep the authored bands and spots, including the caps grown by the boss.
+static func _tint_platform(mesh: ArrayMesh, model_name: String) -> ArrayMesh:
+	var tint := RED
+	if model_name.contains("amber"):
+		tint = ORANGE
+	elif model_name.contains("violet"):
+		tint = VIOLET
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var original := colors[i]
+		var shade := tint
+		if original.g > 0.88:
+			shade = Color("fff1d0")
+		elif original.g > 0.58 and original.b > 0.5:
+			shade = COLORS[&"stem_low"]
+		elif original.g < 0.29:
+			shade = BARK
+		elif original.g < 0.37:
+			shade = tint.darkened(0.16)
+		elif original.g > 0.53 or (original.g > 0.47 and original.b > 0.7):
+			shade = tint.lightened(0.13)
+		colors[i] = Color(shade, original.a)
+	return Parts._colored_mesh(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
 
 
 ## A whole model as one mesh with one or two surfaces, for things that move on their own.
@@ -252,9 +341,30 @@ static func model_mesh(model_name: String, cap_color := Color.TRANSPARENT) -> Ar
 static func add_model(matt: Array[Array], glow: Array[Array], model_name: String, xform: Transform3D, cap_color := Color.TRANSPARENT) -> void:
 	var pair := model_pair(model_name, cap_color)
 	if pair[0]:
-		matt.append([pair[0], &"", xform])
+		var mesh: ArrayMesh = pair[0]
+		if model_name == "forest_cap" and cap_color == BLUE and reverse_spin:
+			mesh = _mirror_spin(mesh)
+		matt.append([mesh, &"", xform])
 	if pair[1]:
 		glow.append([pair[1], &"", xform])
+
+
+## Reflect the local arrow winding, keeping the cap scale and the body's rotation intact.
+static func _mirror_spin(mesh: ArrayMesh) -> ArrayMesh:
+	if not _whole.has("spin_cw"):
+		var arrays := mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in points.size():
+			points[i].x = -points[i].x
+			normals[i].x = -normals[i].x
+		for i in range(0, order.size(), 3):
+			var first := order[i]
+			order[i] = order[i + 1]
+			order[i + 1] = first
+		_whole["spin_cw"] = Parts._colored_mesh(points, normals, arrays[Mesh.ARRAY_COLOR], order)
+	return _whole["spin_cw"]
 
 
 static func unshaded(color: Color, from_vertices := false) -> StandardMaterial3D:
@@ -316,60 +426,86 @@ func island(top: Vector3, rx: float, rz: float, style := &"earth", tint := ORANG
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	_solid._add_shape(shape, top)
-	var new_land: bool = FOREST_NEW["land"]
-	if new_land and style != &"cap":
-		_moss_island(top, edge)
-	elif new_land:
+	if style == &"cap":
 		_cap_island(top, edge, tint)
 	else:
-		_matt_pieces.append([_moss_cap(top, rx, rz, edge, style, tint), &"", Transform3D.IDENTITY])
-		_matt_pieces.append([_side(top, edge, style, tint), &"", Transform3D.IDENTITY])
+		_moss_island(top, edge)
 	_cast(Parts.cylinder(0.95, 0.88, 1.9, SIDES), Parts.at(top + Vector3.DOWN * 1.25, Vector3(rx, 1, rz)))
-	if new_land:
-		return
-	if style == &"cap":
-		return
-	# Small shelf mushrooms that glow on the edge.
-	var count := clampi(int((rx + rz) * 0.5), 4, 12)
+
+
+## Sample the same horizontal plane as the convex hull, with extra rings near the path.
+func _paint_floor(top: Vector3, rim: PackedVector2Array, cap_tint := Color.TRANSPARENT) -> PackedColorArray:
+	var style: Dictionary = WorldStyle.ROWS["forest"].duplicate()
+	var world_rim := PackedVector2Array()
+	for corner in rim:
+		world_rim.append(corner + Vector2(top.x, top.z))
+	var line := PackedVector2Array()
+	for point in trail:
+		line.append(Vector2(point.x, point.z))
+	var cap := cap_tint.a > 0.0
+	if cap:
+		style.ground = cap_tint.lerp(Color("638742"), 0.65)
+		style.ground_shade = cap_tint.darkened(0.24)
+		style.path = Color("c09c6c")
+	if top.z == -38.0 and top.x == 33.0:
+		style.ground = Color("356446")
+		style.path = Color("886b48")
+	if top.z == -150.0:
+		style.ground = Color("7c8950")
+		style.path = Color("ad8b5e")
+	var count := rim.size()
+	var rings := 10 if not cap else 8
+	if top.z == -150.0:
+		rings = 13
+	var surface := LandKit.Facets.new()
+	surface.points.append(top)
+	surface.normals.append(Vector3.UP)
+	surface.colors.append(Color.WHITE)
+	for ring in range(1, rings + 1):
+		for corner in rim:
+			var point := top + Vector3(corner.x, 0, corner.y) * (float(ring) / rings)
+			surface.points.append(point)
+			surface.normals.append(Vector3.UP)
+			surface.colors.append(Color.WHITE)
 	for i in count:
-		var spot := edge[int(EDGE * (i + 0.4 * (i % 3)) / count) % EDGE]
-		var shelf := painted(Parts.cylinder(0.05, 0.42 + 0.14 * (i % 2), 0.2, 7), [Color(1.0, 0.72, 0.36), Color(0.55, 1.0, 0.90), Color(1.0, 0.58, 0.72)][i % 3])
-		_glow_pieces.append([shelf, &"", Parts.at(top + Vector3(spot.x, 0, spot.y) * 1.01 + Vector3.DOWN * (1.1 + 0.7 * (i % 3)))])
+		var next := (i + 1) % count
+		surface.indices.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
+		for ring in rings - 1:
+			var inner := 1 + ring * count
+			var outer := inner + count
+			surface.indices.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
+	LandKit.paint_ground(surface, world_rim, line, style)
+	var lip_tones := PackedColorArray()
+	for i in surface.points.size():
+		var point := surface.points[i]
+		var flat := Vector2(point.x, point.z)
+		var tone := surface.colors[i]
+		var cover := 0.0
+		for tree: Array in trees:
+			var radius := float(tree[3]) * (6.0 if tree[4] == "a" else 4.5)
+			var distance := flat.distance_to(Vector2(float(tree[0]), float(tree[1])))
+			cover = maxf(cover, 1.0 - smoothstep(radius - 2.5, radius + 1.5, distance))
+		tone = tone.lerp(Color("493b29"), 0.43 * cover)
+		if top.z == -150.0:
+			tone = tone.lerp(Color("c6b56a"), 0.25 * (1.0 - smoothstep(1.0, 10.0, flat.distance_to(Vector2(top.x, top.z)))))
+		for pool in pools:
+			if absf(pool.y - top.y) < 0.1:
+				var distance := flat.distance_to(Vector2(pool.x, pool.z))
+				tone = tone.lerp(Color("dfc47d"), 0.48 * (1.0 - smoothstep(0.3, 3.4, distance)))
+		for spot: Vector3 in dapples:
+			if absf(spot.y - top.y) < 0.1:
+				tone = tone.lerp(Color("f0c96a"), 0.55 * (1.0 - smoothstep(0.4, 2.4, flat.distance_to(Vector2(spot.x, spot.z)))))
+		if i >= surface.points.size() - count:
+			tone = tone.lerp(cap_tint.darkened(0.14) if cap else style.lip, 0.54)
+			lip_tones.append(tone)
+		surface.colors[i] = tone
+	_matt_pieces.append([surface.mesh(), &"", Transform3D.IDENTITY])
+	return lip_tones
 
 
 func _moss_island(top: Vector3, rim: PackedVector2Array) -> void:
 	var palette: Dictionary = WorldStyle.ROWS["forest"]
-	var noise := FastNoiseLite.new()
-	noise.seed = palette.seed
-	noise.frequency = 0.16
-	var tones := PackedColorArray()
-	var lip_tones := PackedColorArray()
-	var points := PackedVector3Array([top])
-	var normals := PackedVector3Array([Vector3.UP])
-	var order := PackedInt32Array()
-	var count := rim.size()
-	var paint := func(pos: Vector3) -> Color:
-		var patch := smoothstep(-0.33, 0.33, noise.get_noise_2d(pos.x, pos.z))
-		return (palette.ground_shade as Color).lerp(palette.ground, patch)
-	tones.append(paint.call(top))
-	for ring: float in [0.25, 0.50, 0.75, 1.0]:
-		for corner in rim:
-			var pos := top + Vector3(corner.x, 0, corner.y) * ring
-			var tone: Color = paint.call(pos)
-			if ring == 1.0:
-				tone = tone.lerp(palette.lip, 0.52)
-				lip_tones.append(tone)
-			points.append(pos)
-			normals.append(Vector3.UP)
-			tones.append(tone)
-	for i in count:
-		var next := (i + 1) % count
-		order.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
-		for ring in 3:
-			var inner := 1 + ring * count
-			var outer := inner + count
-			order.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
-	_matt_pieces.append([Parts._colored_mesh(points, normals, tones, order), &"", Transform3D.IDENTITY])
+	var lip_tones := _paint_floor(top, rim)
 	var world_rim := PackedVector2Array()
 	for corner in rim:
 		world_rim.append(corner + Vector2(top.x, top.z))
@@ -382,6 +518,8 @@ func _moss_island(top: Vector3, rim: PackedVector2Array) -> void:
 	if cliff.get_surface_count() == 0:
 		cliff = _side(top, rim, &"earth", ORANGE)
 	_matt_pieces.append([cliff, &"", Transform3D.IDENTITY])
+	# The rim already carries the painted dark edge, including the light pools.
+	style.dark_lip = false
 	_matt_pieces.append([LandKit.lip(world_rim, top.y, style), &"", Transform3D.IDENTITY])
 	_root_kerbs(top, rim, palette.wood)
 
@@ -422,19 +560,11 @@ func _cap_island(top: Vector3, rim: PackedVector2Array, tint: Color) -> void:
 		return top + Vector3(corner.x, -ring[0], corner.y)
 	var shell := _wrapped(EDGE, rings, place, true)
 	_matt_pieces.append([shell, &"", Transform3D.IDENTITY])
+	_paint_floor(top, rim, tint)
 	var panels := LandKit.Facets.new()
-	for i in EDGE:
-		var a := Vector3(rim[i].x, 0, rim[i].y)
-		var b := Vector3(rim[(i + 1) % EDGE].x, 0, rim[(i + 1) % EDGE].y)
-		var crown := Color(tint.lightened(0.10), Parts.MODEL_ALPHA)
-		var edge := Color(band, Parts.MODEL_ALPHA)
-		var inner_a := top + a * CAP_BAND
-		var inner_b := top + b * CAP_BAND
-		panels.triangle(top, inner_b, inner_a, crown, crown, crown)
-		panels.triangle(inner_a, top + b, top + a, edge, edge, edge)
-		panels.triangle(inner_a, inner_b, top + b, edge, edge, edge)
 	_cap_spots(panels, top, rim)
-	_matt_pieces.append([panels.mesh(), &"", Transform3D.IDENTITY])
+	if not panels.points.is_empty():
+		_matt_pieces.append([panels.mesh(), &"", Transform3D.IDENTITY])
 	stem(top + Vector3.DOWN * 3.0, rim[0].length() * 0.26, maxf(7.0, top.y - floor_height(top.x, top.z) - 2.2))
 
 
@@ -474,7 +604,7 @@ func stone_trail(from: Vector3, to: Vector3, count: int, wide: float) -> void:
 		var pos := from.lerp(to, fraction) + across * sin(i * 2.6) * wide * 0.42
 		var span := wide * (0.79 + 0.19 * sin(i * 1.6 + 0.9))
 		var run := minf(span * 1.32, from.distance_to(to) / count * 0.44)
-		var tone := Color("d5b49b").lerp(Color("efd8b5"), 0.5 + 0.5 * cos(i * 1.85))
+		var tone := Color("9b754c").lerp(Color("c3a36c"), 0.5 + 0.5 * cos(i * 1.85))
 		tone.a = Parts.MODEL_ALPHA
 		var rim := PackedVector3Array()
 		for corner in 7:
@@ -497,7 +627,8 @@ func stone_trail(from: Vector3, to: Vector3, count: int, wide: float) -> void:
 			var b := 1 + ((corner + 1) % 7) * 2
 			indices.append_array(PackedInt32Array([0, b, a, a, b, a + 1, a + 1, b, b + 1]))
 		panels.patch(slab, tones, indices, normals)
-	_matt_pieces.append([panels.mesh(), &"", Transform3D.IDENTITY])
+	if not panels.points.is_empty():
+		_matt_pieces.append([panels.mesh(), &"", Transform3D.IDENTITY])
 
 
 ## The side below the edge: rings as [depth, share of the outline, metres outwards, colour].
@@ -548,9 +679,7 @@ static func _wrapped(sides: int, rings: Array[Array], place: Callable, smooth_to
 			var start := verts.size()
 			verts.append_array(PackedVector3Array([a, b, c, d]))
 			var normal := (c - a).cross(b - d).normalized()
-			var tone := 0.05 * sin(i * 1.7 + k)
 			var color: Color = rings[k][2 if smooth_tones else 3]
-			color = color.lightened(tone) if tone > 0.0 else color.darkened(-tone)
 			for n in 4:
 				normals.append(normal)
 				var tone_at: Color = rings[k - 1][2] if smooth_tones and n < 2 else (rings[k][2] if smooth_tones else color)
@@ -602,31 +731,6 @@ static func giant(height: float, wide: float, thick: float, tint: Color, pale: C
 	], sides)
 
 
-## Distant stems bow below the gills and have a softly flared foot.
-static func scenery_mushroom(height: float, wide: float, tint: Color, form: int, distant := false) -> ArrayMesh:
-	var crown: float = wide * [0.62, 0.88, 1.12][form]
-	var brim := height - crown
-	var pale := tint.lerp(Color("dcd0dc"), 0.40) if distant else Color("f3d5b4")
-	var gill := pale.lerp(tint, 0.33)
-	var sides := 7 if distant else 12
-	var top := turned([
-		[height, 0.0, tint.lightened(0.26)],
-		[height - crown * 0.18, wide * (0.61 if form == 0 else 0.43), tint.lightened(0.16)],
-		[brim + crown * 0.42, wide * (0.94 if form == 1 else 0.81), tint],
-		[brim + crown * 0.15, wide, tint.darkened(0.07)],
-		[brim, wide * 0.94, tint.darkened(0.20)],
-		[brim - wide * 0.04, wide * 0.84, gill.darkened(0.09)],
-		[brim + wide * 0.09, wide * 0.17, pale],
-		[brim, 0.0, pale],
-	], sides)
-	var line := PackedVector3Array([
-		Vector3.ZERO, Vector3(-wide * 0.17, brim * 0.24, wide * 0.04),
-		Vector3(-wide * 0.11, brim * 0.66, 0), Vector3(0, brim + wide * 0.12, 0),
-	])
-	var root := tube(line, PackedFloat32Array([wide * 0.24, wide * 0.15, wide * 0.125, wide * 0.15]), 6, pale)
-	return Parts.merge([[top, &"", Transform3D.IDENTITY], [root, &"", Transform3D.IDENTITY]])
-
-
 ## Root or branch along a line of points; `thick` gives the radius at each of them.
 static func tube(points: PackedVector3Array, thick: PackedFloat32Array, sides: int, color: Color, steady := false) -> ArrayMesh:
 	var last_side := Vector3.ZERO
@@ -653,7 +757,7 @@ static func tube(points: PackedVector3Array, thick: PackedFloat32Array, sides: i
 			verts.append(rows[k][i])
 			var normal := (rows[k][i] - points[k]).normalized()
 			normals.append(normal)
-			colors.append(Color(color.lerp(COLORS[&"moss_deep"], smoothstep(0.5, 0.95, normal.y) * 0.8), Parts.MODEL_ALPHA))
+			colors.append(Color(color.lerp(COLORS[&"moss_deep"], smoothstep(0.5, 0.95, normal.y) * 0.8), MODEL_ALPHA_SMOOTH))
 	for k in points.size() - 1:
 		for i in sides:
 			var a := k * sides + i
@@ -680,12 +784,24 @@ static func bend(points: Array[Vector3], pieces: int) -> PackedVector3Array:
 ## Root to walk on: `points` lie on its upper side.
 func root_bridge(points: Array[Vector3], radius: float, pieces: int) -> void:
 	var line := bend(points, pieces)
-	var axis := PackedVector3Array()
-	var thick := PackedFloat32Array()
+	var bark := LandKit.Facets.new()
+	var last := PackedVector3Array()
 	for i in line.size():
-		thick.append(radius * (1.0 + 0.12 * sin(i * 2.3)))
-		axis.append(line[i] + Vector3.DOWN * (thick[i] - 0.06))
-	var look := tube(axis, thick, 7, COLORS[&"wood"])
+		var tangent := (line[mini(i + 1, pieces)] - line[maxi(i - 1, 0)]).normalized()
+		var side := tangent.cross(Vector3.UP).normalized()
+		var edge := side * (radius * 0.85)
+		var surface := line[i] + Vector3.UP * 0.025
+		var ring := PackedVector3Array([surface - edge, surface + edge,
+			surface + edge * 1.18 + Vector3.DOWN * 0.44, surface + edge * 0.54 + Vector3.DOWN * 0.96,
+			surface - edge * 0.66 + Vector3.DOWN * 1.03, surface - edge * 1.14 + Vector3.DOWN * 0.44])
+		if i > 0:
+			for k in ring.size():
+				var next := (k + 1) % ring.size()
+				var shade := WOOD_TOP if k == 0 else (BARK if k in [1, 5] else BARK_LOW)
+				bark.triangle(last[k], ring[k], last[next], shade, shade, shade)
+				bark.triangle(last[next], ring[k], ring[next], shade, shade, shade)
+		last = ring
+	var look := bark.mesh()
 	_matt_pieces.append([look, &"", Transform3D.IDENTITY])
 	_cast(look, Transform3D.IDENTITY)
 	for i in pieces:
@@ -696,38 +812,58 @@ func root_bridge(points: Array[Vector3], radius: float, pieces: int) -> void:
 		(_solid._body.get_child(-1) as Node3D).basis = Basis.looking_at(way.normalized())
 
 
-## Arch of two grown together roots over the way, with a lantern. `foot` is the middle below it.
+## The original pillars remain solid. Only the open span and upper branches obstruct the camera.
 func root_arch(foot: Vector3, wide: float, high: float, thick := 0.55) -> void:
-	var crown := maxf(high, 8.9) if FOREST_NEW["land"] else high
 	for side: float in [-1.0, 1.0]:
-		var line := bend([foot + Vector3(side * (wide + 0.5), -0.6, 0.3), foot + Vector3(side * wide, crown * 0.45, 0), foot + Vector3(side * wide * 0.55, crown * 0.88, -0.2), foot + Vector3(-side * wide * 0.25, crown * 1.02, 0.15 * side)] as Array[Vector3], 9)
+		shaft(foot + Vector3(side * (wide + 0.1), 0, 0.1), thick * 1.1, high * 0.4)
+	var pair := model_pair("hollow_arch")
+	if pair[0] != null:
+		# The drawn legs curve inward: spread them so that at head height they stay over the solid
+		# pillars, else they hang over the animal and pull the camera down onto it.
+		var frame := Parts.at(foot, Vector3((wide + 0.55) / 4.36, 1.41, 0.92))
+		var mesh: ArrayMesh = pair[0]
+		_matt_pieces.append([mesh, &"", frame])
+		Parts.camera_mesh(_root, mesh, frame, foot.y + high * 0.4 + 0.25)
+		_cast(Parts.cylinder(0.45, 0.57, 4.0, 6), Parts.at(foot + Vector3(-wide, 2, 0)))
+		_cast(Parts.cylinder(0.45, 0.57, 4.0, 6), Parts.at(foot + Vector3(wide, 2, 0)))
+		return
+	for side: float in [-1.0, 1.0]:
+		var line := bend([foot + Vector3(side * (wide + 0.5), -0.6, 0.3), foot + Vector3(side * wide, 4.0, 0), foot + Vector3(side * wide * 0.55, 7.8, -0.2), foot + Vector3(-side * wide * 0.25, 9.1, 0.15 * side)] as Array[Vector3], 9)
 		var sizes := PackedFloat32Array()
 		for i in line.size():
 			sizes.append(lerpf(thick * 1.25, thick * 0.3, i / float(line.size() - 1)))
-		var look := tube(line, sizes, 6, COLORS[&"wood"], FOREST_NEW["land"])
+		var look := tube(line, sizes, 6, COLORS[&"wood"], true)
 		_matt_pieces.append([look, &"", Transform3D.IDENTITY])
+		Parts.camera_mesh(_root, look, Transform3D.IDENTITY, foot.y + high * 0.4 + 0.25)
 		_cast(look, Transform3D.IDENTITY)
-		shaft(foot + Vector3(side * (wide + 0.1), 0, 0.1), thick * 1.1, high * 0.4)
-	lantern(foot + Vector3.UP * (crown * 0.98 - thick), 0.9)
-
-
-## Glowing drop on a thread.
-func lantern(from: Vector3, long: float) -> void:
-	_look(Parts.cylinder(0.03, 0.03, long, 4), &"soil_dark", Parts.at(from + Vector3.DOWN * long * 0.5))
-	_glow_pieces.append([turned([[0.34, 0.05, COLORS[&"lamp"]], [0.12, 0.24, COLORS[&"lamp"]], [-0.12, 0.26, Color(1.0, 0.92, 0.62)], [-0.34, 0.05, Color(1.0, 0.92, 0.62)]], 7), &"", Parts.at(from + Vector3.DOWN * (long + 0.3))])
 
 
 ## Fallen tree trunk to climb on: both ends of its axis.
 func log_trunk(from: Vector3, to: Vector3, radius: float) -> void:
 	var way := to - from
-	var look := tube(bend([from, (from + to) * 0.5, to] as Array[Vector3], 3), PackedFloat32Array([radius * 1.06, radius, radius * 0.97, radius * 0.92]), 10, COLORS[&"wood"])
-	_matt_pieces.append([look, &"", Transform3D.IDENTITY])
-	_cast(look, Transform3D.IDENTITY)
 	var turn := Basis.looking_at(way.normalized())
-	for end: float in [0.0, 1.0]:
-		var disc := painted(Parts.cylinder(radius * 0.93, radius * 0.93, 0.12, 10), BARK_LIGHT)
-		_matt_pieces.append([disc, &"", Transform3D(turn * Basis(Vector3.RIGHT, PI / 2), from + way * end)])
-		_matt_pieces.append([painted(Parts.cylinder(radius * 0.6, radius * 0.6, 0.18, 9), COLORS[&"soil_dark"]), &"", Transform3D(turn * Basis(Vector3.RIGHT, PI / 2), from + way * end)])
+	var pair := model_pair("hollow_log")
+	var center := (from + to) * 0.5
+	if pair[0] != null:
+		var mesh: ArrayMesh = pair[0]
+		var arrays := mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in points.size():
+			var point := points[i]
+			# Widen the upper stave to the solid's walkable width and press down the moss.
+			var flat := smoothstep(1.0, 1.4, point.y)
+			point.z *= lerpf(1.0, 2.1, flat)
+			if point.y >= 1.4 and absf(point.z) > 0.4:
+				point.z = signf(point.z) * maxf(0.76, absf(point.z))
+			point.y = minf(1.0, point.y / 1.4)
+			points[i] = point
+		var shell := Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
+		var frame := Parts.at(center - Vector3.UP * radius, Vector3(way.length() / 5.0, radius * 2.0 - 0.03, radius), Vector3(0, atan2(-way.z, way.x), 0))
+		_matt_pieces.append([shell, &"", frame])
+	else:
+		var look := tube(PackedVector3Array([from, to]), PackedFloat32Array([radius, radius]), 12, COLORS[&"wood"])
+		_matt_pieces.append([look, &"", Transform3D.IDENTITY])
+	_cast(Parts.cylinder(radius, radius, way.length(), 8), Transform3D(turn * Basis(Vector3.RIGHT, PI / 2), center))
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(radius * 1.5, radius * 2.0 - 0.06, way.length())
 	_solid._add_shape(shape, (from + to) * 0.5)
@@ -737,9 +873,8 @@ func log_trunk(from: Vector3, to: Vector3, radius: float) -> void:
 ## Shelf mushroom on the side of a big stem.
 func shelf(top: Vector3, radius: float, tint: Color) -> void:
 	_solid.solid_prism(top, radius * 0.95, radius * 0.95, 0.6)
-	_cap_camera_boxes(top, radius, 0.75)
 	if FOREST_NEW["platforms"]:
-		prop("forest_cap_violet_wdf", Parts.at(top, Vector3(radius * (0.95 / 0.93), 0.6 / 0.324, radius * (0.95 / 0.93))))
+		prop("forest_cap", Parts.at(top, Vector3(radius * (0.95 / 0.93), 0.6 / 0.324, radius * (0.95 / 0.93))), tint)
 	else:
 		_matt_pieces.append([turned([[0.0, 0.0, tint], [0.0, radius * 0.8, tint.lightened(0.12)], [-0.16, radius, tint], [-0.42, radius * 1.02, tint.darkened(0.12)], [-0.6, radius * 0.9, COLORS[&"stem_low"]], [-1.3, 0.2, COLORS[&"stem"]]], 11), &"", Parts.at(top)])
 	_cast(Parts.cylinder(radius, radius * 0.9, 0.5, 9), Parts.at(top + Vector3.DOWN * 0.3))
@@ -748,10 +883,10 @@ func shelf(top: Vector3, radius: float, tint: Color) -> void:
 ## Round water with glowing leaves on it, flat enough to walk through.
 func pond(center: Vector3, rx: float, rz: float) -> void:
 	_look(Parts.cylinder(1.0, 1.0, 0.06, 18), &"soil_dark", Parts.at(center + Vector3.UP * 0.01, Vector3(rx + 0.3, 1, rz + 0.3)))
-	_matt_pieces.append([painted(Parts.cylinder(1.0, 1.0, 0.06, 18), Color(0.20, 0.62, 0.78)), &"", Parts.at(center + Vector3.UP * 0.03, Vector3(rx, 1, rz))])
+	_matt_pieces.append([painted(Parts.cylinder(1.0, 1.0, 0.06, 18), Color("2f8f86")), &"", Parts.at(center + Vector3.UP * 0.03, Vector3(rx, 1, rz))])
 	for i in 6:
 		var angle := i * 2.4
-		_glow_pieces.append([painted(Parts.cylinder(0.3, 0.34, 0.05, 7), [Color(0.55, 1.0, 0.90), Color(0.80, 1.0, 0.66)][i % 2]), &"", Parts.at(center + Vector3(sin(angle) * rx, 0.08 / 1.0, cos(angle) * rz) * Vector3(0.45 + 0.07 * i, 1, 0.45 + 0.07 * i))])
+		_glow_pieces.append([painted(Parts.cylinder(0.3, 0.34, 0.05, 7), [Color(0.55, 1.0, 0.90), Color("7cf5d0")][i % 2]), &"", Parts.at(center + Vector3(sin(angle) * rx, 0.08 / 1.0, cos(angle) * rz) * Vector3(0.45 + 0.07 * i, 1, 0.45 + 0.07 * i))])
 
 
 ## Steps of bark up to a platform of bark. `front` is the middle of the platform's front edge at its foot.
@@ -767,93 +902,26 @@ func bark_dais(front: Vector3, size: Vector3, run: float) -> void:
 	var turn := Basis.looking_at(way.normalized())
 	_solid._add_shape(shape, front + Vector3(0, size.y * 0.5, run * 0.5) - turn.y * 0.3)
 	(_solid._body.get_child(-1) as Node3D).basis = turn
+	var ramp := LandKit.Facets.new()
 	for i in 4:
-		var high := size.y * (i + 1) / 4.0
-		_matt_pieces.append([painted(Parts.box(Vector3(size.x * 0.7, high, run / 4.0 + 0.02)), BARK_LIGHT if i % 2 else COLORS[&"wood"]), &"", Parts.at(front + Vector3(0, high * 0.5 - 0.02, run - (i + 0.5) * run / 4.0))])
-
-
-## Top with the given outline: moss, the path and a wavy edge; on a stump the rings of the tree.
-func _moss_cap(top: Vector3, rx: float, rz: float, edge: PackedVector2Array, style: StringName, tint: Color) -> ArrayMesh:
-	var count := edge.size()
-	var rings := clampi(ceili(maxf(rx, rz) / 0.95), 3, 14)
-	var noise := FastNoiseLite.new()
-	noise.seed = 11
-	noise.frequency = 0.15
-	var rim: Color = {&"earth": COLORS[&"moss_edge"], &"stump": BARK_LIGHT, &"cap": tint}[style]
-	var paint := func(point: Vector3, reach: float) -> Color:
-		var color := _moss_color(noise, point, top)
-		if style == &"stump":
-			var ring := sin(reach * maxf(rx, rz) * 2.6 + noise.get_noise_2d(point.x, point.z) * 3.0)
-			var wood := WOOD_TOP.lerp(WOOD_RING, smoothstep(-0.2, 0.8, ring))
-			color = wood if rx > 12.0 else wood.lerp(color, smoothstep(-0.05, 0.12, noise.get_noise_2d(point.x * 1.3, point.z * 1.3 + 40.0)))
-		return color.lerp(rim, smoothstep(0.84, 1.0, reach))
-	var verts := PackedVector3Array([top])
-	var normals := PackedVector3Array([Vector3.UP])
-	var colors := PackedColorArray([paint.call(top, 0.0)])
-	var indices := PackedInt32Array()
-	for k in range(1, rings + 1):
-		var reach := k / float(rings)
-		for spot in edge:
-			var point := top + Vector3(spot.x, 0, spot.y) * reach
-			verts.append(point)
-			normals.append(Vector3.UP)
-			colors.append(paint.call(point, reach))
-	for i in count:
-		var next := (i + 1) % count
-		indices.append_array(PackedInt32Array([0, 1 + next, 1 + i]))
-		for k in range(1, rings):
-			var inner := 1 + (k - 1) * count
-			var outer := 1 + k * count
-			indices.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
-	var skirt := verts.size()
-	for i in count:
-		var flat := Vector3(edge[i].x, 0, edge[i].y)
-		var out := flat.normalized()
-		var hang := (0.35 if style != &"earth" else 0.36 + 0.34 * (0.5 + 0.5 * sin(i * 1.9)))
-		verts.append(top + flat)
-		verts.append(top + flat + out * 0.03 + Vector3.DOWN * hang)
-		for k in 2:
-			normals.append((out + Vector3.UP * 0.25).normalized())
-			colors.append(rim if k == 0 else rim.darkened(0.15))
-	for i in count:
-		var here := skirt + i * 2
-		var there := skirt + ((i + 1) % count) * 2
-		indices.append_array(PackedInt32Array([here, there, there + 1, here, there + 1, here + 1]))
-	return Parts._colored_mesh(verts, normals, colors, indices)
-
-
-func _moss_color(noise: FastNoiseLite, point: Vector3, top: Vector3) -> Color:
-	var color: Color = COLORS[&"moss"]
-	var patch := noise.get_noise_2d(point.x, point.z)
-	color = color.lerp(COLORS[&"moss_deep"], smoothstep(0.08, 0.28, patch))
-	color = color.lerp(COLORS[&"moss_light"], smoothstep(0.12, 0.34, -patch))
-	var nearest := 100.0
-	var flat := Vector2(point.x, point.z)
-	for leg in route:
-		if absf(leg[0].y - top.y) > 0.1 and absf(leg[1].y - top.y) > 0.1:
-			continue
-		var closest := Geometry2D.get_closest_point_to_segment(flat, Vector2(leg[0].x, leg[0].z), Vector2(leg[1].x, leg[1].z))
-		nearest = minf(nearest, flat.distance_to(closest))
-	nearest += noise.get_noise_2d(point.z * 3.0, point.x * 3.0) * 0.5
-	return color.lerp(COLORS[&"path"], (1.0 - smoothstep(0.75, 1.5, nearest)) * 0.9)
+		var a := front + Vector3(0, size.y * i / 4.0, run * (1.0 - i / 4.0))
+		var b := front + Vector3(0, size.y * (i + 1) / 4.0, run * (1.0 - (i + 1) / 4.0))
+		var side := Vector3.RIGHT * size.x * 0.35
+		var tone := BARK_LIGHT if i % 2 else WOOD_TOP
+		ramp.triangle(a - side, b - side, a + side, tone, tone, tone)
+		ramp.triangle(b - side, b + side, a + side, tone, tone, tone)
+	_matt_pieces.append([ramp.mesh(), &"", Transform3D.IDENTITY])
 
 
 ## Giant mushroom to walk on. `top` is the centre of its flat top.
 func cap(top: Vector3, radius: float, color: Color) -> void:
 	_solid.solid_prism(top, radius * CAP_SOLID, radius * CAP_SOLID, 0.9)
-	_cap_camera_boxes(top, radius, cap_scale(radius).y * 0.42)
 	prop("forest_cap", Parts.at(top, cap_scale(radius), Vector3(0, top.x + top.z, 0)), color)
 	var thick := cap_scale(radius).y * 0.16
 	_cast(Parts.cylinder(radius * 0.92, radius * 0.85, thick, 12), Parts.at(top + Vector3.DOWN * (0.05 + thick * 0.5)))
 	var trunk := clampf(radius * 0.22, 0.45, 1.2)
 	_cast(Parts.cylinder(trunk * 0.95, trunk, 5.6, 6), Parts.at(top + Vector3.DOWN * 3.6))
 	stem(top + Vector3.DOWN * 0.8, clampf(radius * 0.22, 0.45, 1.2), top.y - floor_height(top.x, top.z))
-
-
-func _cap_camera_boxes(top: Vector3, radius: float, depth: float) -> void:
-	var size := Vector3(radius * 1.96, depth, radius * 1.22)
-	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI * 0.75]:
-		Parts.camera_box(_root, top - Vector3.UP * depth * 0.5, size, yaw)
 
 
 static func cap_scale(radius: float) -> Vector3:
@@ -867,24 +935,18 @@ func stem(top: Vector3, radius: float, length := STEM_LENGTH) -> void:
 
 
 static func stem_pieces(top: Vector3, radius: float, length := STEM_LENGTH) -> Array[Array]:
-	var spin_post := is_equal_approx(top.y, 0.2) and is_equal_approx(radius, 0.42)
-	if (spin_post and FOREST_NEW["spin"]) or (not spin_post and FOREST_NEW["mushrooms"]):
+	if length > 0.0:
 		var line := PackedVector3Array([
 			top, top + Vector3(radius * 0.48, -length * 0.17, 0),
 			top + Vector3(radius * 1.24, -length * 0.57, radius * 0.37),
 			top + Vector3(-radius * 0.15, -length, radius * 0.71),
 		])
 		var sizes := PackedFloat32Array([radius, radius * 0.85, radius * 1.08, radius * 1.65])
-		var skin := tube(line, sizes, 8, Color("f3d8ba"))
+		var skin := tube(line, sizes, 8, Color("ead9b4"))
 		if length >= 9.0:
 			skin = _misted(skin, top.y - length, length * 0.55)
 		return [[skin, &"", Transform3D.IDENTITY]]
-	var upper := length * 0.4
-	return [
-		[painted(Parts.cylinder(radius, radius * 1.15, upper, 9), COLORS[&"stem"]), &"", Parts.at(top + Vector3.DOWN * upper * 0.5)],
-		[painted(Parts.cylinder(radius * 1.15, radius * 1.7, length - upper, 9), COLORS[&"stem_low"]), &"", Parts.at(top + Vector3.DOWN * (upper + (length - upper) * 0.5))],
-		[painted(Parts.cylinder(radius * 1.15, radius * 2.0, 0.6, 11), COLORS[&"stem_low"]), &"", Parts.at(top + Vector3.DOWN * 1.9)],
-	]
+	return []
 
 
 ## The lower part of a long stem turns into the colour of the mist it stands in.
@@ -911,64 +973,110 @@ func fat_stem(foot: Vector3, radius: float, height: float) -> void:
 	_look(Parts.cylinder(radius * 1.02, radius * 1.12, 0.35, SIDES), &"stem_low", Parts.at(foot + Vector3.UP * 0.17))
 
 
+# --- Undergrowth --------------------------------------------------------------------------------
+
+const SHROOM_CREAM := Color("f6e7c8")
+## Caps of the small mushrooms: red, gold, cream, teal.
+const SHROOM_CAPS: Array[Color] = [Color("d8432f"), Color("e6a93c"), Color("f0d9a8"), Color("2f8f86")]
+
+
+## A small mushroom of about 50 triangles; `height` stays below 1 m, so it needs no collision.
+static func shroom(matt: Array[Array], foot: Vector3, height: float, kind: int, turn: float) -> void:
+	var tint: Color = SHROOM_CAPS[kind]
+	# 0 and 3 are round, 1 is a tall bell, 2 a flat plate.
+	var wide := height * ([0.50, 0.36, 0.58, 0.48][kind] as float)
+	var brim: float = [0.58, 0.45, 0.72, 0.60][kind]
+	var mesh := turned([
+		[height, 0.0, tint.lightened(0.12)], [height * lerpf(brim, 1.0, 0.72), wide * 0.66, tint.lightened(0.06)],
+		[height * brim, wide, tint.darkened(0.06)], [height * (brim + 0.03), wide * 0.26, SHROOM_CREAM.darkened(0.2)],
+		[0.0, wide * 0.36, SHROOM_CREAM],
+	], 7)
+	var place := Parts.at(foot, Vector3.ONE, Vector3(0.09 * sin(turn * 2.0), turn, 0.09 * cos(turn * 3.0)))
+	matt.append([mesh, &"", place])
+	if kind != 0:
+		return
+	var spots := LandKit.Facets.new()
+	var cream := Color(SHROOM_CREAM, Parts.MODEL_ALPHA)
+	for k in 3:
+		var angle := TAU * k / 3.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var side := out.cross(Vector3.UP) * wide * 0.14
+		var high := Vector3.UP * (height * lerpf(brim, 1.0, 0.72) + 0.012) + out * wide * 0.66
+		var low := Vector3.UP * (height * lerpf(brim, 1.0, 0.30) + 0.02) + out * wide * 0.88
+		var mid := (high + low) * 0.5 + out * 0.012
+		spots.triangle(high, mid + side, mid - side, cream, cream, cream)
+		spots.triangle(mid - side, mid + side, low, cream, cream, cream)
+	matt.append([spots.mesh(), &"", place])
+
+
+## A rosette of pointed leaves, seen from both sides.
+static func frond(matt: Array[Array], foot: Vector3, size: float, turn: float) -> void:
+	var leaves := LandKit.Facets.new()
+	for k in 7:
+		var angle := turn + TAU * k / 7.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var side := out.cross(Vector3.UP) * size * 0.14
+		var tip := foot + out * size + Vector3.UP * size * (0.42 + 0.18 * (k % 3))
+		var mid := foot.lerp(tip, 0.5) + Vector3.UP * size * 0.28
+		var tone := Color(Color("2f6b45").lerp(Color("7fae4a"), (k % 3) / 2.0), Parts.MODEL_ALPHA)
+		for face: PackedVector3Array in [PackedVector3Array([foot, mid + side, mid - side]), PackedVector3Array([mid - side, mid + side, tip])]:
+			leaves.triangle(face[0], face[1], face[2], tone, tone, tone)
+			leaves.triangle(face[0], face[2], face[1], tone, tone, tone)
+	matt.append([leaves.mesh(), &"", Transform3D.IDENTITY])
+
+
 # --- Decoration ---------------------------------------------------------------------------------
 
 ## Tall mushroom that stands in for a tree, about 4 m at size 1.
 func tall(foot: Vector3, size: float, color: Color) -> void:
 	_solid.solid_box(foot + Vector3.UP * 1.25 * size, Vector3(0.5, 2.5, 0.5) * size)
-	var model_name := "forest_tall"
-	if FOREST_NEW["mushrooms"]:
-		var variant := "violet" if color == VIOLET else "orange"
-		if color == RED:
-			variant = "pink" if foot.x < 0.0 else "red"
-		model_name = "forest_tall_%s_wdf" % variant
-	prop(model_name, Parts.at(foot, Vector3.ONE * size, Vector3(0, foot.x * 1.7 + foot.z, 0)), color)
+	var pair := model_pair("hollow_bell_a" if color == RED else "hollow_bell_b")
+	var angle := foot.x * 1.7 + foot.z
+	var frame := Parts.at(foot, Vector3(0.69, 0.76, 0.69) * size, Vector3(0, angle, 0))
+	if pair[0] != null:
+		var mesh: ArrayMesh = pair[0]
+		_matt_pieces.append([mesh, &"", frame])
+		Parts.camera_mesh(_root, mesh, frame, foot.y + 2.5 * size + 0.12)
+	else:
+		var fallback := turned([[4.1, 0.0, color], [3.9, 0.5, color], [2.8, 0.94, color],
+			[2.7, 0.78, BARK_LIGHT], [2.8, 0.27, COLORS[&"stem"]], [0.0, 0.33, COLORS[&"stem_low"]]], 10)
+		_matt_pieces.append([fallback, &"", Parts.at(foot, Vector3.ONE * size)])
+		Parts.camera_mesh(_root, fallback, Parts.at(foot, Vector3.ONE * size), foot.y + 2.5 * size + 0.12)
 	_cast(Parts.cylinder(0.17, 0.19, 2.6, 5), Parts.at(foot + Vector3.UP * 1.3 * size, Vector3.ONE * size))
-	_cast(Parts.cylinder(0.4, 1.25, 1.1, 8), Parts.at(foot + Vector3.UP * 3.05 * size, Vector3.ONE * size))
+	_cast(Parts.cylinder(0.4, 1.0, 1.1, 8), Parts.at(foot + Vector3.UP * 3.05 * size, Vector3.ONE * size))
 
 
-## Group of round mushrooms, about 1.6 m at size 1.
+## A shelf cluster grows against the short trunk. Its cut top follows the old prism.
 func twin(foot: Vector3, size: float, color: Color) -> void:
 	_solid.solid_prism(foot + Vector3.UP * 1.5 * size, 0.55 * size, 0.55 * size, 1.5 * size)
 	var place := Parts.at(foot, Vector3.ONE * size, Vector3(0, foot.x + foot.z * 2.0, 0))
-	prop("forest_twin_wdf" if FOREST_NEW["mushrooms"] else "forest_twin", place, color)
-	_cast(Parts.cylinder(0.15, 0.19, 1.0, 5), place.translated_local(Vector3.UP * 0.5))
-	# The three caps of the model: foot of the cap and its radius.
-	for head: Array in [[Vector3(0, 0.95, 0), 0.72], [Vector3(0.62, 0.56, -0.22), 0.46], [Vector3(-0.48, 0.38, -0.34), 0.36]]:
-		var wide: float = head[1]
-		_cast(Parts.cylinder(wide * 0.4, wide * 0.95, wide * 0.55, 7), place.translated_local(head[0] + Vector3.UP * wide * 0.3))
+	var crown := turned([[1.5, 0.0, color], [1.5, 0.56, color], [1.41, 0.61, BARK_LIGHT],
+		[1.23, 0.5, BARK], [0.24, 0.51, BARK], [0.0, 0.61, BARK_LOW]], 14)
+	_matt_pieces.append([crown, &"", place])
+	prop("hollow_shelf", place.translated_local(Vector3(0, 0, 0.46)).scaled_local(Vector3(0.58, 0.56, 0.68)))
+	_cast(Parts.cylinder(0.5, 0.53, 1.48, 7), place.translated_local(Vector3.UP * 0.74))
 
 
 func stump(foot: Vector3, size := 1.0) -> void:
 	_solid.solid_prism(foot + Vector3.UP * 1.1 * size, 0.8 * size, 0.8 * size, 1.1 * size)
-	stump_visual(foot, size)
-
-
-func stump_visual(foot: Vector3, size := 1.0, model_name := "forest_stump") -> void:
-	var chosen := model_name
-	if model_name == "forest_stumpwall" and FOREST_NEW["arena_wall"]:
-		chosen = "forest_wall_wdf"
-	elif model_name == "forest_stump" and FOREST_NEW["mushrooms"]:
-		chosen = "forest_stump_wdf"
-	prop(chosen, Parts.at(foot, Vector3.ONE * size, Vector3(0, foot.x * 2.0 + foot.z, 0)))
-	if chosen.ends_with("_wdf"):
-		# Stays inside the new model: a caster on its skin draws fine stripes all over it.
-		_cast(Parts.cylinder(0.64, 0.74, 0.94, 8), Parts.at(foot + Vector3.UP * 0.45 * size, Vector3.ONE * size))
+	var pair := model_pair("hollow_stump")
+	if pair[0] != null:
+		var mesh: ArrayMesh = pair[0]
+		var arrays := mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in points.size():
+			points[i].y = minf(points[i].y, 1.1)
+		var top := Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
+		_matt_pieces.append([top, &"", Parts.at(foot, Vector3.ONE * size, Vector3(0, foot.z, 0))])
 	else:
-		_cast(Parts.cylinder(0.74, 0.9, 1.08, 8), Parts.at(foot + Vector3.UP * 0.53 * size, Vector3.ONE * size))
+		prop("forest_stump_wdf", Parts.at(foot, Vector3.ONE * size))
+	_cast(Parts.cylinder(0.74, 0.8, 1.06, 8), Parts.at(foot + Vector3.UP * 0.53 * size, Vector3.ONE * size))
 
 
 ## Low round wall of stumps with openings to the south and north. The solid part is low, so that
 ## the camera looks over it.
 func arena_wall(center: Vector3, radius: float, opening: float) -> void:
 	var middle := radius + 0.9
-	var count := int(TAU * middle / 2.05)
-	for i in count:
-		var angle := TAU * i / count
-		var out := Vector3(sin(angle), 0, cos(angle))
-		if absf(out.x) * middle < opening * 0.5 + 0.9:
-			continue
-		stump_visual(center + out * middle, 1.05 + 0.12 * sin(i * 2.1), "forest_stumpwall")
 	var pieces := 36
 	for i in pieces:
 		var angle := TAU * (i + 0.5) / pieces
@@ -979,3 +1087,7 @@ func arena_wall(center: Vector3, radius: float, opening: float) -> void:
 		shape.size = Vector3(TAU * middle / pieces + 0.5, 0.9, 1.6)
 		_solid._add_shape(shape, center + spot + Vector3.UP * 0.45)
 		(_solid._body.get_child(-1) as Node3D).rotation.y = angle
+		var scale := Vector3(1.42, 0.88, 1.0)
+		var frame := Parts.at(center + spot, scale, Vector3(0, angle, 0))
+		prop("forest_wall_wdf", frame)
+		_cast(Parts.cylinder(0.7, 0.74, 0.85, 7), frame.translated_local(Vector3.UP * 0.43))

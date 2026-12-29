@@ -1,0 +1,15 @@
+# Pair of slim ochre bell mushrooms: 4.6 m high and 3.2 m high, leaning slightly apart on curved
+# cream stems. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): cap ochre #D99A3C, gills #E7C58F, stem #EAD9B4.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+
+# Taller ochre bell (4.60 m high, 1.80 m cap width, leaning gently left)
+cap_tall = loft([(2.92, _circ(-0.48, 0.08, 0.86, 10)), (3.06, _circ(-0.48, 0.08, 0.90, 10)), (3.85, _circ(-0.46, 0.06, 0.62, 10)), (4.60, _circ(-0.44, 0.05, 0.12, 10))]) | mat("cap_ochre", color=(0.851, 0.604, 0.235)) | smooth(60)
+gills_tall = loft([(2.96, _circ(-0.48, 0.08, 0.78, 10)), (3.45, _circ(-0.47, 0.07, 0.22, 10))]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+stem_tall = loft([(0.00, _circ(-0.22, 0.05, 0.34, 7)), (0.95, _circ(-0.28, 0.12, 0.22, 7)), (2.00, _circ(-0.38, 0.10, 0.19, 7)), (2.95, _circ(-0.46, 0.08, 0.20, 7)), (3.55, _circ(-0.48, 0.08, 0.24, 7))]) | mat("stem_cream", color=(0.918, 0.851, 0.706)) | smooth(60)
+
+# Shorter slim ochre bell (3.20 m high, 1.36 m cap width, leaning gently right)
+cap_short = loft([(1.96, _circ(0.56, -0.08, 0.64, 8)), (2.08, _circ(0.56, -0.08, 0.68, 8)), (2.68, _circ(0.54, -0.07, 0.44, 8)), (3.20, _circ(0.52, -0.06, 0.10, 8))]) | mat("cap_ochre", color=(0.851, 0.604, 0.235)) | smooth(60)
+gills_short = loft([(2.00, _circ(0.56, -0.08, 0.58, 8)), (2.35, _circ(0.55, -0.07, 0.16, 8))]) | mat("gills", color=(0.906, 0.773, 0.561)) | smooth(50)
+stem_short = loft([(0.00, _circ(0.32, -0.05, 0.26, 6)), (0.85, _circ(0.44, -0.10, 0.16, 6)), (1.75, _circ(0.52, -0.08, 0.15, 6)), (2.42, _circ(0.56, -0.08, 0.18, 6))]) | mat("stem_cream", color=(0.918, 0.851, 0.706)) | smooth(60)

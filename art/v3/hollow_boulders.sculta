@@ -1,0 +1,26 @@
+# Three irregular rounded mossy boulders, wider than high, with flat bevelled facets
+# and moss caps following each stone's top. 3.0 m wide in all. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): stone #8C9484, shade #6E776A, moss #6E9E3F.
+
+def _stone_a(cx, cy, s) = [(cx + s*0.88, cy + s*0.04), (cx + s*0.56, cy + s*0.64), (cx - s*0.18, cy + s*0.72), (cx - s*0.84, cy + s*0.36), (cx - s*0.88, cy - s*0.32), (cx - s*0.24, cy - s*0.68), (cx + s*0.52, cy - s*0.56)]
+def _stone_b(cx, cy, s) = [(cx + s*0.58, cy - s*0.08), (cx + s*0.34, cy + s*0.46), (cx - s*0.28, cy + s*0.48), (cx - s*0.58, cy + s*0.06), (cx - s*0.36, cy - s*0.44), (cx + s*0.26, cy - s*0.46)]
+def _stone_c(cx, cy, s) = [(cx + s*0.40, cy + s*0.02), (cx + s*0.14, cy + s*0.34), (cx - s*0.32, cy + s*0.26), (cx - s*0.38, cy - s*0.18), (cx + s*0.10, cy - s*0.32)]
+
+# Large stone (left-back: ~1.62 m wide, 0.94 m high -> wider than high, flat bevelled facets)
+_b_big = loft([(0.00, _stone_a(-0.62, 0.14, 0.88)), (0.28, _stone_a(-0.64, 0.14, 1.00)), (0.68, _stone_a(-0.58, 0.16, 0.82)), (0.94, _stone_a(-0.54, 0.18, 0.48))])
+
+# Medium stone (right: ~1.16 m wide, 0.66 m high -> wider than high)
+_b_med = loft([(0.00, _stone_b(0.92, 0.10, 0.88)), (0.20, _stone_b(0.92, 0.10, 1.00)), (0.48, _stone_b(0.88, 0.12, 0.80)), (0.66, _stone_b(0.85, 0.14, 0.46))])
+
+# Small stone (front: ~0.78 m wide, 0.44 m high -> wider than high, shaded grey-green)
+_b_sml = loft([(0.00, _stone_c(0.12, -0.52, 0.90)), (0.16, _stone_c(0.12, -0.52, 1.00)), (0.44, _stone_c(0.14, -0.50, 0.56))])
+
+stones_lit = _b_big | add(_b_med) | mat("rock", color=(0.549, 0.580, 0.518)) | flat()
+stone_shade = _b_sml | mat("rock_shade", color=(0.431, 0.467, 0.416)) | flat()
+
+# Moss caps following each stone's top bevel and crown (#6E9E3F)
+_m_big = loft([(0.62, _stone_a(-0.58, 0.16, 0.72)), (0.72, _stone_a(-0.57, 0.17, 0.84)), (1.00, _stone_a(-0.54, 0.18, 0.49))])
+_m_med = loft([(0.44, _stone_b(0.88, 0.12, 0.72)), (0.52, _stone_b(0.87, 0.13, 0.82)), (0.72, _stone_b(0.85, 0.14, 0.47))])
+_m_sml = loft([(0.24, _stone_c(0.13, -0.51, 0.84)), (0.49, _stone_c(0.14, -0.50, 0.57))])
+
+moss = _m_big | add([_m_med, _m_sml]) | mat("moss_light", color=(0.431, 0.620, 0.247)) | smooth(50)

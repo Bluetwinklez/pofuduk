@@ -1,0 +1,11 @@
+# Fern clump of 8 broad arched fronds, 1.5 m high, all parts >= 0.12 m thick. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): moss_light #6E9E3F, moss_dark #4F7F3A.
+
+def _blade(cx, w, t) = [(cx - t*0.5, 0.0), (cx, -w*0.5), (cx + t*0.5, 0.0), (cx, w*0.5)]
+def _frond(az, reach, h, w) = loft([(0.00, _blade(0.16, w*0.55, 0.20)), (h*0.56, _blade(reach*0.42, w, 0.20)), (h, _blade(reach, w*0.38, 0.18))]) | rot(0, 0, az)
+
+# 4 tall inner fronds (1.50 m high) in lighter moss
+fronds_tall = _frond(12, 1.05, 1.50, 0.44) | add([_frond(102, 1.02, 1.44, 0.42), _frond(196, 1.08, 1.48, 0.45), _frond(284, 1.00, 1.42, 0.42)]) | mat("moss_light", color=(0.431, 0.620, 0.247)) | smooth(60)
+
+# 4 broader outer lower fronds (1.05..1.16 m high) in darker moss
+fronds_low = _frond(56, 1.18, 1.14, 0.48) | add([_frond(148, 1.14, 1.06, 0.46), _frond(240, 1.20, 1.16, 0.48), _frond(330, 1.12, 1.04, 0.45)]) | mat("moss_dark", color=(0.310, 0.498, 0.227)) | smooth(60)

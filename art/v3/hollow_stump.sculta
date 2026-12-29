@@ -1,0 +1,18 @@
+# Broad tree stump 2.6 m wide across roots, 1.2 m high, with concentric growth rings on top
+# and 4 asymmetrical root flares. Origin at floor centre (z=0).
+# Canopy Hollow palette (sRGB): bark #7A5A3E/#5E4430, cream #EAD9B4/#C9B083.
+
+def _circ(cx, cy, r, n) = [(cx + r*cos(2*k*pi/n), cy + r*sin(2*k*pi/n)) for k in range(n)]
+def _quad_at(cx, cy, r) = [(cx - r, cy - r*0.75), (cx + r, cy - r*0.75), (cx + r*0.85, cy + r*0.75), (cx - r*0.85, cy + r*0.75)]
+
+# Tapered bark trunk (z = 0.02..1.15)
+trunk = loft([(0.02, _circ(0.0, 0.0, 0.92, 9)), (0.42, _circ(0.0, 0.0, 0.78, 9)), (0.95, _circ(0.0, 0.0, 0.76, 9)), (1.15, _circ(0.0, 0.0, 0.72, 9))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(50)
+
+# 4 asymmetrical bark root flares resting flat on z = 0.00 reaching ~1.30 m radius (2.6 m wide total)
+def _root(az, r_out, r_in, r, h) = loft([(0.00, _quad_at(r_out, 0.0, r)), (h*0.45, _quad_at((r_out+r_in)*0.55, 0.0, r*0.75)), (h, _quad_at(r_in, 0.0, r*0.42))]) | rot(0, 0, az)
+roots = _root(-125, 1.00, 0.45, 0.30, 0.76) | add([_root(-28, 1.02, 0.48, 0.32, 0.80), _root(65, 0.96, 0.44, 0.28, 0.72), _root(155, 0.99, 0.46, 0.31, 0.78)]) | mat("bark_shade", color=(0.369, 0.267, 0.188)) | smooth(50)
+
+# Stepped concentric growth rings on top (each >= 0.13 m thick, staggered z to avoid coplanar faces)
+sapwood = loft([(1.02, _circ(0.0, 0.0, 0.66, 8)), (1.17, _circ(0.0, 0.0, 0.64, 8))]) | mat("stem_cream", color=(0.918, 0.851, 0.706)) | smooth(45)
+ring_mid = loft([(1.05, _circ(0.0, 0.0, 0.43, 7)), (1.19, _circ(0.0, 0.0, 0.41, 7))]) | mat("stem_shade", color=(0.788, 0.690, 0.514)) | smooth(45)
+heartwood = loft([(1.08, _circ(0.0, 0.0, 0.21, 6)), (1.21, _circ(0.0, 0.0, 0.19, 6))]) | mat("bark", color=(0.478, 0.353, 0.243)) | smooth(45)
