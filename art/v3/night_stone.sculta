@@ -1,20 +1,22 @@
-# Stone lantern: 1.8 m high with glowing window and upturned cap.
+# Stone lantern: 1.8 m high with large glowing window faces visible from all sides
+# and one closed low six-sided cap with slightly upturned corners.
 # Origin at floor centre (z=0), front to -Y.
 
 def _hex(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
 
 # Grounded plinth, tapered pillar, and middle platform tray
-plinth = loft([(0.0, _hex(0.42)), (0.26, _hex(0.35))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
-pillar = loft([(0.22, _hex(0.18)), (0.82, _hex(0.15))]) | mat("stone", color=(0.549, 0.604, 0.639))
-tray = loft([(0.78, _hex(0.24)), (0.98, _hex(0.40))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+plinth = loft([(0.0, _hex(0.44)), (0.26, _hex(0.36))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
+pillar = loft([(0.22, _hex(0.18)), (0.84, _hex(0.15))]) | mat("stone", color=(0.549, 0.604, 0.639))
+tray = loft([(0.80, _hex(0.24)), (0.98, _hex(0.46))]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
 
-# Glowing window core + four chunky corner stone mullions (>= 0.14 m thick)
-window = loft([(0.95, _hex(0.22)), (1.36, _hex(0.22))]) | mat("glow_paper", color=(1.000, 0.769, 0.420))
-def _post(x, y) = box(0.15, 0.15, 0.42) | move(x, y, 1.15)
-mullions = _post(-0.22, -0.22) | add([_post(0.22, -0.22), _post(-0.22, 0.22), _post(0.22, 0.22)]) | mat("stone", color=(0.549, 0.604, 0.639))
+# Large 6-sided glowing window core + 6 slender corner mullions (0.12 m wide) leaving all 6 faces open
+window = loft([(0.95, _hex(0.32)), (1.39, _hex(0.32))]) | mat("glow_paper", color=(1.000, 0.769, 0.420))
+mullions = (box(0.76, 0.12, 0.425) | move(0.0, 0.0, 1.17)) | add([box(0.76, 0.12, 0.430) | rot(0, 0, 60) | move(0.0, 0.0, 1.17), box(0.76, 0.12, 0.435) | rot(0, 0, 120) | move(0.0, 0.0, 1.17)]) | mat("stone", color=(0.549, 0.604, 0.639))
 
-# Upturned stone cap (main pyramid + 4 upturned corner eaves + top finial to 1.80 m)
-cap_body = loft([(1.32, [(-0.46,-0.46), (0.46,-0.46), (0.46,0.46), (-0.46,0.46)]), (1.64, [(-0.14,-0.14), (0.14,-0.14), (0.14,0.14), (-0.14,0.14)])]) | mat("stone", color=(0.549, 0.604, 0.639))
-def _wing(a) = extrude2d([(0.16, 1.54), (0.68, 1.38), (0.78, 1.55), (0.16, 1.66)], -0.09, 0.09, plane="xz") | rot(0, 0, a)
-cap_eaves = _wing(45) | add([_wing(135), _wing(225), _wing(315)]) | mat("stone_shade", color=(0.431, 0.486, 0.533))
-finial = loft([(1.60, _hex(0.15)), (1.80, _hex(0.07))]) | mat("stone", color=(0.549, 0.604, 0.639))
+# One closed low six-sided cap (z=1.33 at eave midpoints, rising to z=1.40 at corners, tip at z=1.66 m)
+def _cap_r(a) = loft([(-0.14, [(0.030, -0.018), (0.440, -0.436), (0.548, -0.198)]), (0.0, [(0.0, 0.0), (0.4427, -0.4561), (0.5619, -0.1824)])]) | rot(0, 35.96, 0) | rot(0, 0, a + 51.848) | move(0.0, 0.0, 1.66)
+def _cap_l(a) = loft([(-0.14, [(0.030, 0.018), (0.548, 0.198), (0.440, 0.436)]), (0.0, [(0.0, 0.0), (0.5619, 0.1824), (0.4427, 0.4561)])]) | rot(0, 35.96, 0) | rot(0, 0, a - 51.848) | move(0.0, 0.0, 1.66)
+cap = _cap_r(0) | add([_cap_l(0), _cap_r(60), _cap_l(60), _cap_r(120), _cap_l(120), _cap_r(180), _cap_l(180), _cap_r(240), _cap_l(240), _cap_r(300), _cap_l(300)]) | mat("stone_shade", color=(0.431, 0.486, 0.533)) | flat()
+
+# Finial seated squarely on the cap tip up to 1.80 m
+finial = loft([(1.60, _hex(0.15)), (1.80, _hex(0.06))]) | mat("stone", color=(0.549, 0.604, 0.639))
