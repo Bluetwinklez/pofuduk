@@ -1,0 +1,47 @@
+# Thatched lookout hut on four stilts: 6.0 m high, veranda deck with rope rail, front ladder, wide 3-layer straw roof.
+# Origin at floor centre (z=0). Front faces -Y (Godot +Z). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): structure_light #F4E3C0 (0.957, 0.890, 0.753), structure_dark #8C5A3A (0.549, 0.353, 0.227),
+# sand #F2D49B (0.949, 0.831, 0.608), rock_dark #3A2C33 (0.227, 0.173, 0.200).
+
+def _oct(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _dec(r, w) = [(r*(1.0 + w*((k%2)*2 - 1))*cos(k*pi/5), r*(1.0 + w*((k%2)*2 - 1))*sin(k*pi/5)) for k in range(10)]
+
+# Four sturdy wooden stilts supporting the veranda deck (z = 0.0 .. 1.54 m)
+def _stilt(x, y) = loft([(0.0, _hex(x, y, 0.18)), (1.54, _hex(x, y, 0.15))])
+stilts = _stilt(-1.35, -1.35) | add([_stilt(1.35, -1.35), _stilt(-1.35, 1.35), _stilt(1.35, 1.35)]) | mat("wood_dark", color=(0.431, 0.271, 0.173))
+
+# Bevelled timber veranda deck (z = 1.44 .. 1.66 m, 3.7 x 3.7 m)
+deck = loft([(1.44, _oct(-1.82, 1.82, -1.82, 1.82, 0.14)), (1.66, _oct(-1.86, 1.86, -1.86, 1.86, 0.14))]) | mat("wood", color=(0.549, 0.353, 0.227))
+
+# Cabin body on rear of deck (z = 1.62 .. 3.46 m, leaving front porch at y = -1.86..-0.85)
+cabin_walls = loft([(1.62, _oct(-1.22, 1.22, -0.85, 1.35, 0.12)), (3.46, _oct(-1.14, 1.14, -0.80, 1.30, 0.12))]) | mat("plaster", color=(0.957, 0.890, 0.753))
+
+# 4 cabin corner timber posts
+def _cpost(x, y) = box(0.22, 0.22, 1.92, at=(x, y, 2.54))
+cabin_posts = _cpost(-1.18, -0.82) | add([_cpost(1.18, -0.82), _cpost(-1.18, 1.32), _cpost(1.18, 1.32)]) | mat("wood_dark", color=(0.431, 0.271, 0.173))
+
+# Front doorway (dark interior slab + timber frame) and two side windows
+door_frame = box(1.06, 0.16, 1.42, at=(0.0, -0.84, 2.34)) | mat("wood_dark", color=(0.431, 0.271, 0.173))
+door_open = box(0.76, 0.14, 1.26, at=(0.0, -0.87, 2.26)) | mat("interior", color=(0.227, 0.173, 0.200))
+win_frames = box(0.16, 0.72, 0.68, at=(-1.18, 0.26, 2.56)) | add(box(0.16, 0.72, 0.68, at=(1.18, 0.26, 2.56))) | mat("wood_dark", color=(0.431, 0.271, 0.173))
+win_open = box(0.14, 0.48, 0.46, at=(-1.21, 0.26, 2.56)) | add(box(0.14, 0.48, 0.46, at=(1.21, 0.26, 2.56))) | mat("interior", color=(0.227, 0.173, 0.200))
+
+# 6 veranda rail posts (opening left in front-centre for the ladder)
+def _rpost(x, y) = box(0.18, 0.18, 0.94, at=(x, y, 2.08))
+rail_posts = _rpost(-1.68, -1.68) | add([_rpost(1.68, -1.68), _rpost(-1.68, 1.68), _rpost(1.68, 1.68), _rpost(-0.56, -1.68), _rpost(0.56, -1.68)]) | mat("wood", color=(0.549, 0.353, 0.227))
+
+# Chunky rope rail (>= 0.13 m thick) running around left, right, back, and front wings
+rope_rails = box(0.13, 1.72, 0.13, at=(-1.68, -0.84, 2.38), rot=(3, 0, 0)) | add([box(0.13, 1.72, 0.13, at=(-1.68, 0.84, 2.38), rot=(-3, 0, 0)), box(0.13, 1.72, 0.13, at=(1.68, -0.84, 2.38), rot=(3, 0, 0)), box(0.13, 1.72, 0.13, at=(1.68, 0.84, 2.38), rot=(-3, 0, 0)), box(3.40, 0.13, 0.13, at=(0.0, 1.68, 2.40)), box(1.18, 0.13, 0.13, at=(-1.12, -1.68, 2.40)), box(1.18, 0.13, 0.13, at=(1.12, -1.68, 2.40))]) | mat("rope", color=(0.886, 0.776, 0.565))
+
+# Front wooden ladder leading up to the porch opening (leans inward toward +Y)
+_lad_l = box(0.14, 0.14, 1.80, at=(-0.38, -2.08, 0.84), rot=(-22, 0, 0))
+_lad_r = box(0.14, 0.14, 1.80, at=(0.38, -2.08, 0.84), rot=(-22, 0, 0))
+_rungs = box(0.84, 0.13, 0.13, at=(0.0, -2.25, 0.42)) | add([box(0.84, 0.13, 0.13, at=(0.0, -2.08, 0.86)), box(0.84, 0.13, 0.13, at=(0.0, -1.89, 1.30))])
+ladder = _lad_l | add([_lad_r, _rungs]) | mat("wood", color=(0.549, 0.353, 0.227))
+
+# Wide 3-layer scalloped straw thatch roof (z = 3.24 .. 5.60 m) + wooden finial cap to 6.00 m
+roof_low = loft([(3.24, _dec(2.68, 0.05)), (3.44, _dec(2.74, 0.05)), (4.16, _dec(2.02, 0.03))]) | mat("straw_dark", color=(0.824, 0.671, 0.412))
+roof_mid = loft([(3.96, _dec(2.14, 0.05)), (4.86, _dec(1.40, 0.03))]) | mat("straw", color=(0.910, 0.776, 0.510))
+roof_top = loft([(4.66, _dec(1.48, 0.04)), (5.60, _dec(0.38, 0.02))]) | mat("straw_light", color=(0.949, 0.831, 0.608))
+finial = loft([(5.52, _hex(0.0, 0.0, 0.22)), (6.00, _hex(0.0, 0.0, 0.08))]) | mat("wood_dark", color=(0.431, 0.271, 0.173))

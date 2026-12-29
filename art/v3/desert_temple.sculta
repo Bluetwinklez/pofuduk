@@ -1,0 +1,44 @@
+# Stepped Sun Temple: 5 plaster tiers with turquoise bands on tiers 2 & 4, broad front stair, dark doorway,
+# flanking buttresses, and big gold sun disc (thick raised rim + 12 short rays) clearly on FRONT (-Y).
+# Origin at front-bottom centre (0, 0, 0), front faces -Y (Godot +Z), body extends into +Y (Godot -Z). ~736 tris.
+
+def _r(w, d, b) = [(-w+b, -d), (w-b, -d), (w, -d+b), (w, d-b), (w-b, d), (-w+b, d), (-w, d-b), (-w, -d+b)]
+def _b(w, d, h) = loft([(0, _r(w, d, min(w, d)*0.22)), (h, _r(w*0.95, d*0.95, min(w, d)*0.21))])
+def _r6(w, d, b) = [(-w+b, -d), (w-b, -d), (w, 0), (w-b, d), (-w+b, d), (-w, 0)]
+def _b6(w, d, h) = loft([(0, _r6(w, d, min(w, d)*0.22)), (h, _r6(w*0.95, d*0.95, min(w, d)*0.21))])
+def _c(r, n) = [(r*cos(k*2*pi/n), r*sin(k*2*pi/n)) for k in range(n)]
+
+# 5 stepped plaster tiers (front face steps back along +Y from y=0 to y=3.1)
+tier1 = _b(16.5, 4.0, 5.0) | move(0, 4.0, -0.1) | mat("terracotta_shade", color=(0.663, 0.333, 0.235))
+tier2 = _b(14.8, 3.5, 4.7) | move(0, 4.3, 4.8) | mat("terracotta", color=(0.784, 0.412, 0.290))
+tier3 = _b(12.6, 3.0, 4.6) | move(0, 4.6, 9.4) | mat("terracotta_shade", color=(0.663, 0.333, 0.235))
+tier4 = _b(9.8, 2.5, 4.6) | move(0, 4.9, 13.9) | mat("terracotta", color=(0.784, 0.412, 0.290))
+tier5 = _b(6.8, 2.1, 2.6) | move(0, 5.2, 20.8) | mat("terracotta_shade", color=(0.663, 0.333, 0.235))
+
+# Turquoise band on every second tier (tiers 2 and 4)
+band2 = _b(15.0, 3.65, 0.60) | move(0, 4.3, 8.85) | mat("turquoise", color=(0.184, 0.710, 0.659))
+band4 = _b(10.0, 2.65, 0.60) | move(0, 4.9, 17.70) | mat("turquoise", color=(0.184, 0.710, 0.659))
+
+# Broad stair in the front middle (5 steps climbing from y=-2.2 to doorway landing at z=2.65)
+step1 = _b6(3.6, 1.35, 0.64) | move(0, -1.05, -0.12) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+step2 = _b6(3.6, 1.15, 0.62) | move(0, -0.80, 0.44) | mat("plaster", color=(0.953, 0.890, 0.765))
+step3 = _b6(3.6, 0.95, 0.62) | move(0, -0.55, 0.98) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+step4 = _b6(3.6, 0.75, 0.62) | move(0, -0.30, 1.52) | mat("plaster", color=(0.953, 0.890, 0.765))
+step5 = _b6(3.6, 0.65, 0.62) | move(0, -0.05, 2.06) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+
+# Flanking buttresses (inner doorway cheeks in terracotta, outer pilasters in plaster shade)
+cheek_l = _b6(1.2, 1.1, 8.8) | move(-3.6, 0.80, -0.08) | mat("plaster", color=(0.953, 0.890, 0.765))
+cheek_r = _b6(1.2, 1.1, 8.8) | move(3.6, 0.80, -0.08) | mat("plaster", color=(0.953, 0.890, 0.765))
+pilaster_l = _b6(1.6, 1.5, 11.0) | move(-10.8, 1.30, -0.06) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+pilaster_r = _b6(1.6, 1.5, 11.0) | move(10.8, 1.30, -0.06) | mat("plaster_shade", color=(0.863, 0.769, 0.608))
+
+# Turquoise doorway lintel and dark doorway recess on FRONT (-Y)
+lintel = _b(4.6, 0.75, 1.15) | move(0, 0.20, 7.60) | mat("turquoise", color=(0.184, 0.710, 0.659))
+doorway = _b(2.5, 0.45, 5.20) | move(0, 0.33, 2.55) | mat("door_dark", color=(0.478, 0.290, 0.188))
+
+# Big gold sun disc on FRONT (-Y): recessed inner disc, thick raised rim, 12 short rays
+sun_disc = loft([(0.0, _c(5.2, 14)), (1.50, _c(5.15, 14))]) | rot(90, 0, 0) | move(0, 2.55, 20.8) | mat("gold", color=(0.929, 0.718, 0.235))
+sun_rim = loft([(0.0, _c(6.55, 16)), (1.85, _c(6.2, 16))]) | mat("gold_rim", color=(0.831, 0.608, 0.165)) | cut(loft([(-0.1, _c(5.0, 12)), (1.95, _c(5.0, 12))]) | mat("gold_rim", color=(0.831, 0.608, 0.165))) | rot(90, 0, 0) | move(0, 2.50, 20.8)
+
+def _ray(ang) = loft([(5.9, [(-1.1, -0.26), (1.1, -0.26), (1.1, 0.26), (-1.1, 0.26)]), (8.1, [(-0.26, -0.20), (0.26, -0.20), (0.26, 0.20), (-0.26, 0.20)])]) | rot(0, ang, 0) | move(0, 1.18, 20.8)
+sun_rays = _ray(0) | add([_ray(30), _ray(60), _ray(90), _ray(120), _ray(150), _ray(180), _ray(210), _ray(240), _ray(270), _ray(300), _ray(330)]) | mat("gold", color=(0.929, 0.718, 0.235))
