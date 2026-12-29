@@ -25,7 +25,7 @@ SOFTWARE."""
 
 
 ## Longest piece one Label gets; longer text is cut at line ends.
-const CHUNK := 2500
+const CHUNK := 900
 
 
 ## The whole notice in reading order: the engine, what this game adapted, the engine's

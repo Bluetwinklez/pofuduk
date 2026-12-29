@@ -38,6 +38,7 @@ func _ready() -> void:
 		var view = hud.settings_view
 		view.turn_to(Rows.page_of("ads_info"), false)
 		var row: Button = view.actions.ads_info
+		check(row.text == "Gizlilik politikası", "no word about ads without ads: " + row.text)
 		row.pressed.emit()
 		for i in 20:
 			await get_tree().process_frame

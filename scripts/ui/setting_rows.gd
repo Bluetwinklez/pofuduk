@@ -127,6 +127,8 @@ static func name_of(key: String) -> String:
 		return "Dil / Language"
 	if CHOICES.has(key):
 		return CHOICES[key].name
+	if key == "ads_info" and Ads.mode() == "off":
+		return "Gizlilik politikası"  # nothing about ads in a game without them
 	if ACTIONS.has(key):
 		return ACTIONS[key].name
 	return TOGGLES[key] if TOGGLES.has(key) else step_info(key).name
