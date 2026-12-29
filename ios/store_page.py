@@ -68,6 +68,9 @@ def status(app):
     for locale in locales(version):
         print("texts %s: %s" % (locale["attributes"]["locale"], filled(locale["attributes"],
               ("description", "keywords", "supportUrl", "marketingUrl", "promotionalText"))))
+        words = " ".join(str(locale["attributes"].get(n) or "") for n in ("description", "keywords", "promotionalText", "supportUrl"))
+        print("  length %d, old name in it: %s, ads in it: %s" % (len(words), "yes" if "pofuduk " in words.lower() else "no",
+              "yes" if any(w in words.lower() for w in ("reklam", " ads", "advert")) else "no"))
         media_lines(locale)
     code, build = call("GET", "/appStoreVersions/%s/build" % version["id"], allow=(404,))
     if build and build.get("data"):
