@@ -198,9 +198,6 @@ func _build_sections() -> void:
 		if not is_bridge and not ready_kit:
 			_decorate_shelf(parts, i, top, size)
 		parts.cave_finish()
-		if ready_kit:
-			var looks := get_node("Shelf%d/Looks" % i) as MeshInstance3D
-			looks.visibility_range_end = 54.0
 	if not light_only:
 		kit.build(self, ready_kit)
 	else:
