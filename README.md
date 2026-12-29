@@ -6,14 +6,16 @@ Pawhop is an original 3D platformer for phones, made in Godot 4.7.2. The player 
 
 ### Oyun hakkında
 
-- Altı seçilebilir hayvan: Civciv, Kedi, Tavşan, Kurbağa, Tilki ve Penguen. Hepsi aynı şekilde oynanır, yalnızca görünüşleri farklıdır. Kurbağa, Tilki ve Penguen gizli hazine bularak açılır.
+- Sekiz seçilebilir hayvan: Civciv, Kedi, Tavşan, Kurbağa, Tilki, Penguen, Rakun ve Timsah. Hepsi aynı şekilde oynanır, yalnızca görünüşleri farklıdır.
+- Şu an her hayvan, bölüm ve eşya açık ve bedavadır (`scripts/game.gd` içindeki `everything_open`). Bu anahtar kapatılınca Kurbağa ve sonraki hayvanlar gizli hazine bularak açılır, eşyalar parayla alınır.
 - Pawhop Köyü: bölümler arasındaki merkez. Şapka ve aksesuar dükkânı, hayvan seçimi ve bölüm kapıları buradadır.
-- Altı bölüm: Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu ve Fener Vadisi (fenere vurunca basılacak taşlar değişir).
+- Sekiz bölüm: Çayır Adaları, Kar Tepeleri, Mantar Ormanı, Kum Harabeleri, Bulut Şatosu, Fener Vadisi (fenere vurunca basılacak taşlar değişir), Kristal Mağara ve Palmiye Adası.
+- Birlikte oyna: oda kurup kısa kodu paylaşan en çok dört kişi aynı dünyada oynar. Yazışma yoktur, hazır adlar ve hareketler vardır. Düğme yalnız oda sunucusunun adresi verilmiş derlemelerde görünür; sunucu `server/` klasöründedir.
 - Hayalet yarışı: en iyi koşunuz sonraki denemede yarı saydam bir hayvan olarak yanınızda koşar; Ayarlar > Rahatlık içinden kapatılabilir.
-- Toplanan paralar cüzdana eklenir ve şapka (Şapkasız dahil 19 seçenek) ile aksesuar (6 seçenek) almak için harcanır.
+- Toplanan paralar cüzdana eklenir. Baş, yüz, boyun ve sırt için 80'den fazla giyilebilir parça vardır.
 - Her bölümde üç gizli hazine ve üç yıldız vardır: bölümü bitirmek, bütün arkadaşları kurtarmak ve gümüş süreyi geçmek.
 - Süreye göre altın, gümüş ve bronz madalya verilir.
-- Reklam, uygulama içi satın alma ve ağ bağlantısı yoktur. Oyun çevrimdışı çalışır.
+- Uygulama içi satın alma yoktur. Reklam kodu vardır ama kapalı gelir (`ads_mode="off"`). Tek başına oyun çevrimdışı çalışır; internet yalnız odalar için gerekir.
 
 ### Kontroller
 
@@ -43,6 +45,7 @@ Klavye: hareket W A S D veya yön tuşları; zıplama Boşluk; vurma J veya Ente
 - `scripts/`: oyun durumu (`game.gd`), ana sahne, oyuncu, kamera, arayüz, dokunmatik kontroller, ses ve yardımcılar.
 - `scripts/levels/`: her bölümün betiği, bölüm parçalarını kuran `parts_*.gd` dosyaları ve köy.
 - `scripts/things/`: toplanabilir ve etkileşimli nesneler.
+- `scripts/net/`: birlikte oynama. `server/`: oda sunucusu ve protokolü.
 - `shaders/`: gölgelendiriciler.
 - `models/`: oyunun `.glb` modelleri.
 - `art/`: modellerin Sculta kaynakları (`.sculta`).
@@ -53,7 +56,7 @@ Klavye: hareket W A S D veya yön tuşları; zıplama Boşluk; vurma J veya Ente
 
 ### Durum
 
-Geliştirme aşamasında. Henüz gerçek bir telefonda denenmedi. iOS derlemesi hazırlanıyor.
+iOS sürümü `.github/workflows/ios-build.yml` ile derlenip TestFlight'a gönderiliyor. İlk sürüm 29 Aralık 2026'da App Store incelemesine verildi.
 
 ### Telif ve lisans
 
@@ -72,13 +75,15 @@ Pawhop is an original 3D platformer for phones, built with Godot 4.7.2. The play
 
 ### About the game
 
-- Six selectable animals: chick, cat, rabbit, frog, fox and penguin. They play the same way; frog, fox and penguin are unlocked with hidden treasures.
+- Eight selectable animals: chick, cat, rabbit, frog, fox, penguin, raccoon and crocodile. They play the same way.
+- Every animal, level and item is open and free for now (`everything_open` in `scripts/game.gd`). With that switch off, the frog and the animals after it are unlocked with hidden treasures, and items cost coins.
 - Pawhop Village is the hub between levels, with a hat and accessory shop and the level gates.
-- Six levels: meadow, snow, mushroom forest, desert ruins, cloud castle and lantern valley (hitting a lantern changes which stones are solid).
+- Eight levels: meadow, snow, mushroom forest, desert ruins, cloud castle, lantern valley (hitting a lantern changes which stones are solid), crystal cave and palm volcano island.
+- Play together: up to four players share a short room code and play in the same world. There is no chat, only ready-made names and gestures. The button shows only in builds that were given a room server address; the server is in `server/`.
 - Ghost race: your best run comes back as a see-through animal in the next try; it can be turned off in the comfort settings.
-- Coins go to a wallet that buys hats (19 choices including none) and accessories (6 choices).
+- Coins go to a wallet. There are more than 80 things to wear on the head, face, neck and back.
 - Each level has three hidden treasures and three stars, and gold, silver and bronze medals by run time.
-- No ads, no purchases. The game works offline and makes no network requests.
+- No in-app purchases. There is code for ads, but it is off by default (`ads_mode="off"`). Playing alone works offline; only rooms need the internet.
 
 ### Controls
 
@@ -100,13 +105,14 @@ Headless test scenes are in `tests/`. Run them all with `bash tests/all_tests.sh
 - `scripts/`: game state, main scene, player, camera, HUD, touch controls, sound, helpers.
 - `scripts/levels/`: one script per level, `parts_*.gd` builders, the village.
 - `scripts/things/`: collectibles and interactive objects.
+- `scripts/net/`: playing together. `server/`: the room server and its protocol.
 - `shaders/`, `textures/`, `models/` (`.glb`), `art/` (`.sculta` sources).
 - `tests/`: headless test scenes. `build/`: outputs, not shipped.
 - `ios/`, `store/ios/`: iOS build helpers, icons and store material.
 
 ### Status
 
-In development. Not yet tried on a real phone. The iOS build is in preparation.
+The iOS version is built with `.github/workflows/ios-build.yml` and sent to TestFlight. The first version was handed in for App Store review on 29 December 2026.
 
 ### Credits and licences
 
