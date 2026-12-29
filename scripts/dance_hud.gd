@@ -6,6 +6,8 @@ extends "res://scripts/play_layer.gd"
 
 const Dances := preload("res://scripts/things/dance_list.gd")
 const DanceIcon := preload("res://scripts/ui/dance_icon.gd")
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 ## Challenges.GROUP, not preloaded from there: the village would compile every trial before Play.
 const TRIALS := &"challenges"
@@ -42,9 +44,13 @@ func _build() -> void:
 	row.name = "DanceRow"
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(row)
-	title = _label(row, 26, Color.WHITE, true)
+	title = _label(row, 26, Tokens.INK, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_constant_override("outline_size", 8)
+	var chip := ToyBox.plate(Tokens.PAPER, 20)
+	chip.shadow = true
+	chip.content_margin_top = 0.0
+	chip.content_margin_bottom = 0.0
+	title.add_theme_stylebox_override("normal", chip)
 	for i in Dances.LIST.size():
 		var card := _button(row, "", pick.bind(i))
 		_picture(card, Dances.LIST[i].id)
@@ -76,7 +82,7 @@ func _build_emote_wheel() -> void:
 		if i < Dances.LIST.size():
 			_picture(card, Dances.LIST[i].id)
 		else:
-			var face := _label(card, 31, Color("fff3b0"), true)
+			var face := _label(card, 31, Color("fff6dc"), true)
 			face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			face.text = ";)" if i == 6 else ":)"
@@ -178,6 +184,7 @@ func _refresh() -> void:
 		cards[i].get_node("Picture").queue_redraw()
 		cards[i].theme_type_variation = &"Primary" if _by_pad and i == chosen else &""
 	title.text = Dances.LIST[chosen].name if _by_pad else "Bir dans seç"
+	_place_title(Vector2(row.size.x * 0.5, title.position.y + title.size.y * 0.5))
 
 
 func _refresh_emote_wheel() -> void:
@@ -214,12 +221,17 @@ func _lay_out() -> void:
 	var whole := width * count + GAP * (count - 1)
 	row.position = Vector2(clampf(middle - whole * 0.5, 0.0, maxf(root.size.x - whole, 0.0)), bottom - width - 40.0)
 	row.size = Vector2(whole, width + 40.0)
-	title.position = Vector2.ZERO
-	title.size = Vector2(whole, 36.0)
+	_place_title(Vector2(whole * 0.5, 16.0))
 	for i in count:
 		cards[i].custom_minimum_size = Vector2(width, width)
 		cards[i].size = Vector2(width, width)
 		cards[i].position = Vector2(i * (width + GAP), 40.0)
+
+
+## The chip is as wide as its words.
+func _place_title(middle: Vector2) -> void:
+	title.reset_size()
+	title.position = middle - title.size * 0.5
 
 
 func _lay_emote_wheel(side: float) -> void:
@@ -229,8 +241,7 @@ func _lay_emote_wheel(side: float) -> void:
 	var centre := Vector2(root.size.x * 0.5, root.size.y * 0.51)
 	row.position = centre - Vector2.ONE * whole * 0.5
 	row.size = Vector2.ONE * whole
-	title.position = Vector2(side, whole * 0.5 - 19.0)
-	title.size = Vector2(whole - side * 2.0, 38.0)
+	_place_title(Vector2.ONE * whole * 0.5)
 	for i: int in room_cards.size():
 		var card: Button = room_cards[i]
 		card.size = Vector2.ONE * side

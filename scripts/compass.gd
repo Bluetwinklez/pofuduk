@@ -16,6 +16,8 @@ const CoinFieldScript := preload("res://scripts/things/coin_field.gd")
 const GateScript := preload("res://scripts/things/gate.gd")
 const BossScript := preload("res://scripts/things/boss.gd")
 const TouchScale := preload("res://scripts/touch_scale.gd")
+const FlatMesh := preload("res://scripts/ui/flat_mesh.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
 const LONG_TIME := 600.0  ## seconds in a level after which it helps on the first visit too
 const LOOK_EVERY := 0.25
@@ -36,15 +38,17 @@ var _found := false  ## something was missing at the last look
 
 
 class Needle extends Control:
+	## On: the needle stands in a cream dial. Off: a pale needle on the token alone.
 	func _draw() -> void:
-		var middle := size * 0.5
+		var middle := size * 0.5 - Vector2(0, 3)
 		var on := bool(Game.save.compass)
-		var ink := Color(0.12, 0.16, 0.28)
-		draw_circle(middle, 27.0, ink if on else Color("dfe8ff"))
-		draw_circle(middle, 22.0, Color("fff8df") if on else Color("5f7fcf"))
-		for part: Array in [[-1.0, Color("e8493f") if on else Color("c9d6f5")], [1.0, Color("4a78d0") if on else Color("8ea6e0")]]:
-			var tip: Vector2 = middle + Vector2(8.0, -16.0) * -float(part[0])
-			draw_colored_polygon(PackedVector2Array([tip, middle + Vector2(7.0, 4.0), middle - Vector2(7.0, 4.0)]), part[1])
+		var mesh := FlatMesh.new()
+		if on:
+			mesh.add(FlatMesh.disc(middle, 26.0, 32), Color("fff6dc"))
+		for part: Array in [[-1.0, Tokens.CORAL if on else Color("fff6dc")], [1.0, Tokens.INK_BLUE if on else Color("b79c66")]]:
+			var tip: Vector2 = middle + Vector2(9.0, -18.0) * -float(part[0])
+			mesh.add(PackedVector2Array([tip, middle + Vector2(7.0, 4.0), middle - Vector2(7.0, 4.0)]), part[1])
+		mesh.draw(self)
 
 
 func _build() -> void:
@@ -52,6 +56,7 @@ func _build() -> void:
 	pointer = Pointer.new()
 	root.add_child(pointer)
 	button = _button(root, "", toggle)
+	button.theme_type_variation = &"Token"
 	var needle := Needle.new()
 	needle.name = "Needle"
 	needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,7 +119,6 @@ func _look() -> void:
 	if level == null:
 		return
 	button.visible = Game.is_playing() and unlocked()
-	button.theme_type_variation = &"Primary" if Game.save.compass else &""
 	button.get_node("Needle").queue_redraw()
 	pointer.target = Vector3.INF
 	if not button.visible or not is_instance_valid(Game.player):

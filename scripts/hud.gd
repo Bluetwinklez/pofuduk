@@ -53,7 +53,6 @@ const STEPS := Rows.STEPS
 const COMFORT_STEPS := Rows.COMFORT_STEPS
 const BACK_WIDTH := 332.0
 const INK := Tokens.INK
-const PANEL := Color("26386b")
 const BLUE := ToyBox.BLUE
 ## The one accent colour: main buttons, chosen values, highlights.
 const ACCENT := ToyBox.YELLOW
@@ -85,6 +84,9 @@ var root: Control
 var touch: Control
 
 var top_bar: Control
+## The one strip of paper of the level's counters and acorns.
+var run_strip: PanelContainer
+var _strip_lines: VBoxContainer
 ## Hearts, coins, friends and time of a level.
 var run_row: Control
 var hearts_view: HeartRow
@@ -136,7 +138,7 @@ var _island: Island
 var _plank: TextureRect
 var _need_face: Panel
 var _coin_art: TextureRect
-var _wallet_dark: StyleBox
+var _wallet_paper: StyleBox
 var _wallet_milk: StyleBox
 var _level_lines: Control  ## what stands on the card of the level, and on that of the animal
 var _animal_lines: Control
@@ -259,6 +261,7 @@ var _edge_to_edge: Array[Control] = []
 var _toast_queue: Array[String] = []
 var _toast_left := 0.0
 var toast_star: StarIcon
+var _covered_title: Label
 var _toast_holder: CenterContainer
 var _all_friends_told := false
 var _hearts_shown := 0
@@ -557,6 +560,7 @@ func _fit_root() -> void:
 	_place_gate_card.call_deferred()
 	_lay_title()
 	_place_toast()
+	_fit_strip.call_deferred()
 	if is_instance_valid(room_view):
 		room_view.lay_out(columns == 1)
 
@@ -582,9 +586,12 @@ func _fit_safe_dialog(screen: Control) -> void:
 	center.offset_bottom = -maxf(safe.w - (view.y - root.position.y - root.size.y * factor), 0.0) / factor
 
 
-## Dark plate behind texts that stand over the 3D picture.
-func _plate(radius := 24) -> StyleBox:
-	return ToyBox.plate(Color(PANEL.darkened(0.35), 0.86), radius)
+## Paper behind texts that stand over the 3D picture: a soft shadow, no line.
+func _plate(radius := 24, color := ToyBox.PAPER) -> StyleBox:
+	var out := ToyBox.plate(color, radius)
+	out.shadow = color == ToyBox.PAPER
+	out.set_meta(&"cream_card", true)
+	return out
 
 
 ## The shared menu buttons and text.
@@ -616,6 +623,12 @@ func _make_theme() -> Theme:
 		theme.set_type_variation(pair[0], "Button")
 		_button_look(theme, pair[0], pair[1], pair[2], 4.0)
 		theme.set_font_size("font_size", pair[0], Tokens.TEXT_CAPTION)
+	# The small round buttons of play: pause, compass.
+	theme.set_type_variation("Token", "Button")
+	_button_look(theme, "Token", BLUE, Color.WHITE, 4.0)
+	for state: String in ["normal", "hover", "pressed"]:
+		theme.get_stylebox(state, "Token").radius = 99.0
+	theme.set_stylebox("focus", "Token", FocusLook.make(50))
 	theme.set_color("font_color", "Label", Color.WHITE)
 	# Only texts that stand over the 3D picture keep a line round them.
 	theme.set_color("font_outline_color", "Label", INK)
@@ -646,7 +659,9 @@ func _label(parent: Node, text: String, font_size: int, color := Color.WHITE, di
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", maxi(font_size, MIN_FONT))
+	# 13 points on the smallest phone; the title screen has its own sizes.
+	var on_title := title_screen != null and (parent == title_screen or title_screen.is_ancestor_of(parent))
+	label.add_theme_font_size_override("font_size", maxi(font_size, MIN_FONT if on_title else Tokens.TEXT_CAPTION))
 	label.add_theme_color_override("font_color", color)
 	if display:
 		label.theme_type_variation = &"Display"
@@ -777,7 +792,11 @@ func _card(parent: Node, min_size: Vector2, radius := 24) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.custom_minimum_size = min_size
-	card.add_theme_stylebox_override("panel", _plate(radius))
+	# A card on the paper of a dialog is a step darker, without a shadow.
+	var above := parent
+	while above and above != root and not above is PanelContainer:
+		above = above.get_parent()
+	card.add_theme_stylebox_override("panel", _plate(radius, Tokens.CREAM if above is PanelContainer else ToyBox.PAPER))
 	parent.add_child(card)
 	return card
 
@@ -846,7 +865,7 @@ func _goals(parent: Node, side: float, font_size: int, width: float,
 		labels.append(label)
 
 
-## A counter: icon and number on a dark plate.
+## A counter: icon and number on paper of its own.
 func _counter(parent: Node, icon: Control, text: String) -> Label:
 	var plate := _card(parent, Vector2(0, 60), 30)
 	var style := _plate(30)
@@ -857,28 +876,48 @@ func _counter(parent: Node, icon: Control, text: String) -> Label:
 	plate.add_theme_stylebox_override("panel", style)
 	var row := _row(plate, 6)
 	_icon(row, icon, Vector2(42, 46))
-	return _label(row, text, 32, Color.WHITE, true)
+	return _label(row, text, 32, Tokens.INK, true)
+
+
+## A counter inside the strip, without paper of its own.
+func _strip_counter(parent: Node, icon: Control, text: String) -> Label:
+	var holder := PanelContainer.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	parent.add_child(holder)
+	var row := _row(holder, 6)
+	_icon(row, icon, Vector2(42, 46))
+	return _label(row, text, 32, Tokens.INK, true)
 
 
 func _build_top_bar() -> void:
 	top_bar = _full(Control.new(), root)
-	var row := _row(top_bar, 10)
+	run_strip = PanelContainer.new()
+	run_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paper := _plate(32)
+	paper.content_margin_left = 18.0
+	paper.content_margin_right = 20.0
+	paper.content_margin_top = 6.0
+	paper.content_margin_bottom = 6.0
+	run_strip.add_theme_stylebox_override("panel", paper)
+	top_bar.add_child(run_strip)
+	run_strip.position = Vector2(SIDE, MARGIN)
+	_strip_lines = _column(run_strip, 0)
+	var row := _row(_strip_lines, 18)
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	row.position = Vector2(SIDE, MARGIN)
-	row.size = Vector2(0, 60)
 	run_row = row
 	hearts_view = HeartRow.new()
 	_icon(row, hearts_view, Vector2(138, 48))
-	coin_label = _counter(row, CoinIcon.new(), "0")
-	friends_label = _counter(row, PawIcon.new(), "")
-	time_label = _counter(row, ClockIcon.new(), "00:00")
-
-	# Under the hearts: the first row has no room left on a narrow screen.
-	treasure_view = _treasure_row(top_bar, 34.0, 8, treasure_slots)
-	treasure_view.position = Vector2(SIDE + 4.0, MARGIN + 62.0)
-	treasure_view.size = Vector2(118, 34)
+	coin_label = _strip_counter(row, CoinIcon.new(), "0")
+	friends_label = _strip_counter(row, PawIcon.new(), "")
+	time_label = _strip_counter(row, ClockIcon.new(), "00:00")
+	# In the same line; below it where the screen is narrow (_fit_strip).
+	treasure_view = _treasure_row(row, 34.0, 8, treasure_slots)
+	treasure_view.alignment = BoxContainer.ALIGNMENT_BEGIN
 	run_row.visible = not Game.in_hub
 	treasure_view.visible = not Game.in_hub
+	run_strip.visible = not Game.in_hub
+	row.minimum_size_changed.connect(_fit_strip, CONNECT_DEFERRED)
 
 	fps_label = _label(top_bar, "", 24, CREAM, true)
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -894,6 +933,7 @@ func _build_top_bar() -> void:
 
 	pause_button = Button.new()
 	pause_button.name = "PauseButton"
+	pause_button.theme_type_variation = &"Token"
 	pause_button.focus_mode = Control.FOCUS_NONE
 	_set_icon(pause_button, &"pause", 46)
 	pause_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -908,6 +948,27 @@ func _build_top_bar() -> void:
 	pause_button.offset_right = -SIDE
 	pause_button.offset_top = MARGIN
 	pause_button.offset_bottom = MARGIN + 92.0
+
+
+## The strip ends before the pause button: the acorns go to a second line, and if even that is too
+## wide (brave mode on a narrow screen) the whole strip shrinks a little.
+func _fit_strip() -> void:
+	if run_strip == null or not run_strip.is_inside_tree():
+		return
+	var room := root.size.x - SIDE * 2.0 - 92.0 - 14.0
+	var sides := run_strip.get_theme_stylebox("panel").get_minimum_size().x
+	var need := run_row.get_combined_minimum_size().x + sides
+	var acorns := treasure_view.get_combined_minimum_size().x + 18.0
+	var below := treasure_view.get_parent() == _strip_lines
+	var two := need + (acorns if below else 0.0) > room
+	if two != below:
+		treasure_view.reparent(_strip_lines if two else run_row, false)
+	run_strip.reset_size()
+	run_strip.scale = Vector2.ONE * minf(1.0, room / maxf(run_strip.get_combined_minimum_size().x, 1.0))
+	_place_toast()
+	var assist := root.get_node_or_null("Assist")
+	if assist:
+		assist.shield_view.position = Vector2(SIDE + 100.0, MARGIN + run_strip.size.y * run_strip.scale.y + 6.0)
 
 
 func _count_frames() -> void:
@@ -944,7 +1005,10 @@ func _build_toast() -> void:
 	_toast_holder = holder
 	toast_panel = PanelContainer.new()
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast_panel.add_theme_stylebox_override("panel", _plate(30))
+	var chip := _plate(30)
+	chip.content_margin_left = 24.0
+	chip.content_margin_right = 24.0
+	toast_panel.add_theme_stylebox_override("panel", chip)
 	toast_panel.visible = false
 	holder.add_child(toast_panel)
 	var line := _row(toast_panel, 10)
@@ -1172,8 +1236,8 @@ func _title_wallet(on_title: bool) -> void:
 	_coin_art.visible = on_title
 	var coin := _coin_art.get_parent() as Control
 	coin.self_modulate.a = 0.0 if on_title else 1.0
-	wallet.add_theme_stylebox_override("panel", _wallet_milk if on_title else _wallet_dark)
-	wallet_label.add_theme_color_override("font_color", Art.INK if on_title else Color.WHITE)
+	wallet.add_theme_stylebox_override("panel", _wallet_milk if on_title else _wallet_paper)
+	wallet_label.add_theme_color_override("font_color", Art.INK)
 	wallet_label.add_theme_font_size_override("font_size", 26 if on_title else 32)
 	wallet.reset_size()
 
@@ -1282,7 +1346,7 @@ func _lay_picker(centre: float, y: float, picking: bool) -> void:
 func _build_wallet() -> void:
 	wallet_label = _counter(root, CoinIcon.new(), "0")
 	wallet = wallet_label.get_parent().get_parent()
-	_wallet_dark = wallet.get_theme_stylebox("panel")
+	_wallet_paper = wallet.get_theme_stylebox("panel")
 	_wallet_milk = Art.plate(Art.MILK, 28)
 	_wallet_milk.content_margin_left = 10
 	_wallet_milk.content_margin_right = 12
@@ -2072,7 +2136,7 @@ func show_gate(id: String) -> void:
 	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else unfinished
 	if record.best_time > 0.0 and medal > 0:
 		gate_best.text += "  •  %s" % tr(MEDAL_NAMES[medal])
-	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal] if medal > 0 else Color.WHITE)
+	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal].darkened(0.55) if medal > 0 else Tokens.INK)
 	gate_hint.text = "Girmek için halkada bekle" if Game.level_unlocked(id) \
 			else tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
 	_place_gate_card()
@@ -2095,8 +2159,51 @@ func _place_gate_card() -> void:
 ## stand in the top row between the coins and the pause button if there is room.
 func _place_toast() -> void:
 	var up := Game.in_hub and root.size.x > root.size.y
-	_toast_holder.offset_top = MARGIN - 5.0 if up else 124.0
+	var under := 124.0
+	if run_strip != null and run_strip.visible:
+		under = maxf(under, MARGIN + run_strip.size.y * run_strip.scale.y + 12.0)
+	_toast_holder.offset_left = 0.0
+	_toast_holder.offset_right = 0.0
+	_toast_holder.offset_top = MARGIN - 5.0 if up else under
 	_toast_holder.offset_bottom = _toast_holder.offset_top + 70.0
+
+
+## The open menu over the game, or null.
+func _open_menu() -> Control:
+	for parts in _dialogs:
+		if parts[0].visible:
+			return parts[1]
+	return null
+
+
+func _menu_title(panel: Control) -> Label:
+	for label: Label in panel.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and label.theme_type_variation == &"Display" \
+				and label.get_theme_font_size("font_size") >= 36:
+			return label
+	return null
+
+
+## A message never lies over the texts of a menu: it stands where the title is, which steps back
+## for that long, and where there is no title it waits. Returns whether it has to wait.
+func _seat_toast() -> bool:
+	if is_instance_valid(_covered_title):
+		_covered_title.self_modulate.a = 1.0
+	_covered_title = null
+	var menu := _open_menu()
+	if menu == null:
+		_place_toast()
+		return _overlay in ["shop", "place"]
+	var title := _menu_title(menu)
+	if title == null:
+		return true
+	var middle := root.get_global_transform().affine_inverse() * title.get_global_rect().get_center()
+	_toast_holder.offset_left = middle.x - root.size.x * 0.5
+	_toast_holder.offset_right = _toast_holder.offset_left
+	_toast_holder.offset_top = middle.y - 35.0
+	_toast_holder.offset_bottom = middle.y + 35.0
+	_covered_title = title
+	return false
 
 
 # --- reactions -------------------------------------------------------------
@@ -2168,6 +2275,8 @@ func _on_state_changed(state: int) -> void:
 	_overlay = ""
 	run_row.visible = not Game.in_hub
 	treasure_view.visible = not Game.in_hub
+	run_strip.visible = not Game.in_hub
+	_fit_strip.call_deferred()
 	pause_level_info.visible = not Game.in_hub
 	_pause_leave.visible = not Game.in_hub
 	pause_menu_button.visible = Game.in_hub
@@ -2346,22 +2455,44 @@ func _on_toast(text: String) -> void:
 
 
 func _update_toast(delta: float) -> void:
+	var busy := _toast_left > 0.0 or not _toast_queue.is_empty()
+	if not busy and _covered_title == null:
+		return
+	var wait := _seat_toast()
+	if wait or not busy:
+		toast_panel.visible = false
+		if is_instance_valid(_covered_title):
+			_covered_title.self_modulate.a = 1.0
+		return
 	if _toast_left > 0.0:
+		toast_panel.visible = true
+		if is_instance_valid(_covered_title):
+			_covered_title.self_modulate.a = 0.0
 		_toast_left -= delta
 		toast_panel.modulate.a = clampf(minf(_toast_left / TOAST_FADE,
 				(TOAST_SECONDS - _toast_left) / 0.15), 0.0, 1.0)
 		if _toast_left > 0.0:
 			return
 		toast_panel.visible = false
+		if is_instance_valid(_covered_title):
+			_covered_title.self_modulate.a = 1.0
 	if not _toast_queue.is_empty():
 		var text: String = _toast_queue.pop_front()
 		# A closing star is drawn as a shape, the font has no glyph for it.
 		toast_star.visible = text.ends_with("★")
 		toast_label.text = text.trim_suffix("★").strip_edges()
+		# A long message breaks into lines inside the screen.
+		var most := root.size.x - SIDE * 2.0 - 110.0
+		var long := toast_label.get_theme_font("font").get_string_size(toast_label.tr(toast_label.text),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, toast_label.get_theme_font_size("font_size")).x > most
+		toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+		toast_label.custom_minimum_size.x = most if long else 0.0
 		toast_panel.reset_size()
 		toast_panel.modulate.a = 0.0
 		toast_panel.visible = true
 		_toast_left = TOAST_SECONDS
+		if is_instance_valid(_covered_title):
+			_covered_title.self_modulate.a = 0.0
 
 
 ## Focus for keyboard and gamepad; skipped if the HUD left the tree in the meantime (a restart).

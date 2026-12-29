@@ -3,6 +3,9 @@ extends Control
 ## the blue heart while the shield is held. The rules are in game.gd ("Fall assist").
 ## The buttons of play are pressed with any finger, so this one reads the touches itself.
 
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
+const FlatMesh := preload("res://scripts/ui/flat_mesh.gd")
 const SHOW_SECONDS := 12.0
 const WIDTH := 372.0
 const DRAG_LIMIT := 40.0  ## a finger that moves further turns the camera and presses nothing
@@ -28,9 +31,10 @@ class ShieldIcon extends Control:
 			var t := TAU * step / 32.0
 			var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
 			points.append(size * 0.5 + Vector2(16.0 * pow(sin(t), 3.0), y) * 1.05)
-		draw_colored_polygon(points, Color("4db8ff"))
-		points.append(points[0])
-		draw_polyline(points, Color.WHITE, 3.0, true)
+		var mesh := FlatMesh.new()
+		mesh.add(Transform2D(0.0, Vector2(0, 3)) * points, Color(Tokens.INK, 0.3))
+		mesh.add(points, Color("55b0e8"))
+		mesh.draw(self)
 
 
 ## `side` and `top`: room at the edges, see hud.gd.
@@ -51,13 +55,18 @@ func setup(side: float, top: float) -> void:
 	button.custom_minimum_size = Vector2(WIDTH, 80)
 	button.focus_mode = FOCUS_NONE
 	button.mouse_filter = MOUSE_FILTER_IGNORE
-	button.theme_type_variation = &"Primary"
 	button.pressed.connect(_accept)
 	offer_box.add_child(button)
 	note = Label.new()
 	note.mouse_filter = MOUSE_FILTER_IGNORE
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 22)
+	note.add_theme_font_size_override("font_size", Tokens.TEXT_CAPTION)
+	note.add_theme_color_override("font_color", Tokens.INK)
+	note.add_theme_constant_override("outline_size", 0)
+	var chip := ToyBox.plate(Tokens.PAPER, 22)
+	chip.shadow = true
+	note.add_theme_stylebox_override("normal", chip)
+	note.size_flags_horizontal = SIZE_SHRINK_CENTER
 	offer_box.add_child(note)
 	shield_view = ShieldIcon.new()
 	shield_view.mouse_filter = MOUSE_FILTER_IGNORE

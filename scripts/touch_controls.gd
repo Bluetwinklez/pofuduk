@@ -10,6 +10,8 @@ extends Control
 const TouchScale := preload("res://scripts/touch_scale.gd")
 const Icons := preload("res://scripts/icons.gd")
 const Places := preload("res://scripts/ui/touch_places.gd")
+const FlatMesh := preload("res://scripts/ui/flat_mesh.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
 const MARGIN := 24.0
 ## Room left and right for phone notches and rounded corners.
@@ -41,21 +43,14 @@ const TAP_CLEAR := 70.0
 const SIZES: Array[float] = [0.82, 1.0, 1.2]
 ## Setting "stick_size" -> size of the stick.
 const STICK_SIZES: Array[float] = [0.82, 1.0, 1.2]
-## Smallest text in points, and the smallest side button that has room for it.
-const MIN_FONT := 11.0
 const MIN_SIDE_BUTTON := 0.9
 const PRESSED_SCALE := 0.92
-## A button with a glyph, in shares of its diameter: side and middle of the glyph, the widest and
-## tallest word under it, and where the label starts (its text sits in the middle of the rest).
-const GLYPH_SIDE := 0.40
-const GLYPH_Y := 0.29
-const WORD_WIDTH := 0.86
-const WORD_HEIGHT := 0.34
-const WORD_TOP := 0.32
-## Dark edge of the word, alone on the face and under a glyph.
-const OUTLINE := 8
-const GLYPH_OUTLINE := 6
-## Setting "button_opacity" -> strength of the button face, its rim and its text, and of the resting stick.
+## Side of the glyph on a button, in shares of its diameter. The glyph alone says what it does: a word
+## under it would not fit at 13 points.
+const GLYPH_SIDE := 0.56
+## Height of the darker underside of a token, in shares of its diameter.
+const DEPTH := 0.055
+## Setting "button_opacity" -> strength of the button face, its light and its glyph, and of the resting stick.
 const FACES: Array[Array] = [[0.28, 0.45, 0.7, 0.6], [0.62, 0.75, 1.0, 1.0], [0.92, 1.0, 1.0, 1.7]]
 
 enum Role { NONE, STICK, BUTTON, CAMERA, PAUSE }
@@ -83,96 +78,69 @@ var _spots := {}  ## key -> middle in the right-handed layout, see touch_places.
 
 
 class Disc extends Control:
-	var fill := Color(1, 1, 1, 0.2)
-	var rim := Color(1, 1, 1, 0.6)
-	## Dark crescent along the lower edge, as on the menu buttons. 0 = none.
-	var underside := 0.0
+	var fill := Color(1, 1, 1, 0.24)
 
+	## Soft: a faint shadow round it instead of a line.
 	func _draw() -> void:
-		var r := size.x * 0.5
-		draw_circle(size * 0.5, r, fill, true, -1.0, true)
-		if underside > 0.0:
-			var points := PackedVector2Array()
-			for i in 25:
-				points.append(size * 0.5 + Vector2.RIGHT.rotated(PI * i / 24.0) * (r - 2.0))
-			for i in range(23, 0, -1):
-				var angle := PI * i / 24.0
-				points.append(size * 0.5 + Vector2.RIGHT.rotated(angle) * (r - 2.0) + Vector2.UP * sin(angle) * r * underside)
-			draw_colored_polygon(points, Color(0.05, 0.08, 0.2, 0.35))
-		draw_circle(size * 0.5, r - 2.0, rim, false, 4.0, true)
+		var middle := size * 0.5
+		var mesh := FlatMesh.new()
+		mesh.add(FlatMesh.disc(middle + Vector2(0, 3), size.x * 0.5, 40), Color(Tokens.INK, 0.12 * fill.a / 0.24), 5.0)
+		mesh.add(FlatMesh.disc(middle, size.x * 0.5, 40), fill)
+		mesh.draw(self)
 
 
 class RoundButton extends Disc:
 	var color := Color.WHITE
 	var down := false
 	var face: Array = FACES[1]
-	## Diameter and text size at the normal button size.
+	## Diameter at the normal button size.
 	var base := 100.0
-	var base_font := 28
-	var label: Label
-	## The glyph is drawn above the word. False where the word would be too small under it.
-	var glyph := false
-	var _font_size := 28  ## of the word alone on the face
-	var _min_font := 0
+	var label: Label  ## the name of the move, not shown
 	var _spring: Tween
 	var _wave := 1.0  ## the ring that runs outwards after a press: 0 start, 1 gone
 	var _wave_run: Tween
 
+	## A painted token: a flat face on a darker underside, a light on top.
 	func _draw() -> void:
+		var middle := size * 0.5
+		var deep := size.x * (DEPTH * 0.35 if down else DEPTH)
+		var r := size.x * 0.5 - deep * 0.5
+		var top := middle - Vector2(0, deep * 0.5)
+		var mesh := FlatMesh.new()
 		if _wave < 1.0:
-			draw_circle(size * 0.5, size.x * lerpf(0.5, 0.68, _wave), Color(color.lightened(0.45), 0.55 * (1.0 - _wave)), false, lerpf(12.0, 4.0, _wave), true)
-		super()
-		if not glyph:
-			return
-		var centre := Vector2(size.x * 0.5, size.y * GLYPH_Y)
-		var side := size.x * GLYPH_SIDE
+			mesh.add(FlatMesh.disc(middle, size.x * lerpf(0.5, 0.68, _wave), 40),
+					Color(color.lightened(0.45), 0.3 * (1.0 - _wave)), 3.0)
+		mesh.add(FlatMesh.disc(top + Vector2(0, deep + 4.0), r, 40), Color(Tokens.INK, 0.1), 7.0)
+		# The underside only where it shows below the face, so that a faint face stays faint.
+		var under := FlatMesh.arc(top + Vector2(0, deep), r, 0.0, PI, 24)
+		var back := FlatMesh.arc(top, r, 0.0, PI, 24)
+		back.reverse()
+		under.append_array(back.slice(1, back.size() - 1))
+		mesh.add(under, Color(color.darkened(0.34), fill.a))
+		mesh.add(FlatMesh.disc(top, r, 40), fill)
+		mesh.add(FlatMesh.stroke(FlatMesh.arc(top, r * 0.8, PI * 1.12, PI * 1.42, 8), r * 0.09),
+				Color(1, 1, 1, 0.3 * float(face[1])))
+		mesh.draw(self)
 		var opacity: float = 1.0 if down else float(face[2])
+		var side := size.x * GLYPH_SIDE
 		match name:
 			&"jump":
-				Icons.jump(self, centre, side, opacity, false)
+				Icons.jump(self, top, side, opacity, false, Tokens.INK)
 			&"attack":
-				Icons.hit(self, centre, side, opacity, false)
+				Icons.hit(self, top, side, opacity, false)
 			&"roll":
-				Icons.roll(self, centre, side, opacity, false)
-
-	## Puts the word under the glyph in the largest size that fits, never below the smallest text.
-	## Without such a size the button shows the word alone.
-	func fit_label() -> void:
-		var font := label.get_theme_font("font")
-		var word := label.tr(label.text)
-		var fitted := _font_size
-		glyph = false
-		while fitted >= _min_font:
-			var wide := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x + GLYPH_OUTLINE
-			if wide <= size.x * WORD_WIDTH and font.get_height(fitted) <= size.y * WORD_HEIGHT:
-				glyph = true
-				break
-			fitted -= 1
-		label.add_theme_font_size_override("font_size", fitted if glyph else _font_size)
-		label.add_theme_constant_override("outline_size", GLYPH_OUTLINE if glyph else OUTLINE)
-		label.offset_left = 0.0
-		label.offset_right = 0.0
-		label.offset_top = size.y * WORD_TOP if glyph else 0.0
-		label.offset_bottom = 0.0
-		queue_redraw()
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_TRANSLATION_CHANGED and label:
-			fit_label()
+				Icons.roll(self, top, side, opacity, false)
 
 	func set_down(value: bool) -> void:
 		var changed := down != value
 		down = value
 		fill = Color(color.lightened(0.15), 0.95) if down else Color(color, face[0])
-		rim = Color(1, 1, 1, 1.0 if down else face[1])
-		label.modulate.a = 1.0 if down else face[2]
-		underside = 0.06 if down else 0.15
 		pivot_offset = size * 0.5
 		if changed and is_inside_tree():
 			if _spring:
 				_spring.kill()
 			if preload("res://scripts/motion.gd").reduced():
-				scale = Vector2.ONE  # the colour and rim above already show the press
+				scale = Vector2.ONE  # the colour above already shows the press
 				queue_redraw()
 				return
 			_spring = create_tween()
@@ -192,12 +160,10 @@ class RoundButton extends Disc:
 			_wave = way
 			queue_redraw(), 0.0, 1.0, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 
-	func resize_to(factor: float, min_font: int) -> void:
+	func resize_to(factor: float) -> void:
 		size = Vector2.ONE * base * factor
 		pivot_offset = size * 0.5
-		_font_size = maxi(roundi(base_font * factor), min_font)
-		_min_font = min_font
-		fit_label()
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -205,9 +171,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_add_button(&"jump", "Zıpla", 148.0, Color("3fbf5f"), 34)
-	_add_button(&"attack", "Vur", 116.0, Color("f0643c"), 28)
-	_add_button(&"roll", "Yuvarlan", 116.0, Color("4a90e2"), 23)
+	_add_button(&"jump", "Zıpla", 148.0, Tokens.GOLD)
+	_add_button(&"attack", "Vur", 116.0, Tokens.INK_BLUE)
+	_add_button(&"roll", "Yuvarlan", 116.0, Tokens.INK_BLUE)
 	stick_base = _disc(STICK_RADIUS * 2.0)
 	stick_knob = _disc(KNOB_RADIUS * 2.0)
 	stick_knob.fill = Color(1, 1, 1, 0.75)
@@ -228,25 +194,18 @@ func _disc(diameter: float) -> Disc:
 	return disc
 
 
-func _add_button(action: StringName, text: String, diameter: float, color: Color, font_size: int) -> void:
+func _add_button(action: StringName, text: String, diameter: float, color: Color) -> void:
 	var button := RoundButton.new()
 	button.name = String(action)
 	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.size = Vector2(diameter, diameter)
 	button.color = color
 	button.base = diameter
-	button.base_font = font_size
 	add_child(button)
 	var label := Label.new()
 	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	label.add_theme_constant_override("outline_size", OUTLINE)
+	label.visible = false
 	button.add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button.label = label
 	button.set_down(false)
 	buttons[action] = button
@@ -262,7 +221,7 @@ func _layout() -> void:
 	var face: Array = FACES[clampi(int(Game.setting("button_opacity")), 0, FACES.size() - 1)]
 	for button: RoundButton in buttons.values():
 		var factor := k if button == buttons[&"jump"] else maxf(k, MIN_SIDE_BUTTON * _unit)
-		button.resize_to(factor, ceili(MIN_FONT * minf(TouchScale.units_per_point(get_viewport()), 2.1)))
+		button.resize_to(factor)
 		button.face = face
 		button.set_down(button.down)
 	stick_base.size = Vector2.ONE * stick_radius() * 2.0

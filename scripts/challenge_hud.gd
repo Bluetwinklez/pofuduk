@@ -9,8 +9,10 @@ const Icons := preload("res://scripts/icons.gd")
 const Motion := preload("res://scripts/motion.gd")
 const TouchScale := preload("res://scripts/touch_scale.gd")
 
-const CREAM := Color("fff3b0")
-const SOFT := Color("c9d6f5")
+const ToyBox := preload("res://scripts/ui/toy_box.gd")
+const Tokens := preload("res://scripts/ui/ui_tokens.gd")
+const INK := Tokens.INK
+const SOFT := Color("3f485e")
 const MEDALS: Array[Color] = [Color("5d79c4"), Color("eda26b"), Color("c8d1da"), Color("ffc928")]
 const BOTTOM := 18.0
 const SIDE_GAP := 14.0
@@ -55,8 +57,7 @@ class MedalView extends Control:
 		if medal > 0:
 			Icons.medal(self, size * 0.5, minf(size.x, size.y), MEDALS[medal])
 		else:
-			draw_circle(size * 0.5, size.x * 0.34, Color(MEDALS[medal], 0.35))
-			draw_arc(size * 0.5, size.x * 0.34, 0.0, TAU, 24, Color(MEDALS[medal], 0.9), 3.0, true)
+			draw_circle(size * 0.5, size.x * 0.34, Color(MEDALS[medal].darkened(0.25), 0.45), true, -1.0, true)
 
 
 func _build() -> void:
@@ -65,15 +66,9 @@ func _build() -> void:
 	root.add_child(pointer)
 	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.13, 0.19, 0.37, 0.90)
-	box.border_color = Color("5d79c4")
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(26)
+	var box := ToyBox.card(26, 8)
 	box.content_margin_left = 20.0
 	box.content_margin_right = 14.0
-	box.content_margin_top = 8.0
-	box.content_margin_bottom = 8.0
 	panel.add_theme_stylebox_override("panel", box)
 	root.add_child(panel)
 	panel.resized.connect(_settle)
@@ -84,8 +79,8 @@ func _build() -> void:
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_theme_constant_override("separation", 0)
 	row.add_child(texts)
-	name_label = _label(texts, 26, CREAM, true)
-	goal_label = _label(texts, 22)
+	name_label = _label(texts, 28, INK, true)
+	goal_label = _label(texts, 25, INK)
 	medal_row = _row(texts, 6)
 	for i in 3:
 		var view := MedalView.new()
@@ -93,15 +88,15 @@ func _build() -> void:
 		view.custom_minimum_size = Vector2(32, 32)
 		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		medal_row.add_child(view)
-		_times.append(_label(medal_row, 22, SOFT))
+		_times.append(_label(medal_row, 25, SOFT))
 	_run_box = VBoxContainer.new()
 	_run_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_run_box.add_theme_constant_override("separation", -4)
 	row.add_child(_run_box)
-	time_label = _label(_run_box, 34, Color.WHITE, true)
+	time_label = _label(_run_box, 34, INK, true)
 	time_label.custom_minimum_size.x = 84.0
 	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count_label = _label(_run_box, 24, CREAM, true)
+	count_label = _label(_run_box, 25, INK, true)
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	medal_view = MedalView.new()
 	medal_view.custom_minimum_size = Vector2(52, 52)
@@ -160,7 +155,7 @@ func _set_mode(value: String) -> void:
 			one = _node.list[_card_of]
 			var best := List.best(_node.level_id, one.id)
 			name_label.text = one.name
-			_paint(goal_label, "Cesur modda dinleniyor" if Game.brave else one.goal, Color.WHITE)
+			_paint(goal_label, "Cesur modda dinleniyor" if Game.brave else one.goal, INK)
 			for i in 3:
 				_times[i].text = seconds(one.times[i])
 			time_label.text = seconds(best) if best > 0.0 else ""
@@ -199,7 +194,7 @@ func _paint(label: Label, text: String, color: Color) -> void:
 
 
 func _fill_goal() -> void:
-	_paint(goal_label, _node.entry().goal, Color.WHITE)
+	_paint(goal_label, _node.entry().goal, INK)
 
 
 ## Time that is gone and the medal it still gives.
@@ -223,7 +218,7 @@ func _on_progressed(taken: int, all: int, lost: bool) -> void:
 	count_label.text = "%d/%d" % [taken, all]
 	if lost:
 		_lost = LOST_SECONDS
-		_paint(goal_label, "Yere değdin, baştan!", Color("ffb3a0"))
+		_paint(goal_label, "Yere değdin, baştan!", Tokens.DANGER)
 		_place()
 
 
@@ -238,13 +233,13 @@ func _on_ended(index: int, result: String, stats: Dictionary) -> void:
 		medal_view.medal = stats.medal
 		count_label.text = ""
 		if stats.first:
-			_paint(goal_label, tr("+%d altın") % stats.coins, CREAM)
+			_paint(goal_label, tr("+%d altın") % stats.coins, INK)
 		elif stats.record:
-			_paint(goal_label, "Yeni rekor!", CREAM)
+			_paint(goal_label, "Yeni rekor!", INK)
 		else:
-			_paint(goal_label, tr("En iyi: %s") % seconds(List.best(_node.level_id, one.id)), Color.WHITE)
+			_paint(goal_label, tr("En iyi: %s") % seconds(List.best(_node.level_id, one.id)), INK)
 	else:
-		_paint(goal_label, TEXTS[result], Color.WHITE)
+		_paint(goal_label, TEXTS[result], INK)
 		time_label.text = ""
 		count_label.text = ""
 		medal_view.medal = 0

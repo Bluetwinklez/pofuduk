@@ -67,7 +67,7 @@ func _label(parent: Node, font_size: int, color := Color.WHITE, display := false
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", maxi(font_size, 25))
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 0)
 	if display:
