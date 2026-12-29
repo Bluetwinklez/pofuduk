@@ -42,6 +42,19 @@ const STEEP_FULL := deg_to_rad(50.0)  ## this much extra counts as fully steep
 const OVERHEAD_FROM := deg_to_rad(62.0)  ## from this steepness on the camera moves over the animal
 const OVERHEAD_TO := deg_to_rad(80.0)
 const STEEP_AIM := deg_to_rad(5.0)  ## then the animal stands this far under the middle of the picture
+## A turning view also asks the directions it is about to reach: the camera moves before the wall comes.
+const LEAD_SECONDS := 0.25
+const LEAD_STEPS := 6
+## The directions ahead are fixed ones, this far apart; an answer is kept while it is true enough and
+## only LEAD_ASKS new ones are asked in one picture.
+const LEAD_BIN := deg_to_rad(10.0)
+const LEAD_ASKS := 1
+const LEAD_MOVED := 0.35  ## metres
+const LEAD_TILTED := deg_to_rad(4.0)
+const LEAD_AGE := 0.5  ## seconds
+const LEAD_FADE := 0.1  ## each step farther ahead counts this much less
+const LEAD_MOST := deg_to_rad(62.0)
+const TURN_RATE_EASE := 14.0
 ## Snow caps, ledges and crowns of scenery have no collision. When the view goes up next to a
 ## wall it looks for them in the drawn meshes of the level and stays underneath.
 const SCENERY_STEEP := deg_to_rad(20.0)  ## only steeper than this, extra pitch
@@ -61,13 +74,11 @@ const NEAR_FOV_RATE := 8.0
 ## camera in: it stands behind them.
 const PASS_NARROW := 1.8
 const PASS_LONG := 3.6
+const PASS_HIGH := 2.7  ## a higher thing only up to PASS_POST across: the camera cannot see over it
+const PASS_POST := 1.1
+const PASS_WAIT := 0.2  ## seconds a passed thing may hide the animal from a camera that may not turn: then it comes before it,
+const POLE := 0.56  ## if BOXED is left there; a thing no wider than this shows the animal on both sides
 const PASS_OVER := 2.0  ## the arm may grow by this to get out behind such a thing
-## When the camera may not turn away and such a thing hides the whole animal, the camera stands in
-## front of it instead, as long as that leaves this much arm; else it looks over it, if the first
-## step of OVERHEAD is enough for that. A thing it cannot look over stays: the hole shows the animal.
-const FRONT_ARM := 2.2
-const POLE := 0.56  ## a thing no wider than this never brings the camera in front of it
-const HIDDEN_AFTER := 0.2  ## seconds while it moves: a thing that sweeps past does not move the camera
 const THIN_STEP := 0.15
 const TOUCH := 0.04  ## the probe is this much larger when it asks what it ran into
 const THIN_MOST := 4  ## of them in one line
@@ -209,6 +220,7 @@ var _probe := SphereShape3D.new()
 var _feeler := SphereShape3D.new()
 var _tight_time := 0.0  ## seconds with too little room behind the player
 var _covered_time := 0.0  ## seconds with something right in front of the animal
+var _hidden_time := 0.0  ## seconds a passed thing hides the animal
 var _swing := NAN  ## direction the camera turns to, NAN when it does not
 var _swing_wait := 0.0  ## seconds blocked before looking for a better direction
 var _search_angle := -1  ## next pair in SWING_ANGLES, -1 when not searching
@@ -220,8 +232,10 @@ var _search_most := 0.0
 var _search_best := NAN
 var _search_retry := 0.0  ## seconds left after a search without a better direction
 var _no_side := false  ## the last search found no direction
-var _hidden_time := 0.0  ## seconds a passed thing would hide the animal
 var _last_yaw := 0.0
+var _turn := 0.0  ## radians/s of the view
+var _ahead_views := {}  ## number of the direction -> [pivot, pitch, distance, seconds, answer]
+var _view_time := 0.0
 var _offset := Vector3.ZERO  ## camera from the feet, last picture
 var _start := Vector3.ZERO  ## just above the feet
 var _boxed := true  ## the camera may not turn: then it may look from overhead
@@ -493,7 +507,11 @@ func _update_view(delta: float) -> void:
 	_boxed = not _may_turn() or _no_side or (stands and -(view_pitch - _steep) > PITCH_CAP + 0.02)
 	var cut := delta <= 0.0 or t < 1.0 or _cut
 	_cut = delta <= 0.0
-	var wanted := _uncovered(feet, pivot, view_pitch, view_yaw, distance, _from_above(pivot, view_pitch, view_yaw, distance), delta, cut) if t >= 1.0 and _intro <= 0.0 else Vector2(0.0, distance)
+	_view_time += delta
+	if cut:
+		_ahead_views.clear()
+	_turn = 0.0 if cut else lerpf(_turn, angle_difference(_last_yaw, view_yaw) / delta, 1.0 - exp(-TURN_RATE_EASE * delta))
+	var wanted := _make_room(pivot, view_pitch, view_yaw, distance) if t >= 1.0 and _intro <= 0.0 else Vector2(0.0, distance)
 	var tight := delta > 0.0 and t >= 1.0 and _intro <= 0.0 and wanted.y < minf(TIGHT, distance * NEED_SHARE)
 	_tight_time = _tight_time + delta if tight else 0.0
 	_steep = wanted.x if cut else lerpf(_steep, wanted.x, 1.0 - exp(-(RISE_RATE if wanted.x > _steep else FALL_RATE) * delta))
@@ -507,11 +525,16 @@ func _update_view(delta: float) -> void:
 		# Nearly from above, the camera itself comes over the animal: a ledge that sticks out of
 		# the wall behind then stays out of the line of sight.
 		var overhead := smoothstep(OVERHEAD_FROM, OVERHEAD_TO, -arm_pitch)
-		above -= Vector3(back.x, 0.0, back.z) * minf(minf(distance, _length), _arm) * overhead  # never past the animal
+		above -= Vector3(back.x, 0.0, back.z) * minf(distance, _length) * overhead
 		pivot = pivot.lerp(start + (above - start) * _free_fraction(start, above), steepness)
 	var look := Basis.from_euler(Vector3(arm_pitch + STEEP_AIM * steepness, view_yaw, 0.0))
 	var posts: Array[Vector2] = []
 	var room := _room(pivot, back, minf(distance, _length), posts)
+	var hides := not _may_turn() and not posts.is_empty() and posts[0].x >= BOXED and _hides(feet, pivot + back * room, look.x)
+	_hidden_time = 0.0 if not hides else PASS_WAIT if cut else _hidden_time + delta
+	if _hidden_time >= PASS_WAIT:
+		room = posts[0].x
+		posts.clear()
 	var has_camera_obstacles := get_tree().has_group(Parts.CAMERA_OBSTACLE_GROUP)
 	var under := DISTANCE * 2.0
 	if _steep > SCENERY_STEEP:
@@ -520,8 +543,15 @@ func _update_view(delta: float) -> void:
 			under = minf(under, _under_scenery(feet, pivot, back, under))
 	_under = under if cut else lerpf(_under, under, 1.0 - exp(-(RISE_RATE if under < _under else EASE_OUT_RATE) * delta))
 	room = minf(room, _under)
+	# Up to the far side of a thing the camera passes, drawn scenery (its crown, its roof) does not count.
+	var passed := 0.0
 	if has_camera_obstacles:
 		var scenery_room := room * _free_fraction(pivot, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
+		for post in posts:
+			if scenery_room >= room:
+				break
+			passed = minf(post.y, room)
+			scenery_room = passed + (room - passed) * _free_fraction(pivot + back * passed, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
 		if scenery_room < room:
 			_arm = minf(_arm, maxf(scenery_room, _arm - SCENERY_STEP))
 			room = scenery_room
@@ -540,23 +570,26 @@ func _update_view(delta: float) -> void:
 	_covered_time = _covered_time + delta if not posts.is_empty() and _is_covered(pivot, place) else 0.0
 	var cap := maxf(PITCH_CAP, -view_pitch)  # the steepest look the helping camera takes
 	var close := smoothstep(CLOSE_FROM, CLOSE_TO, _arm) * t
-	_close = close if cut else lerpf(_close, close, 1.0 - exp(-8.0 * delta))
+	_close = close if cut or close > _close else lerpf(_close, close, 1.0 - exp(-8.0 * delta))  # up at once: the arm can collapse in one picture
 	if _close > 0.001:
 		var lift := lerpf(CLOSE_LIFT, _close_lift, moves) * _close
-		# No higher than the cap allows, seen from the animal; an overhead view is high already.
-		var flat := Vector2(place.x - feet.x, place.z - feet.z).length()
-		lift = clampf(flat * tan(cap) + BODY_HEIGHT - (place.y - feet.y), 0.0, lift)
+		var steepest := PITCH_MIN
+		if not _boxed:  # no higher than the cap allows, seen from the animal
+			var flat := Vector2(place.x - feet.x, place.z - feet.z).length()
+			lift = clampf(flat * tan(cap) + BODY_HEIGHT - (place.y - feet.y), 0.0, lift)
+			steepest = -cap
 		var up := Vector3.UP * lift
 		var high := place + up * _free_fraction(place, place + up)
 		# The lift must not end in a thing the arm passed.
 		if posts.is_empty() or _touches(high) == 0:
 			place = high
 		var aim := look.get_euler().x
-		look = Basis.from_euler(Vector3(minf(aim, maxf(aim - CLOSE_TILT * _close, minf(aim, -cap))), view_yaw, 0.0))
+		look = Basis.from_euler(Vector3(minf(aim, maxf(aim - CLOSE_TILT * _close, minf(aim, steepest))), view_yaw, 0.0))
 	if has_camera_obstacles:
 		# The lift can take the camera off the arm. Check from below the foliage as well,
 		# since a sweep from a pivot already inside a shape cannot detect that shape.
-		var fit := start.lerp(place, _free_fraction(start, place, Parts.CAMERA_OBSTACLE_LAYER))
+		var from := start if passed == 0.0 else pivot + back * passed
+		var fit := from.lerp(place, _free_fraction(from, place, Parts.CAMERA_OBSTACLE_LAYER))
 		_scenery_pull = fit - place if cut else _scenery_pull.move_toward(fit - place, SCENERY_STEP)
 		place += _scenery_pull
 	place = _out_of_solids(pivot, place)
@@ -570,8 +603,7 @@ func _update_view(delta: float) -> void:
 	_near_wide = near if cut else lerpf(_near_wide, near, 1.0 - exp(-NEAR_FOV_RATE * delta))
 	_update_fov()
 	var down := _keep_whole(feet, place, look.get_euler().x, t)
-	# Short of an overhead view the animal's feet do not tip the picture past the cap.
-	if t >= 1.0 and _may_turn() and -arm_pitch <= cap + 0.02:
+	if not _boxed:  # short of an overhead view the feet do not tip the picture past the cap
 		down = maxf(down, -cap - deg_to_rad(1.0))
 	look = Basis.from_euler(Vector3(down, view_yaw, 0.0))
 	if _intro > 0.0:
@@ -584,8 +616,7 @@ func _update_view(delta: float) -> void:
 	if has_camera_obstacles and not camera.position.is_zero_approx():
 		camera.position *= _free_fraction(place, camera.global_position, Parts.CAMERA_OBSTACLE_LAYER)
 	# A hole round the animal while the camera is behind a passed thing, or something covers it.
-	var passed := not posts.is_empty() and posts[0].y <= (place - pivot).dot(back)
-	Cutout.update(camera, feet + Vector3.UP * (BODY_HEIGHT * 0.5), passed or _covered_time > 0.15, delta, feet.y)
+	Cutout.update(camera, feet + Vector3.UP * (BODY_HEIGHT * 0.5), (not posts.is_empty() and posts[0].y <= (place - pivot).dot(back)) or _covered_time > 0.15, delta, feet.y)
 
 
 ## The pitch at which the whole animal is in the picture, `now` if it is.
@@ -602,6 +633,34 @@ func _keep_whole(feet: Vector3, place: Vector3, now: float, t: float) -> float:
 	if high - low > half * 2.0:
 		return clampf((high + low) * 0.5, -PI * 0.49, PI * 0.49)
 	return clampf(now, high - half, low + half)
+
+
+## Extra pitch (x) and most arm (y) that the walls in and ahead of the view ask for.
+func _make_room(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> Vector2:
+	var out := _from_above(pivot, view_pitch, view_yaw, distance)
+	var lead := clampf(_turn * LEAD_SECONDS, -LEAD_MOST, LEAD_MOST)
+	if not _boxed or absf(lead) < deg_to_rad(2.0):  # a camera that turns by itself is slow enough
+		return out
+	var side := signf(lead)
+	var first := floori(view_yaw * side / LEAD_BIN) + 1
+	var last := maxi(floori((view_yaw * side + absf(lead)) / LEAD_BIN), first)
+	var asks := LEAD_ASKS
+	for i in range(first, last + 1):
+		var ahead := i * LEAD_BIN - view_yaw * side
+		var share := clampf(1.0 - LEAD_FADE * (ahead / absf(lead) * LEAD_STEPS - 1.0), 0.0, 1.0)
+		var id := posmod(i * int(side), roundi(TAU / LEAD_BIN))
+		var known: Array = _ahead_views.get(id, [])
+		var good: bool = not known.is_empty() and pivot.distance_to(known[0]) < LEAD_MOVED and absf(view_pitch - known[1]) < LEAD_TILTED and absf(distance - known[2]) < LEAD_MOVED and _view_time - known[3] < LEAD_AGE
+		if not good:
+			if asks == 0:
+				continue
+			asks -= 1
+			known = [pivot, view_pitch, distance, _view_time, _from_above(pivot, view_pitch, i * LEAD_BIN * side, distance)]
+			_ahead_views[id] = known
+		var got: Vector2 = known[4]
+		out.x = maxf(out.x, got.x * share)
+		out.y = minf(out.y, lerpf(distance, got.y, share))
+	return out
 
 
 ## Most arm that keeps the camera under drawn scenery between it and the animal.
@@ -644,95 +703,38 @@ func _under_scenery(feet: Vector3, pivot: Vector3, back: Vector3, arm: float) ->
 
 
 ## Extra pitch (x) and most arm (y) for this direction: none if most of the arm is free, else the
-## least rise up to PITCH_CAP that frees it, else the most room; from overhead only when boxed in.
+## least rise up to PITCH_CAP that frees it, else the most room. Only a camera that cannot turn away
+## goes on to look from overhead: under the thumb or with the help off until NEAR_ARM is free, with
+## no side to turn to when less than BOXED is left.
 func _from_above(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> Vector2:
 	var need := distance * NEED_SHARE
-	var posts: Array[Vector2] = []
-	var room := _way(pivot, view_pitch, view_yaw, distance, posts)
-	var best := Vector2(0.0, room)
+	var room := _room(pivot, Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0)).z, distance)
 	if room >= need:
 		return Vector2(0.0, distance)
+	var best := Vector2(0.0, room)
 	var last := view_pitch
 	for degrees: float in RISE:
 		var steeper := maxf(view_pitch - deg_to_rad(degrees), minf(view_pitch, -PITCH_CAP))
 		if steeper > last - 0.001:
 			break
 		last = steeper
-		room = _way(pivot, steeper, view_yaw, distance)
+		room = _room(pivot, Basis.from_euler(Vector3(steeper, view_yaw, 0.0)).z, distance)
 		if room >= need:
 			return Vector2(view_pitch - steeper, room)
-		if room > best.y + RISE_GAIN or (best.y < BOXED and room >= BOXED):
+		if room > best.y + RISE_GAIN:
 			best = Vector2(view_pitch - steeper, room)
-	# Against a wall, under the thumb or with the help off, there is no other way out: then
-	# NEAR_ARM is the least. Beside a passed thing the view stays low, with the hole in it.
-	if not _boxed or best.y >= (minf(NEAR_ARM, distance) if not _may_turn() and posts.is_empty() else BOXED):
+	if not _boxed or best.y >= (BOXED if _may_turn() else minf(NEAR_ARM, distance)):
 		return best
 	for degrees: float in OVERHEAD:
 		var steeper := deg_to_rad(degrees)
 		if steeper >= view_pitch:
 			continue
-		room = _way(pivot, steeper, view_yaw, distance)
+		room = _room(pivot, Basis.from_euler(Vector3(steeper, view_yaw, 0.0)).z, distance)
 		if room >= minf(NEAR_ARM, distance):
 			return Vector2(view_pitch - steeper, minf(room, STEEP_ARM))
 		if room > best.y + 0.15:
 			best = Vector2(view_pitch - steeper, room)
 	return best
-
-
-## `wanted`, unless the camera may not turn and a passed thing would hide the whole animal there.
-func _uncovered(feet: Vector3, pivot: Vector3, view_pitch: float, view_yaw: float, distance: float, wanted: Vector2, delta: float, cut: bool) -> Vector2:
-	if not _boxed or not _hidden_at(feet, pivot, view_pitch - wanted.x, view_yaw, minf(distance, wanted.y)):
-		_hidden_time = 0.0
-		return wanted
-	var body := target as CharacterBody3D
-	var still := absf(angle_difference(_last_yaw, view_yaw)) < 0.001 and (body == null or body.velocity.length() < 0.5)
-	_hidden_time = HIDDEN_AFTER if cut or still else _hidden_time + delta
-	if _hidden_time < HIDDEN_AFTER:
-		return wanted
-	var posts: Array[Vector2] = []
-	_way(pivot, view_pitch - wanted.x, view_yaw, distance, posts)
-	if posts.is_empty():
-		return wanted
-	if posts[0].x >= FRONT_ARM:
-		var view := Basis.from_euler(Vector3(view_pitch - wanted.x, view_yaw, 0.0))
-		return wanted if _pole_between(feet + Vector3.UP * 0.8, pivot + view.z * minf(distance, wanted.y)) else Vector2(wanted.x, posts[0].x)
-	var steeper := deg_to_rad(OVERHEAD[0])
-	if steeper < view_pitch - wanted.x:
-		var room := minf(_way(pivot, steeper, view_yaw, distance), STEEP_ARM)
-		if room >= minf(NEAR_ARM, distance) and not _hidden_at(feet, pivot, steeper, view_yaw, room):  # never into an arch
-			return Vector2(view_pitch - steeper, room)
-	return wanted
-
-
-func _hidden_at(feet: Vector3, pivot: Vector3, view_pitch: float, view_yaw: float, distance: float) -> bool:
-	var view := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0))
-	return _hides(feet, pivot + view.z * _room(pivot, view.z, distance), view.x)
-
-
-func _pole_between(from: Vector3, to: Vector3) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(from, to, Game.WORLD)
-	if target is CollisionObject3D:
-		ray.exclude = [(target as CollisionObject3D).get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	var body: CollisionObject3D = hit.get("collider") as CollisionObject3D
-	if body == null:
-		return false
-	var node := body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) as CollisionShape3D
-	if node == null or node.shape == null:
-		return false
-	var size := _bounds(node.shape).size * node.global_basis.get_scale()
-	return maxf(size.x, size.z) <= POLE
-
-
-## Free arm at this pitch and direction, drawn arches on the camera layer included.
-func _way(pivot: Vector3, view_pitch: float, view_yaw: float, distance: float, posts: Array[Vector2] = []) -> float:
-	var back := Basis.from_euler(Vector3(view_pitch, view_yaw, 0.0)).z
-	var room := _room(pivot, back, distance, posts)
-	if get_tree().has_group(Parts.CAMERA_OBSTACLE_GROUP):
-		room *= _free_fraction(pivot, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
-		# The camera is also kept in sight of the feet: what that would pull it in by.
-		room *= _free_fraction(_start, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
-	return room
 
 
 ## Turns a view that stays blocked to a better direction. Not while the player looks around or runs.
@@ -824,7 +826,10 @@ func _view_room(pivot: Vector3, view_yaw: float, distance: float, view_pitch: fl
 		var steeper := maxf(view_pitch - rise, minf(view_pitch, -PITCH_CAP))
 		var back := Basis.from_euler(Vector3(steeper, view_yaw, 0.0)).z
 		var posts: Array[Vector2] = []
-		var room := _way(pivot, steeper, view_yaw, distance, posts)
+		var room := _room(pivot, back, distance, posts)
+		if get_tree().has_group(Parts.CAMERA_OBSTACLE_GROUP):  # drawn arches, and in sight of the feet
+			room *= _free_fraction(pivot, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
+			room *= _free_fraction(_start, pivot + back * room, Parts.CAMERA_OBSTACLE_LAYER)
 		if room > best and (posts.is_empty() or not _is_covered(pivot, pivot + back * room)):
 			best = room
 	return best
@@ -868,9 +873,9 @@ func _room(pivot: Vector3, back: Vector3, distance: float, posts: Array[Vector2]
 
 
 ## What the camera touches at this place: 0 nothing, 1 only things it passes, 2 something else.
-func _touches(place: Vector3) -> int:
+func _touches(place: Vector3, shape: Shape3D = _feeler) -> int:
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = _feeler
+	query.shape = shape
 	query.transform = Transform3D(Basis.IDENTITY, place)
 	query.collision_mask = Game.WORLD
 	if target is CollisionObject3D:
@@ -893,7 +898,8 @@ func _is_thin(body: CollisionObject3D, index: int) -> bool:
 		var size := _bounds(node.shape).size * node.global_basis.get_scale()
 		if absf(node.global_basis.y.normalized().y) < 0.99:  # tipped over: its box in the world
 			size = (node.global_transform * _bounds(node.shape)).size
-		_thin[node] = minf(size.x, size.z) <= PASS_NARROW and maxf(size.x, size.z) <= PASS_LONG
+		var long := maxf(size.x, size.z)
+		_thin[node] = long <= PASS_POST or (minf(size.x, size.z) <= PASS_NARROW and long <= PASS_LONG and size.y <= PASS_HIGH)
 	return _thin[node]
 
 
@@ -938,7 +944,16 @@ func _hides(feet: Vector3, eye: Vector3, side: Vector3) -> bool:
 	for part: Vector3 in [Vector3.UP * 0.8, Vector3.UP * BODY_HEIGHT, Vector3.UP * 0.8 + side * 0.3, Vector3.UP * 0.8 - side * 0.3]:
 		if not _is_covered(feet + part, eye):
 			return false
-	return true
+	var ray := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.8, eye, Game.WORLD)
+	if target is CollisionObject3D:
+		ray.exclude = [(target as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var body := hit.get("collider") as CollisionObject3D
+	var node := body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) as CollisionShape3D if body != null else null
+	if node == null or node.shape == null:
+		return true
+	var size := _bounds(node.shape).size * node.global_basis.get_scale()
+	return maxf(size.x, size.z) > POLE
 
 
 ## `place` if the camera is clear of everything there, else the nearest clear spot on the line from
@@ -979,21 +994,14 @@ func _no_jump(feet: Vector3, offset: Vector3, most: float) -> Vector3:
 		return offset
 	var way := (offset - _offset) / far
 	var side := way.cross(Vector3.UP).normalized()
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = _probe
-	if target is CollisionObject3D:
-		query.exclude = [(target as CollisionObject3D).get_rid()]
-	# Clear of drawn arches too if that can be had, else at least of what is solid.
-	for mask: int in [Game.WORLD | Parts.CAMERA_OBSTACLE_LAYER]:
-		query.collision_mask = mask
-		for length: float in [most, minf(most * 2.0, far - 0.01), minf(STEP_MOST, far - 0.01)]:
-			for bend: Vector3 in [Vector3.ZERO, Vector3.UP * 0.6, side * 0.8, side * -0.8, Vector3.UP * 1.5, side * 2.0, side * -2.0, Vector3.UP * 4.0]:
-				var part := _offset + (way + bend).normalized() * length
-				if part.distance_to(offset) > far - length * 0.1:
-					continue  # no nearer: it would go to and fro
-				query.transform = Transform3D(Basis.IDENTITY, feet + part)
-				if get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-					return part
+	# Not into a solid, and not into or through a drawn arch: there the way is swept, not only the place.
+	for length: float in [most, minf(most * 2.0, far - 0.01), minf(STEP_MOST, far - 0.01)]:
+		for bend: Vector3 in [Vector3.ZERO, Vector3.UP * 0.6, side * 0.8, side * -0.8, Vector3.UP * 1.5, side * 2.0, side * -2.0, Vector3.UP * 4.0]:
+			var part := _offset + (way + bend).normalized() * length
+			if part.distance_to(offset) > far - length * 0.1:
+				continue  # no nearer: it would go to and fro
+			if _touches(feet + part, _probe) == 0 and _free_fraction(global_position, feet + part, Parts.CAMERA_OBSTACLE_LAYER) >= 1.0:
+				return part
 	return offset  # no way round: better a jump than the inside of a wall
 
 
@@ -1098,7 +1106,6 @@ func _on_respawn(xform: Transform3D) -> void:
 	_search_retry = 0.0
 	_no_side = false
 	_boxed = true
-	_hidden_time = 0.0
 	_air = 0.0
 	_air_time = 0.0
 	_high = 0.0
