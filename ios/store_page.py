@@ -80,7 +80,8 @@ def status(app):
     code, detail = call("GET", "/appStoreVersions/%s/appStoreReviewDetail" % version["id"], allow=(404,))
     if detail and detail.get("data"):
         print("review contact: " + filled(detail["data"]["attributes"], ("contactFirstName", "contactLastName",
-              "contactPhone", "contactEmail", "notes", "demoAccountRequired")))
+              "contactPhone", "contactEmail", "notes")))
+        print("sign-in required: %s" % detail["data"]["attributes"].get("demoAccountRequired"))
     else:
         print("review contact: NO")
     print("content rights: %s" % get("/apps/%s" % app)["data"]["attributes"].get("contentRightsDeclaration"))
