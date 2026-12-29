@@ -1,0 +1,21 @@
+# Village Market Stall (3.2 m high) with teal-and-cream striped cloth roof.
+# Origin at floor centre (z=0), front is -Y. All parts >= 0.12 m thick.
+# Village palette (sRGB): timber #905834, timber_dark #5C361E, stone #E6D2AE, cloth #FFF1D6, teal #2E8C8A.
+
+# Four chunky timber posts + front knee braces
+posts = box(0.18, 0.18, 2.42) | move(-1.82, -0.78, 1.21) | add([box(0.18, 0.18, 2.42) | move(1.82, -0.78, 1.21), box(0.18, 0.18, 2.98) | move(-1.82, 0.86, 1.49), box(0.18, 0.18, 2.98) | move(1.82, 0.86, 1.49)]) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+braces = box(0.14, 0.56, 0.14) | rot(38, 0, 0) | move(-1.82, -0.58, 2.18) | add(box(0.14, 0.56, 0.14) | rot(38, 0, 0) | move(1.82, -0.58, 2.18)) | mat("timber_dark", color=(0.361, 0.212, 0.118))
+
+# Wooden counter, top slab, back wall, and shelf
+counter = box(3.52, 0.68, 0.84) | move(0.0, -0.56, 0.42) | mat("timber", color=(0.565, 0.345, 0.204))
+counter_top = box(3.84, 0.92, 0.16) | move(0.0, -0.56, 0.90) | mat("stone", color=(0.902, 0.824, 0.682))
+back_wall = box(3.54, 0.14, 2.10) | move(0.0, 0.88, 1.26) | mat("cloth", color=(1.000, 0.945, 0.839))
+shelf = box(3.48, 0.48, 0.14) | move(0.0, 0.62, 1.56) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Striped awning roof (6 bevelled stripes, back peak at z = 3.20 m) + front scallop flaps
+def _stripe(i) = box(0.68, 2.34, 0.14) | rot(16, 0, 0) | move(-1.70 + 0.68*i, -0.02, 2.80)
+_flap_poly = [(-0.33, 0.0), (0.33, 0.0), (0.33, -0.22), (0.0, -0.34), (-0.33, -0.22)]
+def _flap(i) = extrude2d(_flap_poly, -1.20, -1.06, plane="xz") | move(-1.70 + 0.68*i, 0.0, 2.48)
+
+teal_roof = _stripe(0) | add([_stripe(2), _stripe(4), _flap(0), _flap(2), _flap(4)]) | mat("teal", color=(0.180, 0.549, 0.541))
+cream_roof = _stripe(1) | add([_stripe(3), _stripe(5), _flap(1), _flap(3), _flap(5)]) | mat("cloth", color=(1.000, 0.945, 0.839))

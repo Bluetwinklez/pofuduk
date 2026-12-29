@@ -1,0 +1,23 @@
+# Village Fountain / Well (5.0 m wide, central two-tier column 2.6 m high, NO water).
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Village palette (sRGB): stone #E6D2AE, stone_dark #B99A72, roof #D9603B, roof_dark #B8492A.
+
+def _circle(r, n) = [(r*cos(k*2*pi/n), r*sin(k*2*pi/n)) for k in range(n)]
+
+# Outer stepped stone plinth (5.0 m wide, z = 0.0..0.24)
+plinth = cyl(2.50, 0.24, segs=14) | move(0.0, 0.0, 0.12) | mat("stone_dark", color=(0.725, 0.604, 0.447))
+
+# Hollow round stone fountain basin (outer r = 2.26 m, inner floor at z = 0.32, wall to z = 0.74)
+basin_wall = cyl(2.26, 0.56, segs=14) | move(0.0, 0.0, 0.46) | cut(cyl(1.84, 0.54, segs=14) | move(0.0, 0.0, 0.59)) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Thick bevelled top rim ring on the basin (z = 0.68..0.86)
+basin_rim = cyl(2.38, 0.18, segs=14) | move(0.0, 0.0, 0.77) | cut(cyl(1.78, 0.28, segs=14) | move(0.0, 0.0, 0.77)) | mat("stone_dark", color=(0.725, 0.604, 0.447))
+
+# Central two-tier column: lower pedestal (z = 0.28..1.48)
+col_lower = loft([(0.28, _circle(0.64, 10)), (0.58, _circle(0.42, 10)), (1.18, _circle(0.34, 10)), (1.48, _circle(0.56, 10))]) | smooth(60) | mat("stone", color=(0.902, 0.824, 0.682))
+
+# Upper stone bowl (z = 1.42..1.84, outer r = 1.06 m, hollowed without water)
+upper_bowl = cyl(1.06, 0.40, segs=10) | move(0.0, 0.0, 1.62) | cut(cyl(0.84, 0.32, segs=10) | move(0.0, 0.0, 1.72)) | mat("stone_dark", color=(0.725, 0.604, 0.447))
+
+# Upper column tier + finial spout rising to 2.60 m (z = 1.62..2.60)
+col_upper = loft([(1.62, _circle(0.32, 8)), (2.05, _circle(0.22, 8)), (2.34, _circle(0.34, 8)), (2.60, _circle(0.14, 8))]) | mat("stone", color=(0.902, 0.824, 0.682))

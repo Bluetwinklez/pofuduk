@@ -1,0 +1,24 @@
+# Mushroom Forest Gateway: red mushroom cap roof on two cream stems.
+# Inner clearance >= 3.2 m wide (|x| >= 1.65) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.18 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Forest palette (sRGB): cap_red #D8432F, cream #F6E7C8, root #6E5A4A, moss #5E9B4E.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+def _circle(r, n) = [(r*cos(k*2*pi/n), r*sin(k*2*pi/n)) for k in range(n)]
+
+# Mossy root bases
+feet = loft([(0.0, _hex(-2.06, 0.0, 0.44)), (0.36, _hex(-2.06, 0.0, 0.40))]) | add(loft([(0.0, _hex(2.06, 0.0, 0.44)), (0.36, _hex(2.06, 0.0, 0.40))])) | mat("moss", color=(0.369, 0.608, 0.306))
+
+# Two organic plump cream mushroom stems (inner clear width >= 3.3 m)
+stem_l = loft([(0.26, _hex(-2.08, 0.0, 0.40)), (1.75, _hex(-2.04, 0.0, 0.34)), (3.68, _hex(-1.98, 0.0, 0.38))]) | smooth(60) | mat("cream", color=(0.965, 0.906, 0.784))
+stem_r = loft([(0.26, _hex(2.08, 0.0, 0.40)), (1.75, _hex(2.04, 0.0, 0.34)), (3.68, _hex(1.98, 0.0, 0.38))]) | smooth(60) | mat("cream", color=(0.965, 0.906, 0.784))
+
+# Cream gill collar beam bridging stems (z = 3.45..3.92) + blank plate
+collar = extrude2d([(-2.20, 3.46), (2.20, 3.46), (2.30, 3.92), (-2.30, 3.92)], -0.44, 0.44, plane="xz") | mat("root", color=(0.431, 0.353, 0.290))
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.85) | mat("cream", color=(0.965, 0.906, 0.784))
+
+# Wide red mushroom cap roof spanning 5.0 m wide x 0.90 m deep, rising to 5.18 m
+cap = loft([(3.68, _circle(2.50, 10)), (4.22, _circle(2.42, 10)), (4.82, _circle(1.56, 10)), (5.18, _circle(0.55, 10))]) | scale(1.0, 0.18, 1.0) | smooth(60) | mat("cap_red", color=(0.847, 0.263, 0.184))
+
+# Four chunky cream spots on the red cap
+spots = icosphere(0.28, subdiv=0) | scale(1.2, 0.65, 0.85) | move(-1.35, -0.34, 4.46) | add([icosphere(0.32, subdiv=0) | scale(1.2, 0.65, 0.85) | move(0.20, -0.36, 4.82), icosphere(0.26, subdiv=0) | scale(1.2, 0.65, 0.85) | move(1.48, -0.32, 4.38), icosphere(0.24, subdiv=0) | scale(1.2, 0.65, 0.85) | move(-0.65, 0.34, 4.65)]) | mat("cream", color=(0.965, 0.906, 0.784))

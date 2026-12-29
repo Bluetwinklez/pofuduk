@@ -30,7 +30,9 @@ const PETALS: Array[Color] = [Color(1.0, 0.42, 0.42), Color(1.0, 0.97, 0.92), Co
 const ROOFS: Array[Color] = [Color(0.95, 0.46, 0.38), Color(0.30, 0.62, 0.72), Color(0.97, 0.70, 0.30), Color(0.62, 0.48, 0.84)]
 ## Solids up to this height are painted as their top alone.
 const FLAT := 0.06
-const FLAGS: Array[Color] = [Color(0.96, 0.40, 0.42), Color(1.0, 0.82, 0.28), Color(0.30, 0.70, 0.76), Color(1.0, 0.97, 0.92), Color(0.62, 0.48, 0.84)]
+const FLAGS: Array[Color] = [Color("d9603b"), Color("fff1d6"), Color("2e8c8a"), Color("fff1d6")]
+
+var market_route := PackedVector2Array()
 
 ## Models without the faces that nobody sees, see without().
 static var _trimmed := {}
@@ -356,7 +358,17 @@ func _grass_cap(top: Vector3, rx: float, rz: float, village := false) -> ArrayMe
 			var outer := inner + count
 			faces.indices.append_array(PackedInt32Array([inner + i, outer + next, outer + i, inner + i, inner + next, outer + next]))
 	if village:
-		return _colored_mesh(faces.verts, faces.normals, faces.colors, faces.indices)
+		var ground := Kit.Facets.new()
+		ground.points = faces.verts
+		ground.normals = faces.normals
+		ground.colors = faces.colors
+		ground.indices = faces.indices
+		var rim := PackedVector2Array()
+		for point in outline:
+			rim.append(Vector2(top.x + point.x, top.z + point.z))
+		var route := market_route if rx > 3.0 else PackedVector2Array()
+		Kit.paint_ground(ground, rim, route, PALETTE)
+		return ground.mesh()
 	var skirt := faces.verts.size()
 	for i in count:
 		var out := (outline[i].normalized() + Vector3.UP * 0.25).normalized()
@@ -398,11 +410,12 @@ func plaza(center: Vector3, radius: float) -> void:
 
 
 func _village_plaza(center: Vector3, radius: float) -> void:
-	var tones: Array[Color] = [Color("e0bd9d"), Color("edc7a2"), Color("efd3b0"),
-		Color("ddbb9b"), Color("f2d9b7"), Color("e7c8a5"), Color("ecd0b6")]
-	paint(cylinder(radius, radius, 0.02, 40), Color("c9a885"), at(center + Vector3.UP * 0.005))
+	var tones: Array[Color] = [Color("dec8a5"), Color("e6d2ae"), Color("eddab9"),
+		Color("dac29e"), Color("f0ddbb"), Color("e3cda8"), Color("ead6b2")]
+	paint(cylinder(radius, radius, 0.02, 40), PALETTE.rock_base, at(center + Vector3.UP * 0.005))
 	var faces := Faces.new()
-	var edges: Array[float] = [0.335, 0.56, 0.78, 0.996]
+	# Expose the dark bed around the plinth before the first row of bevelled flags.
+	var edges: Array[float] = [2.72 / radius, 0.56, 0.78, 0.996]
 	var counts: Array[int] = [12, 17, 23]
 	for row in counts.size():
 		for i in counts[row]:
@@ -691,7 +704,7 @@ func village_tree(model_name: String, place: Transform3D, distant: Array[Array])
 	if mesh == null:
 		return
 	_look(mesh, &"", place)
-	distant.append([_distance_tree(model_name), &"", place])
+	distant.append([mesh if model_name == "village3_tree" else _distance_tree(model_name), &"", place])
 	_cast(cylinder(0.2, 0.3, 2.2, 5), place.translated_local(Vector3.UP * 1.1))
 	var canopy: SphereMesh = ball(0.9, 7)
 	canopy.rings = 1
@@ -836,10 +849,11 @@ func bunting(from: Vector3, to: Vector3, sag := 0.9, gap := 0.8) -> void:
 
 
 ## Model with a simple solid and shadow in the shape of a round post.
-func post(model_name: String, foot: Vector3, yaw: float, radius: float, height: float) -> void:
+func post(model_name: String, foot: Vector3, yaw: float, radius: float, height: float, show_model := true) -> void:
 	var asset := "village_lamp" if model_name == "hub_lamp" and VILLAGE_NEW["lamps"] else model_name
-	var mesh := model(asset)
+	var mesh := model(asset) if show_model else null
 	if mesh:
 		_look(mesh, &"", at(foot, Vector3.ONE, Vector3(0, yaw, 0)))
 	solid_prism(foot + Vector3.UP * height, radius, radius, height)
-	_cast(cylinder(radius * 0.8, radius * 0.9, height * 0.95, 8), at(foot + Vector3.UP * height * 0.475))
+	if show_model:
+		_cast(cylinder(radius * 0.8, radius * 0.9, height * 0.95, 8), at(foot + Vector3.UP * height * 0.475))

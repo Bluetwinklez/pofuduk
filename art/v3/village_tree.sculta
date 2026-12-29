@@ -1,0 +1,13 @@
+# Village Round Tree (5.0 m high) of three big unequal leaf masses.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Village palette (sRGB): timber #905834, plant #3F8F4F, plant_light #5E9440, plant_deep #2B6E3B.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# Slightly leaning tapered trunk (z = 0.0..2.95)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.42)), (0.95, _hex(-0.04, 0.02, 0.28)), (2.95, _hex(-0.10, 0.04, 0.22))]) | mat("timber", color=(0.565, 0.345, 0.204))
+
+# Three big unequal smooth leaf masses (top reaches 5.00 m)
+crown_top = icosphere(1.48, subdiv=1) | scale(1.06, 1.02, 0.94) | move(-0.10, 0.04, 3.61) | smooth(60) | mat("plant", color=(0.247, 0.561, 0.310))
+crown_right = icosphere(1.12, subdiv=1) | scale(1.04, 0.98, 0.92) | move(0.95, -0.32, 2.75) | smooth(60) | mat("plant_light", color=(0.369, 0.580, 0.251))
+crown_left = icosphere(1.02, subdiv=1) | scale(1.02, 1.04, 0.92) | move(-0.92, 0.42, 2.95) | smooth(60) | mat("plant_deep", color=(0.169, 0.431, 0.231))

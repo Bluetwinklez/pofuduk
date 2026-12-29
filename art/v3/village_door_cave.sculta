@@ -1,0 +1,23 @@
+# Crystal Cave Gateway: dark rock mouth with glowing cyan crystals.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.15 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Crystal Cave palette (sRGB): rock #3B3358, rock_dark #1B1730, ground_shade #2A2440, timber #8E7B5E, glow_crystal #4EE3E0.
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# Angular dark-rock mouth piers
+pier_l = loft([(0.0, _hex(-2.06, 0.0, 0.46)), (1.70, _hex(-2.12, 0.0, 0.42)), (3.58, _hex(-1.98, 0.0, 0.38))]) | mat("rock", color=(0.231, 0.200, 0.345))
+pier_r = loft([(0.0, _hex(2.06, 0.0, 0.46)), (1.70, _hex(2.12, 0.0, 0.42)), (3.58, _hex(1.98, 0.0, 0.38))]) | mat("rock", color=(0.231, 0.200, 0.345))
+foot_rocks = icosphere(0.45, subdiv=0) | scale(1.0, 0.85, 0.72) | move(-2.22, -0.06, 0.34) | add(icosphere(0.42, subdiv=0) | scale(1.0, 0.85, 0.70) | move(2.24, 0.04, 0.34)) | mat("rock_dark", color=(0.106, 0.090, 0.188))
+
+# Jagged rock crown bridging the top (outer width 5.0 m, z = 3.45..4.95)
+_crown_poly = [(-2.50, 3.65), (-2.28, 3.46), (2.28, 3.46), (2.50, 3.75), (2.05, 4.45), (0.85, 4.65), (-0.40, 4.95), (-1.95, 4.55)]
+crown = extrude2d(_crown_poly, -0.45, 0.45, plane="xz") | mat("ground_shade", color=(0.165, 0.141, 0.251))
+
+# Timber backing + blank slate plate (2.6 x 0.6 m, front at y = -0.52)
+mount = box(2.84, 0.22, 0.74) | move(0.0, -0.38, 3.84) | mat("timber", color=(0.557, 0.482, 0.369))
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.84) | mat("slate", color=(0.290, 0.251, 0.388))
+
+# Five leaning glowing cyan crystals (all outside 3.2 x 3.4 m opening)
+def _crys(x, y, z, r, h, dx, dy) = loft([(z, _hex(x, y, r*0.86)), (z+h*0.65, _hex(x+dx*0.65, y+dy*0.65, r)), (z+h, _hex(x+dx, y+dy, 0.03))])
+crystals = _crys(-2.06, -0.24, 1.35, 0.24, 1.48, -0.24, -0.10) | add([_crys(-2.22, -0.14, 0.75, 0.18, 0.96, -0.20, -0.06), _crys(2.08, -0.22, 1.95, 0.23, 1.36, 0.22, -0.10), _crys(2.24, -0.10, 1.15, 0.16, 0.88, 0.18, -0.06), _crys(-0.95, -0.16, 4.18, 0.22, 0.95, -0.18, -0.08)]) | mat("glow_crystal", color=(0.306, 0.890, 0.878))
