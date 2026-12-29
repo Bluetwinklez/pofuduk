@@ -52,13 +52,14 @@ static func _ground(level: Node3D) -> void:
 	parts._solid._add_shape(floor_shape, CENTER + Vector3.DOWN * 1.7)
 	parts._look(Parts.cylinder(rim, rim * 0.96, 0.48, 28), &"snow_smooth",
 		Parts.at(CENTER + Vector3.DOWN * 0.24))
-	parts._look(Parts.cylinder(rim * 0.96, rim * 0.61, 3.2, 28), &"snow_shade",
+	parts._look(Parts.cylinder(rim * 0.96, rim * 0.61, 3.2, 28), &"rock_dark",
 		Parts.at(CENTER + Vector3.DOWN * 2.08))
 	# The slightly raised deck overlaps both floors without coplanar faces.
 	var size := Vector3(12.0, 0.65, 3.6)
 	var deck := Vector3(28.3, PORCH.y - size.y * 0.5, PORCH.z)
 	parts._solid.solid_box(deck, size)
-	parts._look(Parts.box(size), &"snow_smooth", Parts.at(deck))
+	parts._look(Parts.box(Vector3(size.x, 0.22, size.z)), &"snow_smooth", Parts.at(deck + Vector3.UP * 0.215))
+	parts._look(Parts.box(Vector3(size.x - 0.08, 0.43, size.z - 0.08)), &"rock", Parts.at(deck + Vector3.DOWN * 0.11))
 	for side: float in [-1.0, 1.0]:
 		var rail := deck + Vector3(0, 0.52, side * 1.68)
 		var rail_size := Vector3(size.x, 0.39, 0.24)
