@@ -313,7 +313,7 @@ static func merge(pieces: Array[Array]) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	if matt_tool:
 		matt_tool.commit(mesh)
-		mesh.surface_set_material(0, matt())
+		mesh.surface_set_material(0, Parts.vertex_material())
 	if ice_tool:
 		ice_tool.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, shiny())
