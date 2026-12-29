@@ -149,6 +149,7 @@ var _grounded := false
 var _on_ice := false
 var _below := {}  ## the last look straight down, see ground_below
 var _force_air := false  ## set by bounce, launch and knockback until the next move
+var _splashed := false
 var _heading := Vector3.FORWARD
 var _carry := Vector3.ZERO  ## platform speed kept while in the air
 var _glide := false
@@ -337,6 +338,7 @@ func ground_below() -> Dictionary:
 # --- Main loop ---
 
 func _physics_process(delta: float) -> void:
+	var last_y := global_position.y
 	_move_time += delta
 	_clock += delta
 	_tick_timers(delta)
@@ -372,6 +374,12 @@ func _physics_process(delta: float) -> void:
 		var moving: bool = _flat(velocity).length_squared() > 4.0 or not is_on_floor()
 		_wear_trail.sample(delta, global_position + Vector3.UP * 0.22 - _heading * 0.22,
 			moving and move != Move.LEDGE and move != Move.CLIMB)
+	if global_position.y >= Fx.water_y:
+		_splashed = false
+	elif is_finite(Fx.water_y) and not _splashed and velocity.y < 0.0 and last_y >= Fx.water_y:
+		_splashed = true
+		Fx.splash(self, Vector3(global_position.x, Fx.water_y, global_position.z))
+		Sfx.play(&"whoosh", 0.6, -8.0)
 	if global_position.y < Game.kill_y:
 		Game.fall_out()
 

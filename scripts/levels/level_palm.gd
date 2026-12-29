@@ -4,6 +4,8 @@ extends Node3D
 
 const Parts := preload("res://scripts/levels/parts_palm.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Fx := preload("res://scripts/fx.gd")
+const Land := preload("res://scripts/levels/palm_land.gd")
 const Raft := preload("res://scripts/things/palm_raft.gd")
 const Vent := preload("res://scripts/things/palm_vent.gd")
 const Cage := preload("res://scripts/things/cage.gd")
@@ -18,6 +20,7 @@ const Challenges := preload("res://scripts/things/challenges.gd")
 
 const SPAWN := Vector3(0, 0, 10)
 const KILL_Y := -8.0
+const SEA_Y := -1.374  ## sea sheet height in palm_land.gd horizon_mesh()
 const FRIENDS_NEEDED := 4
 const MEDAL_TIMES: Array[float] = [205.0, 320.0, 450.0]
 const GOAL := Vector3(0, 24, -483)
@@ -110,6 +113,20 @@ func _ready() -> void:
 	_place_coins()
 	_build_horizon()
 	Challenges.add_to(self, "palm")
+	Fx.water_y = SEA_Y
+	Fx.surface = _sea_surface
+
+
+func _exit_tree() -> void:
+	Fx.water_y = -INF
+	Fx.surface = Callable()
+
+
+## The sea sheet is raised near the islands (palm_land.gd water_sheet).
+static func _sea_surface(at: Vector3) -> Vector3:
+	var far := smoothstep(0.0, 55.0, maxf(absf(at.x) - 32.0, absf(at.z + 28.0) - 52.0))
+	at.y = lerpf(-1.1, SEA_Y, far) + Land._water_wave(at.x, at.z)
+	return at
 
 
 func _build_horizon() -> void:

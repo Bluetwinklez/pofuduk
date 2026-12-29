@@ -14,7 +14,7 @@ const CREAM := Color(1.0, 0.96, 0.86)
 ## How many emitters of each kind may run at the same time.
 const COPIES := {
 	&"dust": 3, &"ring": 3, &"step": 4, &"sparkle": 3, &"plus": 3, &"splinter": 2, &"poof": 2,
-	&"stars": 3, &"fountain": 2, &"confetti": 2,
+	&"stars": 3, &"fountain": 2, &"confetti": 2, &"splash": 2,
 }
 
 static var _root: Node3D
@@ -32,6 +32,9 @@ static var _soft: StandardMaterial3D
 static var _frozen := false
 static var _base_scale := 1.0
 static var _stop_after := 0
+static var water_y := -INF  ## Sea level for splashes; -INF outside levels with open water.
+## Moves a splash point up or down to the sea surface there, which need not be at water_y.
+static var surface := Callable()
 
 
 # --- Effects. `from` is any node in the tree, `pos` a point in the world. ---
@@ -108,6 +111,17 @@ static func bounce(from: Node, pos: Vector3) -> void:
 	dust(from, pos, 0.8)
 
 
+static func splash(from: Node, pos: Vector3) -> void:
+	if surface.is_valid():
+		pos = surface.call(pos)
+	var emitter := _take(from, &"splash")
+	if emitter:
+		emitter.scale_amount_min = 1.2
+		emitter.scale_amount_max = 1.9
+		_play(emitter, Transform3D(Basis.IDENTITY, pos))
+	ring(from, pos, 1.2, Color(1, 1, 1, 0.6))
+
+
 static func checkpoint(from: Node, pos: Vector3) -> void:
 	var emitter := _take(from, &"fountain")
 	if emitter:
@@ -143,12 +157,12 @@ static func warm_up(from: Node3D) -> void:
 		var emitter := _take(from, kind)
 		if emitter == null:
 			return
-		if kind in [&"dust", &"ring", &"splinter", &"plus"]:
+		if kind in [&"dust", &"ring", &"splinter", &"plus", &"splash"]:
 			emitter.scale_amount_min = 0.02
 			emitter.scale_amount_max = 0.02
 			_play(emitter, Transform3D(Basis.IDENTITY, from.global_position + Vector3.UP * 0.5))
-	# These two keep their size between uses.
-	for kind: StringName in [&"splinter", &"plus"]:
+	# These keep their size between uses.
+	for kind: StringName in [&"splinter", &"plus", &"splash"]:
 		var emitter: CPUParticles3D = _emitters[kind][0]
 		emitter.finished.connect(func() -> void:
 			emitter.scale_amount_min = 0.6 if kind == &"splinter" else 1.0
@@ -398,6 +412,15 @@ static func _make(kind: StringName) -> CPUParticles3D:
 			out.scale_amount_min = 0.7
 			out.scale_amount_max = 1.2
 			out.scale_amount_curve = _curve(&"hold")
+		&"splash":
+			out = _emitter(14, 0.6)
+			out.mesh = _ball()
+			out.direction = Vector3.UP
+			out.spread = 60.0
+			_speed(out, 3.0, 5.0, 0.0)
+			out.gravity = Vector3(0, -14, 0)
+			out.color = Color(0.86, 0.95, 1.0)
+			out.scale_amount_curve = _curve(&"puff")
 	return out
 
 
