@@ -1,11 +1,13 @@
 extends RefCounted
 ## One picture with a white disc and every menu icon. Buttons, panels and icons are pieces of it, so
-## that the renderer can put many of them into one draw call. The disc is made at once; the icons
-## (ui_icons.gd) are drawn into it by the graphics chip in the first frame, once per run of the game.
+## that the renderer can put many of them into one draw call. The picture is part of the game, so the
+## icons are there from the first frame. It is drawn from ui_icons.gd and remade with
+## tests/icon_atlas.tscn after an icon or NAMES changes.
 
-const UiIcons := preload("res://scripts/ui/ui_icons.gd")
 const Tokens := preload("res://scripts/ui/ui_tokens.gd")
 
+## Imported as an Image: its pixels are read without asking the graphics chip for them.
+const PICTURE := "res://textures/ui/menu_icons.png"
 const CELL := 128
 const COLUMNS := 8
 const SIDE := CELL * COLUMNS
@@ -30,13 +32,10 @@ static func texture() -> ImageTexture:
 	if _texture == null:
 		for i in NAMES.size():
 			_cells[NAMES[i]] = _cell(i)
-		var image := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
-		_put_disc(image)
-		image.generate_mipmaps()
-		_image = image
-		_texture = ImageTexture.create_from_image(image)
-		if DisplayServer.get_name() != "headless":
-			_bake.call_deferred()
+		# A copy: add() paints into it.
+		_image = (load(PICTURE) as Image).duplicate()
+		_image.generate_mipmaps()
+		_texture = ImageTexture.create_from_image(_image)
 	return _texture
 
 
@@ -79,15 +78,11 @@ static func add(sources: Dictionary) -> void:
 		added = true
 	if added:
 		_image.clear_mipmaps()
-		_put_added(_image)
+		for cell: Rect2 in _added:
+			var margin := Vector2.ONE * (CELL - ICON) * 0.5
+			_image.blit_rect(_added[cell], Rect2i(0, 0, int(ICON), int(ICON)), Vector2i(cell.position + margin))
 		_image.generate_mipmaps()
 		_texture.update(_image)
-
-
-static func _put_added(image: Image) -> void:
-	for cell: Rect2 in _added:
-		var margin := Vector2.ONE * (CELL - ICON) * 0.5
-		image.blit_rect(_added[cell], Rect2i(0, 0, int(ICON), int(ICON)), Vector2i(cell.position + margin))
 
 
 ## Draws an icon; `side` as in icons.gd.
@@ -118,54 +113,3 @@ static func box(item: RID, rect: Rect2, radius: float, color: Color) -> void:
 static func shadow(item: RID, rect: Rect2, radius: float) -> void:
 	for out: float in [7.0, 4.0, 1.5]:
 		box(item, Rect2(rect.position + Vector2(0, 5), rect.size).grow(out), radius + out, Tokens.SHADOW)
-
-
-## White, with soft edge pixels that are white too.
-static func _put_disc(image: Image) -> void:
-	image.fill_rect(Rect2i(0, 0, CELL, CELL), Color(1, 1, 1, 0))
-	@warning_ignore("integer_division")
-	var middle := CELL / 2
-	for y in middle:
-		var down := y + 0.5
-		if down > DISC + 0.5:
-			break
-		var full := int(sqrt(maxf(pow(DISC - 1.0, 2.0) - down * down, 0.0)))
-		for row: int in [middle + y, middle - 1 - y]:
-			image.fill_rect(Rect2i(middle - full, row, full * 2, 1), Color.WHITE)
-			for x in range(full, ceili(sqrt(maxf(pow(DISC + 1.0, 2.0) - down * down, 0.0)))):
-				var soft := Color(1, 1, 1, clampf(DISC - Vector2(x + 0.5, down).length() + 0.5, 0.0, 1.0))
-				image.set_pixel(middle + x, row, soft)
-				image.set_pixel(middle - 1 - x, row, soft)
-
-
-static func _bake() -> void:
-	var tree := Engine.get_main_loop() as SceneTree
-	var view := SubViewport.new()
-	view.name = "IconBaker"
-	view.size = Vector2i(SIDE, SIDE)
-	view.transparent_bg = true
-	view.disable_3d = true
-	view.gui_disable_input = true
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var baker := Control.new()
-	baker.size = Vector2(SIDE, SIDE)
-	baker.draw.connect(func() -> void:
-		for i in range(1, NAMES.size()):
-			UiIcons.draw(baker, NAMES[i], _cell(i).get_center(), ICON))
-	view.add_child(baker)
-	tree.root.add_child(view)
-	for i in 2:
-		await RenderingServer.frame_post_draw
-	if not is_instance_valid(view):
-		return
-	var image := view.get_texture().get_image()
-	view.queue_free()
-	if image == null or image.get_size() != Vector2i(SIDE, SIDE):
-		return
-	image.clear_mipmaps()
-	image.convert(Image.FORMAT_RGBA8)
-	_put_disc(image)
-	_put_added(image)
-	image.generate_mipmaps()
-	_image = image
-	_texture.update(image)
