@@ -86,7 +86,7 @@ def status(app):
         code, category = call("GET", "/appInfos/%s/primaryCategory" % info["id"], allow=(404,))
         print("  category: %s" % ((category or {}).get("data") or {}).get("id"))
         for one in get("/appInfos/%s/appInfoLocalizations" % info["id"])["data"]:
-            print("  %s: %s" % (one["attributes"]["locale"], filled(one["attributes"], ("name", "subtitle", "privacyPolicyUrl"))))
+            print("  %s, %s: %s" % (one["attributes"]["locale"], one["attributes"].get("name"), filled(one["attributes"], ("name", "subtitle", "privacyPolicyUrl"))))
     for one in get("/reviewSubmissions", filter_app=app, filter_platform="IOS", limit=5)["data"]:
         print("review: %s, handed in: %s" % (one["attributes"]["state"], one["attributes"].get("submittedDate")))
     print("newest builds:")
@@ -163,6 +163,12 @@ def submit(app):
     version = version_of(app)
     if version["attributes"]["appStoreState"] not in EDITABLE:
         sys.exit("::error::The page cannot be handed in now: " + version["attributes"]["appStoreState"])
+    # The number on the page has to be the number inside the build.
+    inside = get("/builds/%s/preReleaseVersion" % build["id"])["data"]["attributes"]["version"]
+    if inside != version["attributes"]["versionString"]:
+        call("PATCH", "/appStoreVersions/%s" % version["id"], {"data": {"type": "appStoreVersions", "id": version["id"],
+                                                                      "attributes": {"versionString": inside}}})
+        print("version on the page is now " + inside)
     call("PATCH", "/appStoreVersions/%s/relationships/build" % version["id"],
          {"data": {"type": "builds", "id": build["id"]}})
     print("build %s is on the page" % number)
