@@ -59,6 +59,36 @@ var _shadows: Array[Array] = []
 
 ## An invisible obstacle for the play camera. Share one body per scenery section.
 static func camera_box(parent: Node3D, center: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.position = center
+	node.rotation.y = yaw
+	_camera_body(parent).add_child(node)
+
+
+## The same in the form of the drawn model, for arches: stone overhead with an opening below it.
+## Only what reaches higher than `above` (world height) counts: below it the solid sides already
+## hold the camera, and an animal standing against them would have it pulled onto its back.
+static func camera_mesh(parent: Node3D, mesh: Mesh, xform: Transform3D, above := -INF) -> void:
+	var drawn := mesh.get_faces()
+	var faces := PackedVector3Array()
+	for i in range(0, drawn.size(), 3):
+		var a := xform * drawn[i]
+		var b := xform * drawn[i + 1]
+		var c := xform * drawn[i + 2]
+		if maxf(a.y, maxf(b.y, c.y)) > above:
+			faces.append_array(PackedVector3Array([a, b, c]))
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	_camera_body(parent).add_child(node)
+
+
+static func _camera_body(parent: Node3D) -> StaticBody3D:
 	var body := parent.get_node_or_null(^"CameraObstacles") as StaticBody3D
 	if body == null:
 		body = StaticBody3D.new()
@@ -67,13 +97,7 @@ static func camera_box(parent: Node3D, center: Vector3, size: Vector3, yaw := 0.
 		body.collision_mask = 0
 		body.add_to_group(CAMERA_OBSTACLE_GROUP)
 		parent.add_child(body)
-	var shape := BoxShape3D.new()
-	shape.size = size
-	var node := CollisionShape3D.new()
-	node.shape = shape
-	node.position = center
-	node.rotation.y = yaw
-	body.add_child(node)
+	return body
 
 
 func _init(parent: Node3D, section_name: String) -> void:

@@ -1,0 +1,26 @@
+# Cloud Castle Gateway: white marble with royal-blue cones and a small cloud.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.20 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Cloud Castle palette (sRGB): marble #FFFFFF, cream_marble #FBF6EE, cloud_stone #DCE4F7, royal_blue #2F56B8, gold #F2B632.
+
+def _oct(cx, cy, r, b) = [(cx-r+b,cy-r), (cx+r-b,cy-r), (cx+r,cy-r+b), (cx+r,cy+r-b), (cx+r-b,cy+r), (cx-r+b,cy+r), (cx-r,cy+r-b), (cx-r,cy-r+b)]
+def _circle(cx, cy, r, n) = [(cx + r*cos(k*2*pi/n), cy + r*sin(k*2*pi/n)) for k in range(n)]
+
+# White marble tower piers
+pier_l = loft([(0.0, _oct(-2.06, 0.0, 0.42, 0.10)), (3.80, _oct(-2.06, 0.0, 0.38, 0.09))]) | mat("marble", color=(1.000, 1.000, 1.000))
+pier_r = loft([(0.0, _oct(2.06, 0.0, 0.42, 0.10)), (3.80, _oct(2.06, 0.0, 0.38, 0.09))]) | mat("marble", color=(1.000, 1.000, 1.000))
+
+# Pointed marble arch lintel + gold trim cornice
+lintel = extrude2d([(-2.22, 3.46), (2.22, 3.46), (2.15, 4.10), (0.0, 4.46), (-2.15, 4.10)], -0.44, 0.44, plane="xz") | mat("cloud_stone", color=(0.863, 0.894, 0.969))
+gold_trim = box(0.88, 0.88, 0.14) | move(-2.06, 0.0, 3.78) | add(box(0.88, 0.88, 0.14) | move(2.06, 0.0, 3.78)) | mat("gold", color=(0.949, 0.714, 0.196))
+
+# Blank name plate (2.6 x 0.6 m, front at y = -0.52)
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.84) | mat("cream_marble", color=(0.984, 0.965, 0.933))
+
+# Two royal-blue cone roofs + gold finials (up to 5.20 m)
+cone_l = loft([(3.76, _circle(-2.06, 0.0, 0.56, 8)), (4.55, _circle(-2.06, 0.0, 0.28, 8)), (5.04, _circle(-2.06, 0.0, 0.08, 8))]) | mat("royal_blue", color=(0.184, 0.337, 0.722))
+cone_r = loft([(3.76, _circle(2.06, 0.0, 0.56, 8)), (4.55, _circle(2.06, 0.0, 0.28, 8)), (5.04, _circle(2.06, 0.0, 0.08, 8))]) | mat("royal_blue", color=(0.184, 0.337, 0.722))
+finials = box(0.16, 0.16, 0.22) | move(-2.06, 0.0, 5.09) | add(box(0.16, 0.16, 0.22) | move(2.06, 0.0, 5.09)) | mat("gold", color=(0.949, 0.714, 0.196))
+
+# Small flat-bottomed cloud perched on right shoulder/lintel
+cloud = icosphere(0.42, subdiv=0) | scale(1.25, 0.78, 0.72) | move(0.75, -0.06, 4.55) | add([icosphere(0.32, subdiv=0) | scale(1.15, 0.76, 0.68) | move(1.22, -0.08, 4.46), icosphere(0.30, subdiv=0) | scale(1.10, 0.76, 0.66) | move(0.28, -0.08, 4.44)]) | mat("marble", color=(1.000, 1.000, 1.000))

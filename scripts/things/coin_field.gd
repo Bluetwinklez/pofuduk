@@ -25,6 +25,7 @@ const SPIN_SHADER := "
 shader_type spatial;
 // A coin in front of the player is not something the player hides behind (silhouette.gdshader).
 stencil_mode write, compare_always, 1;
+instance uniform float coin_brightness = 1.0;
 varying float glint;
 void vertex() {
 	float a = TIME * 3.2 + COLOR.a;
@@ -42,6 +43,8 @@ void fragment() {
 	EMISSION = vec3(0.16, 0.10, 0.0);
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	EMISSION += vec3(1.0, 0.86, 0.45) * (glint * 0.55 + edge * edge * 0.35);
+	ALBEDO *= coin_brightness;
+	EMISSION *= coin_brightness;
 	ROUGHNESS = 0.45;
 }"
 

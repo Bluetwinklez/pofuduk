@@ -16,6 +16,8 @@ const LAMPS := [
 	Vector3(21, 2.6, -135), Vector3(2, 2.6, -129), Vector3(17, 2.6, -137)]
 const RADIUS := 3.8
 const AMBER := Color("ffb84d")
+## Measured from the middle of a room batch, which reaches about 19 m from there.
+const BITS_RANGE := 58.0
 
 var _painted: Dictionary = {}
 var _dust: CPUParticles3D
@@ -55,6 +57,9 @@ func build(level: Node3D, kit: bool) -> void:
 func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 	var matt: Array[Array] = []
 	var glow: Array[Array] = []
+	# Small dressing is a batch of its own: only this is left out far away, so walls never pop in.
+	var bits: Array[Array] = []
+	var bits_glow: Array[Array] = []
 	var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), center)
 	var width := 13.0 if index == 0 else 14.0
 	for side: int in [-1, 1]:
@@ -74,8 +79,8 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 	var ledge := Vector3(flank * (width - 1.5), -1.6, 5)
 	_place(matt, glow, "ledge", frame, ledge, -90.0 * flank)
 	var perch := frame * (ledge + Vector3.UP * 3.0)
-	_mushrooms(matt, perch, 0.85, index + 31)
-	_place(matt, glow, "shards", frame, ledge + Vector3(0, 3, -1.5), 20.0)
+	_mushrooms(bits, perch, 0.85, index + 31)
+	_place(bits, bits_glow, "shards", frame, ledge + Vector3(0, 3, -1.5), 20.0)
 	if index == 0:
 		_place(matt, glow, "frame", frame, Vector3(0, 0, -7.4), 0.0)
 	if index == 3:
@@ -100,9 +105,9 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 		Vector3(1, 2.6, -124)]
 	var foot: Vector3 = clusters[index]
 	var cluster := Transform3D(Basis.IDENTITY, foot)
-	_place(matt, glow, "shards" if index == 0 else "shards_big", cluster, Vector3.ZERO, 22.0)
-	_place(matt, glow, "shards", cluster, Vector3(0, 0, 2.4), -17.0)
-	_place(matt, glow, "rubble", cluster, Vector3(0, 0, -2.1), 35.0)
+	_place(bits, bits_glow, "shards" if index == 0 else "shards_big", cluster, Vector3.ZERO, 22.0)
+	_place(bits, bits_glow, "shards", cluster, Vector3(0, 0, 2.4), -17.0)
+	_place(bits, bits_glow, "rubble", cluster, Vector3(0, 0, -2.1), 35.0)
 	var sources: Array[Array] = [[foot, Color("1c8c9a"), 6.5, 0.68]]
 	var gardens: Array[Array] = [
 		[Vector3(-9.5, 0, 4), Vector3(9, 0, 4.5), Vector3(-8.5, 0, -10)],
@@ -121,16 +126,17 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 		[Vector3(72, 2.6, -116), Vector3(87, 2.6, -124), Vector3(75, 2.6, -133), Vector3(65, 2.6, -121)],
 		[Vector3(21, 2.6, -132), Vector3(12, 2.6, -138), Vector3(10, 2.6, -117)]]
 	for edge: Vector3 in edges[index]:
-		_mushrooms(matt, edge, 0.95, index + 17)
+		_mushrooms(bits, edge, 0.95, index + 17)
 	var garden: Array = gardens[index]
 	for j in garden.size():
 		var spot: Vector3 = garden[j]
-		_mushrooms(matt, spot, 1.15 + 0.34 * j, index * 3 + j)
+		_mushrooms(bits, spot, 1.15 + 0.34 * j, index * 3 + j)
 		sources.append([spot, Color("238c87") if j != 1 else AMBER, 4.1, 0.28])
 		if j == 1:
 			var hue := Color("ae92ff") if index % 3 != 1 else Color("ffb566")
-			CaveDecor.cluster_pieces(matt, sources, spot + Vector3(0, 0, -1.5), 2.3, hue, 400 + index, 4, 3.2, 0.3)
-	var room := _batch(level, "Mine%d" % index, matt, glow)
+			CaveDecor.cluster_pieces(bits, sources, spot + Vector3(0, 0, -1.5), 2.3, hue, 400 + index, 4, 3.2, 0.3)
+	_batch(level, "Mine%d" % index, matt, glow)
+	var small := _batch(level, "MineBits%d" % index, bits, bits_glow)
 	# The existing pool painter also shades the shelf below each crystal.
 	var shelf_ids: Array[int] = [0, 2, 3, 4, 7, 8, 10]
 	var shelf := level.get_node("Shelf%d/Looks" % shelf_ids[index]) as MeshInstance3D
@@ -140,7 +146,7 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 	if index == 6:
 		sources.append([Vector3(10, 2.6, -139), Color("35e9ef"), 12.0, 0.75])
 	shelf.mesh = CaveDecor.paint_glow_pools(shelf.mesh as ArrayMesh, sources)
-	room.visibility_range_end = 47.0
+	small.visibility_range_end = BITS_RANGE
 
 
 func _mushrooms(matt: Array[Array], foot: Vector3, size: float, seed: int) -> void:
@@ -173,8 +179,7 @@ func _outcrops(level: Node3D) -> void:
 			_place(matt, glow, "shards", Transform3D.IDENTITY, foot + Vector3(0.8, 0, 0.3), 30.0 * i)
 		if i in [4, 9] or i == points.size() - 1:
 			matt.append([pillars.mesh(), &"", Transform3D.IDENTITY])
-			var batch := _batch(level, "CrossingRocks%d" % i, matt, glow)
-			batch.visibility_range_end = 48.0
+			_batch(level, "CrossingRocks%d" % i, matt, glow)
 			pillars = Kit.Facets.new()
 			matt.clear()
 			glow.clear()
@@ -373,8 +378,7 @@ func _lamps(level: Node3D, kit: bool) -> void:
 			points.append(foot + Vector3(cos(angle), 0.3 + i * 0.24, sin(angle)) * 1.4)
 		lamp_index += 1
 		if lamp_index in [6, 14] or lamp_index == LAMPS.size():
-			var batch := _batch(level, "MineLamps%d" % lamp_index, matt, glow)
-			batch.visibility_range_end = 52.0
+			_batch(level, "MineLamps%d" % lamp_index, matt, glow)
 			matt.clear()
 			glow.clear()
 	var pools := MeshInstance3D.new()

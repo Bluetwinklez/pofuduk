@@ -1,0 +1,24 @@
+# Desert Ruins Gateway: stepped sandstone with turquoise band and sun disc.
+# Inner clearance >= 3.2 m wide (|x| >= 1.66) x 3.4 m high (z >= 3.45). Outer 5.0 x 0.9 x 5.20 m.
+# Front is -Y. Blank plate 2.6 x 0.6 m centred above opening, front face at y = -0.52.
+# Desert palette (sRGB): lime #F7EBD3, sand #E9A860, dark_sand #B5633F, turquoise #1FA7A0, gold #FFC330.
+
+def _rect(x0, x1, y0, y1, b) = [(x0+b,y0), (x1-b,y0), (x1,y0+b), (x1,y1-b), (x1-b,y1), (x0+b,y1), (x0,y1-b), (x0,y0+b)]
+
+# Stepped sandstone piers (tapered inward toward top)
+pier_l = loft([(0.0, _rect(-2.48, -1.66, -0.45, 0.45, 0.08)), (1.80, _rect(-2.42, -1.68, -0.43, 0.43, 0.08)), (3.55, _rect(-2.36, -1.70, -0.41, 0.41, 0.08))]) | mat("sand", color=(0.914, 0.659, 0.376))
+pier_r = loft([(0.0, _rect(1.66, 2.48, -0.45, 0.45, 0.08)), (1.80, _rect(1.68, 2.42, -0.43, 0.43, 0.08)), (3.55, _rect(1.70, 2.36, -0.41, 0.41, 0.08))]) | mat("sand", color=(0.914, 0.659, 0.376))
+
+# Stepped lintel tiers (outer width 5.0 m)
+lintel_1 = box(5.00, 0.90, 0.72) | move(0.0, 0.0, 3.81) | mat("dark_sand", color=(0.710, 0.388, 0.247))
+lintel_2 = box(4.10, 0.78, 0.48) | move(0.0, 0.0, 4.35) | mat("sand", color=(0.914, 0.659, 0.376))
+merlons = box(0.64, 0.64, 0.38) | move(-1.55, 0.0, 4.74) | add(box(0.64, 0.64, 0.38) | move(1.55, 0.0, 4.74)) | mat("dark_sand", color=(0.710, 0.388, 0.247))
+
+# Turquoise inlay bands on piers and lintel
+bands = box(4.92, 0.94, 0.16) | move(0.0, 0.0, 4.06) | add([box(0.84, 0.92, 0.18) | move(-2.05, 0.0, 1.75), box(0.84, 0.92, 0.18) | move(2.05, 0.0, 1.75)]) | mat("turquoise", color=(0.122, 0.655, 0.627))
+
+# Blank name plate (2.6 x 0.6 m, front at y = -0.52)
+plate = box(2.60, 0.16, 0.60) | move(0.0, -0.44, 3.76) | mat("lime", color=(0.969, 0.922, 0.827))
+
+# Golden sun disc crowning top centre (top at 5.20 m)
+sun_disc = cyl(0.58, 0.28, segs=12) | rot(90, 0, 0) | move(0.0, -0.04, 4.62) | mat("sun", color=(1.000, 0.765, 0.188))
