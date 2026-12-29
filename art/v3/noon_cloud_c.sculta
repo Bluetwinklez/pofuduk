@@ -1,0 +1,19 @@
+# Noon Cloud C: 5 x 4 x 2 m cartoon cloud of 4 merged round masses, one flat bottom at z=0.
+# White top (#FFFFFF), blue-grey underside (#A9BEDC) as second material.
+# Origin at floor centre (z=0), front to -Y.
+
+def _ell6(cx, cy, rx, ry) = [(cx + rx*cos(k*pi/3), cy + ry*sin(k*pi/3)) for k in range(6)]
+def _puff(cx, cy, rx, ry, z0, z3) = loft([(z0, _ell6(cx, cy, rx*0.90, ry*0.90)), (z0+(z3-z0)*0.30, _ell6(cx, cy, rx, ry)), (z0+(z3-z0)*0.72, _ell6(cx, cy, rx*0.76, ry*0.76)), (z3, _ell6(cx, cy, rx*0.26, ry*0.26))])
+
+# Unified flat-bottomed blue-grey underside cushion (10-vertex CCW lobed outline)
+_belly_base = [(0.0, -1.55), (1.35, -1.60), (2.15, -0.35), (1.70, 1.15), (0.30, 1.70), (-0.70, 1.65), (-1.90, 0.90), (-2.15, -0.20), (-1.50, -1.30), (-0.60, -1.45)]
+_belly_top = [(0.0, -1.80), (1.60, -1.85), (2.50, -0.40), (1.98, 1.35), (0.35, 1.98), (-0.82, 1.92), (-2.22, 1.05), (-2.50, -0.22), (-1.75, -1.50), (-0.70, -1.68)]
+
+cloud_under = loft([(0.00, _belly_base), (0.50, _belly_top)]) | mat("cloud_under", color=(0.663, 0.745, 0.863)) | smooth(60)
+
+# Four merged round white masses rising from inside the underside cushion
+cloud_top = _puff(-0.30, 0.20, 1.35, 1.65, 0.28, 2.00) | add([
+	_puff(1.30, -0.40, 1.20, 1.50, 0.26, 1.55),
+	_puff(-1.50, -0.20, 1.00, 1.30, 0.26, 1.40),
+	_puff(0.30, 0.70, 1.05, 1.25, 0.26, 1.48)
+]) | mat("cloud_white", color=(1.000, 1.000, 1.000)) | smooth(70)

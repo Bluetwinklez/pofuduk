@@ -1,0 +1,25 @@
+# Noon Mill: slim white tower 12 m high for ridable baskets, blue cap, gold hub, without sails.
+# Origin at floor centre (z=0), front (and hub) faces -Y.
+# Palette (sRGB): marble #F1F2F4, shade #C9D2E0, roof #2C5BC7, roof_shade #1E4297, gold #E8B53A, wood #8A5A3A, window #22345E.
+
+def _ring10(r) = [(r*cos(k*pi/5), r*sin(k*pi/5)) for k in range(10)]
+def _ring8(r) = [(r*cos(k*pi/4), r*sin(k*pi/4)) for k in range(8)]
+
+foot = loft([(0.0, _ring10(2.05)), (0.95, _ring10(1.90)), (1.20, _ring10(1.80))]) | mat("marble_shade", color=(0.788, 0.824, 0.878)) | smooth(60)
+shaft = loft([(1.05, _ring10(1.78)), (8.75, _ring10(1.36))]) | mat("marble", color=(0.945, 0.949, 0.957)) | smooth(60)
+band = loft([(8.35, _ring10(1.46)), (8.80, _ring10(1.52))]) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(60)
+
+eave = loft([(8.72, _ring10(1.86)), (9.02, _ring10(1.80))]) | mat("roof_shade", color=(0.118, 0.259, 0.592)) | smooth(60)
+cap = loft([(8.92, _ring10(1.82)), (10.35, _ring10(0.95)), (11.65, _ring10(0.12))]) | mat("roof_blue", color=(0.173, 0.357, 0.780)) | smooth(60)
+finial = icosphere(0.24, subdiv=0) | move(0.0, 0.0, 11.76) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(75)
+
+# Gold hub projecting from front (-Y) upper tower
+hub = loft([(1.10, _ring8(0.28)), (2.05, _ring8(0.26))]) | rot(90, 0, 0) | move(0.0, 0.0, 8.20) | add([
+	loft([(1.85, _ring10(0.60)), (2.25, _ring10(0.64)), (2.45, _ring10(0.46))]) | rot(90, 0, 0) | move(0.0, 0.0, 8.20)
+]) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(60)
+
+# Base wood arched door and upper pointed-arch windows
+door = extrude2d([(-0.56, 0.15), (0.56, 0.15), (0.56, 1.55), (0.00, 2.25), (-0.56, 1.55)], -1.90, -1.40, plane="xz") | mat("wood", color=(0.541, 0.353, 0.227))
+
+def _win_xz(y_off, z_off) = extrude2d([(-0.30, 0.0), (0.30, 0.0), (0.30, 0.90), (0.00, 1.45), (-0.30, 0.90)], -0.25, 0.25, plane="xz") | move(0.0, y_off, z_off)
+windows = _win_xz(-1.58, 4.70) | add(_win_xz(1.58, 4.70)) | mat("window", color=(0.133, 0.204, 0.369))

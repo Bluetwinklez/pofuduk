@@ -1,0 +1,9 @@
+# Noon Roof B: tall slender royal-blue cone roof 3.2 m wide, 6.5 m high, overhanging edge and gold ball.
+# Origin at eave bottom centre (z=0). Set on top of noon_tower.
+# Palette (sRGB): roof #2C5BC7, roof_shade #1E4297, gold #E8B53A.
+
+def _ring10(r) = [(r*cos(k*pi/5), r*sin(k*pi/5)) for k in range(10)]
+
+eave = loft([(0.0, _ring10(1.60)), (0.26, _ring10(1.55))]) | mat("roof_shade", color=(0.118, 0.259, 0.592)) | smooth(60)
+cone = loft([(0.18, _ring10(1.56)), (6.18, _ring10(0.12))]) | mat("roof_blue", color=(0.173, 0.357, 0.780)) | smooth(60)
+ball = icosphere(0.24, subdiv=0) | move(0.0, 0.0, 6.26) | mat("gold", color=(0.910, 0.710, 0.227)) | smooth(75)
