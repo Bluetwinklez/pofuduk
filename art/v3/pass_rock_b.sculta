@@ -1,0 +1,18 @@
+# Bell Pass Rock B: 2 x 1.6 m, 1.4 m high, faceted slate boulder with thick snow cap (<= 200 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): slate #5D6B80, slate_dark #465166, snow #F3F7FC, snow_shade #C4D6EC.
+
+def _crag7(cx, cy, rx, ry) = [(cx+rx*1.00, cy+ry*0.08), (cx+rx*0.42, cy+ry*0.92), (cx-rx*0.52, cy+ry*0.95), (cx-rx*1.00, cy+ry*0.18), (cx-rx*0.72, cy-ry*0.86), (cx+rx*0.15, cy-ry*0.98), (cx+rx*0.88, cy-ry*0.62)]
+def _crag6(cx, cy, rx, ry) = [(cx+rx*0.98, cy+ry*0.15), (cx+rx*0.28, cy+ry*0.96), (cx-rx*0.75, cy+ry*0.72), (cx-rx*0.96, cy-ry*0.25), (cx-rx*0.22, cy-ry*0.98), (cx+rx*0.82, cy-ry*0.64)]
+def _wavy8(cx, cy, rx, ry) = [(cx+(rx*(1.12 if k%2==0 else 0.92))*cos(k*pi/4), cy+(ry*(1.12 if k%2==0 else 0.92))*sin(k*pi/4)) for k in range(8)]
+def _ring8(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/4), cy+ry*sin(k*pi/4)) for k in range(8)]
+
+# Main faceted slate boulder
+rock_main = loft([(0.0, _crag7(-0.08, 0.04, 0.88, 0.72)), (0.66, _crag7(-0.05, 0.02, 0.82, 0.66)), (1.16, _crag7(0.0, 0.0, 0.62, 0.50))]) | flat() | mat("slate", color=(0.365, 0.420, 0.502))
+
+# Low dark slate side wedge
+rock_side = loft([(0.0, _crag6(0.54, -0.26, 0.46, 0.44)), (0.72, _crag6(0.50, -0.24, 0.34, 0.32))]) | flat() | mat("slate_dark", color=(0.275, 0.318, 0.400))
+
+# Thick rounded overhanging snow cap + blue shade lip
+snow_cap = loft([(0.82, _wavy8(0.02, 0.0, 0.82, 0.68)), (1.12, _ring8(0.06, 0.0, 0.68, 0.56)), (1.40, _ring8(0.10, 0.0, 0.30, 0.24))]) | rot(-4, 5, 0) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+snow_shade = loft([(0.74, _wavy8(0.01, 0.0, 0.78, 0.64)), (0.92, _wavy8(0.02, 0.0, 0.80, 0.66))]) | rot(-4, 5, 0) | smooth(60) | mat("snow_shade", color=(0.769, 0.839, 0.925))

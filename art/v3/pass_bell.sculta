@@ -1,0 +1,69 @@
+# Bell Pass Landmark: Open Timber Bell Tower (15 m high, 6 x 6 m footprint, <= 1200 tris).
+# Origin at floor centre (z=0). Front faces -Y (Godot +Z). Wind from -X -> +X.
+# Palette (sRGB): timber #7A4B2E, timber_dark #5C3722, red #C8402F, snow #F3F7FC, snow_shade #C4D6EC,
+#                 gold #E8B53A, glow_window #FFC65A.
+
+def _oct(cx, cy, s, b) = [(cx-s+b,cy-s), (cx+s-b,cy-s), (cx+s,cy-s+b), (cx+s,cy+s-b), (cx+s-b,cy+s), (cx-s+b,cy+s), (cx-s,cy+s-b), (cx-s,cy-s+b)]
+def _hex(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/3), cy+ry*sin(k*pi/3)) for k in range(6)]
+def _ring10(cx, cy, r) = [(cx+r*cos(k*pi/5), cy+r*sin(k*pi/5)) for k in range(10)]
+
+# 4 dark timber footings at corners (footprint 5.92 x 5.92 m)
+def _foot(x, y) = loft([(0.0, _oct(x, y, 0.38, 0.08)), (0.65, _oct(x, y, 0.33, 0.07))])
+footings = _foot(-2.58, -2.58) | add([_foot(2.58, -2.58), _foot(2.58, 2.58), _foot(-2.58, 2.58)]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# 4 slanted lower corner posts rising to platform (z = 0.55 .. 8.40)
+def _lpost(sx, sy) = loft([(0.55, _oct(sx*2.58, sy*2.58, 0.25, 0.05)), (8.40, _oct(sx*1.68, sy*1.68, 0.20, 0.04))])
+lower_posts = _lpost(-1, -1) | add([_lpost(1, -1), _lpost(1, 1), _lpost(-1, 1)]) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Lower tie beams at z = 1.35 .. 1.67
+_tie_fb = extrude2d([(-2.52, 1.35), (2.52, 1.35), (2.58, 1.51), (2.52, 1.67), (-2.52, 1.67), (-2.58, 1.51)], -0.14, 0.14, plane="xz")
+_tie_lr = extrude2d([(-2.52, 1.35), (2.52, 1.35), (2.58, 1.51), (2.52, 1.67), (-2.52, 1.67), (-2.58, 1.51)], -0.14, 0.14, plane="yz")
+tie_beams = (_tie_fb | move(0, -2.47, 0)) | add([_tie_fb | move(0, 2.47, 0), _tie_lr | move(-2.47, 0, 0), _tie_lr | move(2.47, 0, 0)]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# X-braces on all 4 lower faces (thick 6-sided diagonal struts)
+def _brace(x0, y0, x1, y1) = loft([(1.55, _hex(x0, y0, 0.15, 0.15)), (7.75, _hex(x1, y1, 0.14, 0.14))])
+braces = _brace(-2.42, -2.46, 1.72, -1.75) | add([_brace(2.42, -2.46, -1.72, -1.75), _brace(-2.42, 2.46, 1.72, 1.75), _brace(2.42, 2.46, -1.72, 1.75), _brace(-2.46, -2.42, -1.75, 1.72), _brace(-2.46, 2.42, -1.75, -1.72), _brace(2.46, -2.42, 1.75, 1.72), _brace(2.46, 2.42, 1.75, -1.72)]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Overhanging platform deck and rim (z = 7.55 .. 8.35)
+platform_rim = loft([(7.55, _oct(0, 0, 1.98, 0.20)), (7.88, _oct(0, 0, 2.06, 0.22))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+platform_deck = loft([(7.82, _oct(0, 0, 2.18, 0.24)), (8.35, _oct(0, 0, 2.14, 0.24))]) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Upper bell chamber posts (z = 8.20 .. 11.90)
+def _upost(sx, sy) = loft([(8.20, _oct(sx*1.68, sy*1.68, 0.19, 0.04)), (11.90, _oct(sx*1.55, sy*1.55, 0.17, 0.04))])
+upper_posts = _upost(-1, -1) | add([_upost(1, -1), _upost(1, 1), _upost(-1, 1)]) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Upper header beams and bell yoke
+_hdr_fb = extrude2d([(-1.72, 11.45), (1.72, 11.45), (1.76, 11.68), (1.72, 11.92), (-1.72, 11.92), (-1.76, 11.68)], -0.16, 0.16, plane="xz")
+_hdr_lr = extrude2d([(-1.72, 11.45), (1.72, 11.45), (1.76, 11.68), (1.72, 11.92), (-1.72, 11.92), (-1.76, 11.68)], -0.16, 0.16, plane="yz")
+_yoke = extrude2d([(-1.58, 11.15), (1.58, 11.15), (1.62, 11.35), (1.58, 11.55), (-1.58, 11.55), (-1.62, 11.35)], -0.28, -0.02, plane="xz")
+upper_beams = (_hdr_fb | move(0, -1.55, 0)) | add([_hdr_fb | move(0, 1.55, 0), _hdr_lr | move(-1.55, 0, 0), _hdr_lr | move(1.55, 0, 0), _yoke]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Bright glow_window back plane inside bell chamber (+Y rear)
+chamber_glow = extrude2d([(-1.44, 8.28), (1.44, 8.28), (1.50, 9.90), (1.44, 11.58), (-1.44, 11.58), (-1.50, 9.90)], 0.96, 1.24, plane="xz") | mat("glow_window", color=(1.000, 0.776, 0.353))
+
+# 2 m golden bell in front of glow plane (z = 9.25 .. 11.25, centred at y = -0.15)
+bell = loft([(9.25, _ring10(0, -0.15, 1.04)), (9.52, _ring10(0, -0.15, 0.86)), (10.30, _ring10(0, -0.15, 0.68)), (10.95, _ring10(0, -0.15, 0.56)), (11.25, _ring10(0, -0.15, 0.28))]) | smooth(60) | mat("gold", color=(0.910, 0.710, 0.227))
+clapper = loft([(8.95, _hex(0, -0.15, 0.16, 0.16)), (9.16, _hex(0, -0.15, 0.24, 0.24)), (9.42, _hex(0, -0.15, 0.12, 0.12))]) | smooth(60) | mat("gold", color=(0.910, 0.710, 0.227))
+
+# Steep red gable walls and roof slopes (strictly convex extrusions)
+_gable = extrude2d([(-1.68, 11.80), (1.68, 11.80), (0.0, 14.32)], -0.14, 0.14, plane="xz")
+_roof_l = extrude2d([(-2.36, 11.42), (0.0, 14.22), (0.0, 14.62), (-2.48, 11.78)], -2.35, 2.35, plane="xz")
+_roof_r = extrude2d([(0.0, 14.22), (2.36, 11.42), (2.48, 11.78), (0.0, 14.62)], -2.35, 2.35, plane="xz")
+roof_red = (_gable | move(0, -1.48, 0)) | add([_gable | move(0, 1.48, 0), _roof_l, _roof_r]) | mat("red", color=(0.784, 0.251, 0.184))
+
+# Gable king-post timber trim front and back
+_kpost = extrude2d([(-0.14, 11.80), (0.14, 11.80), (0.12, 14.18), (-0.12, 14.18)], -0.18, 0.18, plane="xz")
+gable_trim = (_kpost | move(0, -1.52, 0)) | add(_kpost | move(0, 1.52, 0)) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Thick rounded overhanging snow roof with wavy lower edge (shifted slightly +X for wind, top at z = 15.00; CCW in XY)
+_snow_eave = [(-2.50, -2.44), (2.62, -2.44), (2.70, -1.22), (2.58, 0.0), (2.74, 1.22), (2.64, 2.44), (-2.48, 2.44), (-2.58, 1.22), (-2.44, 0.0), (-2.56, -1.22)]
+_snow_low = [(-2.22, -2.46), (2.32, -2.46), (2.38, -1.23), (2.30, 0.0), (2.42, 1.23), (2.34, 2.46), (-2.20, 2.46), (-2.28, 1.23), (-2.18, 0.0), (-2.26, -1.23)]
+_snow_mid = [(-1.32, -2.40), (1.40, -2.40), (1.44, -1.20), (1.38, 0.0), (1.46, 1.20), (1.42, 2.40), (-1.30, 2.40), (-1.35, 1.20), (-1.30, 0.0), (-1.34, -1.20)]
+_snow_hi = [(-0.46, -2.32), (0.52, -2.32), (0.54, -1.16), (0.52, 0.0), (0.55, 1.16), (0.54, 2.32), (-0.45, 2.32), (-0.47, 1.16), (-0.45, 0.0), (-0.46, -1.16)]
+_snow_top = [(-0.14, -2.18), (0.20, -2.18), (0.20, -1.09), (0.20, 0.0), (0.20, 1.09), (0.20, 2.18), (-0.14, 2.18), (-0.14, 1.09), (-0.14, 0.0), (-0.14, -1.09)]
+roof_snow = loft([(11.68, _snow_eave), (12.15, _snow_low), (13.38, _snow_mid), (14.45, _snow_hi), (15.00, _snow_top)]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# Blue snow shade cushion along the overhanging eaves (CCW in XY)
+_shade_bot = [(-2.40, -2.36), (2.52, -2.36), (2.60, -1.18), (2.50, 0.0), (2.62, 1.18), (2.54, 2.36), (-2.38, 2.36), (-2.46, 1.18), (-2.36, 0.0), (-2.44, -1.18)]
+_shade_top = [(-2.34, -2.40), (2.46, -2.40), (2.54, -1.20), (2.44, 0.0), (2.56, 1.20), (2.48, 2.40), (-2.32, 2.40), (-2.40, 1.20), (-2.30, 0.0), (-2.38, -1.20)]
+roof_snow_shade = loft([(11.58, _shade_bot), (11.92, _shade_top)]) | smooth(60) | mat("snow_shade", color=(0.769, 0.839, 0.925))

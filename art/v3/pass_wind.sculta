@@ -1,0 +1,18 @@
+# Bell Pass Wind Marker: 3.4 m pole with striped red and white windsock blown upwards toward +X (<= 200 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): timber #7A4B2E, timber_dark #5C3722, red #C8402F, snow #F3F7FC.
+
+def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
+def _ring6(r) = [(r*cos(k*pi/3), r*sin(k*pi/3)) for k in range(6)]
+
+# Base collar, leaning tapered timber pole, snow finial, and bracket arm
+collar = loft([(0.0, _hex(0.0, 0.0, 0.22)), (0.38, _hex(0.01, 0.0, 0.17))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+pole = loft([(0.30, _hex(0.01, 0.0, 0.14)), (3.24, _hex(0.14, 0.0, 0.11))]) | mat("timber", color=(0.478, 0.294, 0.180))
+pole_cap = loft([(3.18, _hex(0.14, 0.0, 0.16)), (3.40, _hex(0.16, 0.0, 0.08))]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+arm = extrude2d([(0.08, 2.58), (0.44, 2.62), (0.44, 2.74), (0.08, 2.72)], -0.07, 0.07, plane="xz") | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Striped red and white conical windsock blown upward (~36 deg above horizontal toward +X)
+def _seg(r0, r1, l, dx, dz, tilt) = loft([(0.0, _ring6(r0)), (l, _ring6(r1))]) | rot(0, tilt, 0) | move(dx, 0.0, dz)
+
+sock_red = _seg(0.24, 0.21, 0.26, 0.40, 2.68, 54) | add([_seg(0.18, 0.15, 0.25, 0.80, 2.96, 56), _seg(0.12, 0.09, 0.24, 1.20, 3.24, 58)]) | smooth(60) | mat("red", color=(0.784, 0.251, 0.184))
+sock_white = _seg(0.21, 0.18, 0.26, 0.60, 2.82, 55) | add(_seg(0.15, 0.12, 0.25, 1.00, 3.10, 57)) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))

@@ -1,0 +1,23 @@
+# Bell Pass Flags: 6 m sagging rope between two 2.6 m snow-capped posts, 5 pennants blown to +X and lifted (<= 260 tris).
+# Origin at floor centre (z=0). Posts along X at x = +/- 2.95, front faces -Y. Wind from -X -> +X.
+# Palette (sRGB): timber #7A4B2E, timber_dark #5C3722, red #C8402F, snow #F3F7FC.
+
+def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
+def _wavy6(cx, cy, r) = [(cx+(r*(1.12 if k%2==0 else 0.90))*cos(k*pi/3), cy+(r*(1.12 if k%2==0 else 0.90))*sin(k*pi/3)) for k in range(6)]
+def _diamond(cx, cy, r) = [(cx-r, cy), (cx, cy-r), (cx+r, cy), (cx, cy+r)]
+
+# Two 2.38 m timber posts (total 2.60 m with snow caps)
+posts = loft([(0.0, _hex(-2.95, 0.0, 0.16)), (2.38, _hex(-2.90, 0.0, 0.13))]) | add(loft([(0.0, _hex(2.95, 0.0, 0.16)), (2.38, _hex(2.98, 0.0, 0.13))])) | mat("timber", color=(0.478, 0.294, 0.180))
+
+# Thick rounded overhanging snow caps on post tops (z = 2.30 .. 2.60)
+def _pcap(cx) = loft([(2.30, _wavy6(cx, 0.0, 0.21)), (2.46, _hex(cx+0.02, 0.0, 0.19)), (2.60, _hex(cx+0.04, 0.0, 0.09))])
+post_caps = _pcap(-2.90) | add(_pcap(2.98)) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# 6 m rope sagging 0.60 m in the middle (z = 2.24 at posts -> z = 1.64 at centre; >= 0.12 m thick)
+rope = loft([(-2.90, _diamond(0.00, 0.0, 0.09)), (-1.45, _diamond(0.45, 0.0, 0.09)), (0.0, _diamond(0.60, 0.0, 0.09)), (1.45, _diamond(0.45, 0.0, 0.09)), (2.90, _diamond(0.00, 0.0, 0.09))]) | rot(0, 90, 0) | move(0.0, 0.0, 2.24) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# Five red and white convex tapered pennants blown to +X and lifted (0.13 m thick)
+def _pennant(x, z_rope) = extrude2d([(0.0, -0.34), (0.78, -0.14), (0.82, 0.14), (0.0, 0.06)], -0.065, 0.065, plane="xz") | rot(0, 0, 14) | move(x, 0.0, z_rope)
+
+flags_red = _pennant(-1.80, 1.87) | add([_pennant(0.0, 1.64), _pennant(1.80, 1.87)]) | mat("red", color=(0.784, 0.251, 0.184))
+flags_white = _pennant(-0.90, 1.70) | add(_pennant(0.90, 1.70)) | mat("snow", color=(0.953, 0.969, 0.988))

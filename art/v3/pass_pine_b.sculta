@@ -1,0 +1,20 @@
+# Bell Pass Pine B: 5 m tall, three tiers, snow ONLY on windward (-X) side (<= 200 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): timber_dark #5C3722, pine #2F6B54, pine_dark #24543F, snow #F3F7FC.
+
+def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
+def _wind_lobe(cx, cy, rx, ry) = [(cx-rx, cy-ry*0.35), (cx-rx*0.30, cy-ry), (cx+rx*0.32, cy-ry*0.72), (cx+rx*0.42, cy), (cx+rx*0.32, cy+ry*0.72), (cx-rx*0.30, cy+ry)]
+
+# Leaning tapered trunk (z = 0.0 .. 2.75)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.28)), (1.10, _hex(0.06, 0.0, 0.22)), (2.75, _hex(0.16, 0.0, 0.16))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# 3 tiered pine bough cones leaning +X
+_t1 = loft([(0.90, _hex(0.08, 0.0, 1.44)), (2.35, _hex(0.16, 0.0, 0.50))])
+_t3 = loft([(3.05, _hex(0.24, 0.0, 0.82)), (4.85, _hex(0.32, 0.0, 0.18))])
+tiers_dark = _t1 | add(_t3) | mat("pine_dark", color=(0.141, 0.329, 0.247))
+
+tiers_light = loft([(2.00, _hex(0.16, 0.0, 1.14)), (3.45, _hex(0.24, 0.0, 0.38))]) | mat("pine", color=(0.184, 0.420, 0.329))
+
+# Thick rounded snow masses clinging ONLY to the windward (-X) side of the 3 tiers
+def _wsnow(z0, z1, z2, cx, rx, ry) = loft([(z0, _wind_lobe(cx, 0.0, rx*1.08, ry*1.08)), (z1, _wind_lobe(cx+0.08, 0.0, rx*0.92, ry*0.92)), (z2, _wind_lobe(cx+0.18, 0.0, rx*0.44, ry*0.44))])
+snow_windward = _wsnow(1.16, 1.72, 2.42, -0.52, 0.94, 1.06) | add([_wsnow(2.24, 2.82, 3.52, -0.36, 0.78, 0.88), _wsnow(3.38, 4.18, 5.00, -0.10, 0.54, 0.62)]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))

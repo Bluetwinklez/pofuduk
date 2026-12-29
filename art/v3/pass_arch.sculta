@@ -1,0 +1,23 @@
+# Bell Pass Ice Arch: natural faceted ice arch, inner opening 5.08 m wide x 4.59 m high, snow on top (<= 320 tris).
+# Origin at floor centre (z=0). Path passes along Y (Godot Z). Wind from -X -> +X.
+# Palette (sRGB): ice #A9D8F2, snow #F3F7FC, snow_shade #C4D6EC.
+
+def _hex(cx, cy, rx, ry) = [(cx+rx*cos(k*pi/3), cy+ry*sin(k*pi/3)) for k in range(6)]
+def _wavy6(cx, cy, rx, ry) = [(cx+(rx*(1.12 if k%2==0 else 0.90))*cos(k*pi/3), cy+(ry*(1.12 if k%2==0 else 0.90))*sin(k*pi/3)) for k in range(6)]
+
+# Grounded vertical flared ice piers (inner clearance >= 5.08 m)
+_pier_l = loft([(0.0, _hex(-3.26, 0.0, 0.78, 1.06)), (2.25, _hex(-3.22, 0.0, 0.68, 0.96))])
+_pier_r = loft([(0.0, _hex(3.26, 0.0, 0.78, 1.06)), (2.25, _hex(3.22, 0.0, 0.68, 0.96))])
+
+# Continuous thick faceted curve of 7 overlapping segments along R = 3.22 centred at (0, 0, 2.05)
+def _seg(th) = loft([(-0.92, _hex(0, 0, 0.68, 0.96)), (0.93, _hex(0, 0, 0.68, 0.96))]) | rot(0, 90 + th, 0) | move(3.22*sin(th*pi/180), 0.0, 2.05 + 3.22*cos(th*pi/180))
+
+arch_ice = _pier_l | add([_pier_r, _seg(-75), _seg(-50), _seg(-25), _seg(0), _seg(25), _seg(50), _seg(75)]) | flat() | mat("ice", color=(0.663, 0.847, 0.949))
+
+# Thick rounded wavy snow cap draped over the upper curve (shifted slightly +X for wind)
+def _scap(th, r_arc, rx, ry, h) = loft([(-h*0.5, _wavy6(0, 0, rx, ry)), (0.0, _hex(0, 0, rx*0.92, ry*0.94)), (h*0.5, _hex(0, 0, rx*0.64, ry*0.72))]) | rot(0, 90 + th, 0) | move(r_arc*sin(th*pi/180) + 0.08, 0.0, 2.05 + r_arc*cos(th*pi/180))
+
+arch_snow = _scap(-38, 3.84, 0.56, 1.02, 2.10) | add([_scap(0, 3.88, 0.58, 1.06, 2.30), _scap(42, 3.82, 0.54, 1.00, 2.10)]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# Blue snow shade under-lip at the arch crest
+snow_shade = loft([(-1.05, _hex(0, 0, 0.42, 0.96)), (1.05, _hex(0, 0, 0.42, 0.96))]) | rot(0, 90, 0) | move(0.08, 0.0, 5.66) | smooth(60) | mat("snow_shade", color=(0.769, 0.839, 0.925))

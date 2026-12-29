@@ -1,0 +1,12 @@
+# Bell Pass Snow Drift B: 3.5 x 2 m, 0.8 m high (<= 120 tris).
+# Long windward slope on left (-X), steep rounded leeward face on right (+X).
+# Origin at floor centre (z=0). Palette (sRGB): snow #F3F7FC, snow_shade #C4D6EC.
+
+def _drift_ring(cx, rx_l, rx_r, ry) = [(cx-rx_l, 0.0), (cx-rx_l*0.72, -ry*0.70), (cx-rx_l*0.18, -ry*0.98), (cx+rx_r*0.52, -ry*0.92), (cx+rx_r*0.92, -ry*0.52), (cx+rx_r, 0.0), (cx+rx_r*0.92, ry*0.52), (cx+rx_r*0.52, ry*0.92), (cx-rx_l*0.18, ry*0.98), (cx-rx_l*0.72, ry*0.70)]
+def _shade_ring(cx, rx, ry) = [(cx+rx*cos(k*pi/4), ry*sin(k*pi/4)) for k in range(8)]
+
+# Main soft wind-shaped snow mound
+mound = loft([(0.0, _drift_ring(0.0, 1.75, 1.75, 1.00)), (0.42, _drift_ring(0.38, 1.32, 1.04, 0.76)), (0.80, _drift_ring(0.76, 0.44, 0.28, 0.26))]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+
+# Leeward (+X) blue snow-shade hollow cushion
+shade = loft([(0.0, _shade_ring(1.00, 0.76, 0.82)), (0.36, _shade_ring(0.94, 0.56, 0.58))]) | smooth(60) | mat("snow_shade", color=(0.769, 0.839, 0.925))

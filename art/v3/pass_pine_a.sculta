@@ -1,0 +1,22 @@
+# Bell Pass Pine A: 7 m tall, four tiers, snow-laden, leaning slightly +X (<= 260 tris).
+# Origin at floor centre (z=0). Wind from -X -> +X.
+# Palette (sRGB): timber_dark #5C3722, pine #2F6B54, pine_dark #24543F, snow #F3F7FC.
+
+def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
+def _wavy(cx, cy, r) = [(cx+(r*(1.08 if k%2==0 else 0.90))*cos(k*pi/3), cy+(r*(1.08 if k%2==0 else 0.90))*sin(k*pi/3)) for k in range(6)]
+
+# Leaning tapered trunk (z = 0.0 .. 3.60)
+trunk = loft([(0.0, _hex(0.0, 0.0, 0.36)), (1.40, _hex(0.08, 0.0, 0.28)), (3.60, _hex(0.20, 0.0, 0.20))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
+
+# 4 tiered pine bough skirts leaning slightly +X
+_t1 = loft([(1.15, _hex(0.10, 0.0, 1.88)), (2.75, _hex(0.18, 0.0, 0.62))])
+_t3 = loft([(3.65, _hex(0.26, 0.0, 1.24)), (5.05, _hex(0.32, 0.0, 0.42))])
+tiers_dark = _t1 | add(_t3) | mat("pine_dark", color=(0.141, 0.329, 0.247))
+
+_t2 = loft([(2.45, _hex(0.18, 0.0, 1.56)), (3.95, _hex(0.25, 0.0, 0.52))])
+_t4 = loft([(4.75, _hex(0.33, 0.0, 0.90)), (6.45, _hex(0.39, 0.0, 0.22))])
+tiers_light = _t2 | add(_t4) | mat("pine", color=(0.184, 0.420, 0.329))
+
+# 4 thick rounded snow caps draping over each tier with wavy overhang
+def _cap(z0, z1, z2, cx, r0, r1, r2) = loft([(z0, _wavy(cx, 0.0, r0)), (z1, _hex(cx+0.02, 0.0, r1)), (z2, _hex(cx+0.05, 0.0, r2))])
+snow_caps = _cap(1.52, 2.15, 2.86, 0.12, 1.68, 1.32, 0.64) | add([_cap(2.78, 3.38, 4.08, 0.20, 1.40, 1.08, 0.52), _cap(3.96, 4.52, 5.18, 0.28, 1.12, 0.84, 0.42), _cap(5.06, 5.88, 7.00, 0.35, 0.82, 0.54, 0.16)]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
