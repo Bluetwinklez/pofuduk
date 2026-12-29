@@ -1,0 +1,1 @@
+We’ve redesigned every map, from the village to all eight levels. The camera now stays steady near objects instead of jumping overhead. You can see your animal through objects that get in the way, too. We’ve also made the menus clearer and fixed a few bugs.

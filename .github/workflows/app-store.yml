@@ -10,13 +10,21 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, invite, status, media, submit]
+        options: [check, invite, status, media, submit, update]
         default: check
       bundle_id:
         type: string
         default: com.bluetwinklez.pfoduk
+      version:
+        description: "New iOS version for update (e.g. 1.1.0)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview store page changes (update, media, submit)"
+        type: boolean
+        default: false
       build_number:
-        description: "invite and submit: the build"
+        description: "Build for invite, submit or update"
         type: string
         default: ""
 
@@ -40,13 +48,21 @@ jobs:
       - name: Ask App Store Connect
         env:
           MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
           BUNDLE_ID: ${{ inputs.bundle_id }}
           BUILD_NUMBER: ${{ inputs.build_number }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          if [[ "$DRY_RUN" == true && "$MODE" == invite ]]; then
+            echo "Dry run is only available for store page changes."
+            exit 1
+          fi
           case "$MODE" in
             check|invite) python3 -u ios/app_store.py "$MODE" ;;
-            *) python3 -u ios/store_page.py "$MODE" ;;
+            *) args=()
+               if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+               python3 -u ios/store_page.py "$MODE" "${args[@]}" ;;
           esac
