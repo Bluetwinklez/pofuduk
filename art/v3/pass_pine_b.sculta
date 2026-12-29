@@ -3,7 +3,7 @@
 # Palette (sRGB): timber_dark #5C3722, pine #2F6B54, pine_dark #24543F, snow #F3F7FC.
 
 def _hex(cx, cy, r) = [(cx+r*cos(k*pi/3), cy+r*sin(k*pi/3)) for k in range(6)]
-def _wind_lobe(cx, cy, rx, ry) = [(cx-rx, cy-ry*0.35), (cx-rx*0.30, cy-ry), (cx+rx*0.32, cy-ry*0.72), (cx+rx*0.42, cy), (cx+rx*0.32, cy+ry*0.72), (cx-rx*0.30, cy+ry)]
+def _left_shell(cx, r, pad) = [(cx - 0.04*r, 0.82*r), (cx - 0.50*(r+pad), 0.866*(r+pad)), (cx - (r+pad), 0.0), (cx - 0.50*(r+pad), -0.866*(r+pad)), (cx - 0.04*r, -0.82*r)]
 
 # Leaning tapered trunk (z = 0.0 .. 2.75)
 trunk = loft([(0.0, _hex(0.0, 0.0, 0.28)), (1.10, _hex(0.06, 0.0, 0.22)), (2.75, _hex(0.16, 0.0, 0.16))]) | mat("timber_dark", color=(0.361, 0.216, 0.133))
@@ -15,6 +15,8 @@ tiers_dark = _t1 | add(_t3) | mat("pine_dark", color=(0.141, 0.329, 0.247))
 
 tiers_light = loft([(2.00, _hex(0.16, 0.0, 1.14)), (3.45, _hex(0.24, 0.0, 0.38))]) | mat("pine", color=(0.184, 0.420, 0.329))
 
-# Thick rounded snow masses clinging ONLY to the windward (-X) side of the 3 tiers
-def _wsnow(z0, z1, z2, cx, rx, ry) = loft([(z0, _wind_lobe(cx, 0.0, rx*1.08, ry*1.08)), (z1, _wind_lobe(cx+0.08, 0.0, rx*0.92, ry*0.92)), (z2, _wind_lobe(cx+0.18, 0.0, rx*0.44, ry*0.44))])
-snow_windward = _wsnow(1.16, 1.72, 2.42, -0.52, 0.94, 1.06) | add([_wsnow(2.24, 2.82, 3.52, -0.36, 0.78, 0.88), _wsnow(3.38, 4.18, 5.00, -0.10, 0.54, 0.62)]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
+# Thin snow shell on each tier over the left (-x) half only, following each tier's hex profile
+_s1 = loft([(1.18, _left_shell(0.10, 1.26, 0.15)), (1.80, _left_shell(0.13, 0.86, 0.14)), (2.40, _left_shell(0.16, 0.48, 0.12))])
+_s2 = loft([(2.24, _left_shell(0.17, 1.01, 0.15)), (2.86, _left_shell(0.21, 0.69, 0.14)), (3.48, _left_shell(0.24, 0.37, 0.12))])
+_s3 = loft([(3.35, _left_shell(0.25, 0.71, 0.14)), (4.15, _left_shell(0.29, 0.43, 0.12)), (4.70, _left_shell(0.31, 0.23, 0.10)), (5.00, _left_shell(0.32, 0.12, 0.08))])
+snow_windward = _s1 | add([_s2, _s3]) | smooth(60) | mat("snow", color=(0.953, 0.969, 0.988))
