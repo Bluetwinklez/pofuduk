@@ -1,0 +1,26 @@
+# Tall bent palm: 7.0 m high, 6 tapered ringed trunk segments, 7 broad drooping folded fronds, 3 coconuts.
+# Origin at floor centre (z=0). All parts >= 0.12 m thick.
+# Palm Island palette (sRGB): plant #2E9B57 (0.180, 0.608, 0.341), wood #8C5A3A (0.549, 0.353, 0.227).
+
+def _hex(cx, cy, r) = [(cx + r*cos(k*pi/3), cy + r*sin(k*pi/3)) for k in range(6)]
+
+# 6-piece tapered ringed trunk curving gently toward +X (0..1.25 m), reaching z = 5.95 m
+_seg0 = loft([(0.00, _hex(0.00, 0.00, 0.45)), (1.06, _hex(0.08, 0.00, 0.34))])
+_seg1 = loft([(0.98, _hex(0.08, 0.00, 0.29)), (2.06, _hex(0.20, 0.00, 0.34))])
+_seg2 = loft([(1.98, _hex(0.20, 0.00, 0.26)), (3.06, _hex(0.38, 0.00, 0.31))])
+_seg3 = loft([(2.98, _hex(0.38, 0.00, 0.24)), (4.06, _hex(0.62, 0.00, 0.28))])
+_seg4 = loft([(3.98, _hex(0.62, 0.00, 0.21)), (5.06, _hex(0.92, 0.00, 0.25))])
+_seg5 = loft([(4.98, _hex(0.92, 0.00, 0.19)), (5.96, _hex(1.25, 0.00, 0.24))])
+
+trunk_dark = _seg0 | add([_seg2, _seg4]) | mat("trunk_dark", color=(0.431, 0.271, 0.173))
+trunk_light = _seg1 | add([_seg3, _seg5]) | mat("trunk", color=(0.549, 0.353, 0.227))
+
+# 3 chunky coconuts tucked under the frond crown
+coconuts = icosphere(0.24, subdiv=0) | move(1.00, -0.22, 5.66) | add([icosphere(0.23, subdiv=0) | move(1.48, -0.14, 5.68), icosphere(0.22, subdiv=0) | move(1.22, 0.25, 5.64)]) | mat("coconut", color=(0.353, 0.216, 0.141))
+
+# Folded frond strip (4-gon cross-section with top midrib, bottom keel, and pointed >=0.12 m tip)
+def _f_ring(xc, w, drop) = [(xc - 0.10, 0.0), (xc + drop, -w), (xc + 0.08 + drop, 0.0), (xc + drop, w)]
+def _frond(yaw, len_s, lift_s) = loft([(0.0, _f_ring(0.0, 0.13, 0.04)), (0.85*len_s, _f_ring(-0.90*lift_s, 0.48, 0.14)), (1.85*len_s, _f_ring(-0.52*lift_s, 0.42, 0.12)), (2.68*len_s, _f_ring(0.75, 0.08, 0.02))]) | rot(0, 90, 0) | rot(0, 0, yaw) | move(1.25, 0.0, 5.95)
+
+fronds_main = _frond(10, 1.04, 1.02) | add([_frond(112, 1.00, 1.00), _frond(214, 1.06, 0.96), _frond(312, 0.98, 1.04)]) | mat("frond", color=(0.180, 0.608, 0.341))
+fronds_bright = _frond(62, 0.96, 1.08) | add([_frond(164, 1.02, 1.05), _frond(262, 0.94, 1.06)]) | mat("frond_light", color=(0.247, 0.678, 0.369))

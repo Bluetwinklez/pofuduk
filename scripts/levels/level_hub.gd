@@ -558,11 +558,7 @@ func _build_middle() -> void:
 	if fountain:
 		parts._look(fountain, &"", Transform3D.IDENTITY)
 	if _new_well:
-		Parts.camera_box(self, Vector3.UP * 2.16, Vector3(0.68, 0.88, 0.68))
-		for i in 12:
-			var yaw := TAU * i / 12.0
-			var ray := Vector3.BACK.rotated(Vector3.UP, yaw)
-			Parts.camera_box(self, ray * 2.12 + Vector3.UP * 0.45, Vector3(1.24, 0.90, 0.75), yaw)
+		Parts.camera_mesh(self, fountain, Transform3D.IDENTITY)
 	parts.solid_prism(Vector3.UP * 0.6, 2.2, 2.2, 0.6)
 	parts.solid_prism(Vector3.UP * 1.75, 0.9, 0.9, 1.4)
 	parts._cast(Parts.cylinder(2.1, 2.1, 0.5, 12), Parts.at(Vector3.UP * 0.25))
@@ -580,7 +576,6 @@ func _build_middle() -> void:
 			if lamp[1] != null:
 				_market.glow.append([lamp[1], &"", pose])
 			parts._cast(Parts.cylinder(0.20, 0.23, 3.0, 8), Parts.at(foot + Vector3.UP * 1.5))
-			Parts.camera_box(self, foot + Vector3.UP * 3.04, Vector3(0.84, 0.74, 0.84))
 	_build_board(parts)
 	_build_progress(parts)
 	var mill := around(MILL.x, MILL.y)
@@ -591,10 +586,7 @@ func _build_middle() -> void:
 		# Narrow the footprint around the two coins behind the tower.
 		parts._look(tower, &"", Parts.at(mill, MILL_SCALE))
 		parts._cast(Parts.cylinder(2.28, 2.65, 1.66, 10), Parts.at(mill + Vector3.UP * 0.83, MILL_SCALE))
-		Parts.camera_box(self, mill + Vector3.UP * 0.84, Vector3(4.46, 1.68, 3.82))
-		Parts.camera_box(self, mill + Vector3.UP * 3.48, Vector3(3.8, 3.92, 3.0))
-		Parts.camera_box(self, mill + Vector3.UP * 4.75, Vector3(4.42, 1.14, 3.48))
-		Parts.camera_box(self, mill + Vector3.UP * 9.9, Vector3(3.2, 9.3, 2.52))
+		Parts.camera_mesh(self, tower, Parts.at(mill, MILL_SCALE))
 		Parts.camera_box(self, mill + AXLE * MILL_SCALE + Vector3.BACK * 0.06, Vector3(9.0, 9.0, 0.58))
 		parts._cast(Parts.cylinder(1.48, 2.28, 9.13, 10), Parts.at(mill + Vector3.UP * 6.085, MILL_SCALE))
 
@@ -714,8 +706,7 @@ func _build_board(parts: HubParts) -> void:
 	if modern:
 		place = frame.translated_local(KIOSK_OFFSET)
 		Market.kiosk_back(parts, place)
-		Parts.camera_box(self, place.origin + Vector3.UP * 1.4, Vector3(3.75, 2.8, 0.68), turn.y)
-		Parts.camera_box(self, place.origin + Vector3.UP * 3.1, Vector3(4.16, 0.94, 1.12), turn.y)
+		Parts.camera_mesh(self, mesh, place)
 	else:
 		mesh = Parts.model("village_board" if HubParts.VILLAGE_NEW["boards"] else "hub_board")
 		place = frame.scaled_local(Vector3.ONE * BOARD_SIZE)
@@ -943,8 +934,11 @@ func _build_plants() -> void:
 			var height := 0.75 if absf(tree.x) >= 140.0 else 1.0
 			var tree_scale := Vector3(0.73, height, 0.73)
 			var yaw := HubParts.yaw_to(foot, Vector3.ZERO) + 0.42 * sin(i * 1.9)
-			parts.village_tree(asset, Parts.at(foot, tree_scale, Vector3(0, yaw, 0)), distant)
-			Parts.camera_box(self, foot + Vector3.UP * 3.48 * height, Vector3(3.0, 3.1 * height, 2.4), yaw)
+			var pose := Parts.at(foot, tree_scale, Vector3(0, yaw, 0))
+			parts.village_tree(asset, pose, distant)
+			var drawn := Parts.model(asset)
+			if drawn:
+				Parts.camera_mesh(self, drawn, pose, foot.y + 1.9 * height)
 			parts.solid_prism(foot + Vector3.UP * 2.4, 0.3, 0.3, 2.4)
 			if village_planting:
 				var inward := -foot.normalized()

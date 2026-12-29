@@ -337,9 +337,11 @@ func _ready() -> void:
 	_limit_ranges()
 	_place_coins()
 	_scatter_plants()
-	_build_clouds()
+	if not DESERT_NEW.far:
+		_build_clouds()
 	_build_world()
-	_build_dust()
+	if not DESERT_NEW.far:
+		_build_dust()
 	_collect_grounds()
 	Game.kill_y = _kill_height(SPAWN)
 	Game.respawn_requested.connect(_on_respawn)
@@ -353,7 +355,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(Game.player):
+	if is_instance_valid(_dust) and is_instance_valid(Game.player):
 		_dust.global_position = Game.player.global_position + Vector3.UP * 2.0
 
 
@@ -414,6 +416,19 @@ func _build_sections() -> void:
 	DesertParts.share_shadows(self, SHADOW_GROUPS)
 
 
+# Visual overrides at existing collision anchors. Each entry keeps its original kind.
+const DESERT_DRESSING := {
+	Vector3(4.2, 0, 10): "palm_small",
+	Vector3(-0.6, 18.6, -186.6): "palm",
+	Vector3(29.4, 18.6, -186.6): "palm",
+	Vector3(41.4, 8, -109.2): "canopy",
+	Vector3(-5.2, 0, 5.4): "pots",
+	Vector3(43.3, 7, -66.2): "pots",
+	Vector3(7.6, 18.6, -201.2): "pots",
+	Vector3(8.2, 14, -157): "columns",
+}
+
+
 func _section(section_name: String, islands: Array, drums: Array, floors: Array, ramps: Array, own_lanes: Array, walls: Array) -> void:
 	var parts := DesertParts.new(self, "Desert" + section_name)
 	var path := main_path()
@@ -439,6 +454,7 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 			_edge(parts, key, true)
 		for entry in RUINS:
 			if _on_island(entry[1], ISLANDS[key]):
+				parts.desert_dress = DESERT_DRESSING.get(entry[1], "")
 				parts.thing(entry[0], entry[1], entry[2], entry[3])
 		for entry in WALLS:
 			if _on_island(entry[0], ISLANDS[key]):
@@ -466,13 +482,20 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 			parts.pond(POND[0], POND[1], POND[2])
 			parts.waterfall(POND[0] + Vector3.BACK * 2.3, Vector3(39.6, 6, -33.8), Vector3(39.6, 2.6, -33.7), 1.8)
 			for wall in HUT:
-				parts.stone(wall[0], wall[1])
+				parts.stone(wall[0], wall[1], DesertParts.STONE_LIGHT)
+				if wall[1].x > 3.0:
+					parts.hut_course(wall[0], wall[1])
 				parts.paint(Parts.box(Vector3(wall[1].x + 0.12, 0.4, wall[1].z + 0.12)), DesertParts.STONE_LOW, Parts.at(wall[0] + Vector3.UP * 0.2))
 		"Aqueduct":
 			parts.prop("desert_bay", Parts.at(FLOORS[3][0] + Vector3.DOWN, Vector3(0.62, 2.0, 1.2), Vector3(0, PI / 2, 0)))
 			for bay in BAYS:
 				parts.solid_box(bay + Vector3.DOWN * BAY_SIZE.y * 0.5, BAY_SIZE)
-				parts.prop("desert_bay", Parts.at(bay, Vector3(1, 2.0, 1)))
+				var arch: ArrayMesh = Parts.model("desert3_arch")
+				if arch != null and bay != BAYS[1]:
+					parts.paint(Parts.box(BAY_SIZE), DesertParts.STONE_LIGHT, Parts.at(bay + Vector3.DOWN * 0.45))
+					parts._look(arch, &"", Parts.at(bay + Vector3.DOWN * 10.0, Vector3(0.84, 1.0, 1.0)))
+				else:
+					parts.prop("desert_bay", Parts.at(bay, Vector3(1, 2.0, 1)))
 				parts._cast(Parts.box(BAY_SIZE), Parts.at(bay + Vector3.DOWN * 0.5))
 		"Market":
 			if DESERT_NEW.market:
@@ -483,6 +506,20 @@ func _section(section_name: String, islands: Array, drums: Array, floors: Array,
 		"Top":
 			_block(parts, POUND_BLOCKS[1][0], POUND_BLOCKS[1][1])
 			_build_temple(parts)
+	# Plaster courts at the set pieces: under each sun stone, before the doors and at the temple.
+	for entry in SWITCHES:
+		for key: String in islands:
+			if _on_island(entry[0], ISLANDS[key]):
+				parts.court(entry[0], Vector2(2.5, 0.0))
+	match section_name:
+		"Start":
+			parts.court(Vector3(0, 0, -4.2), Vector2(7.0, 3.2))
+		"Yard":
+			parts.court(Vector3(37, 7, -76.2), Vector2(7.0, 3.0))
+		"Top":
+			parts.court(Vector3(14.4, 18.6, -194.5), Vector2(11.0, 15.0))
+	if DESERT_NEW.machines:
+		_sun_inlays(parts, section_name)
 	if section_name in ["Yard", "Market", "Foot", "Stair", "Top"]:
 		parts.finish_far(FULL_RANGE)
 	else:
@@ -520,9 +557,10 @@ func _edge(parts: DesertParts, key: String, kerb: bool) -> void:
 		var spot := here + (here - nearest).normalized() * 1.35
 		if not _on_island(spot, ISLANDS[key], 0.88) or not _edge_free(spot, 1.9) or i % 3 == 2:
 			continue
-		if parts.route.any(func(leg: PackedVector3Array) -> bool: return absf(leg[0].y - top.y) < 0.15 and SnowParts.off_line(spot, leg[0], leg[1]) < 2.8):
+		if parts.route.any(func(leg: PackedVector3Array) -> bool: return Geometry3D.get_closest_point_to_segment(spot, leg[0], leg[1]).distance_to(spot) < 3.4):
 			continue
-		parts.agave(spot, 0.95 + 0.2 * sin(i * 2.0), Color(0.13, 0.52, 0.43, Parts.MODEL_ALPHA) if i % 2 else Color(0.95, 0.70, 0.18, Parts.MODEL_ALPHA))
+		if i % 5 == 0 and least > 2.3 and _edge_free(spot, 2.6):
+			parts.agave(spot, 0.82, Color("5e8f4a"))
 
 
 func _edge_free(spot: Vector3, room: float) -> bool:
@@ -549,19 +587,47 @@ func _edge_free(spot: Vector3, room: float) -> bool:
 	return true
 
 
-## The sun gate is a node of its own without a range: it can be seen from everywhere.
+func _sun_inlays(parts: DesertParts, section: String) -> void:
+	# Leave the two crossing lanes visible. The moving decks carry their own stripes.
+	var runs: Array[Array] = []
+	match section:
+		"Start":
+			runs.append([SWITCHES[0][0], DOORS[0][0]])
+		"Court":
+			runs.append([SWITCHES[1][0], Vector3(0, 1, -26.9)])
+		"Yard":
+			runs.append([SWITCHES[2][0], Vector3(37, 7, -66.75)])
+			runs.append([Vector3(37, 7, -69.25), Vector3(37, 7, -72.35)])
+			runs.append([Vector3(37, 7, -74.85), DOORS[1][0]])
+		"Foot":
+			runs.append([SWITCHES[3][0], Vector3(14.4, 9, -116.75)])
+			runs.append([Vector3(14.4, 9, -119.25), Vector3(14.4, 9, -120.8)])
+		"Stair":
+			runs.append([SWITCHES[4][0], Vector3(14.4, 14, -162.75)])
+			runs.append([Vector3(14.4, 14, -165.25), Vector3(14.4, 14, -169.6)])
+	if not runs.is_empty():
+		parts.sun_tiles(runs)
+
+
+## The sun temple is a node of its own without a range or fog: the landmark keeps its terracotta
+## and gold from the first step on.
 func _build_temple(parts: DesertParts) -> void:
 	var look := MeshInstance3D.new()
 	look.name = "SunGate"
-	var temple: ArrayMesh = Parts.model("wc2_desert_temple") if DESERT_NEW.temple else null
+	var temple: ArrayMesh = Parts.model("desert3_temple") if DESERT_NEW.temple else null
 	if temple != null:
-		look.mesh = temple
+		# A copy: the loaded model is shared.
+		look.mesh = temple.duplicate()
+		var clear := StandardMaterial3D.new()
+		clear.vertex_color_use_as_albedo = true
+		clear.vertex_color_is_srgb = true
+		clear.albedo_color = Color(0.96, 0.93, 0.92)
+		clear.roughness = 1.0
+		clear.metallic_specular = 0.0
+		clear.disable_fog = true
+		look.mesh.surface_set_material(0, clear)
 	else:
 		look.mesh = ForestParts.model_mesh("desert_temple")
-		var sun := look.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
-		sun.disable_fog = true
-		sun.albedo_color = Color(1.0, 0.90, 0.66)
-		look.mesh.surface_set_material(1, sun)
 	look.position = TEMPLE
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
@@ -741,7 +807,7 @@ func _ring(center: Vector3, radius: float, count: int) -> void:
 
 func _build_sky() -> void:
 	var sky_look := ProceduralSkyMaterial.new()
-	sky_look.sky_top_color = Color(0.20, 0.55, 0.86)
+	sky_look.sky_top_color = Color("2168bb")
 	sky_look.sky_horizon_color = Color(1.0, 0.88, 0.66)
 	sky_look.sky_curve = 0.12
 	sky_look.ground_horizon_color = Color(1.0, 0.88, 0.66)
@@ -757,7 +823,7 @@ func _build_sky() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_light_color = Color(1.0, 0.85, 0.66)
-	env.fog_density = 0.0022
+	env.fog_density = 0.0024
 	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -792,7 +858,8 @@ func _scatter_plants() -> void:
 			var size := _rng.randf_range(0.8, 1.5)
 			if _free_ground(pos):
 				places.append(Parts.at(pos, Vector3.ONE * size, turn))
-		_multimesh("Tufts%d" % count, tuft, places, PLANT_RANGE + maxf(island[1], island[2]))
+		if not DESERT_NEW.plants or key in ["oasis", "start"]:
+			_multimesh("Tufts%d" % count, tuft, places, PLANT_RANGE + maxf(island[1], island[2]))
 		count += 1
 
 
@@ -871,7 +938,7 @@ func _desert_distance(pieces: Array[Array]) -> void:
 	for data: Array in [[-34.0, -46.0, 3.0, 2.1, 0.9], [66.0, -140.0, 4.0, 2.0, -1.0]]:
 		pieces.append([Parts.model("desert_fennec"), &"", Parts.at(_on_dune(data[0], data[1], data[2]),
 			Vector3.ONE * float(data[3]), Vector3(0, data[4], 0))])
-	for i: int in [0, 1, 2, 4, 5, 6]:
+	for i: int in [0, 1, 4]:
 		pieces.append([Parts.model("desert_bay"), &"", Parts.at(Vector3(82 + i * 9.0, 7.6 - i * 0.7, -91 - i * 2.0),
 			Vector3(1.5, 2.0, 1.4), Vector3(0, 0.22, 0.02 * i))])
 	for data: Array in STEPS:
@@ -888,7 +955,7 @@ func _desert_distance(pieces: Array[Array]) -> void:
 		Parts.at(west, Vector3.ONE * 1.22, Vector3(0, PI * 0.5, 0))])
 	# Varied flat-topped masses in three depth bands, kept below the sun temple's silhouette.
 	for row in 3:
-		var count := 6 + row * 2
+		var count := 4 + row
 		var radius := 90.0 + row * 81.0
 		var tone: Color = [Color("a45840"), Color("a06354"), Color("945e61")][row]
 		for i in count:
@@ -907,24 +974,8 @@ func _desert_distance(pieces: Array[Array]) -> void:
 			pieces.append([_desert_mesa(spot, wide, wide * _rng.randf_range(0.55, 0.9), height,
 				_rng.randf() * TAU, tone), &"", Transform3D.IDENTITY])
 	for spot: Vector3 in [Vector3(-74, 15, -205), Vector3(112, 17, -175), Vector3(-96, 14, -20), Vector3(116, 13, -5)]:
+		# Bare tables: the sun temple is the only temple with a gold disc.
 		pieces.append([_desert_mesa(spot, 15.0, 12.0, 30.0, spot.x * 0.05, Color("b96b50")), &"", Transform3D.IDENTITY])
-		_desert_shrine(pieces, spot)
-
-
-## A stepped temple so far away that four square tiers, a turquoise band and a sun are enough.
-static func _desert_shrine(pieces: Array[Array], foot: Vector3) -> void:
-	var height := 0.0
-	var tiers: Array[Array] = [[11.0, 4.0, Color("dfa273")], [8.4, 1.2, Color("2d9a93")],
-		[7.4, 3.6, Color("e8b282")], [4.4, 3.0, Color("f2cb98")]]
-	for tier: Array in tiers:
-		var wide: float = tier[0]
-		var high: float = tier[1]
-		# Flat faces with cut corners: a round shaft of four sides would look like a beehive.
-		pieces.append([DesertParts._desert_chamfer(Vector3(wide * 1.5, high, wide * 1.2), tier[2], 0.5), &"",
-			Parts.at(foot + Vector3.UP * (height + high * 0.5))])
-		height += high
-	pieces.append([DesertParts.far_shaft(2.0, 2.0, 0.6, 8, Color("ffc933")), &"",
-		Parts.at(foot + Vector3.UP * (height + 1.9), Vector3.ONE, Vector3(PI / 2, 0, 0))])
 
 
 static func _desert_mesa(top: Vector3, width: float, depth: float, height: float, turn: float, tint: Color) -> ArrayMesh:
