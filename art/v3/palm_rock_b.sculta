@@ -1,0 +1,15 @@
+# Medium chunky beach boulder: ~1.85 x 1.55 x 1.28 m, 2 unevenly tilted faceted blocks with broad flat tops and bevelled corners.
+# Wet dark base is the lowest ~20% of each block via an exact flush loft section boundary (no collar or rim).
+# Origin at floor centre (z=0). <= 120 triangles.
+# Palm Island palette (sRGB): rock #6B4E4A (0.420, 0.306, 0.290), rock_dark #3A2C33 (0.227, 0.173, 0.200).
+
+def _blk6(rx, ry) = [(-rx*0.92, -ry*0.35), (-rx*0.42, -ry*0.95), (rx*0.62, -ry*0.88), (rx*0.98, -ry*0.18), (rx*0.58, ry*0.92), (-rx*0.68, ry*0.82)]
+def _blk5(rx, ry) = [(-rx*0.82, -ry*0.62), (rx*0.35, -ry*0.95), (rx*0.96, -ry*0.10), (rx*0.45, ry*0.92), (-rx*0.78, ry*0.75)]
+
+# Block 1 (main 6-sided bevelled block, H = 1.28 m, wet boundary z = 0.28 m)
+main_wet = loft([(-0.35, _blk6(0.76, 0.64)), (0.28, _blk6(0.72, 0.60))]) | rot(-8, 7, -12) | move(-0.14, 0.04, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("rock_dark", color=(0.227, 0.173, 0.200)) | flat()
+main_dry = loft([(0.28, _blk6(0.72, 0.60)), (1.06, _blk6(0.62, 0.52)), (1.28, _blk6(0.46, 0.38))]) | rot(-8, 7, -12) | move(-0.14, 0.04, 0.0) | mat("rock", color=(0.420, 0.306, 0.290)) | flat()
+
+# Block 2 (leaning side block, H = 0.88 m, wet boundary z = 0.20 m)
+side_wet = loft([(-0.30, _blk5(0.54, 0.46)), (0.20, _blk5(0.51, 0.43))]) | rot(10, -7, 26) | move(0.46, -0.18, 0.0) | intersect(box(10, 10, 10, at=(0, 0, 5))) | mat("rock_dark", color=(0.227, 0.173, 0.200)) | flat()
+side_dry = loft([(0.20, _blk5(0.51, 0.43)), (0.72, _blk5(0.43, 0.36)), (0.88, _blk5(0.32, 0.27))]) | rot(10, -7, 26) | move(0.46, -0.18, 0.0) | mat("rock", color=(0.420, 0.306, 0.290)) | flat()

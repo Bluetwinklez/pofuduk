@@ -243,7 +243,7 @@ const PLACES := {
 		"haze": [-6.0, 0.012],
 	} if Style.V2["lantern"] else PREVIOUS["lantern"],
 	"palm": {
-		"world": {"broad": 0.48, "pale_soft": 0.40, "detail_strength": 1.0, "ground_amount": 0.46, "wall_amount": 0.67, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
+		"world": {"broad": 0.48, "pale_soft": 0.40, "detail_strength": 1.0, "ground_amount": 0.32, "wall_amount": 0.37, "ground_size": 4.8, "wall_size": 5.8, "leafy": 1.0,
 			"dark_tint": Color("c9d9e7"), "light_tint": Color("fff7e7"),
 			"top_tint": Color("fff7e7"), "top_strength": 0.32,
 			"side_tint": Color("f0efea"), "side_strength": 0.44,
@@ -254,7 +254,7 @@ const PLACES := {
 		"fill": 0.62,
 		"sun": [Color("fff0cf"), 0.74],
 		"ambient": [Color("b3d3ff"), 0.42],
-		"fog": [Style.ROWS["palm"].sky_horizon, 0.0030],
+		"fog": [Style.ROWS["palm"].sky_horizon, 0.0021],
 		"haze": [-11.0, 0.007],
 	} if Style.V2["palm"] else PREVIOUS["palm"],
 	"cave": {
