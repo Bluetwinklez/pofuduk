@@ -56,7 +56,7 @@ Klavye: hareket W A S D veya yön tuşları; zıplama Boşluk; vurma J veya Ente
 
 ### Durum
 
-iOS sürümü `.github/workflows/ios-build.yml` ile derlenip TestFlight'a gönderiliyor. İlk sürüm 29 Aralık 2026'da App Store incelemesine verildi.
+iOS sürümü `.github/workflows/ios-build.yml` ile derlenip TestFlight'a gönderiliyor.
 
 ### Telif ve lisans
 
@@ -112,7 +112,7 @@ Headless test scenes are in `tests/`. Run them all with `bash tests/all_tests.sh
 
 ### Status
 
-The iOS version is built with `.github/workflows/ios-build.yml` and sent to TestFlight. The first version was handed in for App Store review on 29 December 2026.
+The iOS version is built with `.github/workflows/ios-build.yml` and sent to TestFlight.
 
 ### Credits and licences
 
