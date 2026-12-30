@@ -5,15 +5,17 @@ extends Node
 ## Add 1 to 8 for one picture only.
 ## With "scout" and a level id at the end: many spots of that level, to pick from.
 
-const LAND := ["meadow", "palm", "cave", "snow", "forest", "desert"]
+const LAND := ["meadow", "palm", "lantern", "snow", "forest", "desert"]
 ## Per level: index in main_path, step ahead to look at, camera lift, animal, hat, accessory.
 const SPOTS := {
-	"meadow": [12, 2, 60.0, "chick", "straw", "bandana"],
+	"meadow": [2, 2, 60.0, "chick", "straw", "bandana"],
 	"snow": [0, 2, 60.0, "penguin", "pompom", "scarf"],
-	"forest": [2, 2, 60.0, "frog", "mushroom", "backpack"],
-	"desert": [30, 2, 60.0, "fox", "explorer", "glasses"],
+	"forest": [0, 2, 60.0, "frog", "mushroom", "backpack"],
+	"desert": [21, 2, 60.0, "fox", "explorer", "glasses"],
 	"palm": [0, 2, 0.0, "crocodile", "straw", "glasses"],
-	"cave": [10, 2, 0.0, "raccoon", "explorer", "scarf"],
+	"cave": [8, 2, 0.0, "raccoon", "explorer", "scarf"],
+	"sky": [14, 2, 30.0, "cat", "propeller", "wings"],
+	"lantern": [76, 2, 30.0, "cat", "flowers", "scarf"],
 }
 
 var _folder := ""
@@ -33,7 +35,7 @@ func _ready() -> void:
 			"character": "chick", "level": "meadow", "bank": 248, "hub_coins": 0, "muted": true, "language": "en"}, true)
 	Game.apply_language()
 	Game.save.levels = {"meadow": done.duplicate(), "snow": done.duplicate(), "forest": done.duplicate(), "desert": done.duplicate(),
-			"palm": done.duplicate(), "cave": done.duplicate()}
+			"palm": done.duplicate(), "cave": done.duplicate(), "lantern": done.duplicate()}
 	# The room an iPhone keeps free at the sides, so the pictures show the buttons where they will be.
 	var wanted := args[1].split("x")
 	var size := Vector2(wanted[0].to_int(), wanted[1].to_int())
@@ -104,7 +106,7 @@ func _scout(level: String) -> void:
 	await _start(level, true)
 	var count: int = _path().size()
 	for at in range(0, count - 1, maxi(count / 16, 1)):
-		await _play(at, 2, 60.0, 0, 0)
+		await _play(at, 2, spot[2], 0, 0)
 		await _shot("%s_%02d" % [level, at])
 
 
@@ -140,6 +142,7 @@ func _start(level: String, playing: bool) -> void:
 	_main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_view.add_child(_main)
 	_hud = _main.get_node("Hud")
+	Game.toast.disconnect(_hud._on_toast)  # no passing notes over the scene
 	for part in _main.get_children():
 		if part.name == "Perf":
 			part.sample = false  # this machine is slow, the pictures keep full quality
@@ -151,6 +154,7 @@ func _wait(seconds: float) -> void:
 
 
 func _shot(picture: String) -> void:
+	_tidy()
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for k in 3:
 		await RenderingServer.frame_post_draw
@@ -159,3 +163,10 @@ func _shot(picture: String) -> void:
 	image.convert(Image.FORMAT_RGB8)
 	image.save_png("%s/%s.png" % [_folder, picture])
 	print("  picture %s %s" % [picture, image.get_size()])
+
+
+## No goal card over the scene.
+func _tidy() -> void:
+	var card := _main.find_child("ChallengeHud", true, false)
+	if card:
+		card.panel.visible = false
