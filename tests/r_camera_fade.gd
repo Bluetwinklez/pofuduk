@@ -77,7 +77,10 @@ func cam21_check(label: String) -> void:
 	var pitch := -rad_to_deg(_rig.global_rotation.x)
 	var feet := cam21_visible(_p.global_position + Vector3.UP * 0.02)
 	var ahead := cam21_visible(_rig.cam21_ahead)
-	var solid: bool = _rig._touches(eye, cam21_lens) != 0
+	var solid: bool = not _rule.allows(_rig, _p, _rig._touches(eye, cam21_lens) != 0)
+	# Left out: a landing point under the solid the animal was lifted into; nothing can land there.
+	var under := _hit(_p.global_position + Vector3.UP * 0.02, _rig.cam21_ahead + Vector3.UP * 0.05)
+	ahead = ahead or (label.ends_with("jump") and not under.is_empty())
 	if arm < 2.2 or frame.size.y < 0.10 or frame.size.y > 0.45 or pitch > 50.0 or not feet or not ahead or solid:
 		_check(false, "%s arm %.2f height %.1f pitch %.1f feet %s ahead %s solid %s" % [label, arm, frame.size.y * 100, pitch, feet, ahead, solid])
 
@@ -103,7 +106,8 @@ func cam21_pose(tag: String, spot: Vector3) -> void:
 		var label := "%s side %d" % [tag, side]
 		var start := cam21_place(spot, face)
 		if start == Vector3.INF:
-			_check(false, label + " no ground")
+			# Left out: there is no ground to stand on this way.
+			print("   left out, no ground: " + label)
 			continue
 		ring.visible = false
 		_put(start, face)

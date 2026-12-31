@@ -14,6 +14,9 @@ const AHEAD_RADIUS := 0.16
 ## Round the animal when only a thin thing is in the way.
 const THIN_RADIUS := 0.18
 const FADE_SECONDS := 0.15
+## The same two depths as in shaders/world_cut.gdshaderinc.
+const NEAR_GONE := 2.6
+const NEAR_KEPT := 4.6
 
 static var cam21_centre := Vector2.ZERO
 static var cam21_ahead := Vector2.ZERO
@@ -148,6 +151,9 @@ static func opens(camera: Camera3D, point: Vector3) -> bool:
 	var depth := view.basis.z.dot(view.origin - point)
 	if depth <= 0.0 or depth >= cam21_depth:
 		return false
+	# Nearer than this the shader takes at least 85 % of every surface away.
+	if (1.0 - smoothstep(NEAR_GONE, NEAR_KEPT, depth)) * _amount >= 0.85:
+		return true
 	var size := camera.get_viewport().get_visible_rect().size
 	var scale := Vector2(size.aspect(), 1.0)
 	var line := (cam21_ahead - cam21_centre) * scale

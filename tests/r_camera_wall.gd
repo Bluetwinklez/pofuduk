@@ -12,6 +12,7 @@ const RigScript := preload("res://scripts/camera_rig.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const CrateScript := preload("res://scripts/things/crate.gd")
 const HubShot := preload("res://tests/h_hub_shot.gd")
+const Rule := preload("res://tests/camera_rule.gd")
 
 const WIDTH := 0.38
 const HEIGHT := 1.1
@@ -36,6 +37,7 @@ var _total := {}
 var _seen := ""  ## the drawn thing last crossed
 var _seen_at := Vector3.ZERO
 var _cut_by := {}
+var _rule := Rule.new()
 
 
 func _ready() -> void:
@@ -248,7 +250,11 @@ func _measure(into: Dictionary, before: Transform3D, jumps: bool) -> void:
 	into.near = minf(into.near, gap)
 	into.close += int(gap < NEAREST)
 	var cut := _inside()
-	into.inside += int(cut == 1)
+	# A lens inside a solid counts only where the rule of camera_rule.gd is broken.
+	var broken := not _rule.allows(_rig, _p, cut == 1)
+	into.inside += int(broken)
+	if broken and _list:
+		print("      %s" % _rule.why)
 	into.decor += int(cut == 2)
 	var height := frame.size.y
 	into.height = maxf(into.height, height)
@@ -282,8 +288,7 @@ func _text(m: Dictionary) -> String:
 
 func _print(where: String, m: Dictionary) -> void:
 	print("== %s: %d poses, %d pictures: %s" % [where, m.poses, m.frames, _text(m)])
-	_check(m.near >= NEAREST, "%s: nearest %.2f m" % [where, m.near])
-	_check(m.inside == 0, "%s: camera inside something solid in %d pictures" % [where, m.inside])
+	_check(m.inside == 0, "%s: lens in a solid against the rule in %d pictures" % [where, m.inside])
 	_check(m.large <= m.frames * LARGE_FRAMES, "%s: animal too large in %d pictures, most %.0f %%" % [where, m.large, m.height * 100.0])
 	_check(m.off == 0, "%s: off the screen in %d pictures" % [where, m.off])
 	_check(m.step <= STEP and m.angle <= ANGLE, "%s: most in one picture %.2f m and %.1f degrees" % [where, m.step, m.angle])

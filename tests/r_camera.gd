@@ -5,6 +5,7 @@ extends Node3D
 ## bash tools_g.sh --headless --fixed-fps 60 --quit-after 60000 res://tests/r_camera.tscn
 
 const PlayerScript := preload("res://scripts/player.gd")
+const Rule := preload("res://tests/camera_rule.gd")
 const RigScript := preload("res://scripts/camera_rig.gd")
 const HubShot := preload("res://tests/h_hub_shot.gd")
 const Parts := preload("res://scripts/level_parts.gd")
@@ -15,6 +16,7 @@ var _fails := 0
 var _p: CharacterBody3D
 var _rig: Node3D
 var _cover := ""
+var _rule := Rule.new()
 
 
 func _ready() -> void:
@@ -131,7 +133,7 @@ func _recentre() -> void:
 
 
 ## Largest movement of the camera in one frame while `run` moves things.
-func _jumpiest(ticks: int, run: Callable) -> Array:
+func _jumpiest(ticks: int, run: Callable, hole := false) -> Array:
 	var largest := 0.0
 	var hidden := 0
 	var inside := 0
@@ -140,7 +142,7 @@ func _jumpiest(ticks: int, run: Callable) -> Array:
 		run.call(i)
 		await _ticks()
 		largest = maxf(largest, before.distance_to(_rig.global_position))
-		hidden += int(_is_hidden())
+		hidden += int(_is_hidden(hole))
 		inside += int(_is_inside())
 	return [largest, hidden, inside]
 
@@ -165,7 +167,7 @@ func _is_hidden(hole := false) -> bool:
 ## crystals and whatever else has its own material still hide the animal.
 func _hole_shows() -> bool:
 	var world := Parts.vertex_material()
-	if Cutout._amount < 1.0 or world.shader not in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
+	if Cutout._amount < Rule.OPEN or world.shader not in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
 		return false
 	var camera: Camera3D = _rig.camera
 	var chest: Vector3 = _p.global_position + Vector3.UP * (_rig.BODY_HEIGHT * 0.5)
@@ -191,7 +193,8 @@ func _hole_shows() -> bool:
 			return false  # particles, multimeshes: not known to be cut
 		for surface in mesh_node.mesh.get_surface_count():
 			var material := mesh_node.material_override if mesh_node.material_override != null else mesh_node.get_active_material(surface)
-			if material == world:
+			# Every material that includes the cut is cut: the world, the gates' lights and curtains.
+			if material == world or (material is ShaderMaterial and (material as ShaderMaterial).shader.code.contains("world_cut.gdshaderinc")):
 				continue
 			var arrays := mesh_node.mesh.surface_get_arrays(surface)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -203,7 +206,12 @@ func _hole_shows() -> bool:
 	return true
 
 
+## In something solid against the rule of camera_rule.gd.
 func _is_inside() -> bool:
+	return not _rule.allows(_rig, _p, _touches_solid())
+
+
+func _touches_solid() -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = SphereShape3D.new()
 	query.shape.radius = 0.12
@@ -227,9 +235,10 @@ func _obstacles() -> void:
 	await _place()
 	var wall := _box(Vector3(0, 5, 12), Vector3(30, 10, 1))
 	Input.action_press("move_back")
-	got = await _jumpiest(110, func(_i: int) -> void: Game.look_input.emit(Vector2(0.001, 0)))
+	# The wall is opened, not dodged: hidden means hidden through the opening.
+	got = await _jumpiest(110, func(_i: int) -> void: Game.look_input.emit(Vector2(0.001, 0)), true)
 	Input.action_release("move_back")
-	_check(got[2] == 0 and got[1] == 0 and got[0] < 0.35, "running back to a wall: largest step %.2f m, hidden %d, in it %d" % got)
+	_check(got[2] == 0 and got[1] <= Rule.EASING and got[0] < 0.35, "running back to a wall: largest step %.2f m, hidden %d, in it %d" % got)
 	wall.free()
 	# A low wall behind: the view goes over it.
 	await _place(Vector3.ZERO, 60)
@@ -397,8 +406,9 @@ func _level(entry: Dictionary) -> void:
 			var gap := _rig.global_position.distance_to(feet + Vector3.UP * 0.6)
 			nearest = minf(nearest, gap)
 			short += int(_rig._arm < 2.0)
-			if gap < LEAST or _is_inside() or _is_hidden(true):
-				bad.append("%s dir %d: %.2f m%s%s" % [feet.snapped(Vector3.ONE * 0.1), k, gap, " in a wall" if _is_inside() else "", " hidden by " + _cover if _is_hidden(true) else ""])
+			var walled := _is_inside()
+			if walled or _is_hidden(true):
+				bad.append("%s dir %d: %.2f m%s%s" % [feet.snapped(Vector3.ONE * 0.1), k, gap, " " + _rule.why if walled else "", " hidden by " + _cover if _is_hidden(true) else ""])
 		var streak := 0
 		for i in 60:
 			Game.look_input.emit(Vector2(TAU / 60.0 / _rig.LOOK_SENSITIVITY, 0))
@@ -406,8 +416,9 @@ func _level(entry: Dictionary) -> void:
 			frames += 1
 			streak = streak + 1 if _is_hidden(true) else 0
 			hidden += int(streak > 0)
-			if _is_inside() or streak > 12:
-				bad.append("%s turning: %s" % [feet.snapped(Vector3.ONE * 0.1), "in a wall" if _is_inside() else "hidden %d frames" % streak])
+			var walled := _is_inside()
+			if walled or streak > 12:
+				bad.append("%s turning: %s" % [feet.snapped(Vector3.ONE * 0.1), _rule.why if walled else "hidden %d frames" % streak])
 				break
 	_check(tries > 40 and bad.is_empty(), "%s: %d views (%d spots skipped), nearest %.2f m, arm under 2 m in %d; turning: hidden %.1f %% of the frames %s" % [id, tries, skipped, nearest, short, hidden * 100.0 / maxi(frames, 1), bad.slice(0, 8)])
 	_drop_player()

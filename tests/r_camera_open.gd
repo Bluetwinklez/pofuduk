@@ -14,6 +14,7 @@ extends Node
 ## lines hold the raw counts to add the parts up.
 
 const RigScript := preload("res://scripts/camera_rig.gd")
+const Rule := preload("res://tests/camera_rule.gd")
 const SPEED := 4.0
 const CLEAR := 0.9  ## metres between the walked line and the thing
 const AHEAD: Array[float] = [2.0, 4.0, 6.0]
@@ -50,6 +51,7 @@ var _ground := {}  ## Vector2i cell -> Array of heights one can walk to
 var _fails := 0
 var _not_playing := 0
 var _in_air := 0
+var _rule := Rule.new()
 
 
 func _ready() -> void:
@@ -314,7 +316,7 @@ func _objects(level: Node) -> void:
 	_check(total.off == 0, "%s objects: animal off the screen in %.1f %%, limit 0 %%" % [_only, total.off * 100.0 / pictures], total.off_at)
 	_share(total.ahead * 100.0 / ahead >= AHEAD_LEAST, "%s objects: way ahead in sight %.0f %%, limit at least %.0f %%" % [_only, total.ahead * 100.0 / ahead, AHEAD_LEAST], measured, func(m: Dictionary) -> float: return 1.0 - m.ahead / float(maxi(m.ways, 1)), "of the way ahead hidden")
 	_share(total.blind * 100.0 / ahead <= BLIND_MOST, "%s objects: none of the way ahead in %.1f %%, limit %.0f %%" % [_only, total.blind * 100.0 / ahead, BLIND_MOST], measured, func(m: Dictionary) -> float: return m.blind / float(maxi(m.ways, 1)), "with no way ahead")
-	_check(total.inside == 0, "%s objects: camera inside a solid in %d frames, limit 0" % [_only, total.inside], total.inside_at)
+	_check(total.inside == 0, "%s objects: lens in a solid against the rule in %d frames, limit 0" % [_only, total.inside], total.inside_at)
 	_check(total.rate <= TURN_MOST, "%s objects: fastest turn %.0f deg/s, limit %.0f" % [_only, total.rate, TURN_MOST], total.rate_at)
 	_check(total.step <= STEP_MOST, "%s objects: largest step %.2f m, limit %.1f" % [_only, total.step, STEP_MOST], total.step_at)
 
@@ -466,9 +468,9 @@ func _frame(feet: Vector3, face: Vector3, state: Dictionary, into: Dictionary) -
 	query.collision_mask = Game.WORLD
 	query.exclude = [_p.get_rid()]
 	var solid := _p.get_world_3d().direct_space_state.intersect_shape(query, 1)
-	if not solid.is_empty():
+	if not _rule.allows(_rig, _p, not solid.is_empty()):
 		into.inside += 1
-		into.inside_at = where + ", in %s at %s" % [_main.get_path_to(solid[0].collider), _v(eye)]
+		into.inside_at = where + ", %s at %s" % [_rule.why, _v(eye)]
 	if into.frames % EVERY == 0:
 		_picture(feet, face, eye, where, into)
 	return true

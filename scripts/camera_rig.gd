@@ -21,6 +21,10 @@ const AUTO_PITCH_RATE := 0.7
 
 const PROBE_RADIUS := 0.25
 const ARM_FLOOR := 3.0
+## A block whose top is higher above the animal's feet than this is a wall or a tower, not a terrace
+## to look from: the lens stays inside it and it is opened like a house.
+const TERRACE_MOST := 6.5  ## metres
+const LIFT_RATE := 7.0  ## m/s; how fast the lens rises out of a terrace it would be inside
 const MAX_RISE := deg_to_rad(12.0)
 const PITCH_CAP := deg_to_rad(48.0)
 const RISE_RATE := 5.0
@@ -156,6 +160,7 @@ var _card_tilt := 0.0
 var _steep := 0.0  ## extra pitch over a wall, radians
 var _cut := true  ## the next picture goes straight to its place
 var _cut_hold := 0.0
+var _lift := 0.0  ## metres the lens stands above its orbit, on a terrace
 var _wide_hold := 0.0
 var _open_time := 0.0  ## seconds since the opening last turned on
 var _sweep := PhysicsShapeQueryParameters3D.new()
@@ -447,9 +452,12 @@ func _update_view(delta: float) -> void:
 	_arm = maxf(distance, ARM_FLOOR)
 	var place := pivot + look.z * _arm
 	if not snap and _may_turn():
-		place = global_position.move_toward(place, RUN_STEP * delta * 60.0)
+		place = (global_position - Vector3.UP * _lift).move_toward(place, RUN_STEP * delta * 60.0)
 	var ground := _ground_limit(feet, place)
 	place.y = maxf(place.y, ground)
+	var lift := maxf(0.0, _terrace(feet, place) - place.y)
+	_lift = lift if snap else move_toward(_lift, lift, LIFT_RATE * delta)
+	place.y += _lift
 	var near := smoothstep(NEAR_FOV_FROM, NEAR_FOV_TO, place.distance_to(feet + Vector3.UP * BODY_HEIGHT * 0.5)) * t
 	_close = near if snap else lerpf(_close, near, 1.0 - exp(-NEAR_FOV_RATE * delta))
 	_update_fov()
@@ -478,8 +486,7 @@ func _hit(from: Vector3, to: Vector3, mask := Game.WORLD) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
-## Probe down from above the lens, even when it has just crossed a cliff
-## edge. Wide terrain hulls support the camera; roofs and arches do not.
+## The lowest the lens may be: over the water, and over the ground about as high as the animal's.
 func _ground_limit(feet: Vector3, place: Vector3) -> float:
 	var water := Fx.water_y
 	if Fx.surface.is_valid():
@@ -494,15 +501,36 @@ func _ground_limit(feet: Vector3, place: Vector3) -> float:
 	var hit := _hit(top, Vector3(place.x, low - 0.3, place.z))
 	if hit.is_empty() or hit.normal.y <= 0.7:
 		return low
-	if hit.position.y > feet.y + 1.2:
+	return low if hit.position.y > feet.y + 1.2 else maxf(low, hit.position.y + 0.3)
+
+
+## The height that brings the lens out of a higher terrace or island it is inside, else its own.
+## Probes down from well above. Wide terrain hulls count; roofs, crowns and arches do not. Slabs may
+## lie on one another: the lens is lifted until it is in none.
+func _terrace(feet: Vector3, place: Vector3) -> float:
+	var from := Vector3(place.x, feet.y + TERRACE_MOST + 1.0, place.z)
+	var to := Vector3(place.x, feet.y + 1.2, place.z)
+	var slabs: Array[Vector2] = []  # bottom, top
+	for i in 6:
+		if from.y <= to.y:
+			break
+		var hit := _hit(from, to)
+		if hit.is_empty():
+			break
+		from.y = hit.position.y - 0.05
 		var body: CollisionObject3D = hit.collider
 		var node := body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) as CollisionShape3D
-		if node == null or not (node.shape is ConvexPolygonShape3D or node.shape is BoxShape3D):
-			return low
-		var size := _bounds(node.shape).size * node.global_basis.get_scale()
-		if minf(size.x, size.z) < 7.0:
-			return low
-	return maxf(low, hit.position.y + 0.3)
+		if hit.normal.y <= 0.7 or node == null or not (node.shape is ConvexPolygonShape3D or node.shape is BoxShape3D):
+			continue
+		var box: AABB = node.global_transform * _bounds(node.shape)
+		if minf(box.size.x, box.size.z) >= 7.0 and hit.position.y <= feet.y + TERRACE_MOST:
+			slabs.append(Vector2(box.position.y, hit.position.y))
+	var out := place.y
+	for i in slabs.size():
+		for slab in slabs:
+			if out < slab.y + 0.3 and out > slab.x - 0.5:
+				out = slab.y + 0.3
+	return out
 
 
 ## Local bounds of the primitive shapes used for level collision.
@@ -800,6 +828,7 @@ func _on_respawn(xform: Transform3D) -> void:
 	_close = 0.0
 	_steep = 0.0
 	_cut_hold = 0.0
+	_lift = 0.0
 	_wide_hold = 0.0
 	_open_time = 0.0
 	_cut = true

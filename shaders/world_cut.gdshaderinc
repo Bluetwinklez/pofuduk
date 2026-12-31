@@ -28,10 +28,10 @@ void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to
 	float edge = 0.09 * bayer4(pixel);
 	float radius = (cut_radius + edge) * cut_amount;
 	float path = (0.16 + edge) * cut_amount;
-	// When the lens crosses a roof, let its edges fade out of the whole
-	// picture before they can fill it. The same depth and floor guards apply.
-	float near_fade = (1.35 + 1.15 * bayer4(pixel)) * cut_amount;
-	if (-point.z >= near_fade && length(offset) >= radius && length(offset - line * along) >= path) {
+	// Whatever is right before the lens (a gate, a roof, the wall of a house)
+	// dissolves over the whole picture, so that it is no porthole.
+	float close = (1.0 - smoothstep(2.6, 4.6, -point.z)) * cut_amount;
+	if (bayer4(pixel) >= close && length(offset) >= radius && length(offset - line * along) >= path) {
 		return;
 	}
 	// Keep the floor even when the camera looks down along it.

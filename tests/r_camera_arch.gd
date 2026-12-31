@@ -9,6 +9,7 @@ extends Node
 ## longer than the five minutes build/g.sh allows: run them one by one.
 
 const RigScript := preload("res://scripts/camera_rig.gd")
+const Rule := preload("res://tests/camera_rule.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 const Forest := preload("res://scripts/levels/parts_forest.gd")
@@ -19,6 +20,7 @@ const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump"]
 var _fails := 0
 var _only := ""
 var _list := false
+var _rule := Rule.new()
 var _main: Node
 var _rig: Node3D
 var _p: CharacterBody3D
@@ -163,6 +165,13 @@ func _roots(label: String, foot: Vector3, wide: float, high: float, thick: float
 	return _arch(label, Parts.merge(both), Transform3D.IDENTITY, foot, Vector3.BACK)
 
 
+## In the arch against the rule of camera_rule.gd. Only frames with the lens in the arch count here:
+## the runner may fall off the island, which the other camera tests judge.
+func _broken(arch: Dictionary) -> bool:
+	var inside := _inside(arch)
+	return not _rule.allows(_rig, _p, inside) and inside
+
+
 ## The near plane cuts the arch, or the camera is deep inside it.
 func _inside(arch: Dictionary) -> bool:
 	var camera: Camera3D = _rig.camera
@@ -249,7 +258,7 @@ func _level(id: String) -> void:
 						print("   %s %s line %d back %d jump %d: %s" % [id, arch.label, i, back, jump, got])
 		var ok := total == 0 and through > 0
 		_fails += int(not ok)
-		print("%s  %s %s: camera in the arch in %d of %d pictures, %d of %d runs went through %s" % ["ok  " if ok else "FAIL", id, arch.label, total, pictures, through, lines.size() * 4, bad.slice(0, 6)])
+		print("%s  %s %s: lens in the arch against the rule in %d of %d pictures, %d of %d runs went through %s" % ["ok  " if ok else "FAIL", id, arch.label, total, pictures, through, lines.size() * 4, bad.slice(0, 6)])
 	_release()
 	_main.free()
 	await get_tree().process_frame
@@ -314,7 +323,8 @@ func _run(arch: Dictionary, line: Array, jumping: bool) -> Dictionary:
 			Input.action_release("jump")
 		await get_tree().process_frame
 		got.frames += 1
-		var cut := _inside(arch)
+		# Inside the arch counts only where the rule of camera_rule.gd is broken.
+		var cut := _broken(arch)
 		got.inside += int(cut)
 		if cut and _list and got.inside % 8 == 1:
 			print("      eye %s feet %s from the arch, arm %.2f" % [(camera.global_position - (arch.foot as Vector3)).snapped(Vector3.ONE * 0.01), (_p.global_position - (arch.foot as Vector3)).snapped(Vector3.ONE * 0.01), _rig._arm])
@@ -328,5 +338,5 @@ func _run(arch: Dictionary, line: Array, jumping: bool) -> Dictionary:
 	for i in 60:
 		await get_tree().process_frame
 		got.frames += 1
-		got.inside += int(_inside(arch))
+		got.inside += int(_broken(arch))
 	return got

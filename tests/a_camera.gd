@@ -1,4 +1,6 @@
 extends Node3D
+
+const Cutout := preload("res://scripts/cutout.gd")
 ## Camera rig test: godot --headless --path . res://tests/a_camera.tscn
 
 const PlayerScript := preload("res://scripts/player.gd")
@@ -61,7 +63,7 @@ func _ready() -> void:
 	_check("respawn cuts behind the player", cam.global_position.distance_to(p.global_position) < 8.0 and absf(rig.yaw) < 0.01, cam.global_position)
 	var wall := _box(Vector3(0, 5, 3.0), Vector3(20, 10, 1))
 	await _seconds(0.3)
-	_check("wall pulls camera in", cam.global_position.z < 2.3 and cam.global_position.z > 0.5, cam.global_position)
+	_check("wall does not pull the camera in, it is opened instead", cam.global_position.z > 5.5 and Cutout._amount >= 0.9, [cam.global_position, Cutout._amount])
 	wall.queue_free()
 	await _seconds(2.0)
 	_check("camera eases back out", cam.global_position.z > 5.5, cam.global_position)
