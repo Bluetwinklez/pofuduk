@@ -244,6 +244,11 @@ func _name(row: Control, text: String, width: float) -> void:
 	var wide := maxf(_text_width(text), _text_width(I18n.EN.get(text, "")))
 	if wide > width:
 		label.add_theme_font_size_override("font_size", maxi(floori(26.0 * width / wide), ToyBox.Tokens.TEXT_CAPTION))
+	# Still too long in the smallest size: two lines, the row is high enough.
+	if floori(26.0 * width / maxf(wide, 1.0)) < ToyBox.Tokens.TEXT_CAPTION:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_constant_override("line_spacing", -2)
 	label.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	label.offset_left = NAME_X
 	label.offset_right = NAME_X + width

@@ -1,8 +1,8 @@
 extends RefCounted
 ## The world map: a drawn paper map with the village in the middle and the eight places round it on
 ## a dotted trail, in play order. A tap on a place opens a paper card with its records and Play.
-## Every place can be entered; grey only says that it has not been visited yet. The drawing is one
-## draw call (flat_mesh.gd).
+## Locked places are drawn in grey; an open place not visited yet is in full colour without
+## stars. The drawing is one draw call (flat_mesh.gd).
 
 const ToyBox := preload("res://scripts/ui/toy_box.gd")
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
@@ -203,9 +203,11 @@ func _fill_card() -> void:
 		_name.text = Game.tr(Game.HUB.name)
 		return
 	var entry: Dictionary = Game.LEVELS[shown]
-	var best: float = Game.level_record(entry.id).best_time
+	var record: Dictionary = Game.level_record(entry.id)
+	var best: float = record.best_time
 	_name.text = Game.level_name(entry.id)
-	_time.text = Game.tr("En iyi süre: %s") % _hud.format_time(best) if best > 0.0 else Game.tr("Henüz bitmedi")
+	_time.text = Game.tr("En iyi süre: %s") % _hud.format_time_exact(best) if best > 0.0 \
+			else Game.tr("Bitirildi, rekor yok" if record.done else "Henüz bitmedi")
 	_records.queue_redraw()
 
 
@@ -365,8 +367,7 @@ func _draw_place(mesh: FlatMesh, index: int, side: float) -> void:
 	var wide := side * (1.3 if village else 1.0) * button.scale.x
 	var id: String = Game.HUB.id if village else Game.LEVELS[index].id
 	var record: Dictionary = Game.level_record(id)
-	var grey: bool = not (village or index == _next or record.done or record.stars > 0 or record.treasures > 0
-			or record.best_friends > 0 or record.best_time > 0.0)
+	var grey: bool = not village and not Game.level_unlocked(id)
 	mesh.add(FlatMesh.oval(at + Vector2(0, wide * 0.05), Vector2(0.49, 0.46) * wide, 40), Color(Tokens.INK, 0.14))
 	mesh.add(FlatMesh.oval(at, Vector2(0.49, 0.46) * wide, 40), Color("ece5d0") if grey else Tokens.PAPER)
 	Island.landmark(mesh, id, at - Vector2(0, wide * 0.015), wide * 0.92, grey)

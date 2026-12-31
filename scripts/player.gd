@@ -374,13 +374,20 @@ func _physics_process(delta: float) -> void:
 		var moving: bool = _flat(velocity).length_squared() > 4.0 or not is_on_floor()
 		_wear_trail.sample(delta, global_position + Vector3.UP * 0.22 - _heading * 0.22,
 			moving and move != Move.LEDGE and move != Move.CLIMB)
-	if global_position.y >= Fx.water_y:
+	var fell := false
+	var water: float = Fx.water_at(self, global_position)
+	if global_position.y >= water:
 		_splashed = false
-	elif is_finite(Fx.water_y) and not _splashed and velocity.y < 0.0 and last_y >= Fx.water_y:
-		_splashed = true
-		Fx.splash(self, Vector3(global_position.x, Fx.water_y, global_position.z))
-		Sfx.play(&"whoosh", 0.6, -8.0)
-	if global_position.y < Game.kill_y:
+	elif is_finite(water):
+		if not _splashed and ((velocity.y < 0.0 and last_y >= water)
+				or (global_position.y < water - 1.0 and not is_on_floor())):
+			_splashed = true
+			Fx.splash(self, Vector3(global_position.x, water, global_position.z))
+			Sfx.play(&"whoosh", 0.6, -8.0)
+		if global_position.y < water - 1.0 and not is_on_floor():
+			fell = true
+			Game.fall_out()
+	if not fell and global_position.y < Game.kill_y:
 		Game.fall_out()
 
 
@@ -1065,6 +1072,7 @@ func _respawn(xform: Transform3D) -> void:
 	_clear_buffers()
 	_carry = Vector3.ZERO
 	_dives = DIVES_PER_JUMP
+	_splashed = false
 	_invulnerable = maxf(_invulnerable, RESPAWN_GRACE)
 	_squash = -0.25
 	_squash_speed = 0.0
