@@ -136,9 +136,10 @@ func fit_sides(door: Mesh, frame: Transform3D) -> void:
 	for node in _sides:
 		node.free()
 	_sides.clear()
-	# The camera keeps to the old, wider sides.
-	for side: float in [-1.0, 1.0]:
-		Parts.camera_box(self, Vector3(side * 2.31, 1.9, 0) * SIZE, Vector3(1.4, 3.8, 1.3) * SIZE)
+	# The snow door's posts are the slimmest against its crown: there the camera keeps to the old sides.
+	if entry.id == "snow":
+		for side: float in [-1.0, 1.0]:
+			Parts.camera_box(self, Vector3(side * 2.31, 1.9, 0) * SIZE, Vector3(1.4, 3.8, 1.3) * SIZE)
 	for part: PackedVector3Array in Parts.mesh_parts(door):
 		var placed := frame * part
 		var box := AABB(placed[0], Vector3.ZERO)
