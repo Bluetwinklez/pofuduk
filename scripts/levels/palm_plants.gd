@@ -1099,7 +1099,8 @@ static func cliff_foot(parts: LevelParts, rim: PackedVector2Array, top: Vector3,
 		var level := top.y - (5.1 if index == 1 else 4.72)
 		if p.y < top.z - 1.5:
 			level = top.y - (25.1 if index == 6 else 0.72)
-		var pos := Vector3(p.x + signf(p.x) * 2.1, level, p.y)
+		# Clear of the piers: the walk to a raft passes beside some of these.
+		var pos := _off_way(Vector3(p.x + signf(p.x) * 2.1, level, p.y), _ways(top, PackedVector2Array()), 3.3)
 		_rock(parts, _get_boulder(i % 2, true), pos - Vector3.UP * 0.42, 1.7, i * 1.2)
 		parts._look(Land.water_rock_foam(pos, 1.9), &"", Transform3D.IDENTITY)
 
@@ -1157,6 +1158,17 @@ static func _room(spot: Vector2, rim: PackedVector2Array, ways: Array[PackedVect
 	return true
 
 
+## A solid rock keeps `room` from the lines that are walked.
+static func _off_way(at: Vector3, ways: Array[PackedVector2Array], room: float) -> Vector3:
+	var spot := Vector2(at.x, at.z)
+	for way in ways:
+		for i in range(way.size() - 1):
+			var near := Geometry2D.get_closest_point_to_segment(spot, way[i], way[i + 1])
+			if spot.distance_to(near) < room:
+				spot = near + (spot - near).normalized() * room
+	return Vector3(spot.x, at.y, spot.y)
+
+
 ## Groups of palms, bushes, flowers, logs and rocks along both sides of the way, at uneven steps,
 ## and a belt of crowns at the far edges. The ends of the island stay open towards the piers.
 static func _jungle(parts: LevelParts, top: Vector3, index: int) -> void:
@@ -1206,7 +1218,8 @@ static func _jungle(parts: LevelParts, top: Vector3, index: int) -> void:
 							if log != null:
 								parts._look(log, &"", Parts.at(foot - on_side * 1.9 + out * 0.5, Vector3.ONE * 0.8, Vector3(0, atan2(dir.x, dir.y) + 0.35, 0)))
 						1:
-							_rock(parts, _get_boulder(k % 3, false), foot - on_side * 1.8 + out * 0.4, 1.15, yaw)
+							var rock := foot - on_side * 1.8 + out * 0.4
+							_rock(parts, _get_boulder(k % 3, false), _off_way(rock, ways, 2.6), 1.15, yaw)
 					break
 			along += length
 	palm_group(parts, palms, false)

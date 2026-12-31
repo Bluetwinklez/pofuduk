@@ -887,6 +887,8 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			_cast(box(Vector3(1.4, 0.2, 0.2)), place * at(Vector3.UP * 0.66))
 		"column":
 			solid_box(foot + Vector3.UP * 2.0 * size, Vector3(1.0, 4.0, 1.0) * size)
+			if size > 1.1:
+				_column_tip(foot + Vector3.UP * 4.0 * size, 0.56 * size)
 			_cast(cylinder(0.4, 0.46, 3.9, 6), place * at(Vector3.UP * 1.95))
 			_cast(box(Vector3(1.3, 0.25, 1.3)), place * at(Vector3.UP * 3.82))
 		"stub":
@@ -899,8 +901,10 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 		"arch":
 			if custom != null:
 				_arch_feet(place.orthonormalized(), size / 1.3)
-			# The drawn posts of the new arch go on to its lintel: nothing to stand on below that.
-			var post := 5.15 if custom != null else 4.0
+			# The drawn posts of the new arch go on to its lintel. The arch of the stair landing is
+			# seen from the way to the top: nothing to stand on below its lintel there. Lower down
+			# the taller posts would only be in the camera's way.
+			var post := 5.15 if custom != null and foot.y > 10.0 else 4.0
 			for side: float in [-1.0, 1.0]:
 				solid_box(place * Vector3(side * 3.15, post * 0.5, 0), Vector3(1.1, post, 1.1) * size)
 				(_body.get_child(-1) as Node3D).rotation.y = yaw
@@ -959,6 +963,21 @@ func _statue_solids(mesh: Mesh, place: Transform3D) -> void:
 		var shape := ConvexPolygonShape3D.new()
 		shape.points = place * points
 		_add_shape(shape, Vector3.ZERO)
+
+
+## A pointed stone on the two tall columns before the temple: nobody stands up there, so they are
+## no way up to the treasure behind the statue. Drawn and solid in one shape.
+func _column_tip(base: Vector3, half: float) -> void:
+	var corners := PackedVector3Array([Vector3(-half, 0, -half), Vector3(half, 0, -half),
+		Vector3(half, 0, half), Vector3(-half, 0, half)])
+	var apex := Vector3.UP * half * 2.0
+	var points := corners.duplicate()
+	points.append(apex)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_add_shape(shape, base)
+	var cone := cylinder(0.0, half * sqrt(2.0), half * 2.0, 4)
+	paint(cone, STONE_LOW, at(base + apex * 0.5, Vector3.ONE, Vector3(0, PI / 4.0, 0)))
 
 
 func _desert_column(place: Transform3D, height: float) -> void:
