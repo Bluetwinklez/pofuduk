@@ -358,7 +358,7 @@ func _section(section_name: String, islands: Array, caps: Array) -> void:
 			parts.root_bridge(ROOT_BRIDGE, 0.75, 14)
 		"Hollow":
 			# Foot of the turning post, so nobody runs through it.
-			parts.shaft(SPINS[0][0] + Vector3.DOWN * 1.9, 0.75, 1.9)
+			parts.shaft(SPINS[0][0] + Vector3.DOWN * 1.9, 0.45, 1.9)
 			parts.pond(SPINS[0][0] + Vector3.DOWN * 1.9, 3.4, 2.6)
 		"Finale":
 			parts.root_arch(Vector3(-7, 15.6, -91.6), 4.6, 6.4)

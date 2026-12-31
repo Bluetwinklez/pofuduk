@@ -69,6 +69,9 @@ static var _shiny: StandardMaterial3D
 
 ## Islands with free shapes (see parts_meadow.gd) in warm snow and faceted blue ice.
 class Land extends "res://scripts/levels/parts_meadow.gd":
+	const LIP_SOLID := 0.45
+	## Lobes of a low ground the player climbs out of; an island beside it keeps its wall flush.
+	var low_ground: Array = []
 	func _init(parent: Node3D, section_name: String) -> void:
 		super(parent, section_name)
 		earth = Color(0.54, 0.78, 0.92)
@@ -111,13 +114,6 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 		var kind: String = data[2]
 		var depth: float = data[3] if data.size() > 3 else THICK
 		for one: Array in lobes:
-			var hull := PackedVector3Array()
-			for point in lobe(one):
-				hull.append(Vector3(point.x - one[0], 0, point.y - one[1]))
-				hull.append(Vector3(point.x - one[0], -depth, point.y - one[1]))
-			var shape := ConvexPolygonShape3D.new()
-			shape.points = hull
-			_add_shape(shape, Vector3(one[0], y, one[1]))
 			_cast(cylinder(0.96, 0.92, depth - 0.2, 12), at(Vector3(one[0], y - 0.1 - depth * 0.5, one[1]), Vector3(one[2], 1, one[3])))
 		var rim := outline(lobes)
 		# Not PALETTE: inside Land that name is inherited and means the meadow row.
@@ -150,7 +146,22 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 			_look(_top(rim, y), &"", Transform3D.IDENTITY)
 			_look(Kit.lip(rim, y, style), &"", Transform3D.IDENTITY)
 		var cliff_mesh := Kit.cliff(rim, y, style)
-		if cliff_mesh.get_surface_count() == 0:
+		# Full width only under the walking edge; further down the cliff stops as it is drawn.
+		var drawn := cliff_mesh.get_surface_count() > 0
+		for one: Array in lobes:
+			var flush := not drawn
+			for low: Array in low_ground:
+				flush = flush or (low[0] != one[0] and not Geometry2D.intersect_polygons(lobe(one), lobe(low)).is_empty())
+			var hull := PackedVector3Array()
+			for point in lobe(one):
+				hull.append(Vector3(point.x - one[0], 0, point.y - one[1]))
+				hull.append(Vector3(point.x - one[0], -(depth if flush else LIP_SOLID), point.y - one[1]))
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = hull
+			_add_shape(shape, Vector3(one[0], y, one[1]))
+		if drawn:
+			solid_under(cliff_mesh, lobes.map(func(one: Array) -> PackedVector2Array: return lobe(one)))
+		if not drawn:
 			_cliff(rim, y, lobes, kind, depth, true)
 		else:
 			_look(cliff_mesh, &"", Transform3D.IDENTITY)
@@ -680,14 +691,6 @@ func _scratches(top: Vector3, half: Vector2, count: int) -> void:
 ## The mountain that carries the summit: steep dark slate, with white snow on top.
 func summit(base: Vector3, top: Vector3, foot: float, neck: float, radius: float) -> void:
 	var height := top.y - base.y - 1.0
-	var hull := PackedVector3Array()
-	for i in SIDES:
-		var way := Vector3(sin(TAU * i / SIDES), 0, cos(TAU * i / SIDES))
-		hull.append(way * foot * 0.97)
-		hull.append(way * neck + Vector3.UP * height)
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = hull
-	_solid._add_shape(shape, base)
 	_solid.solid_prism(top, radius, radius, 1.2)
 	_cast(Parts.cylinder(neck * 0.95, foot * 0.9, height, 9), Parts.at(base + Vector3.UP * height * 0.5))
 	_cast(Parts.cylinder(radius * 0.97, neck * 0.95, 3.3, 12), Parts.at(top + Vector3.DOWN * 1.7))
@@ -722,6 +725,11 @@ func summit(base: Vector3, top: Vector3, foot: float, neck: float, radius: float
 				facets.tri(rings[k][i], rings[k + 1][next], rings[k + 1][i], out, color, color, color)
 				facets.tri(rings[k][i], rings[k][next], rings[k + 1][next], out, dark, dark, dark)
 	_add_facets(facets, Parts.MODEL_ALPHA if SNOW_NEW["land"] else 1.0)
+	# The mountain stops where its rock is drawn.
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(facets.verts)
+	_solid._add_shape(shape, Vector3.ZERO)
 	_look(Parts.cylinder(radius * 0.93, neck * 0.98, 2.6, SIDES), &"rock", Parts.at(top + Vector3.DOWN * 1.9))
 	_look(Parts.cylinder(radius, radius * 0.97, 0.8, SIDES), &"snow_smooth" if SNOW_NEW["land"] else &"snow", Parts.at(top + Vector3.DOWN * 0.4))
 	for i in 12:
@@ -739,9 +747,10 @@ func crown(top: Vector3, radius: float, open_to: float, gap: float) -> void:
 	for i in 13:
 		var degrees := open_to + gap + (360.0 - gap * 2.0) * i / 12.0
 		var way := Vector3(sin(deg_to_rad(degrees)), 0, cos(deg_to_rad(degrees)))
-		_solid.solid_prism(top + way * radius + Vector3.UP * 3.0, 0.6, 0.6, 3.0)
+		# Beside the beacon no needle is drawn, so nothing may stop there.
 		if beacon_mesh != null and (i <= 1 or i >= 11):
 			continue
+		_solid.solid_prism(top + way * radius + Vector3.UP * 3.0, 0.6, 0.6, 3.0)
 		var long := 5.4 + 3.4 * (0.5 + 0.5 * sin(i * 2.2 + 0.6))
 		if beacon_mesh != null:
 			long *= 0.58
@@ -752,13 +761,17 @@ func crown(top: Vector3, radius: float, open_to: float, gap: float) -> void:
 		_look(SnowDecor.shelf_crag(foot, 3.6, 3.6, 9.5), &"", Transform3D.IDENTITY)
 		_cast(Parts.cylinder(3.2, 1.4, 8.5, 7), Parts.at(foot + Vector3.DOWN * 4.5))
 		_look(bell_matt, &"", place)
+		# Its frame stands on the rim of the summit, where no needle of the crown is.
+		_solid.solid_mesh(bell_matt, place)
 		if bell_glow != null:
 			_bell_glow.append([bell_glow, &"", place])
 		Parts.camera_mesh(_root, bell_matt, place, top.y + 0.6)
 		_cast(Parts.cylinder(1.4, 2.4, 14.0, 6), Parts.at(foot + Vector3.UP * 7.0))
 	elif beacon_mesh != null:
 		var foot := top + Vector3(-1.4, -1.8, -6.2)
-		_look(beacon_mesh, &"", Parts.at(foot, Vector3.ONE * 1.15, Vector3(0.0, -0.14, 0.0)))
+		var pose := Parts.at(foot, Vector3.ONE * 1.15, Vector3(0.0, -0.14, 0.0))
+		_look(beacon_mesh, &"", pose)
+		_solid.solid_mesh(beacon_mesh, pose)
 		_cast(Parts.cylinder(0.6, 1.7, 13.0, 6), Parts.at(foot + Vector3.UP * 6.5))
 
 
@@ -772,13 +785,15 @@ func _shard(foot: Vector3, wide: float, long: float, lean: Vector3) -> void:
 
 ## Group of ice crystals that grow out of the ground.
 func crystals(foot: Vector3, size: float) -> void:
-	_solid.solid_prism(foot + Vector3.UP * 2.0 * size, 0.7 * size, 0.7 * size, 2.0 * size)
 	var mesh: ArrayMesh = Parts.model("snow_crystal_wds") if SNOW_NEW["crystals"] else null
 	if mesh != null:
 		var yaw := fposmod(foot.x * 2.1 + foot.z * 1.3, TAU)
-		_look(mesh, &"", Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0)))
+		var pose := Parts.at(foot, Vector3.ONE * size, Vector3(0.0, yaw, 0.0))
+		_look(mesh, &"", pose)
+		_solid.solid_hulls(mesh, pose)
 		_cast(Parts.cylinder(0.0, 0.65 * size, 2.6 * size, 5), Parts.at(foot + Vector3.UP * 1.3 * size))
 		return
+	_solid.solid_prism(foot + Vector3.UP * 2.0 * size, 0.7 * size, 0.7 * size, 2.0 * size)
 	_shard(foot, 0.5 * size, 2.9 * size, Vector3(0.08, 0, 0.05))
 	_shard(foot + Vector3(0.45, 0, 0.3) * size, 0.34 * size, 1.8 * size, Vector3(0.5, 0, 0.3))
 	_shard(foot + Vector3(-0.45, 0, 0.1) * size, 0.3 * size, 1.5 * size, Vector3(-0.55, 0, 0.2))
@@ -870,16 +885,18 @@ func pine(foot: Vector3, size := 1.0) -> void:
 
 
 func rock(foot: Vector3, radius: float, height: float) -> void:
-	_solid.solid_prism(foot + Vector3.UP * height, radius * 0.8, radius * 0.8, height)
 	var big := height >= 2.1 or radius >= 1.4
 	var pair := SnowDecor.model_pair("pass_rock_a" if big else "pass_rock_b") if SNOW_NEW["boulders"] else [null, null]
 	var pass_mesh: ArrayMesh = pair[0]
 	if pass_mesh != null:
 		var yaw := SnowDecor.wind_yaw(foot, 0.28)
 		var fit := Vector3(radius / 1.55, height / 2.6, radius / 1.35) if big else Vector3(radius / 0.88, height / 1.32, radius / 0.72)
-		_look(pass_mesh, &"", Parts.at(foot, fit, Vector3(0.0, yaw, 0.0)))
+		var pose := Parts.at(foot, fit, Vector3(0.0, yaw, 0.0))
+		_look(pass_mesh, &"", pose)
+		_solid.solid_hulls(pass_mesh, pose)
 		_cast(Parts.ball(1.0, 5), Parts.at(foot + Vector3.UP * height * 0.45, Vector3(radius * 0.85, height * 0.52, radius * 0.85)))
 		return
+	_solid.solid_prism(foot + Vector3.UP * height, radius * 0.8, radius * 0.8, height)
 	var mesh: ArrayMesh = Parts.model("snow_boulder_wds") if SNOW_NEW["boulders"] else null
 	if mesh != null:
 		var yaw := SnowDecor.wind_yaw(foot, 0.28)
@@ -914,13 +931,22 @@ func snowman(foot: Vector3, yaw := 0.0) -> void:
 
 ## Log cabin. The door looks along +Z turned by `yaw`.
 func cabin(foot: Vector3, yaw: float) -> void:
-	_solid.solid_turned(foot + Vector3.UP * 1.35, Vector3(4.3, 2.7, 3.7), yaw)
+	# The camp cabin is the narrower model: each is as solid as it is drawn.
+	var narrow := foot.x > -20.0 and foot.z < -40.0
+	var walls := Vector3(3.44, 2.7, 3.44) if narrow else Vector3(4.38, 2.7, 3.5)
+	_solid.solid_turned(foot + Vector3.UP * walls.y * 0.5, walls, yaw)
+	var half := Vector2(2.0, 1.94) if narrow else Vector2(2.46, 1.94)
+	var eaves := 1.94 if narrow else 2.04
+	var ridge := 5.26 if narrow else 4.3
+	var points := PackedVector3Array()
+	for z: float in [-half.y, half.y]:
+		points.append_array(PackedVector3Array([Vector3(-half.x, eaves, z), Vector3(half.x, eaves, z), Vector3(0, ridge, z)]))
 	var roof := ConvexPolygonShape3D.new()
-	roof.points = PackedVector3Array([Vector3(-2.3, 2.6, 2.2), Vector3(2.3, 2.6, 2.2), Vector3(0, 4.7, 2.2), Vector3(-2.3, 2.6, -2.2), Vector3(2.3, 2.6, -2.2), Vector3(0, 4.7, -2.2)])
+	roof.points = points
 	_solid._add_shape(roof, foot)
 	(_solid._body.get_child(_solid._body.get_child_count() - 1) as Node3D).rotation.y = yaw
 	var xform := Parts.at(foot, Vector3.ONE, Vector3(0, yaw, 0))
-	var model_id := "pass_cabin_b" if (foot.x > -20.0 and foot.z < -40.0) else "pass_cabin_a"
+	var model_id := "pass_cabin_b" if narrow else "pass_cabin_a"
 	if SNOW_NEW["cabin"] and SnowDecor.add_model(_pieces, _glow_pieces, model_id, xform) != null:
 		_cast(Parts.box(Vector3(3.8, 3.2, 3.6)), Parts.at(foot + Vector3.UP * 1.6, Vector3.ONE, Vector3(0, yaw, 0)))
 		return
@@ -1146,7 +1172,10 @@ func igloo(foot: Vector3, radius: float, yaw := 0.0) -> void:
 	_cast(Parts.ball(radius * 0.96, 8), Parts.at(foot))
 	var mesh: ArrayMesh = Parts.model("igloo_wds") if SNOW_NEW["igloo"] else null
 	if mesh != null:
-		_look(mesh, &"", Parts.at(foot, Vector3.ONE * radius, Vector3(0.0, yaw, 0.0)))
+		var pose := Parts.at(foot, Vector3.ONE * radius, Vector3(0.0, yaw, 0.0))
+		_look(mesh, &"", pose)
+		# The entrance tunnel; the dome has its rings above.
+		_solid.solid_hulls(mesh, pose, 0.8, 1.5)
 		return
 	var out := Basis(Vector3.UP, yaw) * Vector3.BACK
 	_look(Parts.ball(radius, 14), &"snow", Parts.at(foot))

@@ -49,6 +49,14 @@ static func palm_group(parts: LevelParts, spots: Array, with_collision: bool) ->
 		if with_collision:
 			parts.solid_prism(foot + Vector3.UP * 3.6 * size, 0.35, 0.35, 3.6 * size)
 		var tree := tall if size >= 0.95 else short
+		if not with_collision:
+			# The trunk is solid as far as anyone can touch it; it leans as the drawn one does.
+			var trunk := CylinderShape3D.new()
+			trunk.radius = 0.22
+			trunk.height = 3.6 * size
+			var up := Basis.from_euler(Vector3(lean.x * 0.7, yaw, lean.y * 0.68))
+			parts._add_shape(trunk, foot + up.y * 1.8 * size)
+			(parts._body.get_child(-1) as Node3D).basis = up
 		if tree != null:
 			var height := clampf(size * 8.6, 8.6, 10.6) if size >= 0.95 else 8.2
 			var bounds := tree.get_aabb()
@@ -115,19 +123,35 @@ static func boulder_group(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 
 	var side_mesh := _get_boulder((idx + 1) % 3, lava)
 	if solid:
 		parts.solid_prism(foot + Vector3.UP * 1.15 * size, 0.95 * size, 0.9 * size, 1.15 * size)
-	_rock(parts, main_mesh, foot, size, yaw)
+	_rock(parts, main_mesh, foot, size, yaw, not solid)
 	parts._cast(Parts.ball(0.75 * size, 5), Parts.at(foot + Vector3.UP * 0.45 * size))
 	var off := Vector3(1.15, 0.0, 0.65).rotated(Vector3.UP, yaw) * size
 	if solid:
 		parts.solid_prism(foot + off + Vector3.UP * 0.65 * size, 0.55 * size, 0.55 * size, 0.65 * size)
-	_rock(parts, side_mesh, foot + off, size * 0.58, yaw + 1.7)
+	_rock(parts, side_mesh, foot + off, size * 0.58, yaw + 1.7, not solid)
 
 
-static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: float, yaw: float) -> void:
+## `solid`: false where the caller has given the rock its own shape.
+static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: float, yaw: float, solid := true) -> void:
 	var bounds := mesh.get_aabb()
 	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
 	var scale := Vector3(width, 1.15 * radius / bounds.size.y, width)
 	parts._look(mesh, &"", Parts.at(foot, scale, Vector3(0.0, yaw, 0.0)))
+	if solid:
+		solid_rock(parts, bounds, foot, scale, yaw)
+
+
+## A prism at 0.9 of a drawn basalt rock, its top a little under the drawn one. Rocks no wider
+## than 1.2 m stay passable.
+static func solid_rock(parts: LevelParts, bounds: AABB, origin: Vector3, scale: Vector3, yaw: float) -> void:
+	var half := Vector2(bounds.size.x * scale.x, bounds.size.z * scale.z) * 0.5
+	if maxf(half.x, half.y) * 2.0 <= 1.2:
+		return
+	var turn := Basis(Vector3.UP, yaw)
+	var middle := origin + turn * (bounds.get_center() * scale)
+	middle.y = origin.y + bounds.end.y * scale.y - 0.1
+	parts.solid_prism(middle, half.x * 0.9, half.y * 0.9, bounds.size.y * scale.y - 0.1)
+	(parts._body.get_child(-1) as Node3D).rotation.y = yaw
 
 
 ## Faceted basalt boulder standing in water with a thin soft foam ring around its foot.
@@ -138,6 +162,7 @@ static func water_boulder(parts: LevelParts, water_pos: Vector3, radius: float, 
 	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
 	var scale := Vector3(width, height / bounds.size.y, width)
 	parts._look(mesh, &"", Parts.at(water_pos + Vector3.DOWN * 0.35, scale, Vector3(0.0, yaw, 0.0)))
+	solid_rock(parts, bounds, water_pos + Vector3.DOWN * 0.35, scale, yaw)
 	parts._look(Land.water_rock_foam(water_pos, radius * 1.12), &"", Transform3D.IDENTITY)
 
 
@@ -635,10 +660,10 @@ static func decorate_beach(parts: LevelParts) -> void:
 		hibiscus_cluster(parts, Vector3(spot.x, 0.0, spot.y), 0.8, spot.x)
 
 	palm_group(parts, [
-		[Vector3(-5.6, 1.2, -12.8), 0.95, 0.8, Vector2(0.06, 0.2)],
-		[Vector3(-6.2, 1.2, -14.2), 0.68, 2.2, Vector2(-0.08, 0.22)],
-		[Vector3(5.6, 1.2, -12.4), 0.88, 3.4, Vector2(0.05, -0.2)],
-		[Vector3(6.0, 1.2, -14.1), 0.64, 5.0, Vector2(-0.06, -0.22)],
+		[Vector3(-7.6, 1.2, -12.8), 0.95, 0.8, Vector2(0.06, 0.2)],
+		[Vector3(-8.2, 1.2, -14.2), 0.68, 2.2, Vector2(-0.08, 0.22)],
+		[Vector3(7.6, 1.2, -12.4), 0.88, 3.4, Vector2(0.05, -0.2)],
+		[Vector3(8.2, 1.2, -14.1), 0.64, 5.0, Vector2(-0.06, -0.22)],
 	], true)
 	bush(parts, Vector3(-4.9, 1.2, -14.6), 0.85, 0.5)
 	hibiscus_cluster(parts, Vector3(4.8, 1.2, -14.5), 0.9, 2.3)
@@ -1016,6 +1041,7 @@ static func final_frame(parts: LevelParts) -> void:
 		var pos := Vector3(side * 25.5, 19.28, -440.0 + side * 2.0)
 		var rock := _get_boulder(0, true)
 		_large(parts, rock, Parts.at(pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), Vector3(0, side, 0)))
+		solid_rock(parts, rock.get_aabb(), pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), side)
 		parts._look(Land.water_rock_foam(pos, 3.4), &"", Transform3D.IDENTITY)
 		var ledge := pos + Vector3.UP * 1.9
 		_shelf(parts, ledge, 2.0, 1.6, Land.SAND_MAIN)

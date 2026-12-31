@@ -808,22 +808,24 @@ func root_bridge(points: Array[Vector3], radius: float, pieces: int) -> void:
 	for i in pieces:
 		var way := line[i + 1] - line[i]
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(radius * 1.7, 0.6, way.length() + 0.25)
+		shape.size = Vector3(radius * 1.45, 0.6, way.length() + 0.1)
 		_solid._add_shape(shape, (line[i] + line[i + 1]) * 0.5 + Vector3.DOWN * 0.3)
 		(_solid._body.get_child(-1) as Node3D).basis = Basis.looking_at(way.normalized())
 
 
 ## The original pillars remain solid. Only the open span and upper branches obstruct the camera.
 func root_arch(foot: Vector3, wide: float, high: float, thick := 0.55) -> void:
-	for side: float in [-1.0, 1.0]:
-		shaft(foot + Vector3(side * (wide + 0.1), 0, 0.1), thick * 1.1, high * 0.4)
 	var pair := model_pair("hollow_arch")
+	if pair[0] == null:
+		for side: float in [-1.0, 1.0]:
+			shaft(foot + Vector3(side * (wide + 0.1), 0, 0.1), thick * 1.1, high * 0.4)
 	if pair[0] != null:
 		# The drawn legs curve inward: spread them so that at head height they stay over the solid
 		# pillars, else they hang over the animal and pull the camera down onto it.
 		var frame := Parts.at(foot, Vector3((wide + 0.55) / 4.36, 1.41, 0.92))
 		var mesh: ArrayMesh = pair[0]
 		_matt_pieces.append([mesh, &"", frame])
+		_solid_legs(mesh, frame, foot.y + high * 0.4 + 0.25)
 		Parts.camera_mesh(_root, mesh, frame, foot.y + high * 0.4 + 0.25)
 		_cast(Parts.cylinder(0.45, 0.57, 4.0, 6), Parts.at(foot + Vector3(-wide, 2, 0)))
 		_cast(Parts.cylinder(0.45, 0.57, 4.0, 6), Parts.at(foot + Vector3(wide, 2, 0)))
@@ -839,12 +841,27 @@ func root_arch(foot: Vector3, wide: float, high: float, thick := 0.55) -> void:
 		_cast(look, Transform3D.IDENTITY)
 
 
+## The legs of an arch, solid as they are drawn up to the height where the camera takes over.
+func _solid_legs(mesh: ArrayMesh, frame: Transform3D, top: float) -> void:
+	var faces := mesh.get_faces()
+	var low := PackedVector3Array()
+	for i in range(0, faces.size(), 3):
+		var corners := [frame * faces[i], frame * faces[i + 1], frame * faces[i + 2]]
+		if minf(corners[0].y, minf(corners[1].y, corners[2].y)) < top:
+			low.append_array(PackedVector3Array(corners))
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(low)
+	_solid._add_shape(shape, Vector3.ZERO)
+
+
 ## Fallen tree trunk to climb on: both ends of its axis.
 func log_trunk(from: Vector3, to: Vector3, radius: float) -> void:
 	var way := to - from
 	var turn := Basis.looking_at(way.normalized())
 	var pair := model_pair("hollow_log")
 	var center := (from + to) * 0.5
+	var drawn := PackedVector3Array()
 	if pair[0] != null:
 		var mesh: ArrayMesh = pair[0]
 		var arrays := mesh.surface_get_arrays(0)
@@ -861,10 +878,18 @@ func log_trunk(from: Vector3, to: Vector3, radius: float) -> void:
 		var shell := Parts._colored_mesh(points, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
 		var frame := Parts.at(center - Vector3.UP * radius, Vector3(way.length() / 5.0, radius * 2.0 - 0.03, radius), Vector3(0, atan2(-way.z, way.x), 0))
 		_matt_pieces.append([shell, &"", frame])
+		drawn = frame * shell.get_faces()
 	else:
 		var look := tube(PackedVector3Array([from, to]), PackedFloat32Array([radius, radius]), 12, COLORS[&"wood"])
 		_matt_pieces.append([look, &"", Transform3D.IDENTITY])
 	_cast(Parts.cylinder(radius, radius, way.length(), 8), Transform3D(turn * Basis(Vector3.RIGHT, PI / 2), center))
+	# The hollow ends are round: the collision is the drawing itself.
+	if not drawn.is_empty():
+		var hollow := ConcavePolygonShape3D.new()
+		hollow.backface_collision = true
+		hollow.set_faces(drawn)
+		_solid._add_shape(hollow, Vector3.ZERO)
+		return
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(radius * 1.5, radius * 2.0 - 0.06, way.length())
 	_solid._add_shape(shape, (from + to) * 0.5)
@@ -1085,7 +1110,9 @@ func arena_wall(center: Vector3, radius: float, opening: float) -> void:
 		if absf(spot.x) < opening * 0.5 + 0.6:
 			continue
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(TAU * middle / pieces + 0.5, 0.9, 1.6)
+		# Beside an opening the drawn stumps end sooner than a whole piece.
+		var ending := absf(spot.x) < opening * 0.5 + 1.2
+		shape.size = Vector3(1.4 if ending else TAU * middle / pieces + 0.1, 0.9, 1.1)
 		_solid._add_shape(shape, center + spot + Vector3.UP * 0.45)
 		(_solid._body.get_child(-1) as Node3D).rotation.y = angle
 		var scale := Vector3(1.42, 0.88, 1.0)

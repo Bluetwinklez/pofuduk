@@ -81,18 +81,26 @@ static func shaded(source: Mesh, low: Color, high: Color) -> ArrayMesh:
 
 func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 	var edge := outline(top, rx, rz)
-	var points := PackedVector3Array()
 	var rim := PackedVector2Array()
 	for spot in edge:
-		points.append(Vector3(spot.x, 0, spot.y))
-		points.append(Vector3(spot.x, -11.5, spot.y))
 		rim.append(spot + Vector2(top.x, top.z))
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
-	_add_shape(shape, top)
+	_island_solids(top, edge)
 	_look(_court_cap(top, rx, rz, edge, rim), &"", Transform3D.IDENTITY)
 	_cloud_belly(top, edge)
 	_cast(cylinder(0.94, 0.88, 1.9, SIDES), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
+
+
+## The solid island in bands that narrow as the drawn keel does: [depth, width] from top to bottom.
+func _island_solids(top: Vector3, edge: PackedVector2Array) -> void:
+	var bands: Array[Vector2] = [Vector2(0, 1), Vector2(0.8, 1), Vector2(1.45, 1), Vector2(3.4, 0.9), Vector2(4.05, 0.74)]
+	for i in range(1, bands.size()):
+		var points := PackedVector3Array()
+		for band: Vector2 in [bands[i - 1], bands[i]]:
+			for spot in edge:
+				points.append(Vector3(spot.x * band.y, -band.x, spot.y * band.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		_add_shape(shape, top)
 
 
 ## The last ring is level and closed. The shoulders sit below the walking surface.
@@ -283,8 +291,18 @@ func spire(foot: Vector3, roof: String, height: float, lean: float) -> void:
 func arch(foot: Vector3, width: float, height: float) -> void:
 	# Keep the vane above the opening in the arrival view.
 	var pose := at(foot, Vector3(width, height, 1))
-	_place("gate", pose, true)
+	_place("gate", pose)
+	# Below that the solid piers hold the camera; the whole mesh there pulled it onto the animal's back.
+	camera_mesh(_root, Noon.model("gate"), pose, foot.y + 12.0)
 	for side: float in [-1.0, 1.0]:
+		# The pier and what it carries, as drawn; the way between the two stays open.
+		var points := PackedVector3Array()
+		for point in Noon.model("gate").get_faces():
+			if point.x * side > 2.69 and point.y < 7.4:
+				points.append(pose * point)
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		_add_shape(shape, Vector3.ZERO)
 		var base := foot + Vector3(3.8 * width * side, 0, 0)
 		var pier := painted(cylinder(1.14, 1.38, 3.0, 10), Color(MARBLE_SHADE, MODEL_ALPHA))
 		var support := at(base + Vector3.DOWN * 1.48)
@@ -516,6 +534,8 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			var offset := -0.35 if turn > 0.0 else 0.35
 			var planter := place * at(Vector3(offset, 0, 0), Vector3(0.76, 2.4 / 2.6, 0.80), Vector3(0, turn, 0))
 			_place("topiary", planter)
+			# The stone box of the planter is wider than the trunk's square.
+			solid_hulls(Noon.model("topiary"), planter, 0.3, 0.7)
 			# The clipped crown covers the original square landing.
 			paint(cylinder(0.64, 0.36, 0.25, 8), Color(Color("4fa06a"), MODEL_ALPHA),
 				place * at(Vector3.UP * 2.275))

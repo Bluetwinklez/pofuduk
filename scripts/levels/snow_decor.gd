@@ -164,9 +164,16 @@ static func checkpoint_cabins() -> Array[Array]:
 	]
 
 
+## Clusters whose rocks and trunks reach over the edge of walkable land, by their base.
+const IN_REACH: Array[Vector3] = [Vector3(-59.8, 4.2, -83.5), Vector3(-47.0, 10.4, -101.8),
+	Vector3(39.0, 22.6, -122.0), Vector3(3.2, 23.4, -148.5)]
+## The one crag that stands against a ledge.
+const CRAG_IN_REACH := Vector3(-47.0, 10.4, -101.8)
+
+
 ## Dresses a section with edge pine/rock/drift clusters, wind markers, flags, fences, and edge cabins.
 ## Every piece is visual-only and placed safely clear of walkable paths and camera travel volumes.
-static func dress_section(section_name: String, matt_out: Array[Array], glow_out: Array[Array], shadows_out: Array[Array]) -> void:
+static func dress_section(section_name: String, matt_out: Array[Array], glow_out: Array[Array], shadows_out: Array[Array], solid: Parts = null) -> void:
 	var cabin_map := {
 		"Start": [0],
 		"Perch": [1],
@@ -199,7 +206,10 @@ static func dress_section(section_name: String, matt_out: Array[Array], glow_out
 		var rz: float = cluster[2]
 		var depth: float = cluster[3]
 		if rx > 0.0:
-			matt_out.append([shelf_crag(base, rx, rz, depth), &"", Transform3D.IDENTITY])
+			var crag := shelf_crag(base, rx, rz, depth)
+			if solid != null and base == CRAG_IN_REACH:
+				solid.solid_hulls(crag, Transform3D.IDENTITY)
+			matt_out.append([crag, &"", Transform3D.IDENTITY])
 			shadows_out.append([Parts.cylinder(rx * 0.85, rx * 0.35, depth * 0.8, 7), &"", Parts.at(base + Vector3.DOWN * depth * 0.42)])
 		for item: Array in cluster[4]:
 			var model_id: String = item[0]
@@ -207,8 +217,15 @@ static func dress_section(section_name: String, matt_out: Array[Array], glow_out
 			var scale_v: Vector3 = item[2]
 			var yaw: float = wind_yaw(spot, 0.16) + float(item[3])
 			var xform := Parts.at(spot, scale_v, Vector3(0.0, yaw, 0.0))
-			if add_model(matt_out, glow_out, model_id, xform) == null:
+			var mesh := add_model(matt_out, glow_out, model_id, xform)
+			if mesh == null:
 				_fallback_piece(matt_out, model_id, xform)
+			elif solid != null and base in IN_REACH:
+				# The drift on the crag is a mound to stand on, like the rocks beside it.
+				if model_id.begins_with("pass_rock") or (base == CRAG_IN_REACH and model_id.begins_with("pass_drift")):
+					solid.solid_hulls(mesh, xform)
+				elif model_id.begins_with("pass_pine"):
+					solid.solid_prism(spot + Vector3.UP * 3.0 * scale_v.x, 0.22 * scale_v.x, 0.22 * scale_v.x, 3.0 * scale_v.x)
 
 	# Wind markers (pass_wind, thin pole < 0.4 m, windsock blows +X)
 	for wind_pos: Vector3 in _section_winds(section_name):
@@ -288,7 +305,7 @@ static func _section_clusters(section_name: String) -> Array:
 		"Perch":
 			return [
 				[Vector3(-59.8, 4.2, -83.5), 3.1, 2.8, 4.8, [
-					["pass_pine_a", Vector3(-0.3, 0.0, -0.2), Vector3.ONE * 1.0, 0.0],
+					["pass_pine_a", Vector3(-1.2, 0.0, -2.2), Vector3.ONE * 1.0, 0.0],
 					["pass_rock_a", Vector3(0.8, 0.0, 0.9), Vector3.ONE * 0.85, 0.1],
 					["pass_drift_b", Vector3(-0.6, 0.0, 1.2), Vector3.ONE * 0.95, 0.0],
 				]],
@@ -328,7 +345,7 @@ static func _section_clusters(section_name: String) -> Array:
 		"Peak":
 			return [
 				[Vector3(3.2, 23.4, -148.5), 3.1, 2.9, 5.8, [
-					["pass_pine_a", Vector3(-0.3, 0.0, -0.2), Vector3.ONE * 1.05, 0.0],
+					["pass_pine_a", Vector3(-0.3, 0.0, -1.7), Vector3.ONE * 1.05, 0.0],
 					["pass_pine_c", Vector3(0.9, 0.0, 1.0), Vector3.ONE * 1.44, 0.05],
 					["pass_rock_a", Vector3(-1.1, 0.0, 1.0), Vector3.ONE * 0.88, -0.1],
 				]],
