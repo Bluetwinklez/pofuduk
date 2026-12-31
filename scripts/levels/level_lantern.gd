@@ -559,6 +559,12 @@ func _build_tower(parts: LanternParts) -> void:
 		look.scale = Vector3.ONE * TOWER_SIZE
 		look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(look)
+	if tower_matt != null:
+		# As drawn: the two plinth steps, the four pillars and what hangs between them.
+		for mesh: ArrayMesh in pair:
+			if mesh != null:
+				parts.solid_hulls(mesh, tower_pose, 0.3)
+		return
 	parts.solid_prism(TOWER + Vector3.UP * 1.2 * TOWER_SIZE, 6.4 * TOWER_SIZE, 6.4 * TOWER_SIZE, 1.2 * TOWER_SIZE)
 	parts.solid_prism(TOWER + Vector3.UP * 20.0 * TOWER_SIZE, 5.0 * TOWER_SIZE, 5.0 * TOWER_SIZE, 20.0 * TOWER_SIZE)
 

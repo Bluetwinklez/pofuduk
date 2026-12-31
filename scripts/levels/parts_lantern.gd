@@ -56,6 +56,8 @@ const BLOSSOM_LIGHT := Color("e5d7bf")
 ## Underside of an island from the rim down: [depth, share of the outline, colour].
 const RIM_BANDS: Array[Array] = [[0.0, 1.03, EDGE_STONE], [0.44, 1.03, EDGE_STONE], [1.1, 0.985, EDGE_LOW]]
 const ROCK_BANDS: Array[Array] = [[0.9, 0.96, CRAG_HIGH], [3.4, 0.84, CRAG_HIGH], [6.0, 0.58, CRAG_MID], [9.0, 0.30, CRAG_LOW], [11.5, 0.03, CRAG_LOW]]
+## How far down an island's collision keeps its full outline.
+const RIM_LIP := 0.9
 static var _blossom: Mesh
 const FAR_NIGHT_BANDS: Array[Array] = [[0.0, 1.03, EDGE_STONE], [0.6, 1.0, EDGE_STONE], [3.4, 0.84, CRAG_HIGH], [11.5, 0.03, CRAG_LOW]]
 
@@ -75,15 +77,17 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 	var edge := outline(top, rx, rz)
 	var points := PackedVector3Array()
 	var hull := PackedVector3Array()
+	# The drawn cliff narrows downward; below the lip the collision follows it.
+	var foot := -RIM_LIP if LANTERN_NEW["land"] else -11.5
 	for spot in edge:
 		points.append(Vector3(spot.x, 0, spot.y))
-		points.append(Vector3(spot.x, -11.5, spot.y))
+		points.append(Vector3(spot.x, foot, spot.y))
 		hull.append(Vector3(spot.x, 0, spot.y))
 	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
-	_add_shape(shape, top)
 	if LANTERN_NEW["land"]:
-		_garden_land(top, rx, rz, edge)
+		for corner in _garden_land(top, rx, rz, edge).get_faces():
+			if corner.y < top.y - RIM_LIP:
+				points.append(corner - top)
 		_island_shadows.append(_shadows.size())
 	else:
 		_look(_moss_cap(top, rx, rz, edge), &"", Transform3D.IDENTITY)
@@ -91,6 +95,8 @@ func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 		_look(_rock(top, edge, ROCK_BANDS), &"", Transform3D.IDENTITY)
 		_far_pieces.append([_rock(top, edge, FAR_NIGHT_BANDS), &"", Transform3D.IDENTITY])
 		_far_pieces.append([_fan(hull, MOSS), &"", at(top)])
+	shape.points = points
+	_add_shape(shape, top)
 	_tone = CRAG_HIGH
 	var shadow_sides: int = 8 if LANTERN_NEW["land"] else SIDES
 	_cast(cylinder(0.94, 0.88, 1.9, shadow_sides), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
@@ -125,7 +131,7 @@ static func _land_style(top: Vector3) -> Dictionary:
 	return style
 
 
-func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) -> void:
+func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) -> ArrayMesh:
 	var style := _land_style(top)
 	var small: bool = minf(rx, rz) < 4.0
 	if small:
@@ -161,6 +167,7 @@ func _garden_land(top: Vector3, rx: float, rz: float, edge: PackedVector2Array) 
 	]
 	_far_pieces.append([_rock(top, coast, bands, true, 1), &"", Transform3D.IDENTITY])
 	_far_pieces.append([_fan(turf, style.ground), &"", at(top)])
+	return cliff
 
 
 func _garden_cap(top: Vector3, edge: PackedVector2Array, style: Dictionary, rings: int) -> ArrayMesh:
