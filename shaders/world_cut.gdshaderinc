@@ -23,8 +23,15 @@ void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to
 	vec2 line = (cut_ahead - cut_centre) * scale;
 	vec2 offset = (at - cut_centre) * scale;
 	float along = clamp(dot(offset, line) / max(dot(line, line), 0.000001), 0.0, 1.0);
-	float radius = mix(cut_radius, 0.10, along) * (0.55 + 0.45 * bayer4(pixel)) * cut_amount;
-	if (length(offset - line * along) >= radius) {
+	// A round opening and a capsule to the landing. The capsule cannot
+	// narrow the opening over the head when the two centres nearly coincide.
+	float edge = 0.09 * bayer4(pixel);
+	float radius = (cut_radius + edge) * cut_amount;
+	float path = (0.16 + edge) * cut_amount;
+	// When the lens crosses a roof, let its edges fade out of the whole
+	// picture before they can fill it. The same depth and floor guards apply.
+	float near_fade = (1.35 + 1.15 * bayer4(pixel)) * cut_amount;
+	if (-point.z >= near_fade && length(offset) >= radius && length(offset - line * along) >= path) {
 		return;
 	}
 	// Keep the floor even when the camera looks down along it.

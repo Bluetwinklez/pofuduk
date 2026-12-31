@@ -1,21 +1,30 @@
 extends RefCounted
-## A little room to see the animal through a post on the camera's side.
+## Open the foreground around the animal and along its landing path.
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Motion := preload("res://scripts/motion.gd")
+const LIGHTS := preload("res://shaders/night_lights.gdshader")
 const GRASS_CUT := preload("res://shaders/world_grass_cut.gdshader")
 const PLAIN_CUT := preload("res://shaders/world_plain_cut.gdshader")
 ## Share of the picture height.
-const RADIUS := 0.16
+const RADIUS := 0.42
+const AHEAD_RADIUS := 0.16
+const FADE_SECONDS := 0.15
 
 static var cam21_centre := Vector2.ZERO
 static var cam21_ahead := Vector2.ZERO
 static var cam21_depth := 0.0
+static var _level_id := 0
+static var _lights: Array[ShaderMaterial] = []
 static var _amount := 0.0
 
 
 static func reset() -> void:
 	_amount = 0.0
+	for light in _lights:
+		light.set_shader_parameter("cut_amount", 0.0)
+	_lights.clear()
+	_level_id = 0
 	set_quality(int(Game.setting("quality")) == 0)
 
 
@@ -29,30 +38,68 @@ static func set_quality(low: bool) -> void:
 	world.set_shader_parameter("cut_amount", _amount)
 
 
+## The glowing windows, gate trim and lamps are separate surfaces. Keep
+## their unlit colours and give them the same opening as the walls.
+static func _find_lights(camera: Camera3D) -> void:
+	var level := camera.get_parent().get_parent().get_node_or_null(^"Level")
+	if level == null or level.get_instance_id() == _level_id:
+		return
+	_level_id = level.get_instance_id()
+	_lights.clear()
+	var steady: ShaderMaterial
+	for node: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
+		if node.mesh == null:
+			continue
+		for i in node.mesh.get_surface_count():
+			var mat := node.get_active_material(i)
+			if mat is ShaderMaterial and mat.shader == LIGHTS:
+				if not _lights.has(mat):
+					_lights.append(mat)
+			elif mat is StandardMaterial3D and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and mat.vertex_color_use_as_albedo and mat.albedo_color == Color.WHITE and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and mat.albedo_texture == null:
+				if steady == null:
+					steady = ShaderMaterial.new()
+					steady.shader = LIGHTS
+					steady.set_shader_parameter("lantern_travel", 0.0)
+					steady.set_shader_parameter("star_twinkle", 0.0)
+					_lights.append(steady)
+				if node.material_override == mat:
+					node.material_override = steady
+				else:
+					node.set_surface_override_material(i, steady)
+
+
 static func update(camera: Camera3D, chest: Vector3, wanted: bool, delta: float,
 		feet_y := INF, ahead := Vector3.INF) -> void:
 	var goal := 1.0 if wanted else 0.0
 	if _amount == 0.0 and goal == 0.0:
 		return
-	var seconds := 0.15
-	_amount = goal if Motion.reduced() else move_toward(_amount, goal, delta / seconds)
+	_amount = goal if Motion.reduced() else move_toward(_amount, goal, delta / FADE_SECONDS)
 	if is_equal_approx(_amount, goal):
 		_amount = goal
 	set_quality(int(Game.setting("quality")) == 0)
 	if _amount == 0.0:
+		for light in _lights:
+			light.set_shader_parameter("cut_amount", 0.0)
 		return
-	var world := Parts.vertex_material()
+	_find_lights(camera)
 	var view := camera.get_camera_transform()
 	var size := camera.get_viewport().get_visible_rect().size
 	cam21_centre = camera.unproject_position(chest) / size
 	cam21_ahead = cam21_centre if ahead == Vector3.INF or camera.is_position_behind(ahead) else camera.unproject_position(ahead) / size
-	world.set_shader_parameter("cut_centre", cam21_centre)
-	world.set_shader_parameter("cut_ahead", cam21_ahead)
-	world.set_shader_parameter("cut_radius", RADIUS)
 	# Match -VERTEX.z even when the animal is off centre.
 	cam21_depth = view.basis.z.dot(view.origin - chest) - 0.4
-	world.set_shader_parameter("cut_depth", cam21_depth)
-	world.set_shader_parameter("cut_feet", chest.y - 0.55 if feet_y == INF else feet_y)
+	_apply(Parts.vertex_material(), chest.y - 0.55 if feet_y == INF else feet_y)
+	for light in _lights:
+		_apply(light, chest.y - 0.55 if feet_y == INF else feet_y)
+
+
+static func _apply(material: ShaderMaterial, feet: float) -> void:
+	material.set_shader_parameter("cut_amount", _amount)
+	material.set_shader_parameter("cut_centre", cam21_centre)
+	material.set_shader_parameter("cut_ahead", cam21_ahead)
+	material.set_shader_parameter("cut_radius", RADIUS)
+	material.set_shader_parameter("cut_depth", cam21_depth)
+	material.set_shader_parameter("cut_feet", feet)
 
 
 static func opens(camera: Camera3D, point: Vector3) -> bool:
@@ -67,4 +114,5 @@ static func opens(camera: Camera3D, point: Vector3) -> bool:
 	var line := (cam21_ahead - cam21_centre) * scale
 	var at := (camera.unproject_position(point) / size - cam21_centre) * scale
 	var along := clampf(at.dot(line) / maxf(line.length_squared(), 0.000001), 0.0, 1.0)
-	return (at - line * along).length() < lerpf(RADIUS, 0.10, along) * 0.55 * _amount
+	# Only count the fully clear core, never the dithered fringe.
+	return at.length() < RADIUS * _amount or (at - line * along).length() < AHEAD_RADIUS * _amount

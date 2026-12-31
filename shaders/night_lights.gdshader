@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled;
 
+#include "res://shaders/world_cut.gdshaderinc"
+
 uniform float lantern_travel = 0.9;
 uniform float star_twinkle = 0.45;
 
@@ -20,5 +22,6 @@ void vertex() {
 }
 
 void fragment() {
+	world_cut(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, VERTEX, NORMAL, INV_VIEW_MATRIX);
 	ALBEDO = COLOR.rgb;
 }
