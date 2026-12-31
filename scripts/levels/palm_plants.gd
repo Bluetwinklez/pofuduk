@@ -923,7 +923,8 @@ static func _drawn_in(source: ArrayMesh, keep: float) -> ArrayMesh:
 		if vertices[i].x > 0.0:
 			vertices[i].x *= 1.18
 		elif vertices[i].x < -keep:
-			vertices[i].x = -keep + (vertices[i].x + keep) * 0.25
+			# Nothing over the deck of the raft that passes by.
+			vertices[i].x = maxf(-keep + (vertices[i].x + keep) * 0.25, -keep - 0.2)
 	return Parts._colored_mesh(vertices, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
 
 
