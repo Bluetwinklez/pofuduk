@@ -23,6 +23,7 @@ func _run() -> void:
 	Game.save.level = String(Game.LEVELS[1].id)
 	Game.save.character = "chick"
 	Game.save.auto_quality = false
+	Game.save.hub_seen = true
 	var main := MainScene.instantiate()
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	tree.root.add_child(main)
@@ -41,7 +42,8 @@ func _run() -> void:
 	perf.warmed.connect(_on_warmed)
 
 	_check(not level.visible and Game.title_village == level, "saved level opens on the title with the village hidden")
-	_check(hud.play_button.is_visible_in_tree() and get_viewport().get_camera_3d() != play_camera, "title uses its own camera")
+	_check(hud.play_button.is_visible_in_tree() and hud.title_hub_button.is_visible_in_tree()
+			and get_viewport().get_camera_3d() != play_camera, "title uses its own camera")
 	var expected: String = Game.LEVELS[2].id
 	hud.level_next_button.pressed.emit()
 	await tree.process_frame
@@ -65,11 +67,11 @@ func _run() -> void:
 	if is_instance_valid(player):
 		player.global_position += Vector3(2.0, 0.0, 0.0)
 		player.velocity = Vector3.RIGHT
-	hud.play_button.pressed.emit()
+	hud.title_hub_button.pressed.emit()
 	_check(is_instance_valid(player) and Game.player == player and player.global_transform.is_equal_approx(spawn)
-			and player.velocity.is_zero_approx(), "Play places the same player at the village spawn")
+			and player.velocity.is_zero_approx(), "Koy places the same player at the village spawn")
 	_check(Game.in_hub and Game.is_playing() and is_instance_valid(level) and level.visible
-			and main.get_node_or_null("Level") == level, "Play reveals the prepared village")
+			and main.get_node_or_null("Level") == level, "Koy reveals the prepared village")
 	_check(get_viewport().get_camera_3d() == play_camera and not hud.title_screen.visible
 			and hud.touch.visible and not hud.run_row.is_visible_in_tree(), "play camera and village controls take over")
 	await tree.process_frame
@@ -81,12 +83,12 @@ func _run() -> void:
 	for i in Perf.WARM_FRAMES + 3:
 		await tree.process_frame
 	same_scene = is_instance_valid(main) and tree.current_scene == main
-	_check(same_scene, "Play keeps the title scene")
+	_check(same_scene, "Koy keeps the title scene")
 	if not same_scene:
 		_finish(saved)
 		return
 	_check(_warmed == 1 and main.get_node_or_null("Perf") == perf and main.get_node_or_null("TitleScene") == null,
-			"Play keeps the performance helper without warming again and releases the picture")
+			"Koy keeps the performance helper without warming again and releases the picture")
 	_check(Game.level_id() == expected and is_zero_approx(Game.time), "the selected level is kept and the village has no clock")
 	var elapsed := Game.boot_elapsed()
 	_check(elapsed.x >= 0 and elapsed.y >= 0, "title and playable frame times are available")

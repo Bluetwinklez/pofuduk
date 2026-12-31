@@ -81,7 +81,7 @@ func _ready() -> void:
 		get_window().size = Vector2i(1280, 720)
 	var saved := Game.save.duplicate(true)
 	Game.save.merge({"level": Game.LEVELS[0].id, "levels": {}, "bank": 0, "hats": [], "hat": "",
-			"sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0, "muted": false}, true)
+			"hub_seen": false, "sensitivity": 1.0, "quality": 1, "music": 1.0, "sound": 1.0, "muted": false}, true)
 	Game.apply_settings()
 	await frames(1)
 	var main: Node = load("res://main.tscn").instantiate()
@@ -115,6 +115,12 @@ func tap_in_place(control: Control) -> void:
 
 func test_levels() -> void:
 	print("[levels]")
+	check(hud.level_label.text == Game.HUB.name and not hud.level_prev_button.visible
+			and not hud.level_next_button.visible and not hud.title_hub_button.visible
+			and not hud.title_stars[0].is_visible_in_tree(), "new player sees village card without arrows or stars")
+	Game.save.hub_seen = true
+	hud._refresh_level()
+	await frames(3)
 	var first: String = Game.LEVELS[0].id
 	var second: String = Game.LEVELS[1].id
 	check(hud.level_label.text == Game.level_name(first) and hud.best_label.text == "Henüz bitmedi"
@@ -123,7 +129,7 @@ func test_levels() -> void:
 	await tap_in_place(hud.level_next_button)
 	check(Game.level_id() == second and Game.state == Game.State.TITLE, "> loads level 2, title")
 	check(hud.level_label.text == Game.level_name(second)
-			and hud.best_label.text == "En iyi: 01:23  •  Gümüş", hud.best_label.text)
+			and hud.best_label.text == "En iyi: 01:23.0  •  Gümüş", hud.best_label.text)
 	await shot("title_record")
 	await tap_in_place(hud.level_prev_button)
 	check(Game.level_id() == first and hud.level_label.text == Game.level_name(first), "< goes back")

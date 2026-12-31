@@ -187,11 +187,11 @@ func test_toasts() -> void:
 	Game.toast.emit("İki")
 	Game.toast.emit("Üç")
 	var seen: Array[String] = []
-	for i in 90:
+	for i in 120:
 		if hud.toast_panel.visible and (seen.is_empty() or seen.back() != hud.toast_label.text):
 			seen.append(hud.toast_label.text)
 		hud._update_toast(0.1)
-	check(seen == ["Bir", "İki", "Üç"], "toasts in order %s" % [seen])
+	check(seen == ["Kapı için 2 dost daha", "Bir", "İki", "Üç"], "toasts in order %s" % [seen])
 	check(not hud.toast_panel.visible, "toast gone afterwards")
 
 
@@ -309,8 +309,8 @@ func test_result() -> void:
 				"medal": medal, "best_time": 59.0, "new_best": medal == 3})
 		check(hud.medal_label.text == words[medal] and hud.medal_label.visible == (medal > 0)
 				and hud.record_label.visible == (medal == 3), "medal %d -> '%s'" % [medal, words[medal]])
-	check(hud.result_time.text == "Süre: 01:01" and hud.result_friends.text.ends_with("2/3")
-			and hud.result_best.text.ends_with("00:59"), "result texts")
+	check(hud.result_time.text == "Süre: 01:01.0" and hud.result_friends.text.ends_with("2/3")
+			and hud.result_best.text.ends_with("00:59.0"), "result texts")
 	Game.save.best_time = 0.0
 	Game.save.levels = {}  # a record left by a bot run would make this "not a new best"
 	Game.time = 100.0
