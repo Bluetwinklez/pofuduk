@@ -831,8 +831,13 @@ func gateway(foot: Vector3, yaw: float) -> void:
 		# collision for the player, only the camera has to stay out.
 		for part: PackedVector3Array in mesh_parts(model("meadow_arch")):
 			var box := _extent(part)
-			if absf(box.get_center().x) > 1.9 and box.size.y >= 1.1 and box.position.y > 2.0:
-				_hull(place * part)
+			if absf(box.get_center().x) > 1.9 and box.size.y >= 1.1 and box.position.y > 2.0 and box.position.y < 4.2:
+				# Never further over the way through than the pier itself, so a jump is not caught.
+				var side := signf(box.get_center().x)
+				var inner := PackedVector3Array()
+				for point in part:
+					inner.append(place * Vector3(side * maxf(point.x * side, 2.15), point.y, point.z))
+				_hull(inner)
 		camera_mesh(_root, model("meadow_arch"), place, foot.y + 2.6)
 	else:
 		for s: float in [-1.0, 1.0]:
