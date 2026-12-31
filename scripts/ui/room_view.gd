@@ -155,7 +155,7 @@ func _build_start() -> void:
 	var view: VBoxContainer = pages[Page.START]
 	var row: HBoxContainer = _hud._row(view, 18)
 	_start_buttons.append(_key(row, "Oda kur", Vector2(340, 100), _create))
-	_start_buttons.append(_key(row, "Koda katıl", Vector2(340, 100), _show.bind(Page.JOIN)))
+	_start_buttons.append(_key(row, "Kodla katıl", Vector2(340, 100), _show.bind(Page.JOIN)))
 	_centred(_key(view, "Geri", Vector2(180, 80), _hud.close_overlay))
 
 

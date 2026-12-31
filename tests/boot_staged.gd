@@ -18,6 +18,7 @@ func _run() -> void:
 	var tree := get_tree()
 	var saved := Game.save.duplicate(true)
 	Game.save.character = "chick"
+	Game.save.hub_seen = true
 	Main.force_staged = true
 
 	# Left alone: the card first, then the world.
@@ -38,7 +39,7 @@ func _run() -> void:
 	_check(main._hud._preview_light != null, "the chosen animal is lit")
 	await _close(main)
 
-	# Play on the very first frame: the button waits, a second press changes nothing, and the
+	# Köy on the very first frame: the button waits, a second press changes nothing, and the
 	# village is entered by itself.
 	main = _open()
 	await tree.process_frame
@@ -48,11 +49,11 @@ func _run() -> void:
 		if state == Game.State.PLAYING:
 			entered[0] += 1
 	Game.state_changed.connect(count)
-	var play: Button = main._hud.play_button
-	play.pressed.emit()
-	_check(play.text == "Hazırlanıyor…" and main._needed > 0 and Game.state == Game.State.TITLE,
-			"early Play: the button says that the game is getting ready")
-	play.pressed.emit()
+	var hub: Button = main._hud.title_hub_button
+	hub.pressed.emit()
+	_check(hub.text == "Hazırlanıyor…" and main._needed > 0 and Game.state == Game.State.TITLE,
+			"early Koy: the button says that the game is getting ready")
+	hub.pressed.emit()
 	var progress := [0.0, true]
 	await _until(func() -> bool:
 		var now: float = main.wait_progress()
@@ -62,8 +63,8 @@ func _run() -> void:
 	_check(progress[1] and progress[0] > 0.9, "the bar of done steps only grows")
 	_check_world(main)
 	_check(Game.in_hub and Game.is_playing() and main.get_node("Level").visible
-			and get_viewport().get_camera_3d() == main._rig.camera, "early Play ends in the village")
-	_check(play.text == "Oyna" and main._hud._wait_button == null, "the button is as before")
+			and get_viewport().get_camera_3d() == main._rig.camera, "early Koy ends in the village")
+	_check(hub.text == "Köy" and main._hud._wait_button == null, "the button is as before")
 	var spawn := Game.checkpoint.origin
 	for i in 30:
 		await tree.physics_frame
@@ -82,25 +83,25 @@ func _run() -> void:
 	Input.parse_input_event(touch)
 	Input.flush_buffered_events()
 	_check(main.get_node_or_null("Level") == null, "a touch builds nothing at once")
-	main._hud.play_button.pressed.emit()
+	main._hud.title_hub_button.pressed.emit()
 	main._hud.settings_button.pressed.emit()
 	_check(main._hud._overlay == "settings" and main._needed > 0 and main._hud._wait_button == null,
-			"Settings opens at once and ends the wait for Play")
+			"Settings opens at once and ends the wait for Koy")
 	await _until(func() -> bool: return main._steps.is_empty())
 	_check_world(main)
 	_check(main._hud._overlay == "settings" and Game.state == Game.State.TITLE
 			and not main.get_node("Level").visible, "the world is finished behind Settings")
 	await _close(main)
 
-	# The language changes while Play waits.
+	# The language changes while Koy waits.
 	var language: String = Game.save.language
 	main = _open()
 	await tree.process_frame
 	Game.set_setting("language", "tr")
-	main._hud.play_button.pressed.emit()
+	main._hud.title_hub_button.pressed.emit()
 	Game.set_setting("language", "en")
-	play = main._hud.play_button
-	_check(play.text == "Hazırlanıyor…" and play.tr(play.text) == "Getting ready…",
+	hub = main._hud.title_hub_button
+	_check(hub.text == "Hazırlanıyor…" and hub.tr(hub.text) == "Getting ready…",
 			"the waiting button follows the language")
 	await _until(func() -> bool: return Game.is_playing())
 	_check(Game.in_hub and Game.is_playing(), "and the village is entered")

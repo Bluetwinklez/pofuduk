@@ -194,7 +194,7 @@ func _open(hub: bool) -> CanvasLayer:
 func _game() -> void:
 	print("[title and level]")
 	var hud: CanvasLayer = await _open(false)
-	await _switch(hud, "title", {"Oyna": "Play", "Çayır Adaları": "Meadow Islands", "Civciv": "Chick", "En iyi: 01:40  •  Gümüş": "Best: 01:40  •  Silver",
+	await _switch(hud, "title", {"Oyna": "Play", "Çayır Adaları": "Meadow Islands", "Civciv": "Chick", "En iyi: 01:40.0  •  Gümüş": "Best: 01:40.0  •  Silver",
 			"Gardırop": "Outfits", "Albüm": "Album", "Nasıl oynanır?": "How to play", "Ayarlar": "Settings", "Harita": "Map"})
 	_check(hud._title_name.text == "Pawhop" and hud._title_name.is_visible_in_tree(), "the name is live text")
 	for name: String in ["Pawho", "Pofuduklarım"]:
@@ -224,7 +224,7 @@ func _game() -> void:
 	_check(Game.save.language == "tr" and _texts(hud) == before and hud.language_buttons.tr.theme_type_variation == &"ChoiceOn", "Türkçe button")
 	await _switch(hud, "settings, game", {"Oyun hızı": "Game speed", "%85": "85%", "Açık": "On"})
 	hud.settings_view.show_row("button_size")
-	await _switch(hud, "settings, controls", {"Düğme netliği": "Button opacity", "Soluk": "Faint"})
+	await _switch(hud, "settings, controls", {"Düğme görünürlüğü": "Button opacity", "Soluk": "Faint"})
 	hud.settings_view.show_row("sensitivity")
 	await _switch(hud, "settings, camera", {"Kamera hızı": "Camera speed", "Uzak": "Far"})
 	hud.settings_view.show_row("quality")
@@ -273,7 +273,7 @@ func _game() -> void:
 	Game.time = 90.0
 	Game.complete_level()
 	await _frames(60)
-	await _switch(hud, "result", {"Bölüm tamam!": "Level complete!", "Süre: 01:30": "Time: 01:30", "Yeni rekor!": "New record!", "Kurtarılan dostlar: 0/5": "Friends freed: 0/5"})
+	await _switch(hud, "result", {"Bölüm tamam!": "Level complete!", "Süre: 01:30.0": "Time: 01:30.0", "Yeni rekor!": "New record!", "Kurtarılan dostlar: 0/5": "Friends freed: 0/5"})
 	_main.free()
 
 
@@ -284,7 +284,7 @@ func _village() -> void:
 	Game.set_process(false)
 	hub.set_process(false)
 	hud.show_gate("meadow")
-	await _switch(hud, "gate card", {"En iyi süre: 01:40  •  Gümüş": "Best time: 01:40  •  Silver", "2/3   Para 57/94": "2/3   Coins 57/94", "Girmek için halkada bekle": "Wait in the ring to go in"})
+	await _switch(hud, "gate card", {"En iyi süre: 01:40.0  •  Gümüş": "Best time: 01:40.0  •  Silver", "2/3   Para 57/94": "2/3   Coins 57/94", "Girmek için halkada bekle": "Wait in the ring to go in"})
 	Game.set_paused(true)
 	await _switch(hud, "village pause", {"Pawhop Köyü": "Pawhop Village", "Ana menü": "Main menu"})
 	Game.set_paused(false)

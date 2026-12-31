@@ -59,7 +59,7 @@ func build(platforms: Array[Array], lanterns: Array[Array], lit: bool) -> void:
 	_posts = _multi("Posts", post_mesh(), posts.size(), true).multimesh
 	_posts.visible_instance_count = posts.size()
 	for i in posts.size():
-		_posts.set_instance_transform(i, posts[i])
+		_place(_posts, i, posts[i])
 	_post_places = posts
 	_lights = _multi("Lights", light_mesh(true), lanterns.size(), false)
 	_halos = _multi("Halos", halo_mesh(true), lanterns.size(), false)
@@ -75,7 +75,7 @@ func remove_post(index: int) -> void:
 	var last := _posts.visible_instance_count - 1
 	if slot != last:
 		_post_places[slot] = _post_places[last]
-		_posts.set_instance_transform(slot, _post_places[slot])
+		_place(_posts, slot, _post_places[slot])
 		_post_slots[_post_slots.find(last)] = slot
 	_post_slots[index] = -1
 	_posts.visible_instance_count = last
@@ -86,6 +86,10 @@ func _multi(node_name: String, mesh: Mesh, count: int, shadow: bool) -> MultiMes
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
 	multi.instance_count = count
+	if DisplayServer.get_name() == "headless":
+		var places: Array[Transform3D] = []
+		places.resize(count)
+		multi.set_meta(&"places", places)
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = multi
@@ -95,6 +99,14 @@ func _multi(node_name: String, mesh: Mesh, count: int, shadow: bool) -> MultiMes
 	return node
 
 
+## Keep the current instance poses for headless geometry checks, including swaps and swings.
+static func _place(batch: MultiMesh, index: int, pose: Transform3D) -> void:
+	batch.set_instance_transform(index, pose)
+	if batch.has_meta(&"places"):
+		var places: Array = batch.get_meta(&"places")
+		places[index] = pose
+
+
 ## 0 = only the outline, up to 1 = fully there (it pops up a little on the way).
 func show_platform(index: int, amount: float) -> void:
 	var kind: StringName = _platforms[index][1]
@@ -102,9 +114,9 @@ func show_platform(index: int, amount: float) -> void:
 	var size := 0.0
 	if amount > 0.0:
 		size = lerpf(0.86, 1.0, amount) + 0.10 * sin(PI * amount)
-	_solid[kind].multimesh.set_instance_transform(_slot[index], Parts.at(top, Vector3(size, 1.0 if size > 0.0 else 0.0, size)))
+	_place(_solid[kind].multimesh, _slot[index], Parts.at(top, Vector3(size, 1.0 if size > 0.0 else 0.0, size)))
 	var ghost := 0.0 if amount > 0.0 else 1.0
-	_ghost[kind].multimesh.set_instance_transform(_slot[index], Parts.at(top, Vector3.ONE * ghost))
+	_place(_ghost[kind].multimesh, _slot[index], Parts.at(top, Vector3.ONE * ghost))
 
 
 func set_lit(lit: bool) -> void:
@@ -135,8 +147,8 @@ func _place_light(index: int, tilt: float) -> void:
 	var size := FLOAT_SCALE if floating else 1.0
 	var hook := Vector3.UP * 0.5 * size
 	var turn := Basis(Vector3.BACK, tilt)
-	_lights.multimesh.set_instance_transform(index, Transform3D(turn.scaled(Vector3.ONE * size), middle + hook - turn * hook))
-	_halos.multimesh.set_instance_transform(index, Parts.at(middle, Vector3.ONE * size))
+	_place(_lights.multimesh, index, Transform3D(turn.scaled(Vector3.ONE * size), middle + hook - turn * hook))
+	_place(_halos.multimesh, index, Parts.at(middle, Vector3.ONE * size))
 
 
 # --- Meshes, the top of a platform at y = 0 -----------------------------------------------------

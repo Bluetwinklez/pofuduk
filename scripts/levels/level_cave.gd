@@ -67,7 +67,7 @@ const CHECKPOINTS: Array[Array] = [
 const ENEMIES: Array[Array] = [
 	[Vector3(-8, 0, -34), Vector3(-11, 0, -45), false],
 	[Vector3(13, 0, -30), Vector3(13, 0, -34), false],
-	[Vector3(-12, 1, -72), Vector3(-12, 1, -79), false],
+	[Vector3(-7, 1, -72), Vector3(-7, 1, -79), false],
 	[Vector3(34, 1.5, -87), Vector3(44, 1.5, -91), false],
 	[Vector3(87, 2, -70), Vector3(89, 2, -80), false],
 	[Vector3(90, 2.6, -129), Vector3(90, 2.6, -137), false],

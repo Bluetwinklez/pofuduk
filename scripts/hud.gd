@@ -23,6 +23,7 @@ const ResultShow := preload("res://scripts/ui/result_show.gd")
 const Rows := preload("res://scripts/ui/setting_rows.gd")
 const SegmentBar := preload("res://scripts/ui/segment_bar.gd")
 const SettingsView := preload("res://scripts/ui/settings_view.gd")
+const Brave := preload("res://scripts/brave.gd")
 const BraveView := preload("res://scripts/ui/brave_view.gd")
 const Art := preload("res://scripts/ui/menu_art.gd")
 const Island := preload("res://scripts/ui/map_island.gd")
@@ -73,7 +74,7 @@ const MOVES: Array[Array] = [
 	[[["Zıpla", JUMP_COLOR]], "Basılı tutarsan daha yükseğe zıplarsın."],
 	[[["Vur", ATTACK_COLOR]], "Kafesleri aç, sandıkları kır, düşmanları kov."],
 	[[["Yuvarlan", ROLL_COLOR]], "Hızlan ve alçak yerlerin altından geç."],
-	[[["Zıpla", JUMP_COLOR], ["Vur", ATTACK_COLOR]], "Havada ileri atıl, geniş boşlukları geç."],
+	[[["Zıpla", JUMP_COLOR], ["Vur", ATTACK_COLOR]], "Zıpla, sonra havadayken Vur: ileri atıl, geniş boşlukları geç."],
 	[[["Zıpla", JUMP_COLOR], ["Yuvarlan", ROLL_COLOR]], "Yere çakıl. Hemen zıplarsan çok yükselirsin."],
 	[[["Zıpla", JUMP_COLOR]], "Duvara yaslanınca bas, duvardan sekersin."],
 ]
@@ -115,6 +116,7 @@ var level_prev_button: Button
 var level_next_button: Button
 var lock_icon: LockIcon
 var shop_button: Button
+var title_hub_button: Button
 var settings_button: Button
 var title_map_button: Button
 ## The level's three goal stars on the title screen, and the total over all levels.
@@ -207,6 +209,8 @@ var gate_hint: Label
 var pause_screen: Control
 var pause_panel: PanelContainer
 var pause_heading: Label
+var pause_room_note: Label
+var pause_brave_label: Label
 var _pause_rows: Array[Control] = []  ## the column, the first row, the last one, and one for a narrow screen
 ## Goals and treasures of the level; not shown in the village.
 var pause_level_info: Control
@@ -229,6 +233,7 @@ var result_screen: Control
 var result_panel: PanelContainer
 var medal_disc: MedalDisc
 var medal_label: Label
+var result_medal_note: Label
 var result_time: Label
 var result_coins: Label
 var result_friends: Label
@@ -441,6 +446,7 @@ func _ready() -> void:
 	Game.state_changed.connect(_on_state_changed)
 	Game.level_completed.connect(show_result)
 	Game.toast.connect(_on_toast)
+	Game.toast_cancelled.connect(_on_toast_cancelled)
 	Game.character_changed.connect(_on_character_changed)
 	Game.bank_changed.connect(_on_bank_changed)
 	Game.hat_changed.connect(_on_hat_changed)
@@ -531,6 +537,14 @@ static func format_time(seconds: float) -> String:
 	var total := int(seconds)
 	@warning_ignore("integer_division")
 	return "%02d:%02d" % [total / 60, total % 60]
+
+
+static func format_time_exact(seconds: float) -> String:
+	var tenths := ceili(maxf(seconds, 0.0) * 10.0)
+	@warning_ignore("integer_division")
+	var whole := tenths / 10
+	@warning_ignore("integer_division")
+	return "%02d:%02d.%d" % [whole / 60, whole % 60, tenths % 10]
 
 
 func _fit_root() -> void:
@@ -1061,17 +1075,19 @@ func _build_title() -> void:
 	for arrow: Button in [level_prev_button, level_next_button]:
 		Art.token(arrow, Tokens.INK_BLUE, 12.0, 99.0)
 
-	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _go_to_village)
+	play_button = _button(title_controls, "Oyna", Vector2(440, 124), _on_play)
 	Art.token(play_button, Tokens.GOLD)
 	MainGlow.add(play_button)
 	_shake_when_locked(play_button)
 	brave_view.add_title(title_controls)
 	shop_button = _button(title_controls, "Gardırop", Vector2(214, 84), _open_shop)
+	title_hub_button = _button(title_controls, "Köy", Vector2(214, 84), _go_to_village)
 	settings_button = _button(title_controls, "Ayarlar", Vector2(214, 84), func() -> void: _open_overlay("settings"))
 	help_button = _button(title_controls, "Nasıl oynanır?", Vector2(208, 92), func() -> void: _open_overlay("help"))
 	album_button = _button(title_controls, "Albüm", Vector2(125, 92), func() -> void: _open_overlay("album"))
 	title_map_button = _button(title_controls, "Harita", Vector2(125, 92), func() -> void: _open_overlay("map"))
 	Art.card(shop_button, &"card_hat")
+	Art.card(title_hub_button, &"home")
 	Art.card(album_button, &"card_book")
 	Art.card(help_button, &"card_help")
 	Art.card(settings_button, &"card_gear")
@@ -1251,7 +1267,7 @@ func _lay_plates() -> void:
 	var high := title_controls.size.y
 	var play_high := clampf(high * 0.21, 134, 158)
 	var gap := 12.0
-	var cards := [brave_view.title_button, shop_button, album_button, help_button, settings_button, title_map_button]
+	var cards := [brave_view.title_button, shop_button, title_hub_button, album_button, help_button, settings_button, title_map_button]
 	if title_room_button:
 		cards.append(title_room_button)
 	cards = cards.filter(func(button: Button) -> bool: return button.visible)
@@ -1419,7 +1435,13 @@ func _build_help() -> void:
 		badges.custom_minimum_size = Vector2(230, 92)
 		for i in move[0].size():
 			if i > 0:
-				_label(badges, "+", 26, Color.WHITE, true)
+				var arrow := Control.new()
+				arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				arrow.custom_minimum_size = Vector2(22, 24)
+				arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				arrow.draw.connect(func() -> void:
+					Atlas.icon(arrow, &"arrow_right", arrow.size * 0.5, 22.0))
+				badges.add_child(arrow)
 			var badge := PanelContainer.new()
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1466,11 +1488,15 @@ func _build_pause() -> void:
 	var column: VBoxContainer = parts[2]
 	column.custom_minimum_size = Vector2(718, 0)
 	pause_heading = _heading(column, Game.HUB.name if Game.in_hub else "Duraklatıldı", 42)
+	pause_room_note = _label(column, "Odada süre devam eder", 25)
+	pause_room_note.visible = false
 	pause_level_info = _column(column, 10)
 	_goals(pause_level_info, 42.0, 22, 232.0, pause_stars, pause_goal_labels)
 	var found := _row(pause_level_info, 14)
 	_treasure_row(found, 34.0, 6, pause_treasures)
 	pause_treasure_label = _label(found, "", 25)
+	pause_brave_label = _label(column, "", 25)
+	pause_brave_label.visible = false
 	var first := _row(column, 12)
 	resume_button = _button(first, "Devam", Vector2(464, 90), func() -> void: Game.set_paused(false))
 	_make_primary(resume_button)
@@ -1520,20 +1546,25 @@ func _lay_pause(upright: bool) -> void:
 
 
 func _build_result() -> void:
-	var parts := _build_dialog(22.0)
+	var parts := _build_dialog(16.0)
 	result_screen = parts[0]
 	result_panel = parts[1]
 	_result_stack = parts[2]
 	_heading(_result_stack, "Bölüm tamam!", 46)
 	_result_body = _row(_result_stack, 18)
-	var column := _column(_result_body, 8)
+	var column := _column(_result_body, 6)
 	column.custom_minimum_size = Vector2(640, 0)
 	_goals(column, 98.0, 23, 232.0, result_stars, result_goal_labels)
 	var medal_row := _row(column, 14)
 	medal_disc = _icon(medal_row, MedalDisc.new(), Vector2(56, 56))
-	medal_label = _label(medal_row, "", 29, Color.WHITE, true)
-	result_time = _label(medal_row, "", 29, Color.WHITE, true)
-	record_label = _label(medal_row, "Yeni rekor!", 24, ACCENT, true)
+	# The gap to the next medal stands beside the disc, under the time: the card has no row to spare.
+	var medal_lines := _column(medal_row, 0)
+	var time_line := _row(medal_lines, 14)
+	medal_label = _label(time_line, "", 29, Color.WHITE, true)
+	result_time = _label(time_line, "", 29, Color.WHITE, true)
+	record_label = _label(time_line, "Yeni rekor!", 24, ACCENT, true)
+	result_medal_note = _label(medal_lines, "", 22)
+	result_medal_note.visible = false
 	var counts := _row(column, 14)
 	result_coins = _result_counter(counts, CoinIcon.new())
 	result_friends = _result_counter(counts, PawIcon.new())
@@ -1604,10 +1635,11 @@ func _room_menu_changed(_next: int = -1) -> void:
 	pause_room_leave.visible = Game.room_active
 	pause_menu_button.visible = Game.in_hub or Game.room_active
 	pause_heading.text = "Birlikte" if Game.room_active else (Game.HUB.name if Game.in_hub else "Duraklatıldı")
+	pause_room_note.visible = Game.room_active and not Game.in_hub
 	var can_travel: bool = not Game.room_active or Game.net.is_host()
 	restart_button.visible = can_travel
 	pause_hub_button.visible = can_travel
-	photo_button.visible = not Game.room_active
+	photo_button.visible = true
 	pause_map_button.visible = not Game.room_active
 	result_map_button.visible = not Game.room_active
 	if Game.state == Game.State.WON:
@@ -1898,8 +1930,8 @@ func _update_preview_light() -> void:
 func _step_level(step: int) -> void:
 	if _leaving:
 		return
-	# Play waits for the village whatever level is named; brave mode is that level's.
-	if _wait_button != play_button:
+	# Köy waits for the village whatever level is named; Oyna and brave mode wait for that level.
+	if _wait_button != title_hub_button:
 		_cancel_wait()
 	_level_shown = posmod(_level_shown + step, Game.LEVELS.size())
 	var id: String = Game.LEVELS[_level_shown].id
@@ -1907,6 +1939,23 @@ func _step_level(step: int) -> void:
 		Game.set_level(id, false, false, true)
 	_refresh_level()
 	_slide_card(_level_lines, step)
+
+
+func _on_play() -> void:
+	if _leaving:
+		return
+	if not Game.is_hub_seen():
+		_go_to_village()
+		return
+	var id: String = Game.LEVELS[_level_shown].id
+	if not Game.level_unlocked(id) or not Game.character_free(Game.shown_character_id()):
+		return
+	if Game.room_active:
+		_change_level(id, true)
+		return
+	Game.boot_pressed()
+	if not _wait(play_button, &"wait_for_levels", _on_play):
+		_change_level(id, true)
 
 
 func _change_level(id: String, start: bool) -> void:
@@ -2010,7 +2059,8 @@ func _enter_village() -> void:
 		_end_wait()
 	if not _leaving:
 		Game.boot_pressed()
-		if _wait(play_button, &"wait_for_world", _go_to_village):
+		var wait_target: Button = title_hub_button if Game.is_hub_seen() and title_hub_button.visible else play_button
+		if _wait(wait_target, &"wait_for_world", _go_to_village):
 			return
 		_leaving = true
 		if Game.enter_hub():
@@ -2024,35 +2074,49 @@ func _next_level() -> void:
 
 
 func _refresh_level() -> void:
+	var seen: bool = Game.is_hub_seen()
 	var id: String = Game.LEVELS[_level_shown].id
-	var open := Game.level_unlocked(id)
+	var open: bool = not seen or Game.level_unlocked(id)
 	var record := Game.level_record(id)
-	level_label.text = Game.level_name(id)
-	_island.level_id = id
+	level_label.text = Game.level_name(id) if seen else Game.HUB.name
+	_island.level_id = id if seen else Game.HUB.id
 	_island.queue_redraw()
-	_fill_stars(title_stars, int(record.stars))
+	level_prev_button.visible = seen
+	level_next_button.visible = seen
+	_level_lines.get_child(1).visible = seen
+	best_label.get_parent().visible = seen
+	title_hub_button.visible = seen
+	if seen:
+		_fill_stars(title_stars, int(record.stars))
+		_fill_treasures(title_treasures, id)
 	total_label.text = "%d/%d" % [Game.total_stars(), Game.max_stars()]
-	_fill_treasures(title_treasures, id)
 	total_treasure_label.text = "%d/%d" % [Game.total_treasures(), Game.max_treasures()]
 	lock_icon.visible = not open
-	var medal: int = clampi(record.medal, 0, 3)
-	if not open:
-		best_label.text = tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
-	elif record.best_time > 0.0:
-		best_label.text = tr("En iyi: %s") % format_time(record.best_time)
-		if medal > 0:
-			best_label.text += "  •  %s" % tr(MEDAL_NAMES[medal])
-	else:
-		best_label.text = "Yeni bölüm" if id in ["cave", "palm"] and not record.done else "Henüz bitmedi"
+	if seen:
+		var medal: int = clampi(record.medal, 0, 3)
+		if not open:
+			best_label.text = tr("Önce: %s") % Game.level_name(Game.level_entry(id).needs)
+		elif record.best_time > 0.0 or record.done:
+			# Done with no time: only finished with help so far.
+			best_label.text = tr("En iyi: %s") % format_time_exact(record.best_time) if record.best_time > 0.0 \
+					else tr("Bitirildi, rekor yok")
+			if medal > 0:
+				best_label.text += "  •  %s" % tr(MEDAL_NAMES[medal])
+		else:
+			best_label.text = "Yeni bölüm" if id in ["cave", "palm"] and not record.done else "Henüz bitmedi"
 	_refresh_play()
 	_lay_title()
 
 
 ## A locked level or a locked animal cannot be started.
 func _refresh_play() -> void:
-	var open: bool = Game.level_unlocked(Game.LEVELS[_level_shown].id) \
+	var seen: bool = Game.is_hub_seen()
+	var id: String = Game.LEVELS[_level_shown].id
+	var open: bool = (not seen or Game.level_unlocked(id)) \
 			and Game.character_free(Game.shown_character_id())
-	brave_view.refresh_title(Game.LEVELS[_level_shown].id)
+	brave_view.refresh_title(id)
+	if not seen:
+		brave_view.title_button.visible = false
 	play_button.disabled = not open
 	play_button.text = "Oyna" if open else "Kilitli"
 	play_button.get_node(^"Glow").refresh()
@@ -2107,6 +2171,7 @@ func _retranslate() -> void:
 	_refresh_sound_button()
 	settings_view.refresh()
 	pause_treasure_label.text = _treasure_text()
+	_refresh_pause_brave()
 	_fill_result_texts()
 	if is_instance_valid(room_view):
 		room_view.refresh()
@@ -2132,8 +2197,10 @@ func show_gate(id: String) -> void:
 		gate_treasure_label.text += "   " + Game.level_coins_text(id)
 	var medal: int = clampi(record.medal, 0, 3)
 	var unfinished := "Yeni bölüm" if id in ["cave", "palm"] and not record.done else "Henüz bitmedi"
-	gate_best.text = tr("En iyi süre: %s") % format_time(record.best_time) if record.best_time > 0.0 else unfinished
-	if record.best_time > 0.0 and medal > 0:
+	if record.done:
+		unfinished = tr("Bitirildi, rekor yok")
+	gate_best.text = tr("En iyi süre: %s") % format_time_exact(record.best_time) if record.best_time > 0.0 else unfinished
+	if (record.best_time > 0.0 or record.done) and medal > 0:
 		gate_best.text += "  •  %s" % tr(MEDAL_NAMES[medal])
 	gate_best.add_theme_color_override("font_color", MEDAL_COLORS[medal].darkened(0.55) if medal > 0 else Tokens.INK)
 	gate_hint.text = "Girmek için halkada bekle" if Game.level_unlocked(id) \
@@ -2319,12 +2386,44 @@ func show_result(stats: Dictionary) -> void:
 ## `share` below 1: time and coins are still counting up.
 func _fill_result_texts(share := 1.0) -> void:
 	result_time.text = (tr("Cesur mod") + " • " if _result_stats.get("brave", false) else "") \
-			+ tr("Süre: %s") % format_time(_result_stats.get("time", 0.0) * share)
+			+ tr("Süre: %s") % format_time_exact(_result_stats.get("time", 0.0) * share)
 	result_coins.text = tr("Altın para: %d") % roundi(_result_stats.get("coins", 0) * share)
 	result_friends.text = tr("Kurtarılan dostlar: %d/%d") % [roundi(int(_result_stats.get("friends", 0)) * share),
 			_result_stats.get("friends_total", 0)]
-	result_best.text = tr("En iyi: %s") % format_time(_result_stats.get("best_time", 0.0))
+	result_best.text = tr("En iyi: %s") % format_time_exact(_result_stats.get("best_time", 0.0))
 	result_treasure_label.text = _treasure_text()
+	_fill_medal_note()
+
+
+func _fill_medal_note() -> void:
+	if _result_stats.is_empty() or _result_stats.get("brave", false):
+		result_medal_note.visible = false
+		return
+	if _result_stats.get("assisted", false):
+		result_medal_note.text = "Yardımla bitirdin: rekor sayılmadı"
+		result_medal_note.visible = true
+		return
+	var medal: int = clampi(_result_stats.get("medal", 0), 0, 3)
+	if medal >= 3:
+		result_medal_note.visible = false
+		return
+	var limit: float = Game.medal_times[2 - medal]
+	var tenths: int = maxi(ceili((float(_result_stats.get("time", 0.0)) - limit) * 10.0), 1)
+	var prompts: Array[String] = ["Bronz için %s sn daha hızlı", "Gümüş için %s sn daha hızlı", "Altın için %s sn daha hızlı"]
+	result_medal_note.text = tr(prompts[medal]) % ("%.1f" % (tenths / 10.0))
+	result_medal_note.visible = true
+
+
+func _refresh_pause_brave() -> void:
+	var show_brave: bool = Game.brave and not Game.in_hub
+	pause_brave_label.visible = show_brave
+	if not show_brave:
+		return
+	var record: Dictionary = Brave.record(Game.level_id())
+	if record.done:
+		pause_brave_label.text = tr("Cesur mod • En iyi: %s") % format_time_exact(record.best_time)
+	else:
+		pause_brave_label.text = tr("Cesur mod: 2 kalp. Ödül: %d altın") % Brave.REWARD
 
 
 func _on_state_changed(state: int) -> void:
@@ -2332,10 +2431,12 @@ func _on_state_changed(state: int) -> void:
 	_last_state = state
 	_overlay = ""
 	run_row.visible = not Game.in_hub
-	treasure_view.visible = not Game.in_hub
+	treasure_view.visible = not Game.in_hub and not Game.brave
 	run_strip.visible = not Game.in_hub
 	_fit_strip.call_deferred()
-	pause_level_info.visible = not Game.in_hub
+	pause_level_info.visible = not Game.in_hub and not Game.brave
+	pause_room_note.visible = Game.room_active and not Game.in_hub
+	_refresh_pause_brave()
 	_pause_leave.visible = not Game.in_hub
 	pause_menu_button.visible = Game.in_hub
 	pause_heading.text = Game.HUB.name if Game.in_hub else "Duraklatıldı"
@@ -2350,10 +2451,13 @@ func _on_state_changed(state: int) -> void:
 	match state:
 		Game.State.TITLE:
 			_refresh_level()
-			_focus_later.call_deferred(level_prev_button if play_button.disabled else play_button)
+			_focus_later.call_deferred(play_button if not play_button.disabled
+					else level_prev_button if level_prev_button.visible else prev_button)
 			_slide_title()
 		Game.State.PAUSED:
+			_clear_toasts()
 			_refresh_sound_button()
+			_refresh_pause_brave()
 			_fill_stars(pause_stars, int(Game.level_record().stars))
 			_fill_treasures(pause_treasures)
 			pause_treasure_label.text = _treasure_text()
@@ -2510,6 +2614,32 @@ func _on_toast(text: String) -> void:
 	if text != last:
 		_toast_queue.append(text)
 	_update_toast(0.0)
+
+
+func _on_toast_cancelled(text: String) -> void:
+	var shown_text := tr(text)
+	if shown_text.is_empty():
+		return
+	_toast_queue = _toast_queue.filter(func(queued: String) -> bool: return queued != shown_text)
+	var current := toast_label.text + (" ★" if toast_star.visible else "")
+	if _toast_left > 0.0 and (toast_label.text == shown_text or current == shown_text):
+		_hide_toast()
+		_update_toast(0.0)
+
+
+func _clear_toasts() -> void:
+	_toast_queue.clear()
+	_hide_toast()
+
+
+func _hide_toast() -> void:
+	_toast_left = 0.0
+	toast_panel.visible = false
+	toast_label.text = ""
+	toast_star.visible = false
+	if is_instance_valid(_covered_title):
+		_covered_title.self_modulate.a = 1.0
+		_covered_title = null
 
 
 func _update_toast(delta: float) -> void:

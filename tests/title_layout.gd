@@ -115,6 +115,8 @@ func _layout(what: String) -> void:
 		"level right": hud.level_next_button, "play": hud.play_button, "shop": hud.shop_button, "settings": hud.settings_button, "help": hud.help_button,
 		"animal left": hud.prev_button, "animal card": hud._animal_lines, "animal right": hud.next_button,
 		"wallet": hud.wallet, "totals": hud.total_panel, "album": hud.album_button, "map": hud.title_map_button}
+	if hud.title_hub_button.visible:
+		controls["hub"] = hud.title_hub_button
 	if hud.title_room_button:
 		controls["rooms"] = hud.title_room_button
 	if hud.brave_view.title_button.visible:

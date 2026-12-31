@@ -130,6 +130,8 @@ func _ready() -> void:
 		{"name": "desert", "hub": false, "level": "desert"},
 		{"name": "sky", "hub": false, "level": "sky"},
 		{"name": "lantern", "hub": false, "level": "lantern"},
+		{"name": "cave", "hub": false, "level": "cave"},
+		{"name": "palm", "hub": false, "level": "palm"},
 	]
 	var prev_stream: AudioStreamWAV = null
 	var seen_streams: Array[AudioStreamWAV] = []
@@ -151,11 +153,6 @@ func _ready() -> void:
 			_check(not seen_streams.has(wav), "music stream distinct: %s" % pname)
 			seen_streams.append(wav)
 			prev_stream = wav
-
-	Game.save.level = "cave"
-	await get_tree().process_frame
-	_check(Sfx._desired_theme_id() == &"lantern" and Sfx.music_stream == prev_stream,
-		"the cave keeps the quiet theme already playing")
 
 	# 4. Switching place twice in a row leaves at most one music player playing.
 	Game.in_hub = false

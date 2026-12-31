@@ -11,6 +11,11 @@ var portrait_only := false
 
 
 func _draw() -> void:
+	if level_id == "hub":
+		var mesh := FlatMesh.new()
+		landmark(mesh, level_id, size * 0.5, minf(size.x, size.y), false)
+		mesh.draw(self)
+		return
 	var sprite: Texture2D = Art.ISLANDS.get(level_id)
 	if sprite:
 		var area := size if portrait_only else Vector2(size.x - 20, 111)

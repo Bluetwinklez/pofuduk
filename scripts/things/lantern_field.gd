@@ -1,6 +1,6 @@
 extends Node3D
 ## All lanterns of a level and the platforms they switch. While the lanterns are lit the amber
-## platforms (square, paper panes in a wooden grid) are solid; while they are out the moonlight
+## platforms are solid; while they are out the moonlight
 ## platforms (round, a crescent in a ring) are. The other set stays visible as a thin outline.
 ##
 ## A platform never becomes solid around the player: it waits until he is out of its space.
@@ -13,7 +13,7 @@ const Calm := preload("res://scripts/motion.gd")
 const Haptics := preload("res://scripts/haptics.gd")
 const AMBER := &"amber"
 const MOON := &"moon"
-## Width of the square, radius of the disc.
+## Width of the fallback square, radius of the disc.
 const AMBER_SIZE := 3.0
 const MOON_RADIUS := 1.7
 const THICKNESS := 0.4
@@ -34,6 +34,7 @@ var platforms: Array[Array] = []
 ## [foot of the post or middle of a floating one, floating]
 var lanterns: Array[Array] = []
 
+var _amber_outline := PackedVector2Array()
 var _bodies: Array[StaticBody3D] = []
 var _pops := PackedFloat32Array()  ## 0 = outline, 1 = fully there
 var _looks: Node3D
@@ -41,13 +42,33 @@ var _rest := 0.0
 
 
 ## Call before adding to the tree.
-func setup(places: Array[Array], posts: Array[Array]) -> void:
+func setup(places: Array[Array], posts: Array[Array], rim := PackedVector2Array()) -> void:
 	platforms = places
 	lanterns = posts
+	if not rim.is_empty():
+		var outline := Geometry2D.convex_hull(rim)
+		outline.remove_at(outline.size() - 1) # The hull repeats its first point.
+		_amber_outline = Geometry2D.offset_polygon(outline, 0.12, Geometry2D.JOIN_MITER)[0]
+
+
+## Share one flat-topped prism across the amber platforms. The old square look keeps its box.
+func _make_amber_shape() -> Shape3D:
+	if _amber_outline.is_empty():
+		var box := BoxShape3D.new()
+		box.size = Vector3(AMBER_SIZE, THICKNESS, AMBER_SIZE)
+		return box
+	var points := PackedVector3Array()
+	for point in _amber_outline:
+		points.append(Vector3(point.x, THICKNESS * 0.5, point.y))
+		points.append(Vector3(point.x, -THICKNESS * 0.5, point.y))
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = points
+	return hull
 
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var amber_shape := _make_amber_shape()
 	for i in platforms.size():
 		var body := PlatformBody.new()
 		body.name = "Platform%d" % i
@@ -56,9 +77,7 @@ func _ready() -> void:
 		body.collision_mask = 0
 		var node := CollisionShape3D.new()
 		if platforms[i][1] == AMBER:
-			var box := BoxShape3D.new()
-			box.size = Vector3(AMBER_SIZE, THICKNESS, AMBER_SIZE)
-			node.shape = box
+			node.shape = amber_shape
 		else:
 			var disc := CylinderShape3D.new()
 			disc.radius = MOON_RADIUS
@@ -154,6 +173,15 @@ func _player_inside(index: int) -> bool:
 	if offset.y >= -0.02 or offset.y <= -THICKNESS - BODY_HEIGHT:
 		return false
 	if platforms[index][1] == AMBER:
+		if not _amber_outline.is_empty():
+			var point := Vector2(offset.x, offset.z)
+			if Geometry2D.is_point_in_polygon(point, _amber_outline):
+				return true
+			for i in _amber_outline.size():
+				var nearest := Geometry2D.get_closest_point_to_segment(point, _amber_outline[i - 1], _amber_outline[i])
+				if point.distance_to(nearest) < BODY_RADIUS:
+					return true
+			return false
 		var reach := AMBER_SIZE * 0.5 + BODY_RADIUS
 		return absf(offset.x) < reach and absf(offset.z) < reach
 	return Vector2(offset.x, offset.z).length() < MOON_RADIUS + BODY_RADIUS

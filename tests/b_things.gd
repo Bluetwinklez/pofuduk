@@ -111,7 +111,7 @@ func _test_cage_and_gate() -> void:
 	_check(Game.friends_total == 5, "cages register")
 	_toasts.clear()
 	await _teleport(Vector3(0, 0, -6))
-	_check(_toasts.has("Kapı için 3 arkadaş gerek"), "gate notice: %s" % [_toasts])
+	_check(_toasts.has("Kapı için 3 dost gerek"), "gate notice: %s" % [_toasts])
 	await _teleport(AWAY)
 	cages[0].hit(_player, &"attack")
 	cages[0].hit(_player, &"dive")

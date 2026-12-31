@@ -24,10 +24,10 @@ func _ready() -> void:
 	_check(await _main_way(), "route traversed using real inputs")
 	_check(Game.state == Game.State.WON and Game.friends_rescued == 6, "won with all 6 friends")
 	_check(_respawns == 0, "no respawn")
-	_check(Game.time >= 240.0 and Game.time <= 360.0, "four to six minutes")
+	_check(Game.time <= LevelScript.MEDAL_TIMES[0], "normal route within gold time")
 	_check(Game.coins >= 30 and Game.level_record("palm").stars == 7, "route coins and 3 stars")
 	Game.album.check(true)
-	_check(Game.level_record("palm").medal > 0 and Game.album.has("palm"), "medal and palm sticker")
+	_check(Game.level_record("palm").medal == 3 and Game.album.has("palm"), "medal and palm sticker")
 	_check(Game.ghost._find_best("palm"), "best run also has a palm ghost")
 	_check(preload("res://scripts/brave.gd").available("palm"), "completion opens Brave")
 	for vent: Area3D in _level.vents:
