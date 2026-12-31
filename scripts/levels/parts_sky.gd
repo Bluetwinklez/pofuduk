@@ -291,7 +291,9 @@ func spire(foot: Vector3, roof: String, height: float, lean: float) -> void:
 func arch(foot: Vector3, width: float, height: float) -> void:
 	# Keep the vane above the opening in the arrival view.
 	var pose := at(foot, Vector3(width, height, 1))
-	_place("gate", pose, true)
+	_place("gate", pose)
+	# Below that the solid piers hold the camera; the whole mesh there pulled it onto the animal's back.
+	camera_mesh(_root, Noon.model("gate"), pose, foot.y + 12.0)
 	for side: float in [-1.0, 1.0]:
 		# The pier and what it carries, as drawn; the way between the two stays open.
 		var points := PackedVector3Array()
