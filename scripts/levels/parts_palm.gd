@@ -89,13 +89,13 @@ func beach() -> void:
 
 	var upper_pieces: Array[PackedVector2Array] = [
 		PackedVector2Array([
-			Vector2(-3.5, -16.0), Vector2(3.5, -16.0), Vector2(6.4, -15.2),
+			Vector2(-3.5, -15.5), Vector2(3.5, -15.5), Vector2(6.4, -15.2),
 			Vector2(7.2, -12.6), Vector2(5.8, -10.4), Vector2(3.5, -10.0),
 			Vector2(-3.5, -10.0), Vector2(-6.2, -10.5), Vector2(-7.0, -13.2),
 			Vector2(-5.8, -15.3),
 		]),
 	]
-	var upper_curve := Land.smooth_curve([Vector2(0.0, -10.0), Vector2(0.2, -13.0), Vector2(0.0, -16.0)], 10)
+	var upper_curve := Land.smooth_curve([Vector2(0.0, -10.0), Vector2(0.2, -13.0), Vector2(0.0, -15.5)], 10)
 	var upper_rim := Land.build_terrace(self, upper_pieces, 1.2, 4.2, [upper_curve], &"grass", true, 4.4, 3)
 	_look(Land.shore_foam(upper_rim, -1.1), &"", Transform3D.IDENTITY)
 	_grounds.append([upper_rim, 1.2])
@@ -136,6 +136,20 @@ func bridge() -> void:
 			_look(tint(box(Vector3(0.55, 0.09, 0.09)), Color("ffe2a1")), &"", at(p, Vector3.ONE, Vector3(0, 0, slope)))
 
 
+func gangway(deck: Vector3) -> void:
+	var start := deck + Vector3.FORWARD * 2.2
+	var finish := Vector3(start.x, 0.0, start.z - 3.0)
+	var length := start.distance_to(finish)
+	var slope := -atan2(deck.y, 3.0)
+	var center := start.lerp(finish, 0.5) - Basis(Vector3.RIGHT, slope).y * 0.1
+	var size := Vector3(3.96, 0.2, length)
+	solid_box(center, size)
+	_body.get_child(-1).rotation.x = slope
+	for i in 7:
+		var plank := box(Vector3(0.54, 0.2, length))
+		_look(plank, &"wood", at(center + Vector3.RIGHT * (i - 3) * 0.57, Vector3.ONE, Vector3.RIGHT * slope))
+
+
 func bank(top: Vector3, depth: float, index: int) -> void:
 	var pieces := Land.bank_shore_pieces(top, depth, index)
 	var curve := Land.bank_curve(top, depth, index)
@@ -144,7 +158,9 @@ func bank(top: Vector3, depth: float, index: int) -> void:
 		curves.append(Land.smooth_curve([Vector2(-1.5, -474.0), Vector2(-9.5, -482.0), Vector2(-18.0, -486.0)], 10))
 	var mode := &"lava" if index == 5 else &"grass"
 	var cliff_limit := 4.4 if index == 0 else 7.4
-	var rim := Land.build_terrace(self, pieces, top.y, depth + 3.0, curves, mode, index != 5, cliff_limit, 10 + index * 7)
+	var arrival_x := curve[0].x if index > 0 else INF
+	var rim := Land.build_terrace(self, pieces, top.y, depth + 3.0, curves, mode,
+		index != 5, cliff_limit, 10 + index * 7, arrival_x)
 	_grounds.append([rim, top.y])
 
 	if index == 0:

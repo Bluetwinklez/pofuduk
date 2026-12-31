@@ -28,12 +28,19 @@ const GATE := Vector3(0, 24, -464)
 const SPRING := Vector3(0, 0, -72)
 const TREASURES: Array[Vector3] = [Vector3(19, 0, 3), Vector3(19, 4, -93), Vector3(-18, 24, -486)]
 const CHANNELS: Array[Array] = [
-	[Vector3(0, 1.2, -18), Vector3(0, 1.2, -52)],
-	[Vector3(-16, 4, -112), Vector3(-16, 4, -146)],
-	[Vector3(16, 8, -186), Vector3(16, 8, -220)],
-	[Vector3(-16, 12, -260), Vector3(-16, 12, -294)],
-	[Vector3(16, 16, -334), Vector3(16, 16, -368)],
-	[Vector3(0, 20, -408), Vector3(0, 20, -442)],
+	[Vector3(0, 1.2, -17.75), Vector3(0, 1.2, -51.75)],
+	[Vector3(-16, 4, -109.75), Vector3(-16, 4, -143.75)],
+	[Vector3(16, 8, -183.75), Vector3(16, 8, -217.75)],
+	[Vector3(-16, 12, -257.75), Vector3(-16, 12, -291.75)],
+	[Vector3(16, 16, -331.75), Vector3(16, 16, -365.75)],
+	[Vector3(0, 20, -405.875), Vector3(0, 20, -439.875)],
+]
+# Fixed landing points on the high banks.
+const LANDINGS: Array[Vector3] = [
+	SPRING + Vector3.FORWARD * 8.5,
+	Vector3(-16, 8, -154.5), Vector3(16, 12, -228.5),
+	Vector3(-16, 16, -302.5), Vector3(16, 20, -376.5),
+	Vector3(0, 24, -450.5),
 ]
 const BANKS: Array[Vector3] = [
 	Vector3(0, 0, -64), Vector3(0, 4, -93), Vector3(0, 8, -166),
@@ -62,7 +69,7 @@ const ENEMIES: Array[Array] = [
 const HINTS: Array[Array] = [
 	[Vector3(0, 1.2, -12), Vector3(9, 4, 6), "Salın üstüne çık, hemen yola çıkar."],
 	[Vector3(0, 0, -68), Vector3(8, 4, 4), "Buhar ağzında bekle. Üç ışık yanınca yükseleceksin."],
-	[Vector3(-16, 4, -106), Vector3(10, 4, 6), "Salın ortasında bekle. Karşı kıyıda buhar seni uçurur."],
+	[Vector3(-16, 4, -103.75), Vector3(10, 4, 6), "Salın ortasında bekle. Karşı kıyıda buhar seni uçurur."],
 ]
 
 var landmark_position := Vector3(0, 16, -129)
@@ -187,6 +194,8 @@ func _build_sections() -> void:
 		elif i == 6:
 			depth = 52.0
 		parts.bank(center, depth, i)
+		if i == 0:
+			parts.gangway(CHANNELS[0][1])
 		if i == 1 or i == 2:
 			_water_paint = parts.finish_cascades(_water_paint)
 		parts.finish()
@@ -206,6 +215,7 @@ func _build_sections() -> void:
 
 func _build_mechanics() -> void:
 	var spring := Vent.new()
+	spring.landing = LANDINGS[0]
 	_put(spring, "Spring", SPRING)
 	vents.append(spring)
 	for i in CHANNELS.size():
@@ -216,6 +226,7 @@ func _build_mechanics() -> void:
 		if i > 0:
 			var vent := Vent.new()
 			vent.raft = raft
+			vent.landing = LANDINGS[i]
 			raft.vent = vent
 			raft.add_child(vent)
 			vents.append(vent)

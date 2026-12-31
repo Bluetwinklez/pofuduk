@@ -135,9 +135,16 @@ static func smooth_curve(waypoints: Array, steps := 12) -> PackedVector2Array:
 	return out
 
 
+static func _departure_rim(top: Vector3, depth: float, index: int) -> float:
+	var z := top.z - depth * 0.5
+	if index in [1, 2, 3, 4, 5]:
+		z += 2.375 if index == 5 else 2.5
+	return z
+
+
 static func bank_shore_pieces(top: Vector3, depth: float, index: int) -> Array[PackedVector2Array]:
 	var z_front := top.z + depth * 0.5
-	var z_back := top.z - depth * 0.5
+	var z_back := _departure_rim(top, depth, index)
 	var z_mid := top.z
 	var pts := PackedVector2Array()
 	match index:
@@ -208,7 +215,7 @@ static func bank_shore_pieces(top: Vector3, depth: float, index: int) -> Array[P
 
 static func bank_curve(top: Vector3, depth: float, index: int) -> PackedVector2Array:
 	var z_front := top.z + depth * 0.5
-	var z_back := top.z - depth * 0.5
+	var z_back := _departure_rim(top, depth, index)
 	match index:
 		0:
 			return smooth_curve([
@@ -257,7 +264,8 @@ static func build_terrace(
 	surface_mode: StringName,
 	has_lip: bool,
 	cliff_limit: float,
-	seed_offset := 0
+	seed_offset := 0,
+	arrival_x := INF
 ) -> PackedVector2Array:
 	for poly in pieces:
 		var hull := PackedVector3Array()
@@ -285,7 +293,20 @@ static func build_terrace(
 		style["lip_shade"] = SAND_EDGE
 
 	parts._look(_terrace_top(rim, y, route_curves, surface_mode, seed_offset), &"", Transform3D.IDENTITY)
-	parts._look(_cliff(rim, y, cliff_limit, surface_mode, center.y, seed_offset), &"", Transform3D.IDENTITY)
+	var cliff := _cliff(rim, y, cliff_limit, surface_mode, center.y, seed_offset)
+	parts._look(cliff, &"", Transform3D.IDENTITY)
+	if arrival_x != INF and y >= 4.0:
+		var faces := cliff.get_faces()
+		var wall := PackedVector3Array()
+		for i in range(0, faces.size(), 3):
+			var a := faces[i]
+			var b := faces[i + 1]
+			var c := faces[i + 2]
+			if a.z > center.y and absf((a.x + b.x + c.x) / 3.0 - arrival_x) < 8.0:
+				wall.append_array([a, b, c])
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(wall)
+		parts._add_shape(shape, Vector3.ZERO)
 	if has_lip:
 		parts._look(Kit.lip(rim, y, style), &"", Transform3D.IDENTITY)
 	return rim
@@ -499,7 +520,11 @@ static func _cliff(
 			offs = PackedFloat32Array([-0.04, 0.12, 0.92, 1.06, 1.8, TALL_FOOT, TALL_FOOT + 0.25])
 		for r in 7:
 			var offset := offs[r]
-			if r > 0:
+			# Keep the first half metre vertical at the boarding edge.
+			if p.y < mid_z and y > 0.5 and y < 22.0 and r < 4:
+				offset = 0.0
+				drops[r] = r * 0.18 - 0.06
+			if r > 0 and offset != 0.0:
 				offset += pillar * (0.24 if surface_mode != &"sand" else 0.12)
 			var pt := p + outs[i] * offset
 			rows[r].append(Vector3(pt.x, y - 0.06 - drops[r], pt.y))
@@ -1022,7 +1047,7 @@ static func build_volcano(foot: Vector3) -> Dictionary:
 static func horizon_mesh() -> ArrayMesh:
 	var pieces: Array[Array] = []
 	var h_rects: Array[Rect2] = [Rect2(13.0, -3.0, 10.0, 12.0), Rect2(11.0, -10.0, 9.0, 8.0)]
-	var ocean := water_sheet(Rect2(-240.0, -590.0, 480.0, 700.0), -1.374, h_rects, 0.0, Vector2(-54.0, -16.0), 24.0)
+	var ocean := water_sheet(Rect2(-240.0, -590.0, 480.0, 700.0), -1.374, h_rects, 0.0, Vector2(-53.75, -15.75), 24.0)
 	pieces.append([ocean, &"", Transform3D.IDENTITY])
 
 	var out := Kit.Facets.new()

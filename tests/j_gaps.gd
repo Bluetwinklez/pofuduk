@@ -245,6 +245,7 @@ func _audit(id: String) -> void:
 		one.queue_free()
 	_crowd.clear()
 	_cells.clear()
+	_origin_cache = Vector3.INF
 	_columns.clear()
 	_patches.clear()
 	_level.queue_free()
@@ -505,9 +506,12 @@ var _origin_cache := Vector3.INF
 
 
 func _origin() -> Vector3:
+	if _origin_cache != Vector3.INF:
+		return _origin_cache
 	var first: Vector3i = _cells.keys()[0]
 	var pos: Vector3 = _cells[first][0]
-	return Vector3(pos.x - first.x * CELL, 0, pos.z - first.y * CELL)
+	_origin_cache = Vector3(pos.x - first.x * CELL, 0, pos.z - first.y * CELL)
+	return _origin_cache
 
 
 func _label(patch: int) -> String:

@@ -9,6 +9,7 @@ const OPEN_AT := 3.0
 const FLIGHT_TIME := 0.85
 
 var raft: AnimatableBody3D
+var landing: Vector3
 var phase := 0.0
 var lifts := 0
 var _spent := false
@@ -51,7 +52,7 @@ func _physics_process(delta: float) -> void:
 				_spent = true
 				lifts += 1
 				_rider = body
-				_target = global_position + Vector3.FORWARD * 8.5
+				_target = landing
 				_flight = FLIGHT_TIME
 				_rider.launch(Vector3.UP * 17.5)
 				_guide(delta)
