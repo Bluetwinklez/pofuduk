@@ -141,7 +141,7 @@ static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: flo
 
 ## Collision of the drawn shape of a basalt rock: a hull round each of its stones.
 static func solid_rock(parts: LevelParts, mesh: Mesh, pose: Transform3D) -> void:
-	parts.solid_hulls(mesh, pose, 0.35)
+	parts.solid_hulls(mesh, pose, 0.6)
 
 
 ## Faceted basalt boulder standing in water with a thin soft foam ring around its foot.
