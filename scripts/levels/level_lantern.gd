@@ -559,6 +559,21 @@ func _build_tower(parts: LanternParts) -> void:
 		look.scale = Vector3.ONE * TOWER_SIZE
 		look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(look)
+	if tower_matt != null:
+		# As drawn: the two plinth steps, the four pillars and what hangs between them.
+		for mesh: ArrayMesh in pair:
+			if mesh == null:
+				continue
+			for piece: PackedVector3Array in Parts.mesh_parts(mesh):
+				var shape := ConvexPolygonShape3D.new()
+				shape.points = tower_pose * piece
+				var bounds := tower_pose * AABB(piece[0], Vector3.ZERO)
+				for point: Vector3 in shape.points:
+					bounds = bounds.expand(point)
+				# Only what a body can reach, and nothing small: the roofs are high above.
+				if bounds.position.y < TOWER.y + 5.0 and bounds.size.y >= 0.5:
+					parts._add_shape(shape, Vector3.ZERO)
+		return
 	parts.solid_prism(TOWER + Vector3.UP * 1.2 * TOWER_SIZE, 6.4 * TOWER_SIZE, 6.4 * TOWER_SIZE, 1.2 * TOWER_SIZE)
 	parts.solid_prism(TOWER + Vector3.UP * 20.0 * TOWER_SIZE, 5.0 * TOWER_SIZE, 5.0 * TOWER_SIZE, 20.0 * TOWER_SIZE)
 

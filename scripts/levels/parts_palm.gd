@@ -113,6 +113,8 @@ func beach() -> void:
 	for side: float in [-1.0, 1.0]:
 		_look(tint(box(Vector3(0.28, 1.6, 5.0)), Color("874528", MODEL_ALPHA)), &"", at(Vector3(side * 3.1, 0.8, -7.5)))
 		_look(tint(cylinder(0.28, 0.34, 1.4, 6), Color("874528", MODEL_ALPHA)), &"", at(Vector3(side * 3.1, 0.7, -4.9)))
+		solid_box(Vector3(side * 3.1, 0.8, -7.5), Vector3(0.28, 1.6, 5.0))
+		solid_prism(Vector3(side * 3.1, 1.4, -4.9), 0.31, 0.31, 1.4)
 
 	bridge()
 	Plants.decorate_beach(self)

@@ -809,12 +809,12 @@ static func lagoon_reef(parts: LevelParts, x_center: float, z_start: float, z_en
 			var top_y := water_y + rng.randf_range(0.85, 1.85)
 			var bot_y := water_y - 4.8
 			var spot := Vector2(rx + side * rng.randf_range(-0.6, 0.8), z)
-			_add_faceted_rock(out, spot, w, d, top_y, bot_y, rng)
-			parts.solid_prism(Vector3(spot.x, top_y - 0.1, spot.y), w * 0.9, d * 0.9, top_y - water_y + 1.2)
+			_solid_hull(parts, _add_faceted_rock(out, spot, w, d, top_y, bot_y, rng))
 	return out.mesh()
 
 
-static func _add_faceted_rock(out: Kit.Facets, center: Vector2, rx: float, rz: float, top_y: float, bot_y: float, rng: RandomNumberGenerator) -> void:
+## Returns the corners of the rock, for a collision hull that follows the drawing.
+static func _add_faceted_rock(out: Kit.Facets, center: Vector2, rx: float, rz: float, top_y: float, bot_y: float, rng: RandomNumberGenerator) -> PackedVector3Array:
 	var sides := 6
 	var turn := rng.randf_range(0.0, TAU)
 	var r_top := PackedVector3Array()
@@ -839,6 +839,15 @@ static func _add_faceted_rock(out: Kit.Facets, center: Vector2, rx: float, rz: f
 		out.triangle(r_top[i], r_mid[nxt], r_top[nxt], c_top, c_mid, c_top)
 		out.triangle(r_mid[i], r_bot[i], r_bot[nxt], c_mid, c_bot, c_bot)
 		out.triangle(r_mid[i], r_bot[nxt], r_mid[nxt], c_mid, c_bot, c_mid)
+	var corners := r_top + r_mid + r_bot
+	corners.append(peak)
+	return corners
+
+
+static func _solid_hull(parts: LevelParts, points: PackedVector3Array) -> void:
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	parts._add_shape(shape, Vector3.ZERO)
 
 
 ## Adds one continuous curved waterfall curtain into `curtains` (uses fountain.gdshader).
@@ -885,11 +894,9 @@ static func waterfall_framing(parts: LevelParts, top: Vector3, width: float, dro
 	for side: float in [-1.0, 1.0]:
 		var px := side * (width * 0.5 + 1.55)
 		var flank := top + turn * Vector3(px, 0.0, -0.5)
-		_add_faceted_rock(out, Vector2(flank.x, flank.z), 2.1, 2.2, top.y + 0.3, foot_y - 0.9, rng)
-		parts.solid_prism(Vector3(flank.x, top.y + 0.2, flank.z), 2.1 * 0.9, 2.2 * 0.9, drop + 1.1)
+		_solid_hull(parts, _add_faceted_rock(out, Vector2(flank.x, flank.z), 2.1, 2.2, top.y + 0.3, foot_y - 0.9, rng))
 		var front_b := top + turn * Vector3(side * (width * 0.46 + 0.9), 0.0, 0.85)
-		_add_faceted_rock(out, Vector2(front_b.x, front_b.z), 1.35, 1.25, foot_y + 1.3, foot_y - 0.5, rng)
-		parts.solid_prism(Vector3(front_b.x, foot_y + 1.2, front_b.z), 1.35 * 0.9, 1.25 * 0.9, 1.7)
+		_solid_hull(parts, _add_faceted_rock(out, Vector2(front_b.x, front_b.z), 1.35, 1.25, foot_y + 1.3, foot_y - 0.5, rng))
 
 	# Backing cliff behind the waterfall with grass cap on top.
 	var back := top + turn * Vector3(0.0, 0.0, -1.65)
