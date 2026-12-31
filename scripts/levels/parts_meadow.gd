@@ -130,7 +130,9 @@ func stream_banks(key: String) -> void:
 		"high":
 			for x: float in [-15.3, -12.5, -9.6]:
 				var pos := Vector3(x, 8.4, -113.7)
-				stream_prop("poplar", at(pos, Vector3.ONE * (0.93 + 0.12 * sin(x))), 8.4)
+				var size := 0.93 + 0.12 * sin(x)
+				solid_box(pos + Vector3.UP * 1.1 * size, Vector3(0.5, 2.2, 0.5) * size)
+				stream_prop("poplar", at(pos, Vector3.ONE * size), 8.4)
 		"tree":
 			stream_prop("poppies", at(Vector3(40.4, 13.4, -174.5)))
 			stream_prop("bush", at(Vector3(45.2, 13.4, -176.5), Vector3(0.8, 0.72, 0.8)))
@@ -153,6 +155,16 @@ func stream_house(kind: String, foot: Vector3, yaw := 0.0, size := 1.0) -> void:
 	roof.points = points
 	_add_shape(roof, foot)
 	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
+
+
+## The stones of the stream are solid in their own shapes, not as a drum round them.
+func boulder(foot: Vector3, radius: float, height: float) -> void:
+	var mesh := model("stream_stones") if _stream_section else null
+	if mesh == null:
+		super(foot, radius, height)
+		return
+	boulder_visual(foot, radius, height)
+	solid_hulls(mesh, at(foot, Vector3(radius / 1.23, height / 0.88, radius / 0.73)))
 
 
 func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
@@ -713,7 +725,6 @@ func bridge(a: Vector3, b: Vector3, width: float, rise: float) -> void:
 
 ## Bridge of living rock: thick at the ends, thin in the middle, grass on top.
 func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) -> void:
-	_solid_way(a, b, width, rise)
 	var side := (b - a).slide(Vector3.UP).normalized().cross(Vector3.UP) * width * 0.5
 	var facets := Facets.new()
 	const PARTS := 9
@@ -725,6 +736,9 @@ func rock_arch(a: Vector3, b: Vector3, width: float, rise: float, thick := 3.0) 
 		var p1 := _curve(a, b, rise, t1)
 		var low0 := p0 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t0 * 2.0 - 1.0), 2.0))
 		var low1 := p1 + Vector3.DOWN * lerpf(0.7, thick, pow(absf(t1 * 2.0 - 1.0), 2.0))
+		# As thick as it is drawn, so nobody walks into its ends from the land below.
+		_hull(PackedVector3Array([p0 - side, p0 + side, p1 - side, p1 + side,
+			low0 - side * 0.8, low0 + side * 0.8, low1 - side * 0.8, low1 + side * 0.8]))
 		# One even tone on the meadow: alternating shades read as a chequered path.
 		var shade := 1.0 if _stream_section else 0.95 + 0.07 * sin(i * 2.7)
 		var border := 0.45 + 0.12 * sin(i * 1.7) if _stream_section else 0.45
@@ -769,9 +783,14 @@ func cottage(foot: Vector3, yaw: float) -> void:
 
 
 func windmill(foot: Vector3, yaw: float, size: float) -> void:
-	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
-	if _stream_section and stream_prop("mill", at(foot, Vector3(0.83, 1.05, 0.94), Vector3(0, PI, 0)), foot.y):
+	var pose := at(foot, Vector3(0.83, 1.05, 0.94), Vector3(0, PI, 0))
+	if _stream_section and stream_prop("mill", pose, foot.y):
+		# The plinth, the tower and the cap, each as drawn; the beams and frames lie on them.
+		for part: PackedVector3Array in mesh_parts(model("stream_mill")):
+			if _extent(part).size.x >= 3.0:
+				_hull(pose * part)
 		return
+	solid_prism(foot + Vector3.UP * 6.5 * size, 1.75 * size, 1.75 * size, 6.5 * size)
 	if not prop("hub_mill", at(foot, Vector3.ONE * size, Vector3(0, yaw, 0))):
 		_look(cylinder(1.2 * size, 1.8 * size, 6.5 * size, 10), &"white", at(foot + Vector3.UP * 3.25 * size))
 
@@ -788,13 +807,31 @@ func pillar(foot: Vector3, size: float) -> void:
 		_look(cylinder(0.45 * size, 0.55 * size, 2.3 * size, 8), &"stone", at(foot + Vector3.UP * 1.15 * size))
 
 
+static func _extent(points: PackedVector3Array) -> AABB:
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		box = box.expand(point)
+	return box
+
+
+func _hull(points: PackedVector3Array) -> void:
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_add_shape(shape, Vector3.ZERO)
+
+
 ## Ruined gateway to walk through, 4 m wide inside.
 func gateway(foot: Vector3, yaw: float) -> void:
 	for s: float in [-1.0, 1.0]:
 		solid_turned(foot + Basis(Vector3.UP, yaw) * Vector3(2.75 * s, 1.3, 0), Vector3(1.2, 2.6, 1.3), yaw)
 	var place := at(foot, Vector3(1.0, 1.0, 0.91), Vector3(0, yaw, 0))
 	if MEADOW_NEW["gate"] and prop("meadow_arch", place):
-		# The arch overhead has no collision for the player, only the camera has to stay out.
+		# The stones over the two piers are solid to who stands on a pier. The span overhead has no
+		# collision for the player, only the camera has to stay out.
+		for part: PackedVector3Array in mesh_parts(model("meadow_arch")):
+			var box := _extent(part)
+			if absf(box.get_center().x) > 1.9 and box.size.y >= 1.1 and box.position.y > 2.0:
+				_hull(place * part)
 		camera_mesh(_root, model("meadow_arch"), place, foot.y + 2.6)
 	else:
 		for s: float in [-1.0, 1.0]:
@@ -851,6 +888,8 @@ func landmark_tree(base: Vector3, radius: float, height: float, open_from: float
 		var trunk_pose := at(base, Vector3(1, height / 13.6, 1))
 		_look(trunk, &"", trunk_pose)
 		camera_mesh(_root, model("stream_trunk"), trunk_pose, base.y + 1.0)
+		# The roots that stand out round the foot; the trunk itself has its prism.
+		solid_hulls(trunk, trunk_pose, 0.6, 2.5)
 		_cast(cylinder(radius * 0.72, radius * 0.72, height, 10), at(base + Vector3.UP * height * 0.5))
 		# The outer lobes sit below the final eastern steps. The inner leaves
 		# cover the branch stubs and end below the walkable crown.
