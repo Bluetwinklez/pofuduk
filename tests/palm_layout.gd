@@ -5,6 +5,7 @@ const LevelScript := preload("res://scripts/levels/level_palm.gd")
 const List := preload("res://scripts/things/challenge_list.gd")
 const I18n := preload("res://scripts/i18n.gd")
 const Brave := preload("res://scripts/brave.gd")
+const Raft := preload("res://scripts/things/palm_raft.gd")
 const Vent := preload("res://scripts/things/palm_vent.gd")
 
 
@@ -67,7 +68,7 @@ func _count_objects() -> void:
 
 func _timer() -> void:
 	var vent: Vent = _level.vents[0]
-	var raft: AnimatableBody3D = _level.rafts[1]
+	var raft: Raft = _level.rafts[1]
 	vent.phase = 0.0
 	await _ticks(75)
 	_check(vent._stones[1].visible and not vent._stones[2].visible, "second stone at one second")
@@ -82,10 +83,16 @@ func _timer() -> void:
 	await _ticks(5)
 	_check(vent._plume.visible and vent._plume.position.y == 0, "steady plume with reduced motion")
 	_check(raft.vent.phase == 0.0, "vent waits for the far dock")
-	raft._clock = raft.travel_time + raft.pause_time
+	_p = PlayerScript.new()
+	_p.position = raft.point_a + Vector3.RIGHT * 1.7
+	add_child(_p)
+	await _ticks(540)
+	_check(raft.docked(), "the passenger reaches the far dock")
 	await _ticks(10)
 	_check(raft.vent.phase > 0.0, "far dock starts countdown")
-	raft._clock = raft.travel_time + 2.0 * raft.pause_time
+	await _ticks(480)
+	_check(raft.docked() and raft.vent.lifts == 0, "the countdown repeats at the dock")
+	_p.position = raft.point_a + Vector3.BACK * 3.0
 	await _ticks(3)
 	_check(raft.vent.phase == 0.0, "return resets countdown")
 	Game.save.reduce_motion = false
@@ -120,7 +127,8 @@ func _clearance() -> void:
 		_check(back.is_zero_approx() or not _ray(eye, eye + back), "camera room at %d" % i)
 		if path[i][1] in ["walk", "cage", "land"] or foot == LevelScript.SPRING:
 			_check(_ground(foot), "ground at %d" % i)
-	for raft: AnimatableBody3D in _level.rafts:
+	for raft: Raft in _level.rafts:
 		_check(raft.point_a.distance_to(raft.point_b) == 34.0, "channel length")
-		_check(raft.progress(0.0) == 0.0 and raft.progress(raft.travel_time + raft.pause_time) == 1.0, "both moorings")
-		_check(raft.progress(raft.cycle_time() - 0.001) < 0.001, "return to boarding side")
+		_check(raft.travel_time == 8.0 and raft.pause_time == 0.5, "ride and boarding times")
+		var deck: MeshInstance3D = raft.get_node("Deck")
+		_check(deck.visibility_range_end >= 45.0 and deck.mesh.get_surface_count() == 1, "a single deck surface visible from either bank")
