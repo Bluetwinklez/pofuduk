@@ -14,7 +14,6 @@ const VEIL_ALPHA := 0.55
 ## Wings: where the ground is looked for (metres beside the middle), and the barrier's measures.
 const WING_FROM := 3.25
 const WING_TO := 22.0
-const WING_STEP := 1.2
 const WING_POST := 3.45  ## where the barrier begins, at the outer face of a post
 const BARRIER_HIGH := 2.2
 const BARRIER_THICK := 0.5
@@ -221,11 +220,7 @@ func _wing_ground(side: float) -> Dictionary:
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty() and (hit.normal as Vector3).y >= 0.7:
 			last = x
-			# A rock beside the gate is no ground: the barrier would be built high over it, with
-			# the way under it open to the eye but closed.
-			var up := to_local(hit.position).y
-			if up <= WING_STEP:
-				heights.append(Vector2(x, up))
+			heights.append(Vector2(x, to_local(hit.position).y))
 		x += 1.0
 	return {"end": last + 1.0 if last > 0.0 else 0.0, "heights": heights}
 
@@ -316,7 +311,8 @@ func _bay(shape: Dictionary, place: String, row: Dictionary, from: float, to: fl
 					Vector3(long * 0.46, high, BARRIER_THICK - 0.04), Color("5fa347") if (k + odd) % 2 == 0 else Color("4f9140"))
 		"snow":
 			_slab(shape, Vector3(from + 0.3, low + tall * 0.5, 0), Vector3(0.6, tall, BARRIER_THICK), Color("a9d8ef"))
-			for k in 3:
+			# Planks all the way down: beside a rock the bay is high, and the way under them closed.
+			for k in maxi(3, ceili((tall - 0.5) / 0.62)):
 				_slab(shape, Vector3(mid + 0.3, top - 0.25 - 0.62 * k, 0), Vector3(long - 0.6, 0.5, 0.26),
 					Color("9a6c48") if k % 2 == 0 else Color("835a3c"))
 		"cave":
