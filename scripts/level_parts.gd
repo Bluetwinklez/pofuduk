@@ -643,6 +643,53 @@ func solid_prism(top: Vector3, rx: float, rz: float, height: float) -> void:
 	_add_shape(shape, top)
 
 
+## Collision that follows a drawing: one hull round each separate part of the mesh whose height, as
+## placed, lies between `from` and `to`. Lower parts stay passable, taller ones have their own shape.
+func solid_hulls(mesh: Mesh, pose: Transform3D, from := 0.6, to := INF) -> void:
+	for part: PackedVector3Array in mesh_parts(mesh):
+		var placed := pose * part
+		var box := AABB(placed[0], Vector3.ZERO)
+		for point in placed:
+			box = box.expand(point)
+		if box.size.y < from or box.size.y > to:
+			continue
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = placed
+		_add_shape(shape, Vector3.ZERO)
+
+
+## The corners of each connected part of a mesh.
+static func mesh_parts(mesh: Mesh) -> Array[PackedVector3Array]:
+	var faces := mesh.get_faces()
+	var ids := {}  ## corner -> number
+	var parent := PackedInt32Array()
+	var corners := PackedInt32Array()
+	for point in faces:
+		var key := Vector3i((point * 200.0).round())
+		if not ids.has(key):
+			ids[key] = parent.size()
+			parent.append(parent.size())
+		corners.append(ids[key])
+	var root := func(i: int) -> int:
+		while parent[i] != i:
+			i = parent[i]
+		return i
+	for i in range(0, corners.size(), 3):
+		var first: int = root.call(corners[i])
+		for k in [1, 2]:
+			parent[root.call(corners[i + k])] = first
+	var groups := {}
+	for i in faces.size():
+		var key: int = root.call(corners[i])
+		if not groups.has(key):
+			groups[key] = {}
+		groups[key][faces[i]] = true
+	var out: Array[PackedVector3Array] = []
+	for group: Dictionary in groups.values():
+		out.append(PackedVector3Array(group.keys()))
+	return out
+
+
 func _add_shape(shape: Shape3D, pos: Vector3) -> void:
 	var node := CollisionShape3D.new()
 	node.shape = shape

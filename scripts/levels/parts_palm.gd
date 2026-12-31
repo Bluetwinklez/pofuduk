@@ -192,7 +192,9 @@ func current(a: Vector3, b: Vector3) -> void:
 		var reef_half := (x_right - x_left) * 0.5
 		var shallow_ch: Array[Rect2] = [Rect2(a.x - 12.0, z_min, 24.0, z_max - z_min)]
 		_look(Land.water_sheet(bounds, water_y, shallow_ch, a.x, Vector2(z_min + 2.0, z_max - 2.0), 8.0), &"", Transform3D.IDENTITY)
-		_look(Land.lagoon_reef(reef_center, z_min + 2.0, z_max - 2.0, reef_half, water_y, roundi(absf(mid_z)) + 17), &"", Transform3D.IDENTITY)
+		_root.add_to_group(&"pools")
+		_root.set_meta(&"pool", [bounds, water_y])
+		_look(Land.lagoon_reef(self, reef_center, z_min + 2.0, z_max - 2.0, reef_half, water_y, roundi(absf(mid_z)) + 17), &"", Transform3D.IDENTITY)
 		Plants.water_boulder(self, Vector3(a.x + (11.5 if a.x <= 0.0 else -11.5), water_y, mid_z + 4.5), 1.3, 1.4, 0.9)
 		Plants.water_boulder(self, Vector3(a.x + (-10.0 if a.x <= 0.0 else 10.0), water_y, mid_z - 6.0), 1.15, 1.25, 2.4)
 

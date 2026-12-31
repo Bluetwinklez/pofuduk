@@ -81,18 +81,26 @@ static func shaded(source: Mesh, low: Color, high: Color) -> ArrayMesh:
 
 func island(top: Vector3, rx: float, rz: float, _foot := 0.0) -> void:
 	var edge := outline(top, rx, rz)
-	var points := PackedVector3Array()
 	var rim := PackedVector2Array()
 	for spot in edge:
-		points.append(Vector3(spot.x, 0, spot.y))
-		points.append(Vector3(spot.x, -11.5, spot.y))
 		rim.append(spot + Vector2(top.x, top.z))
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
-	_add_shape(shape, top)
+	_island_solids(top, edge)
 	_look(_court_cap(top, rx, rz, edge, rim), &"", Transform3D.IDENTITY)
 	_cloud_belly(top, edge)
 	_cast(cylinder(0.94, 0.88, 1.9, SIDES), at(top + Vector3.DOWN * 1.05, Vector3(rx, 1, rz)))
+
+
+## The solid island in bands that narrow as the drawn keel does: [depth, width] from top to bottom.
+func _island_solids(top: Vector3, edge: PackedVector2Array) -> void:
+	var bands: Array[Vector2] = [Vector2(0, 1), Vector2(0.8, 1), Vector2(1.45, 1), Vector2(3.4, 0.9), Vector2(4.05, 0.74)]
+	for i in range(1, bands.size()):
+		var points := PackedVector3Array()
+		for band: Vector2 in [bands[i - 1], bands[i]]:
+			for spot in edge:
+				points.append(Vector3(spot.x * band.y, -band.x, spot.y * band.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		_add_shape(shape, top)
 
 
 ## The last ring is level and closed. The shoulders sit below the walking surface.

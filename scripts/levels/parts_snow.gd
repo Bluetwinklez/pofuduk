@@ -914,13 +914,22 @@ func snowman(foot: Vector3, yaw := 0.0) -> void:
 
 ## Log cabin. The door looks along +Z turned by `yaw`.
 func cabin(foot: Vector3, yaw: float) -> void:
-	_solid.solid_turned(foot + Vector3.UP * 1.35, Vector3(4.3, 2.7, 3.7), yaw)
+	# The camp cabin is the narrower model: each is as solid as it is drawn.
+	var narrow := foot.x > -20.0 and foot.z < -40.0
+	var walls := Vector3(3.44, 2.7, 3.44) if narrow else Vector3(4.38, 2.7, 3.5)
+	_solid.solid_turned(foot + Vector3.UP * walls.y * 0.5, walls, yaw)
+	var half := Vector2(2.0, 1.94) if narrow else Vector2(2.46, 1.94)
+	var eaves := 1.94 if narrow else 2.04
+	var ridge := 5.26 if narrow else 4.3
+	var points := PackedVector3Array()
+	for z: float in [-half.y, half.y]:
+		points.append_array(PackedVector3Array([Vector3(-half.x, eaves, z), Vector3(half.x, eaves, z), Vector3(0, ridge, z)]))
 	var roof := ConvexPolygonShape3D.new()
-	roof.points = PackedVector3Array([Vector3(-2.3, 2.6, 2.2), Vector3(2.3, 2.6, 2.2), Vector3(0, 4.7, 2.2), Vector3(-2.3, 2.6, -2.2), Vector3(2.3, 2.6, -2.2), Vector3(0, 4.7, -2.2)])
+	roof.points = points
 	_solid._add_shape(roof, foot)
 	(_solid._body.get_child(_solid._body.get_child_count() - 1) as Node3D).rotation.y = yaw
 	var xform := Parts.at(foot, Vector3.ONE, Vector3(0, yaw, 0))
-	var model_id := "pass_cabin_b" if (foot.x > -20.0 and foot.z < -40.0) else "pass_cabin_a"
+	var model_id := "pass_cabin_b" if narrow else "pass_cabin_a"
 	if SNOW_NEW["cabin"] and SnowDecor.add_model(_pieces, _glow_pieces, model_id, xform) != null:
 		_cast(Parts.box(Vector3(3.8, 3.2, 3.6)), Parts.at(foot + Vector3.UP * 1.6, Vector3.ONE, Vector3(0, yaw, 0)))
 		return

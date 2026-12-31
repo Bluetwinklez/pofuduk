@@ -118,14 +118,14 @@ func stream_banks(key: String) -> void:
 	match key:
 		"start":
 			stream_prop("awning", at(Vector3(-7.3, 0, 6.7), Vector3.ONE * 0.88), 0.0)
-			stream_prop("cottage_b", at(Vector3(-10.2, 0, -2.5), Vector3.ONE, Vector3(0, 0.9, 0)), 0.0)
+			stream_house("b", Vector3(-10.2, 0, -2.5), 0.9)
 			stream_prop("stones", at(Vector3(3.2, -0.32, 6.2), Vector3.ONE * 0.8))
 			stream_prop("poppies", at(Vector3(2.25, 0, 4.7)))
 			stream_prop("poppies", at(Vector3(2.7, 0, 4.1), Vector3.ONE * 0.66))
 		"mill":
-			stream_prop("cottage_b", at(Vector3(-11.0, 2.4, -43.2)), 2.4)
-			stream_prop("cottage_a", at(Vector3(-12.0, 2.4, -56.4)), 2.4)
-			stream_prop("cottage_b", at(Vector3(-15.1, 2.4, -51.0), Vector3.ONE * 0.84), 2.4)
+			stream_house("b", Vector3(-11.0, 2.4, -43.2))
+			stream_house("a", Vector3(-12.0, 2.4, -56.4))
+			stream_house("b", Vector3(-15.1, 2.4, -51.0), 0.0, 0.84)
 			stream_prop("stones", at(Vector3(-5.9, 2.25, -60.6), Vector3.ONE * 0.6))
 		"high":
 			for x: float in [-15.3, -12.5, -9.6]:
@@ -134,6 +134,25 @@ func stream_banks(key: String) -> void:
 		"tree":
 			stream_prop("poppies", at(Vector3(40.4, 13.4, -174.5)))
 			stream_prop("bush", at(Vector3(45.2, 13.4, -176.5), Vector3(0.8, 0.72, 0.8)))
+
+
+## A cottage of the stream as drawn: walls at the size of the plinth, the roof above them.
+func stream_house(kind: String, foot: Vector3, yaw := 0.0, size := 1.0) -> void:
+	if not stream_prop("cottage_" + kind, at(foot, Vector3.ONE * size, Vector3(0, yaw, 0)), foot.y):
+		return
+	var wide := kind == "a"
+	var walls := (Vector3(4.28, 4.6, 3.56) if wide else Vector3(3.48, 3.58, 3.04)) * size
+	solid_turned(foot + Vector3.UP * walls.y * 0.5, walls, yaw)
+	var half := (Vector2(2.5, 2.0) if wide else Vector2(2.0, 1.8)) * size
+	var eaves := (2.12 if wide else 1.76) * size
+	var ridge := (4.88 if wide else 3.84) * size
+	var points := PackedVector3Array()
+	for z: float in [-half.y, half.y]:
+		points.append_array(PackedVector3Array([Vector3(-half.x, eaves, z), Vector3(half.x, eaves, z), Vector3(0, ridge, z)]))
+	var roof := ConvexPolygonShape3D.new()
+	roof.points = points
+	_add_shape(roof, foot)
+	(_body.get_child(_body.get_child_count() - 1) as Node3D).rotation.y = yaw
 
 
 func boulder_visual(foot: Vector3, radius: float, height: float) -> void:

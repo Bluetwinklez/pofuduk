@@ -793,7 +793,7 @@ static func water_rock_foam(center: Vector3, radius: float) -> ArrayMesh:
 
 
 ## Natural basalt reef framing the sides of an elevated lagoon channel so water never floats in mid-air.
-static func lagoon_reef(x_center: float, z_start: float, z_end: float, half_w: float, water_y: float, seed_val: int) -> ArrayMesh:
+static func lagoon_reef(parts: LevelParts, x_center: float, z_start: float, z_end: float, half_w: float, water_y: float, seed_val: int) -> ArrayMesh:
 	var out := Kit.Facets.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
@@ -808,7 +808,9 @@ static func lagoon_reef(x_center: float, z_start: float, z_end: float, half_w: f
 			var d := rng.randf_range(3.8, 5.8)
 			var top_y := water_y + rng.randf_range(0.85, 1.85)
 			var bot_y := water_y - 4.8
-			_add_faceted_rock(out, Vector2(rx + side * rng.randf_range(-0.6, 0.8), z), w, d, top_y, bot_y, rng)
+			var spot := Vector2(rx + side * rng.randf_range(-0.6, 0.8), z)
+			_add_faceted_rock(out, spot, w, d, top_y, bot_y, rng)
+			parts.solid_prism(Vector3(spot.x, top_y - 0.1, spot.y), w * 0.9, d * 0.9, top_y - water_y + 1.2)
 	return out.mesh()
 
 
@@ -884,12 +886,16 @@ static func waterfall_framing(parts: LevelParts, top: Vector3, width: float, dro
 		var px := side * (width * 0.5 + 1.55)
 		var flank := top + turn * Vector3(px, 0.0, -0.5)
 		_add_faceted_rock(out, Vector2(flank.x, flank.z), 2.1, 2.2, top.y + 0.3, foot_y - 0.9, rng)
+		parts.solid_prism(Vector3(flank.x, top.y + 0.2, flank.z), 2.1 * 0.9, 2.2 * 0.9, drop + 1.1)
 		var front_b := top + turn * Vector3(side * (width * 0.46 + 0.9), 0.0, 0.85)
 		_add_faceted_rock(out, Vector2(front_b.x, front_b.z), 1.35, 1.25, foot_y + 1.3, foot_y - 0.5, rng)
+		parts.solid_prism(Vector3(front_b.x, foot_y + 1.2, front_b.z), 1.35 * 0.9, 1.25 * 0.9, 1.7)
 
 	# Backing cliff behind the waterfall with grass cap on top.
 	var back := top + turn * Vector3(0.0, 0.0, -1.65)
 	_add_faceted_rock(out, Vector2(back.x, back.z), width * 0.62, 1.75, top.y + 0.25, foot_y - 0.9, rng)
+	if width <= 4.0:  # the broad falls have their own prism
+		parts.solid_prism(Vector3(back.x, top.y + 0.15, back.z), width * 0.56, 1.58, drop + 1.0)
 	parts._look(out.mesh(), &"", Transform3D.IDENTITY)
 	parts._look(
 		_colored_cylinder(width * 0.52, width * 0.56, 0.38, 8, Color(GRASS_MAIN, Parts.MODEL_ALPHA)),
