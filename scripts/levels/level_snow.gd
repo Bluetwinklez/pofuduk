@@ -378,7 +378,7 @@ func _section(section_name: String, islands: Array, slabs: Array, legs: Array[Pa
 			_build_climb(parts)
 			for wall in SHAFT:
 				parts.block(wall[0], wall[1])
-	SnowDecor.dress_section(section_name, parts._pieces, _window_glow, parts._shadows)
+	SnowDecor.dress_section(section_name, parts._pieces, _window_glow, parts._shadows, parts._solid)
 	_window_glow.append_array(parts.take_glow())
 	_bell_glow.append_array(parts.take_bell_glow())
 	parts.finish()

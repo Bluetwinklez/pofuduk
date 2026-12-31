@@ -14,6 +14,7 @@ const VEIL_ALPHA := 0.55
 ## Wings: where the ground is looked for (metres beside the middle), and the barrier's measures.
 const WING_FROM := 3.25
 const WING_TO := 22.0
+const WING_STEP := 1.2
 const WING_POST := 3.45  ## where the barrier begins, at the outer face of a post
 const BARRIER_HIGH := 2.2
 const BARRIER_THICK := 0.5
@@ -220,7 +221,11 @@ func _wing_ground(side: float) -> Dictionary:
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty() and (hit.normal as Vector3).y >= 0.7:
 			last = x
-			heights.append(Vector2(x, to_local(hit.position).y))
+			# A rock beside the gate is no ground: the barrier would be built high over it, with
+			# the way under it open to the eye but closed.
+			var up := to_local(hit.position).y
+			if up <= WING_STEP:
+				heights.append(Vector2(x, up))
 		x += 1.0
 	return {"end": last + 1.0 if last > 0.0 else 0.0, "heights": heights}
 

@@ -658,6 +658,33 @@ func solid_hulls(mesh: Mesh, pose: Transform3D, from := 0.6, to := INF) -> void:
 		_add_shape(shape, Vector3.ZERO)
 
 
+## The drawn surface itself, for a frame with open sides that no hull would leave open.
+func solid_mesh(mesh: Mesh, pose: Transform3D) -> void:
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(pose * mesh.get_faces())
+	_add_shape(shape, Vector3.ZERO)
+
+
+## The land below its walking edge as it is drawn: the sides of a cliff draw in under the lip, and a
+## body standing lower must not stop in the open air there. One hull round what `mesh` draws over each
+## of the `areas` (outlines in x/z).
+func solid_under(mesh: Mesh, areas: Array) -> void:
+	var drawn := mesh.get_faces()
+	for area: PackedVector2Array in areas:
+		var grown := Geometry2D.offset_polygon(area, 0.4)[0]
+		var points := PackedVector3Array()
+		var seen := {}
+		for point in drawn:
+			if not seen.has(point) and Geometry2D.is_point_in_polygon(Vector2(point.x, point.z), grown):
+				seen[point] = true
+				points.append(point)
+		if points.size() >= 4:
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = points
+			_add_shape(shape, Vector3.ZERO)
+
+
 ## The corners of each connected part of a mesh.
 static func mesh_parts(mesh: Mesh) -> Array[PackedVector3Array]:
 	var faces := mesh.get_faces()
