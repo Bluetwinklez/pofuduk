@@ -37,6 +37,21 @@ static var water_y := -INF  ## Sea level for splashes; -INF outside levels with 
 static var surface := Callable()
 
 
+## Highest water surface at (pos.x, pos.z) among nodes in group "pools" (meta "pool" = [Rect2, y]),
+## or water_y when no pool covers pos.
+static func water_at(from: Node, pos: Vector3) -> float:
+	var best: float = water_y
+	if from == null or not from.is_inside_tree():
+		return best
+	var flat := Vector2(pos.x, pos.z)
+	for node: Node in from.get_tree().get_nodes_in_group(&"pools"):
+		var pool: Variant = node.get_meta(&"pool", null)
+		if pool is Array and pool.size() >= 2 and pool[0] is Rect2 and (pool[1] is float or pool[1] is int):
+			if (pool[0] as Rect2).has_point(flat):
+				best = maxf(best, float(pool[1]))
+	return best
+
+
 # --- Effects. `from` is any node in the tree, `pos` a point in the world. ---
 
 ## A flat ring of dust at the feet. `power`: about 0.5 for a jump, 1 for a landing, 2 for a pound.
@@ -112,7 +127,7 @@ static func bounce(from: Node, pos: Vector3) -> void:
 
 
 static func splash(from: Node, pos: Vector3) -> void:
-	if surface.is_valid():
+	if surface.is_valid() and is_equal_approx(pos.y, water_y):
 		pos = surface.call(pos)
 	var emitter := _take(from, &"splash")
 	if emitter:

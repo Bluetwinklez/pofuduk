@@ -211,7 +211,8 @@ static func _pose_of(player: Node3D) -> int:
 
 func _on_level_completed(stats: Dictionary) -> void:
 	var level: String = Game.level_id()
-	if not _solo_run or Game.room_active or Game.brave or stats.get("brave", false):
+	if not _solo_run or Game.room_active or Game.brave or stats.get("brave", false) \
+			or stats.get("assisted", false):
 		_suspend_run()
 		return
 	_solo_run = false

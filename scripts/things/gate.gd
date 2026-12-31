@@ -277,6 +277,7 @@ func _barrier_mesh(ground: Array[Dictionary]) -> ArrayMesh:
 		if long <= 0.0:
 			continue
 		var count := maxi(1, ceili(long / bay - 0.3))
+		var planks: Array[Vector4] = []  # from x, to x, low, top
 		for i in count:
 			var from := WING_POST + long * i / count
 			var to := WING_POST + long * (i + 1) / count
@@ -292,6 +293,9 @@ func _barrier_mesh(ground: Array[Dictionary]) -> ArrayMesh:
 				high = 0.0
 			var a := from if side == 1 else -to
 			_bay(shape, place, row, a, a + to - from, low - 0.3, maxf(high, low) + BARRIER_HIGH, i)
+			if place == "snow":
+				planks.append(Vector4(a, a + to - from, low - 0.3, maxf(high, low) + BARRIER_HIGH))
+		_planks(shape, planks)
 	return Parts._colored_mesh(shape.verts, shape.normals, shape.colors, shape.indices)
 
 
@@ -311,10 +315,6 @@ func _bay(shape: Dictionary, place: String, row: Dictionary, from: float, to: fl
 					Vector3(long * 0.46, high, BARRIER_THICK - 0.04), Color("5fa347") if (k + odd) % 2 == 0 else Color("4f9140"))
 		"snow":
 			_slab(shape, Vector3(from + 0.3, low + tall * 0.5, 0), Vector3(0.6, tall, BARRIER_THICK), Color("a9d8ef"))
-			# Planks all the way down: beside a rock the bay is high, and the way under them closed.
-			for k in maxi(3, ceili((tall - 0.5) / 0.62)):
-				_slab(shape, Vector3(mid + 0.3, top - 0.25 - 0.62 * k, 0), Vector3(long - 0.6, 0.5, 0.26),
-					Color("9a6c48") if k % 2 == 0 else Color("835a3c"))
 		"cave":
 			_slab(shape, Vector3(from + 0.2, low + tall * 0.5, 0), Vector3(0.4, tall, BARRIER_THICK), Color("7a4b2e"))
 			_slab(shape, Vector3(mid + 0.2, low + 0.65, 0), Vector3(long - 0.4, 1.3, BARRIER_THICK - 0.04),
@@ -333,6 +333,32 @@ func _bay(shape: Dictionary, place: String, row: Dictionary, from: float, to: fl
 			_slab(shape, Vector3(from + 0.22, low + tall * 0.5, 0), Vector3(0.44, tall, BARRIER_THICK), post)
 			_slab(shape, Vector3(mid + 0.22, low + (tall - 0.3) * 0.5, 0), Vector3(long - 0.44, tall - 0.3, BARRIER_THICK - 0.1), door)
 			_slab(shape, Vector3(mid + 0.22, top - 0.15, 0), Vector3(long - 0.44, 0.3, BARRIER_THICK), post.darkened(0.12))
+
+
+## The planks of one snow wing, all the way down: beside a rock the bay is high, and the way under
+## them closed. Bays of one height share their planks (they run through the deeper ice post), and
+## only the faces that can be seen are drawn: no start inside the post, an end only where no next
+## post covers it.
+func _planks(shape: Dictionary, bays: Array[Vector4]) -> void:
+	bays.sort_custom(func(one: Vector4, other: Vector4) -> bool: return one.x < other.x)
+	var i := 0
+	while i < bays.size():
+		var bay := bays[i]
+		var last := i
+		while last + 1 < bays.size() and is_equal_approx(bays[last + 1].z, bay.z) and is_equal_approx(bays[last + 1].w, bay.w):
+			last += 1
+		var from := bay.x + 0.6
+		var to := bays[last].y
+		for k in maxi(3, ceili((bay.w - bay.z - 0.5) / 0.62)):
+			var center := Vector3((from + to) * 0.5, bay.w - 0.25 - 0.62 * k, 0)
+			var half := Vector3((to - from) * 0.5, 0.25, 0.13)
+			var color := Color("9a6c48") if k % 2 == 0 else Color("835a3c")
+			for face: float in [-1.0, 1.0]:
+				_face(shape, center + Vector3(0, 0, half.z * face), Vector3(half.x * face, 0, 0), Vector3(0, half.y, 0), color)
+			_face(shape, center + Vector3(0, half.y, 0), Vector3(half.x, 0, 0), Vector3(0, 0, -half.z), color.lightened(0.1))
+			if last + 1 == bays.size() or center.y + half.y > bays[last + 1].w or center.y - half.y < bays[last + 1].z:
+				_face(shape, center + Vector3(half.x, 0, 0), Vector3(0, 0, -half.z), Vector3(0, half.y, 0), color.darkened(0.12))
+		i = last + 1
 
 
 ## Front and back of a bamboo cane.
@@ -465,4 +491,4 @@ func _on_near(_body: Node3D) -> void:
 	if opened or Time.get_ticks_msec() < _next_toast:
 		return
 	_next_toast = Time.get_ticks_msec() + 3000
-	Game.toast.emit(tr("Kapı için %d arkadaş gerek") % Game.friends_needed)
+	Game.toast.emit(tr("Kapı için %d dost gerek") % Game.friends_needed)

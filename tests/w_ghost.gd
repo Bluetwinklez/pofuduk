@@ -387,6 +387,11 @@ func _test_arena_ghost() -> void:
 		Game.time = 7.0
 		Game.complete_level()
 		_check(Ghost.read_file(path).get("time") == 7.0, level + " faster solo run replaces the arena file")
+		await _start()
+		Game.assisted = true
+		Game.time = 5.0
+		Game.complete_level()
+		_check(Ghost.read_file(path).get("time") == 7.0, level + " assisted run leaves the arena file intact")
 		Ghost._remove(path)
 	await _leave()
 	Game.save = saved
@@ -462,9 +467,10 @@ func _test_respawn_and_help() -> void:
 	await _best_run(5.0, func() -> void:
 		Game.falls = Game.SKIP_FALLS
 		Game.accept_assist())
-	run = Ghost.read_file(Ghost.path_of("meadow"))
-	_check(Game.assisted and Game.save.best_time > 0.0 and not run.is_empty() and is_equal_approx(run.time, Game.save.best_time),
-			"a run with a skipped checkpoint counts, as its time does")
+	_check(Game.assisted and Game.save.best_time == 0.0 and Ghost.read_file(Ghost.path_of("meadow")) == run,
+			"a run with a skipped checkpoint keeps best_time and ghost untouched")
+	# The next tests need a saved best run again.
+	await _best_run(5.0)
 
 
 func _test_nowhere_else() -> void:

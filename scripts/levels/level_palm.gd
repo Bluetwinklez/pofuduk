@@ -22,7 +22,7 @@ const SPAWN := Vector3(0, 0, 10)
 const KILL_Y := -8.0
 const SEA_Y := -1.374  ## sea sheet height in palm_land.gd horizon_mesh()
 const FRIENDS_NEEDED := 4
-const MEDAL_TIMES: Array[float] = [205.0, 320.0, 450.0]
+const MEDAL_TIMES: Array[float] = [175.0, 275.0, 385.0]
 const GOAL := Vector3(0, 24, -483)
 const GATE := Vector3(0, 24, -464)
 const SPRING := Vector3(0, 0, -72)
@@ -60,9 +60,9 @@ const ENEMIES: Array[Array] = [
 	[Vector3(-10, 24, -458), Vector3(-7, 24, -458), false],
 ]
 const HINTS: Array[Array] = [
-	[Vector3(0, 1.2, -12), Vector3(9, 4, 6), "Sal kıyıya gelince üzerine atla. Akıntı seni taşıyacak."],
+	[Vector3(0, 1.2, -12), Vector3(9, 4, 6), "Salın üstüne çık, hemen yola çıkar."],
 	[Vector3(0, 0, -68), Vector3(8, 4, 4), "Buhar ağzında bekle. Üç ışık yanınca yükseleceksin."],
-	[Vector3(-16, 4, -106), Vector3(10, 4, 6), "Salın ortasında dur. Buhar karşı kıyıda yükselir."],
+	[Vector3(-16, 4, -106), Vector3(10, 4, 6), "Salın ortasında bekle. Karşı kıyıda buhar seni uçurur."],
 ]
 
 var landmark_position := Vector3(0, 16, -129)
@@ -210,7 +210,7 @@ func _build_mechanics() -> void:
 	vents.append(spring)
 	for i in CHANNELS.size():
 		var raft := Raft.new()
-		raft.setup(CHANNELS[i][0], CHANNELS[i][1], 18.0)
+		raft.setup(CHANNELS[i][0], CHANNELS[i][1], 8.0)
 		_put(raft, "Raft%d" % i, raft.position)
 		rafts.append(raft)
 		if i > 0:
@@ -255,6 +255,8 @@ func _build_things() -> void:
 			continue
 		for piece: GeometryInstance3D in child.find_children("*", "GeometryInstance3D", true, false):
 			var distance := 55.0 if child.name in [&"Goal", &"Gate"] else 30.0
+			if child is Raft and piece.name == &"Deck":
+				distance = 50.0
 			if piece.visibility_range_end == 0.0 or piece.visibility_range_end > distance:
 				piece.visibility_range_end = distance
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

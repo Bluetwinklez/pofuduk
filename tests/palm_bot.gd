@@ -1,6 +1,7 @@
 extends "res://tests/t_bot.gd"
 ## Shared input driver for the palm route and the treasure branches.
 
+const Raft := preload("res://scripts/things/palm_raft.gd")
 const LevelScript := preload("res://scripts/levels/level_palm.gd")
 
 
@@ -21,24 +22,24 @@ func _hit_at(spot: Vector3, done: Callable) -> bool:
 
 
 func _board(index: int) -> bool:
-	var raft: AnimatableBody3D = _level.rafts[index]
+	var raft: Raft = _level.rafts[index]
 	_release()
-	for i in 3000:
-		if raft._clock < 3.0:
+	for i in 300:
+		if raft.state == Raft.State.WAIT:
 			return await _go(raft.point_a, 0.36)
 		await _ticks(1)
 	return false
 
 
 func _ride(index: int) -> bool:
-	var raft: AnimatableBody3D = _level.rafts[index]
+	var raft: Raft = _level.rafts[index]
 	var falls := _respawns
 	_release()
-	for i in 1500:
+	for i in 540:
 		if _respawns != falls or _flat(_p.position, raft.position).length() > 1.5:
 			return false
 		if raft.docked():
-			return true
+			return _p.is_on_floor()
 		await _ticks(1)
 	return false
 

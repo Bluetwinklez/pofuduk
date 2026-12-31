@@ -19,6 +19,8 @@ signal level_completed(stats: Dictionary)
 signal look_input(delta: Vector2)
 ## Short message for the player, shown by the HUD.
 signal toast(text: String)
+## Cancels a queued or visible toast with this key/text.
+signal toast_cancelled(text: String)
 ## Camera shake request, 0..1.
 signal shake(amount: float)
 ## The player picked another animal on the title screen.
@@ -201,7 +203,7 @@ var ACCS: Array[Dictionary] = _legacy_stock(false)
 const STAR_FINISH := 1
 const STAR_FRIENDS := 2
 const STAR_TIME := 4
-const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün arkadaşları kurtar", "Gümüş süreyi geç"]
+const STAR_NAMES: Array[String] = ["Bölümü bitir", "Bütün dostları kurtar", "Gümüş süreyi geç"]
 
 ## shake: camera shake on. cam_assist: the camera helps by turning on its own.
 ## left_handed: stick right, buttons left. button_size: touch buttons, 0 small, 1 normal, 2 large.
@@ -315,6 +317,7 @@ var save := {
 	"brave": {}, "progress_backup": {}, "album": {},
 	"bosses": {}, "coats": {},
 	"outfit_presets": [{}, {}, {}], "daily_wish": {}, "trail": "", "village_treats": {},
+	"hub_seen": false,
 }
 
 ## The save of a new player.
@@ -529,6 +532,8 @@ func register_friend() -> void:
 func rescue_friend() -> void:
 	friends_rescued += 1
 	friends_changed.emit(friends_rescued, friends_total)
+	if friends_rescued == 1 and friends_rescued < friends_needed:
+		toast.emit(tr("Kapı için %d dost daha") % (friends_needed - friends_rescued))
 
 
 func heal(amount := 1) -> void:
@@ -605,18 +610,19 @@ func complete_level() -> void:
 	if assisted:
 		medal = mini(medal, 2)
 	var record := level_record()
-	var new_best: bool = record.best_time <= 0.0 or time < record.best_time
+	var new_best: bool = not assisted and (record.best_time <= 0.0 or time < record.best_time)
 	# Old records use best_time for both clocks. Store the solo time only when they differ.
 	var solo_time: float = record.get("ghost_time", record.best_time)
-	var new_ghost := not room_active and (solo_time <= 0.0 or time < solo_time)
+	var new_ghost := not assisted and not room_active and (solo_time <= 0.0 or time < solo_time)
 	if new_ghost:
 		solo_time = time
 	if new_best:
 		record.best_time = time
-	if solo_time != record.best_time:
-		record["ghost_time"] = solo_time
-	else:
-		record.erase("ghost_time")
+	if not assisted:
+		if solo_time != record.best_time:
+			record["ghost_time"] = solo_time
+		else:
+			record.erase("ghost_time")
 	record.best_friends = maxi(record.best_friends, friends_rescued)
 	record.medal = maxi(record.medal, medal)
 	record.done = true
@@ -637,6 +643,7 @@ func complete_level() -> void:
 	level_completed.emit({
 		"time": time, "coins": coins, "friends": friends_rescued, "friends_total": friends_total,
 		"medal": medal, "best_time": record.best_time, "new_best": new_best, "new_ghost": new_ghost,
+		"assisted": assisted,
 		## Bit masks of STAR_*: earned in this run, held in total, earned for the first time now.
 		"stars": run_stars, "stars_best": record.stars, "new_stars": new_stars,
 	})
@@ -863,11 +870,26 @@ func _has_title_village() -> bool:
 			and not title_village.is_queued_for_deletion()
 
 
+## True once the player has visited the village or has older progress (a finished level or coins).
+func is_hub_seen() -> bool:
+	if bool(save.get("hub_seen", false)) or int(save.get("bank", 0)) > 0:
+		return true
+	var levels: Variant = save.get("levels")
+	if levels is Dictionary:
+		for record: Variant in levels.values():
+			if record is Dictionary and bool(record.get("done", false)):
+				return true
+	return false
+
+
 ## Reuses the village behind the title when available. Returns true for an in-place start.
 func enter_hub() -> bool:
 	if room_active:
 		room_flow.choose(HUB.id)
 		return false
+	if not save.get("hub_seen", false):
+		save.hub_seen = true
+		_unsaved = true
 	room_place = ""
 	world_wanted.emit()
 	var body: CharacterBody3D = player as CharacterBody3D if is_instance_valid(player) else null
@@ -953,10 +975,9 @@ func boot_elapsed() -> Vector2i:
 
 func _boot_after_draw(key: String) -> void:
 	var stamp := _boot_drawn.bind(key)
-	if DisplayServer.get_name() == "headless":
-		get_tree().process_frame.connect(stamp, CONNECT_ONE_SHOT)
-	else:
-		RenderingServer.frame_post_draw.connect(stamp, CONNECT_ONE_SHOT)
+	var frame: Signal = get_tree().process_frame if DisplayServer.get_name() == "headless" else RenderingServer.frame_post_draw
+	if not frame.is_connected(stamp):
+		frame.connect(stamp, CONNECT_ONE_SHOT)
 
 
 func _boot_drawn(key: String) -> void:
@@ -1573,12 +1594,27 @@ func _apply_save_data(data: Dictionary) -> void:
 		save[key] = _clean_setting(key, save[key])
 
 
+## True when `data` is a JSON object holding at least one known save field with the right type.
+static func _is_save(data: Variant) -> bool:
+	if not data is Dictionary:
+		return false
+	for key: String in ["bank", "best_time", "best_friends"]:
+		if data.has(key) and (data[key] is int or data[key] is float):
+			return true
+	if data.get("levels") is Dictionary:
+		return true
+	for key: String in ["character", "level", "acc"]:
+		if data.get(key) is String:
+			return true
+	return data.get("hats") is Array
+
+
 ## The contents of a save file, or null if it is missing or damaged.
 func _read_save(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
 	var json := JSON.new()  # unlike JSON.parse_string, quiet about damaged text
-	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not _is_save(json.data):
 		return null
 	return json.data
 
