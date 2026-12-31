@@ -25,7 +25,11 @@ const MAX_RISE := deg_to_rad(12.0)
 const PITCH_CAP := deg_to_rad(48.0)
 const RISE_RATE := 5.0
 const FALL_RATE := 3.0
-const CUT_HOLD := 0.18
+## The opening stays this long after the last thing in the way: no flicker along posts and fences.
+const CUT_HOLD := 0.6
+## Once open it stays at least this long, so it turns on or off at most twice in a second.
+const CUT_LEAST := 1.0
+const THIN := 1.4  ## metres; a post, lamp or trunk no wider than this gets a small opening
 const RUN_STEP := 0.345
 const NEED_SHARE := 0.75
 
@@ -152,6 +156,8 @@ var _card_tilt := 0.0
 var _steep := 0.0  ## extra pitch over a wall, radians
 var _cut := true  ## the next picture goes straight to its place
 var _cut_hold := 0.0
+var _wide_hold := 0.0
+var _open_time := 0.0  ## seconds since the opening last turned on
 var _sweep := PhysicsShapeQueryParameters3D.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 var cam21_ahead := Vector3.ZERO  ## where the hole ends: the next landing spot
@@ -533,21 +539,71 @@ func _landing(feet: Vector3) -> Vector3:
 
 
 ## Probe from the animal outwards: a ray starting inside a closed house can miss it.
+## A large thing gets the wide opening; a thin one a small opening, and only when it really
+## crosses a line to the animal or to the landing, not when it merely passes close by.
 func _update_cut(feet: Vector3, delta: float, playing: bool) -> void:
 	var chest := feet + Vector3.UP * (BODY_HEIGHT * 0.5)
 	var eye := camera.global_position
 	cam21_ahead = _landing(feet)
 	var mask := Game.WORLD | Parts.CAMERA_OBSTACLE_LAYER
-	var blocked := playing and _free_fraction(chest, eye, mask) < 1.0
-	_tight_time = _tight_time + delta if blocked else 0.0
-	if playing and not blocked:
-		for point: Vector3 in [feet + Vector3.UP * BODY_HEIGHT, feet + Vector3.UP * 0.05, cam21_ahead + Vector3.UP * 0.05]:
-			var hit := _hit(point, eye, mask)
-			if not hit.is_empty() and (hit.normal.y <= 0.7 or hit.position.y > feet.y + 0.01):
-				blocked = true
+	var blocked := false
+	var wide := false
+	if playing:
+		var swept := _free_fraction(chest, eye, mask) < 1.0
+		_tight_time = _tight_time + delta if swept else 0.0
+		for point: Vector3 in [chest, feet + Vector3.UP * BODY_HEIGHT, feet + Vector3.UP * 0.05, cam21_ahead + Vector3.UP * 0.05]:
+			var found := _in_way(point, eye, feet.y, mask)
+			blocked = blocked or found > 0
+			wide = wide or found > 1
+			if wide:
 				break
+		# Something large beside the line: an edge of a wall or roof still covers the animal.
+		if swept and not wide:
+			_sweep.transform.origin = chest.lerp(eye, _free_fraction(chest, eye, mask)) + (eye - chest).normalized() * 0.1
+			_sweep.motion = Vector3.ZERO
+			_sweep.collision_mask = mask
+			for found: Dictionary in get_world_3d().direct_space_state.intersect_shape(_sweep, 4):
+				wide = wide or not _is_thin(found)
+			blocked = blocked or wide
+	else:
+		_tight_time = 0.0
 	_cut_hold = CUT_HOLD if blocked else maxf(0.0, _cut_hold - delta)
-	Cutout.update(camera, chest, playing and _cut_hold > 0.0, delta, feet.y, cam21_ahead)
+	_open_time = _open_time + delta if _cut_hold > 0.0 else 0.0
+	if _cut_hold > 0.0 and _open_time < CUT_LEAST:
+		_cut_hold = maxf(_cut_hold, delta * 2.0)
+	_wide_hold = CUT_HOLD if wide else maxf(0.0, _wide_hold - delta)
+	Cutout.update(camera, chest, playing and _cut_hold > 0.0, delta, feet.y, cam21_ahead, _wide_hold > 0.0)
+
+
+## What crosses the line from `from` to the lens: 0 nothing, 1 only thin things, 2 something large.
+## The floor under the feet does not count.
+func _in_way(from: Vector3, eye: Vector3, floor_y: float, mask: int) -> int:
+	var out := 0
+	var on := (eye - from).normalized() * 0.05
+	for i in 4:
+		var hit := _hit(from, eye, mask)
+		if hit.is_empty():
+			return out
+		if (hit.normal as Vector3).y <= 0.7 or (hit.position as Vector3).y > floor_y + 0.01:
+			if not _is_thin(hit):
+				return 2
+			out = 1
+		from = hit.position + on
+		if from.distance_squared_to(eye) < 0.04:
+			return out
+	return out
+
+
+## A ray hit or shape hit on a shape with a small footprint.
+func _is_thin(hit: Dictionary) -> bool:
+	var body := hit.collider as CollisionObject3D
+	if body == null:
+		return false
+	var node := body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) as CollisionShape3D
+	if node == null or node.shape == null:
+		return false
+	var box: AABB = node.global_transform * _bounds(node.shape)
+	return maxf(box.size.x, box.size.z) <= THIN
 
 
 ## The pitch at which the whole animal is in the picture, `now` if it is.
@@ -744,6 +800,8 @@ func _on_respawn(xform: Transform3D) -> void:
 	_close = 0.0
 	_steep = 0.0
 	_cut_hold = 0.0
+	_wide_hold = 0.0
+	_open_time = 0.0
 	_cut = true
 	_tight_time = 0.0
 	_swing = NAN

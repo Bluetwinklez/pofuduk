@@ -4,11 +4,15 @@ extends RefCounted
 const Parts := preload("res://scripts/level_parts.gd")
 const Motion := preload("res://scripts/motion.gd")
 const LIGHTS := preload("res://shaders/night_lights.gdshader")
+const VEIL := preload("res://shaders/veil_cut.gdshader")
+const Gate := preload("res://scripts/things/gate.gd")
 const GRASS_CUT := preload("res://shaders/world_grass_cut.gdshader")
 const PLAIN_CUT := preload("res://shaders/world_plain_cut.gdshader")
 ## Share of the picture height.
 const RADIUS := 0.42
 const AHEAD_RADIUS := 0.16
+## Round the animal when only a thin thing is in the way.
+const THIN_RADIUS := 0.18
 const FADE_SECONDS := 0.15
 
 static var cam21_centre := Vector2.ZERO
@@ -16,14 +20,20 @@ static var cam21_ahead := Vector2.ZERO
 static var cam21_depth := 0.0
 static var _level_id := 0
 static var _lights: Array[ShaderMaterial] = []
+## Gate curtains as [mesh, its own material, the one with the opening].
+static var _veils: Array[Array] = []
 static var _amount := 0.0
+static var _radius := RADIUS
 
 
 static func reset() -> void:
 	_amount = 0.0
+	_radius = RADIUS
 	for light in _lights:
 		light.set_shader_parameter("cut_amount", 0.0)
 	_lights.clear()
+	_show_veils(0.0)
+	_veils.clear()
 	_level_id = 0
 	set_quality(int(Game.setting("quality")) == 0)
 
@@ -46,6 +56,13 @@ static func _find_lights(camera: Camera3D) -> void:
 		return
 	_level_id = level.get_instance_id()
 	_lights.clear()
+	_veils.clear()
+	for node: Node in level.find_children("*", "Node3D", true, false):
+		if node.get_script() == Gate and node._veil_material != null:
+			var cut := ShaderMaterial.new()
+			cut.shader = VEIL
+			cut.set_shader_parameter("rays", node._veil_material.albedo_texture)
+			_veils.append([node._veil, node._veil_material, cut])
 	var steady: ShaderMaterial
 	for node: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
 		if node.mesh == null:
@@ -69,8 +86,13 @@ static func _find_lights(camera: Camera3D) -> void:
 
 
 static func update(camera: Camera3D, chest: Vector3, wanted: bool, delta: float,
-		feet_y := INF, ahead := Vector3.INF) -> void:
+		feet_y := INF, ahead := Vector3.INF, wide := true) -> void:
 	var goal := 1.0 if wanted else 0.0
+	var size_goal := RADIUS if wide else THIN_RADIUS
+	if _amount == 0.0:
+		_radius = size_goal
+	elif wanted:
+		_radius = size_goal if Motion.reduced() else move_toward(_radius, size_goal, (RADIUS - THIN_RADIUS) * delta / FADE_SECONDS)
 	if _amount == 0.0 and goal == 0.0:
 		return
 	_amount = goal if Motion.reduced() else move_toward(_amount, goal, delta / FADE_SECONDS)
@@ -80,6 +102,7 @@ static func update(camera: Camera3D, chest: Vector3, wanted: bool, delta: float,
 	if _amount == 0.0:
 		for light in _lights:
 			light.set_shader_parameter("cut_amount", 0.0)
+		_show_veils(0.0)
 		return
 	_find_lights(camera)
 	var view := camera.get_camera_transform()
@@ -91,13 +114,29 @@ static func update(camera: Camera3D, chest: Vector3, wanted: bool, delta: float,
 	_apply(Parts.vertex_material(), chest.y - 0.55 if feet_y == INF else feet_y)
 	for light in _lights:
 		_apply(light, chest.y - 0.55 if feet_y == INF else feet_y)
+	_show_veils(_amount)
+	for veil in _veils:
+		_apply(veil[2], chest.y - 0.55 if feet_y == INF else feet_y)
+
+
+## The curtain keeps its own material while nothing is open; its colour is still the gate's to tween.
+static func _show_veils(amount: float) -> void:
+	for veil in _veils:
+		if not is_instance_valid(veil[0]):
+			continue
+		var mesh: MeshInstance3D = veil[0]
+		if amount > 0.0:
+			veil[2].set_shader_parameter("tint", (veil[1] as StandardMaterial3D).albedo_color)
+			mesh.material_override = veil[2]
+		else:
+			mesh.material_override = null
 
 
 static func _apply(material: ShaderMaterial, feet: float) -> void:
 	material.set_shader_parameter("cut_amount", _amount)
 	material.set_shader_parameter("cut_centre", cam21_centre)
 	material.set_shader_parameter("cut_ahead", cam21_ahead)
-	material.set_shader_parameter("cut_radius", RADIUS)
+	material.set_shader_parameter("cut_radius", _radius)
 	material.set_shader_parameter("cut_depth", cam21_depth)
 	material.set_shader_parameter("cut_feet", feet)
 
@@ -115,4 +154,4 @@ static func opens(camera: Camera3D, point: Vector3) -> bool:
 	var at := (camera.unproject_position(point) / size - cam21_centre) * scale
 	var along := clampf(at.dot(line) / maxf(line.length_squared(), 0.000001), 0.0, 1.0)
 	# Only count the fully clear core, never the dithered fringe.
-	return at.length() < RADIUS * _amount or (at - line * along).length() < AHEAD_RADIUS * _amount
+	return at.length() < _radius * _amount or (at - line * along).length() < AHEAD_RADIUS * _amount
