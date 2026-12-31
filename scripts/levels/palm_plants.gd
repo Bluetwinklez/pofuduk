@@ -121,37 +121,27 @@ static func boulder_group(parts: LevelParts, foot: Vector3, size := 1.0, yaw := 
 	var idx := absi(roundi(foot.x * 3.0 + foot.z * 5.0)) % 3
 	var main_mesh := _get_boulder(idx, lava)
 	var side_mesh := _get_boulder((idx + 1) % 3, lava)
-	if solid:
-		parts.solid_prism(foot + Vector3.UP * 1.15 * size, 0.95 * size, 0.9 * size, 1.15 * size)
-	_rock(parts, main_mesh, foot, size, yaw, not solid)
+	_rock(parts, main_mesh, foot, size, yaw)
 	parts._cast(Parts.ball(0.75 * size, 5), Parts.at(foot + Vector3.UP * 0.45 * size))
 	var off := Vector3(1.15, 0.0, 0.65).rotated(Vector3.UP, yaw) * size
-	if solid:
-		parts.solid_prism(foot + off + Vector3.UP * 0.65 * size, 0.55 * size, 0.55 * size, 0.65 * size)
-	_rock(parts, side_mesh, foot + off, size * 0.58, yaw + 1.7, not solid)
+	# Beside a way (`solid`) the small rock stops the body too, though it is narrow.
+	_rock(parts, side_mesh, foot + off, size * 0.58, yaw + 1.7, solid)
 
 
-## `solid`: false where the caller has given the rock its own shape.
-static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: float, yaw: float, solid := true) -> void:
+## `small`: stop the body even where the rock is no wider than 1.2 m.
+static func _rock(parts: LevelParts, mesh: ArrayMesh, foot: Vector3, radius: float, yaw: float, small := false) -> void:
 	var bounds := mesh.get_aabb()
 	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
 	var scale := Vector3(width, 1.15 * radius / bounds.size.y, width)
-	parts._look(mesh, &"", Parts.at(foot, scale, Vector3(0.0, yaw, 0.0)))
-	if solid:
-		solid_rock(parts, bounds, foot, scale, yaw)
+	var pose := Parts.at(foot, scale, Vector3(0.0, yaw, 0.0))
+	parts._look(mesh, &"", pose)
+	if small or 2.0 * radius > 1.2:
+		solid_rock(parts, mesh, pose)
 
 
-## A prism at 0.9 of a drawn basalt rock, its top a little under the drawn one. Rocks no wider
-## than 1.2 m stay passable.
-static func solid_rock(parts: LevelParts, bounds: AABB, origin: Vector3, scale: Vector3, yaw: float) -> void:
-	var half := Vector2(bounds.size.x * scale.x, bounds.size.z * scale.z) * 0.5
-	if maxf(half.x, half.y) * 2.0 <= 1.2:
-		return
-	var turn := Basis(Vector3.UP, yaw)
-	var middle := origin + turn * (bounds.get_center() * scale)
-	middle.y = origin.y + bounds.end.y * scale.y - 0.1
-	parts.solid_prism(middle, half.x * 0.9, half.y * 0.9, bounds.size.y * scale.y - 0.1)
-	(parts._body.get_child(-1) as Node3D).rotation.y = yaw
+## Collision of the drawn shape of a basalt rock: a hull round each of its stones.
+static func solid_rock(parts: LevelParts, mesh: Mesh, pose: Transform3D) -> void:
+	parts.solid_hulls(mesh, pose, 0.35)
 
 
 ## Faceted basalt boulder standing in water with a thin soft foam ring around its foot.
@@ -161,8 +151,10 @@ static func water_boulder(parts: LevelParts, water_pos: Vector3, radius: float, 
 	var bounds := mesh.get_aabb()
 	var width := 2.0 * radius / maxf(bounds.size.x, bounds.size.z)
 	var scale := Vector3(width, height / bounds.size.y, width)
-	parts._look(mesh, &"", Parts.at(water_pos + Vector3.DOWN * 0.35, scale, Vector3(0.0, yaw, 0.0)))
-	solid_rock(parts, bounds, water_pos + Vector3.DOWN * 0.35, scale, yaw)
+	var pose := Parts.at(water_pos + Vector3.DOWN * 0.35, scale, Vector3(0.0, yaw, 0.0))
+	parts._look(mesh, &"", pose)
+	if 2.0 * radius > 1.2:
+		solid_rock(parts, mesh, pose)
 	parts._look(Land.water_rock_foam(water_pos, radius * 1.12), &"", Transform3D.IDENTITY)
 
 
@@ -851,6 +843,9 @@ static func _shelf(parts: LevelParts, center: Vector3, radius: float, drop: floa
 	_large(parts, faces.mesh(), Transform3D.IDENTITY)
 
 
+const SKIRT := 9.3
+
+
 static func landmark(parts: LevelParts, foot: Vector3, factor: float, keep_west := 0.0) -> void:
 	var cone := Parts.model("palm_volcano")
 	if cone == null:
@@ -865,7 +860,39 @@ static func landmark(parts: LevelParts, foot: Vector3, factor: float, keep_west 
 	node.scale = Vector3.ONE * factor
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parts._root.add_child(node)
+	if keep_west > 0.0:
+		_solid_skirt(parts, cone, node.transform, foot.y + SKIRT)
 	_smoke(parts, foot + Vector3.UP * bounds.size.y * factor, factor)
+
+
+## Where the islands run into the foot of the middle volcano, its flank stops the body. Only up to
+## SKIRT over its foot: the camera passes above.
+static func _solid_skirt(parts: LevelParts, cone: Mesh, pose: Transform3D, top: float) -> void:
+	# Points all over the faces, not the corners alone: a face may reach across two sectors.
+	var faces: PackedVector3Array = pose * cone.get_faces()
+	var placed := PackedVector3Array()
+	for i in range(0, faces.size(), 3):
+		if minf(faces[i].y, minf(faces[i + 1].y, faces[i + 2].y)) > top:
+			continue
+		for u in 9:
+			for v in 9 - u:
+				placed.append(faces[i] + (faces[i + 1] - faces[i]) * u / 8.0 + (faces[i + 2] - faces[i]) * v / 8.0)
+	var axis := pose.origin
+	# A hull for each 30 degrees of the sides toward the islands (+z and -z): one hull round
+	# the whole cone would bridge its gullies.
+	for turn: int in [-2, -1, 0, 1, 4, 5, 6, 7]:
+		var points := PackedVector3Array()
+		var low := INF
+		for point in placed:
+			var angle := fposmod(atan2(point.x - axis.x, point.z - axis.z) - TAU * turn / 12.0, TAU)
+			if point.y <= top and angle <= TAU / 12.0:
+				points.append(point)
+				low = minf(low, point.y)
+		points.append(Vector3(axis.x, low, axis.z))
+		points.append(Vector3(axis.x, top, axis.z))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		parts._add_shape(shape, Vector3.ZERO)
 
 
 ## The same cone, broader to the east, its western flank drawn in so that the raft lane stays open.
@@ -1040,8 +1067,9 @@ static func final_frame(parts: LevelParts) -> void:
 	for side: float in [-1.0, 1.0]:
 		var pos := Vector3(side * 25.5, 19.28, -440.0 + side * 2.0)
 		var rock := _get_boulder(0, true)
-		_large(parts, rock, Parts.at(pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), Vector3(0, side, 0)))
-		solid_rock(parts, rock.get_aabb(), pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), side)
+		var pose := Parts.at(pos - Vector3.UP * 0.6, Vector3(2.1, 1.4, 2.1), Vector3(0, side, 0))
+		_large(parts, rock, pose)
+		solid_rock(parts, rock, pose)
 		parts._look(Land.water_rock_foam(pos, 3.4), &"", Transform3D.IDENTITY)
 		var ledge := pos + Vector3.UP * 1.9
 		_shelf(parts, ledge, 2.0, 1.6, Land.SAND_MAIN)
