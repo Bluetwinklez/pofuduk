@@ -55,6 +55,7 @@ var _rule := Rule.new()
 
 
 func _ready() -> void:
+	_rule.judge_way = false  # has its own limits below, over all pictures
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var halves := 0
 	for a in OS.get_cmdline_user_args():

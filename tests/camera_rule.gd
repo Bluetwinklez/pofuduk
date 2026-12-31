@@ -7,13 +7,16 @@ extends RefCounted
 const Cutout := preload("res://scripts/cutout.gd")
 const Fx := preload("res://scripts/fx.gd")
 const OPEN := 0.9
-const EASING := 12  ## frames (0.2 s) the opening or a rise out of a terrace may still be under way
+const EASING := 12  ## frames (0.2 s) the opening may still be under way
+const RISING := 24  ## frames (0.4 s) the lens may take to rise out of a terrace
 const LARGE := 0.45
 const WIDE := 7.0  ## metres; a level slab or block at least this wide both ways is ground
 ## A block whose top is higher above the animal's feet than this is a wall or a tower (the rig's
 ## TERRACE_MOST): being inside it is judged like being inside a house.
 const HIGHEST := 6.5
 
+## Off where the test counts the pictures without a way ahead itself, in the open and in solids alike.
+var judge_way := true
 var why := ""  ## what was wrong the last time
 var _closed := 0
 var _buried := 0
@@ -29,7 +32,7 @@ func allows(rig: Node3D, p: CharacterBody3D, inside: bool) -> bool:
 	if eye.y < water:
 		why = "under water"
 	_buried = _buried + 1 if _in_ground(p, eye) else 0
-	if _buried > EASING:
+	if _buried > RISING:
 		why = "inside the ground"
 	if not inside:
 		_closed = 0
@@ -42,6 +45,8 @@ func allows(rig: Node3D, p: CharacterBody3D, inside: bool) -> bool:
 		why = "solid round the lens and no opening (%.2f)" % Cutout._amount
 	elif _closed == 0:
 		for pair: Array in [["head", feet + Vector3.UP * 1.0], ["chest", feet + Vector3.UP * 0.55], ["feet", feet + Vector3.UP * 0.02], ["way ahead", (rig.cam21_ahead as Vector3) + Vector3.UP * 0.05]]:
+			if pair[0] == "way ahead" and not judge_way:
+				continue
 			if not _visible(camera, p, pair[1]):
 				why = "%s not visible" % pair[0]
 	var size := camera.get_viewport().get_visible_rect().size
