@@ -632,23 +632,26 @@ func _build_temple(parts: DesertParts) -> void:
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
 	if temple != null:
-		_temple_solids(parts)
+		_temple_solids(parts, temple)
 		return
 	parts.solid_box(TEMPLE + Vector3(0, 6, -3.2), Vector3(16, 12, 3.4))
 	for side: float in [-1.0, 1.0]:
 		parts.solid_box(TEMPLE + Vector3(side * 11.5, 10, -4), Vector3(10, 20, 8.4))
 
 
-## The drawn temple as boxes: [from, to] corners in its own space.
-func _temple_solids(parts: DesertParts) -> void:
-	var boxes: Array[Array] = [
-		# Five tiers. The dark doorway in the lowest stays closed.
-		[Vector3(-16.5, 0, -8), Vector3(16.5, 4.9, 0)],
-		[Vector3(-14.8, 4.8, -7.8), Vector3(14.8, 9.5, -0.8)],
-		[Vector3(-12.6, 9.4, -7.6), Vector3(12.6, 14, -1.6)],
-		[Vector3(-9.8, 13.9, -7.4), Vector3(9.8, 18.5, -2.4)],
-		[Vector3(-6.8, 20.8, -7.4), Vector3(6.8, 23.4, -2.4)],
-	]
+## The drawn temple: a hull round each of its five sloped tiers, boxes [from, to] in its own space
+## for the steps, cheeks and pilasters. The dark doorway in the lowest tier stays closed.
+func _temple_solids(parts: DesertParts, temple: Mesh) -> void:
+	for piece: PackedVector3Array in Parts.mesh_parts(temple):
+		var bounds := AABB(piece[0], Vector3.ZERO)
+		for point in piece:
+			bounds = bounds.expand(point)
+		if bounds.size.x < 13.0 or bounds.size.y < 2.0 or bounds.size.y > 5.5:
+			continue
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = Transform3D(Basis.IDENTITY, TEMPLE) * piece
+		parts._add_shape(shape, Vector3.ZERO)
+	var boxes: Array[Array] = []
 	# Five steps up to the doorway.
 	var tops: Array[float] = [0.52, 1.06, 1.6, 2.14, 2.68]
 	var fronts: Array[float] = [2.4, 1.95, 1.5, 1.05, 0.7]
