@@ -24,7 +24,7 @@ const EXEMPT: Array[String] = [
 	"see-through and water materials, waterfall curtains: water sheets and light",
 	"round the gate: its blocker above 7 m or over air is not drawn",
 	"trigger volumes: areas are never asked",
-	"rafts, platforms and other moving things, enemies, coins and villagers",
+	"rafts, platforms and other moving things, enemies, coins, villagers and the goal, which ends the level on touch",
 	"cages, crates and root gates: their boxes are the whole thing, the gaps are between bars, slats and roots",
 	"the back and ends of a cave wall: the drawn rock is a shell seen from the room only",
 ]
@@ -32,7 +32,7 @@ const MOVING: Array[String] = ["moving_platform", "meadow_raft", "palm_raft", "p
 	"spin_caps", "sail_wheel", "ball_lane", "crumble_plate", "enemy", "enemy_roam", "boss", "boss_base",
 	"boss_snow", "boss_sky", "boss_ring", "boss_marks", "boss_pod", "boss_prize", "coin", "coin_field",
 	"coin_loot", "village_coins", "villagers", "treasure", "ghost", "blob_shadows", "hub_fireworks",
-	"cloud_pad", "wind_column", "cage", "crate", "root_gate"]
+	"cloud_pad", "wind_column", "goal", "cage", "crate", "root_gate"]
 
 # The same two-metre cells as the ghost report, restricted to the named bodies.
 # Five stops at the flat footing under the uneven snow bed, one on the convex tent roof.
