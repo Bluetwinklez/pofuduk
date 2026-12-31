@@ -1,5 +1,6 @@
 // Centre and radius as shares of the picture: its resolution changes with the quality.
 uniform vec2 cut_centre;
+uniform vec2 cut_ahead;
 uniform float cut_radius;
 uniform float cut_depth;
 uniform float cut_amount;
@@ -18,8 +19,12 @@ void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to
 	if (cut_amount <= 0.0 || -point.z >= cut_depth) {
 		return;
 	}
-	float radius = cut_radius * (0.55 + 0.45 * bayer4(pixel)) * cut_amount;
-	if (length((at - cut_centre) * vec2(wide, 1.0)) >= radius) {
+	vec2 scale = vec2(wide, 1.0);
+	vec2 line = (cut_ahead - cut_centre) * scale;
+	vec2 offset = (at - cut_centre) * scale;
+	float along = clamp(dot(offset, line) / max(dot(line, line), 0.000001), 0.0, 1.0);
+	float radius = mix(cut_radius, 0.10, along) * (0.55 + 0.45 * bayer4(pixel)) * cut_amount;
+	if (length(offset - line * along) >= radius) {
 		return;
 	}
 	// Keep the floor even when the camera looks down along it.

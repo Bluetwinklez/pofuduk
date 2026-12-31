@@ -72,6 +72,9 @@ const NEAR_FOV_RATE := 8.0
 
 ## Single things up to this big on the ground (posts, trunks, crates, a notice board) do not pull the
 ## camera in: it stands behind them.
+const RUN_STEP := 0.345  ## most metres in one picture behind a running animal
+const RUN_MOST := 1.2  ## a longer jump is left as it is: held back it only grows
+const RUN_HOLD := 3  ## pictures in a row the camera is held back at most
 const PASS_NARROW := 1.8
 const PASS_LONG := 3.6
 const PASS_HIGH := 2.7  ## a higher thing only up to PASS_POST across: the camera cannot see over it
@@ -216,6 +219,8 @@ var _drawn: Array[MeshInstance3D] = []  ## the level's scenery, collected when f
 var _drawn_of := 0  ## instance id of that level: the saved level can replace it under this rig
 var _solids := {}  ## Mesh -> TriangleMesh
 var _under := DISTANCE * 2.0  ## most arm the scenery overhead allows
+var cam21_held := 0
+var cam21_ahead := Vector3.ZERO  ## where the hole ends: the next landing spot
 var _probe := SphereShape3D.new()
 var _feeler := SphereShape3D.new()
 var _tight_time := 0.0  ## seconds with too little room behind the player
@@ -599,6 +604,18 @@ func _update_view(delta: float) -> void:
 		_offset = _offset.rotated(Vector3.UP, angle_difference(_last_yaw, view_yaw))
 		# The turn of the view is never held back, only how far in or out the camera goes.
 		place = feet + _no_jump(feet, place - feet, STEP_MOST if _since_look < DRAG_HOLD else minf(STEP_SPEED * delta, STEP_MOST))
+		# Behind a runner the camera that helps does not jump: a shorter step, when that is clear of everything.
+		var held := cam21_held
+		cam21_held = 0
+		if held < RUN_HOLD and not stands and _may_turn() and global_position.distance_to(place) > RUN_STEP and global_position.distance_to(place) < RUN_MOST:
+			var way := global_position.direction_to(place)
+			var side := way.cross(Vector3.UP).normalized()
+			for bend: Vector3 in [Vector3.ZERO, Vector3.UP, side, -side]:
+				var short := global_position + (way + bend).normalized() * RUN_STEP
+				if _touches(short, _probe) == 0 and _touches(short, _probe, Parts.CAMERA_OBSTACLE_LAYER) == 0:
+					place = short
+					cam21_held = held + 1
+					break
 	_offset = place - feet
 	_last_yaw = view_yaw
 	var near := smoothstep(NEAR_FOV_FROM, NEAR_FOV_TO, place.distance_to(feet + Vector3.UP * BODY_HEIGHT * 0.5)) * t
@@ -617,8 +634,35 @@ func _update_view(delta: float) -> void:
 	_update_shake(delta)
 	if has_camera_obstacles and not camera.position.is_zero_approx():
 		camera.position *= _free_fraction(place, camera.global_position, Parts.CAMERA_OBSTACLE_LAYER)
-	# A hole round the animal while the camera is behind a passed thing, or something covers it.
-	Cutout.update(camera, feet + Vector3.UP * (BODY_HEIGHT * 0.5), (not posts.is_empty() and posts[0].y <= (place - pivot).dot(back)) or _covered_time > 0.15, delta, feet.y)
+	cam21_cut(feet, not posts.is_empty() and posts[0].y <= (place - pivot).dot(back), delta, t >= 1.0 and _intro <= 0.0)
+
+
+## The hole of cutout.gd: round the animal and on to the landing spot, when scenery is before either.
+func cam21_cut(feet: Vector3, passed: bool, delta: float, playing: bool) -> void:
+	var ring := target.get_node_or_null(^"LandingRing") as Node3D
+	cam21_ahead = ring.global_position if ring and ring.visible else feet - target.global_basis.z * 2.0
+	var wanted := playing and passed
+	if playing:
+		var ray := PhysicsRayQueryParameters3D.create(camera.global_position, feet, Game.WORLD)
+		if target is CollisionObject3D:
+			ray.exclude = [(target as CollisionObject3D).get_rid()]
+		var space := get_world_3d().direct_space_state
+		if not ring or not ring.visible:
+			ray.from = cam21_ahead + Vector3.UP * 0.55
+			ray.to = cam21_ahead + Vector3.DOWN * 0.55
+			var floor_hit := space.intersect_ray(ray)
+			if not floor_hit.is_empty() and (floor_hit.normal as Vector3).y > 0.7:
+				cam21_ahead = floor_hit.position
+		ray.from = camera.global_position
+		for point: Vector3 in [feet + Vector3.UP * BODY_HEIGHT, feet, cam21_ahead]:
+			if wanted:
+				break
+			ray.to = point
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty() and ((hit.normal as Vector3).y <= 0.7 or (hit.position as Vector3).y > feet.y + 0.01):
+				wanted = true
+				break
+	Cutout.update(camera, feet + Vector3.UP * (BODY_HEIGHT * 0.5), wanted, delta, feet.y, cam21_ahead)
 
 
 ## The pitch at which the whole animal is in the picture, `now` if it is.

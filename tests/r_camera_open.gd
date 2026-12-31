@@ -504,6 +504,7 @@ func _picture(feet: Vector3, face: Vector3, eye: Vector3, where: String, into: D
 	if h < 0.10 or h > 0.45:
 		into.bad_at["outside 10-45 %"] = where + ", height %.0f %%" % (h * 100.0)
 	var spots := _way(feet, face)
+	var raw := 0
 	var seen := 0
 	var counted := 0
 	var size := get_viewport().get_visible_rect().size
@@ -518,18 +519,36 @@ func _picture(feet: Vector3, face: Vector3, eye: Vector3, where: String, into: D
 				# The ground of the way itself in front of the point (a crest): nothing to blame.
 				if (hit.normal as Vector3).y >= 0.7 and _reachable(hit.position):
 					continue
-				shows = false
+				shows = cam21_clear(eye, spot, hit)
+			else:
+				raw += 1
 		counted += 1
 		seen += int(shows)
 	if counted == 0:
 		return
 	into.ways += 1
+	into.raw += raw / float(counted)
 	into.ahead += seen / float(counted)
 	if seen < counted:
 		into.bad_at["of the way ahead hidden"] = where + ", %d of %d points in sight" % [seen, counted]
 	if seen == 0:
 		into.blind += 1
 		into.bad_at["with no way ahead"] = where + ", 0 of %d points in sight" % counted
+
+
+func cam21_clear(eye: Vector3, spot: Vector3, hit: Dictionary) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(eye, spot, Game.WORLD, [_p.get_rid()])
+	for i in 3:
+		# The shader keeps floors no higher than the feet, so the hole does not open those.
+		if (hit.normal as Vector3).y > 0.7 and (hit.position as Vector3).y <= _p.global_position.y + 0.01:
+			return false
+		if not RigScript.Cutout.opens(_rig.camera, hit.position):
+			return false
+		ray.exclude += [hit.rid]
+		hit = _p.get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			return true
+	return false
 
 
 ## The points AHEAD metres on that the animal can walk to straight on.
@@ -574,12 +593,12 @@ func _box_on_screen() -> Rect2:
 # --- Numbers -------------------------------------------------------------------------------------
 
 func _blank() -> Dictionary:
-	return {"name": "", "frames": 0, "pictures": 0, "sized": 0, "ways": 0, "steep": 0, "fit": 0, "large": 0, "off": 0, "hsum": 0.0, "ahead": 0.0, "blind": 0, "inside": 0, "look": 0.0, "rate": 0.0, "step": 0.0, "look_at": "", "rate_at": "", "step_at": "", "off_at": "", "inside_at": "", "bad_at": {}}
+	return {"name": "", "frames": 0, "pictures": 0, "sized": 0, "ways": 0, "steep": 0, "fit": 0, "large": 0, "off": 0, "hsum": 0.0, "raw": 0.0, "ahead": 0.0, "blind": 0, "inside": 0, "look": 0.0, "rate": 0.0, "step": 0.0, "look_at": "", "rate_at": "", "step_at": "", "off_at": "", "inside_at": "", "bad_at": {}}
 
 
 ## Adds `more` to `into`; a worst value takes the name of its thing with it.
 func _add(into: Dictionary, more: Dictionary) -> void:
-	for key: String in ["frames", "pictures", "sized", "ways", "steep", "fit", "large", "off", "hsum", "ahead", "blind", "inside"]:
+	for key: String in ["frames", "pictures", "sized", "ways", "steep", "fit", "large", "off", "hsum", "raw", "ahead", "blind", "inside"]:
 		into[key] += more[key]
 	for key: String in ["look", "rate", "step"]:
 		if more[key] > into[key]:
@@ -592,7 +611,7 @@ func _add(into: Dictionary, more: Dictionary) -> void:
 
 func _sums(m: Dictionary, judged: int, of: int) -> Dictionary:
 	var out := {"place": _only, "part": _part, "judged": judged, "of": of}
-	for key: String in ["frames", "pictures", "sized", "ways", "steep", "fit", "large", "off", "hsum", "ahead", "blind", "inside", "look", "rate", "step"]:
+	for key: String in ["frames", "pictures", "sized", "ways", "steep", "fit", "large", "off", "hsum", "raw", "ahead", "blind", "inside", "look", "rate", "step"]:
 		out[key] = snappedf(m[key], 0.01)
 	return out
 
@@ -600,7 +619,7 @@ func _sums(m: Dictionary, judged: int, of: int) -> Dictionary:
 func _text(m: Dictionary) -> String:
 	var all := float(maxi(m.pictures, 1))
 	var ways := float(maxi(m.ways, 1))
-	return "%d pictures, steeper than %.0f deg %.1f %% (most %.0f), animal 10-45 %% of the height in %.1f %% (mean %.0f %%, over 45 %%: %.1f %%, off screen %.1f %%), way ahead in sight %.0f %% (none of it %.1f %%), in a solid %d, fastest turn %.0f deg/s, largest step %.2f m" % [m.pictures, PITCH_MOST, m.steep * 100.0 / all, m.look, m.fit * 100.0 / all, m.hsum * 100.0 / maxi(m.sized, 1), m.large * 100.0 / all, m.off * 100.0 / all, m.ahead * 100.0 / ways, m.blind * 100.0 / ways, m.inside, m.rate, m.step]
+	return "%d pictures, steeper than %.0f deg %.1f %% (most %.0f), animal 10-45 %% of the height in %.1f %% (mean %.0f %%, over 45 %%: %.1f %%, off screen %.1f %%), way ahead in sight raw %.1f %% with the hole %.1f %% (none of it %.1f %%), in a solid %d, fastest turn %.0f deg/s, largest step %.2f m" % [m.pictures, PITCH_MOST, m.steep * 100.0 / all, m.look, m.fit * 100.0 / all, m.hsum * 100.0 / maxi(m.sized, 1), m.large * 100.0 / all, m.off * 100.0 / all, m.raw * 100.0 / ways, m.ahead * 100.0 / ways, m.blind * 100.0 / ways, m.inside, m.rate, m.step]
 
 
 func _v(at: Vector3) -> String:

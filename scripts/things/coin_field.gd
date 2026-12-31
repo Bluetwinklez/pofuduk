@@ -27,7 +27,12 @@ shader_type spatial;
 stencil_mode write, compare_always, 1;
 instance uniform float coin_brightness = 1.0;
 varying float glint;
+varying float cam21_distance;
+float cam21_bayer2(vec2 cell) {
+	return 2.0 * abs(cell.x - cell.y) + cell.y;
+}
 void vertex() {
+	cam21_distance = length(MODELVIEW_MATRIX[3].xyz);
 	float a = TIME * 3.2 + COLOR.a;
 	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 	VERTEX.xz = turn * VERTEX.xz;
@@ -39,6 +44,11 @@ void vertex() {
 	glint = max(wave - 0.86, 0.0) * 7.0;
 }
 void fragment() {
+	vec2 cell = mod(floor(FRAGCOORD.xy), 4.0);
+	float threshold = (4.0 * cam21_bayer2(mod(cell, 2.0)) + cam21_bayer2(floor(cell * 0.5))) / 16.0;
+	if (smoothstep(0.9, 1.8, cam21_distance) <= threshold) {
+		discard;
+	}
 	ALBEDO = vec3(1.0, 0.76, 0.14);
 	EMISSION = vec3(0.16, 0.10, 0.0);
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -260,3 +270,7 @@ func pickup_effect(pos: Vector3) -> void:
 	tween.tween_property(pop, "position", pos + Vector3.UP * 1.1, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tween.tween_property(pop, "scale", Vector3.ONE * 0.05, 0.25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
 	tween.chain().tween_callback(pop.queue_free)
+
+
+static func cam21_fade(distance: float) -> float:
+	return smoothstep(0.9, 1.8, distance)
