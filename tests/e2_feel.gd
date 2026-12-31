@@ -4,6 +4,7 @@ extends Node3D
 
 const PlayerScript := preload("res://scripts/player.gd")
 const RigScript := preload("res://scripts/camera_rig.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const CoinField := preload("res://scripts/things/coin_field.gd")
 const BossScript := preload("res://scripts/things/boss.gd")
 const ACTIONS := ["move_left", "move_right", "move_forward", "move_back", "jump", "attack", "roll"]
@@ -270,7 +271,8 @@ func _test_camera() -> void:
 	var wall := _box(Vector3(0, 3, 0.95), Vector3(10, 6, 1))
 	await _ticks(60)
 	var up: float = _rig.global_position.y
-	_check(_rig._arm > 2.0 and up > 3.0 and _rig.global_position.z < 0.45, "back to a wall: arm %.2f m, camera %.2f m up, in front of the wall" % [_rig._arm, up])
+	# The camera stays behind the wall and looks through the opening in it.
+	_check(_rig._arm > 2.0 and up > 2.0 and Cutout._amount >= 0.9, "back to a wall: arm %.2f m, camera %.2f m up, opening %.2f" % [_rig._arm, up, Cutout._amount])
 	wall.queue_free()
 	await _ticks(180)
 	_check(_rig._close < 0.01, "normal view again")
