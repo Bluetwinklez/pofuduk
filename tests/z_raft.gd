@@ -134,6 +134,20 @@ func _reboard() -> void:
 	await _ticks(480)
 	_check(_raft.state == Raft.State.WAIT and _p.is_on_floor() and _p.position.distance_to(_raft.point_a) < 0.5,
 		"return passenger reaches A")
+	await _ticks(120)
+	_check(_raft.state == Raft.State.WAIT, "a passenger back at A is not carried off again")
+	await _put(_raft.point_a + Vector3.BACK * (_raft.SIZE.z * 0.5 + 0.15))
+	await _ticks(90)
+	_check(_raft.state == Raft.State.WAIT, "standing on the bank beside the deck does not send it off")
+	# Board the empty deck while it comes back: it may leave again at once.
+	await _put(_raft.point_b + Vector3.FORWARD * 6.0 + Vector3.DOWN * 1.2)
+	await _ticks(260)
+	await _put(_raft.point_a + Vector3.BACK * 5.0)
+	_check(_raft.state == Raft.State.RIDE and not _raft._toward_b, "the empty deck is on its way back")
+	_p.position = _raft.position + Vector3.UP * 0.1
+	await _ticks(300)
+	_check(_raft.state == Raft.State.RIDE and _raft._toward_b and _p.is_on_floor(), "boarded on the way back, it sets off at A")
+	await _ticks(480)
 
 
 func _spring_launches() -> void:

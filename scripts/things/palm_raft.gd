@@ -12,7 +12,8 @@ var state := State.WAIT
 var _toward_b := true
 var _duration := 0.0
 var _boarding := 0.0
-var _left_deck := false
+var _left_deck := true  ## a passenger who has just arrived must step off before the next trip
+var _carrying := false
 var _marks: MeshInstance3D
 var _pulse := 0.0
 
@@ -33,7 +34,7 @@ func _physics_process(delta: float) -> void:
 		position = point_a.lerp(point_b, progress(_clock))
 		if _clock >= _duration:
 			state = State.DOCKED if _toward_b else State.WAIT
-			_left_deck = false
+			_left_deck = not _carrying
 		return
 
 	if not is_instance_valid(Game.player) or not Game.player is CharacterBody3D or not Game.player.is_inside_tree():
@@ -41,9 +42,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var player := Game.player as CharacterBody3D
 	var feet := player.global_position - global_position
-	var over := absf(feet.x) <= SIZE.x * 0.5 + 0.25 and absf(feet.z) <= SIZE.z * 0.5 + 0.25
+	var over := absf(feet.x) <= SIZE.x * 0.5 and absf(feet.z) <= SIZE.z * 0.5
 	if over and absf(feet.y) <= 0.35 and player.is_on_floor():
-		if state == State.WAIT or _left_deck:
+		if _left_deck:
 			_boarding += delta
 			if _boarding + 0.000001 >= pause_time:
 				_depart(travel_time)
@@ -61,6 +62,7 @@ func _physics_process(delta: float) -> void:
 
 func _depart(duration: float) -> void:
 	_toward_b = state == State.WAIT
+	_carrying = duration == travel_time
 	state = State.RIDE
 	_duration = duration
 	_clock = 0.0
