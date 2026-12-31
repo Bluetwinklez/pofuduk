@@ -7,12 +7,14 @@ var opened := false
 var _goal: Area3D
 var _hint: Area3D
 var _shape: CollisionShape3D
+var _mesh: Mesh
 
 
 func setup(goal: Area3D, mesh: Mesh, text: String) -> void:
 	name = "GoalLock"
 	position = goal.position
 	_goal = goal
+	_mesh = mesh
 	var look := MeshInstance3D.new()
 	look.mesh = mesh
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -28,12 +30,11 @@ func setup(goal: Area3D, mesh: Mesh, text: String) -> void:
 func _ready() -> void:
 	collision_layer = Game.WORLD
 	collision_mask = 0
-	var shape := CylinderShape3D.new()
-	shape.radius = 2.4
-	shape.height = 3.5
+	# As wide as it is drawn on every side: a round drum stopped the animal short of the cloud.
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = _mesh.get_faces()
 	_shape = CollisionShape3D.new()
 	_shape.shape = shape
-	_shape.position.y = shape.height * 0.5
 	add_child(_shape)
 	_goal.monitoring = false
 	_goal.hide()

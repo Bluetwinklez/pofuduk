@@ -1,5 +1,5 @@
 extends Node
-## Visual-only mine dressing. Each chamber gets a merged rock and glow batch.
+## Mine dressing. Each chamber gets a merged rock and glow batch; what is drawn solid is solid too.
 const Batches := preload("res://scripts/levels/parts_forest.gd")
 const CaveDecor := preload("res://scripts/levels/cave_decor.gd")
 const Kit := preload("res://scripts/levels/land_kit.gd")
@@ -19,6 +19,16 @@ const AMBER := Color("ffb84d")
 ## Measured from the middle of a room batch, which reaches about 19 m from there.
 const BITS_RANGE := 58.0
 
+## Wall piece as drawn, in its own space: height and the face that looks into the room.
+const WALL_TALL := 8.6
+const WALL_FRONT := 1.36
+const WALL_BACK := -1.19
+
+var _solids: StaticBody3D
+## Floors of the level (x/z): a wall leaves no strip of them behind itself.
+var _floors: Array[Rect2] = []
+## The ways of the level, as point pairs: no wall is stood across one.
+var _ways: Array[PackedVector3Array] = []
 var _painted: Dictionary = {}
 var _dust: CPUParticles3D
 var _core: StandardMaterial3D
@@ -37,6 +47,18 @@ func load_kit() -> bool:
 
 
 func build(level: Node3D, kit: bool) -> void:
+	_solids = StaticBody3D.new()
+	_solids.name = "MineSolids"
+	_solids.collision_layer = Game.WORLD
+	_solids.collision_mask = 0
+	level.add_child(_solids)
+	for row: Array in level.get_script().get_script_constant_map()["SHELVES"]:
+		var top: Vector3 = row[0]
+		var size: Vector2 = row[1]
+		_floors.append(Rect2(Vector2(top.x, top.z) - size * 0.5, size))
+	var path: Array = level.main_path()
+	for i in range(1, path.size()):
+		_ways.append(PackedVector3Array([path[i - 1][0], path[i][0]]))
 	if kit:
 		# Centre, floor height and direction of travel (degrees about Y).
 		var rooms: Array[Array] = [
@@ -74,7 +96,9 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 			if index == 3:
 				turn = -53.0 if j == 0 else -67.0
 				offset.x += 1.2
-			_place(matt, glow, wall, frame, offset, turn)
+			# The way in from a bridge stays open, as it looks.
+			if not _crosses_way(frame * Transform3D(Basis(Vector3.UP, deg_to_rad(turn)), offset)):
+				_place(matt, glow, wall, frame, offset, turn)
 	var flank := 1.0 if index == 3 else -1.0
 	var ledge := Vector3(flank * (width - 1.5), -1.6, 5)
 	_place(matt, glow, "ledge", frame, ledge, -90.0 * flank)
@@ -111,7 +135,7 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 	var sources: Array[Array] = [[foot, Color("1c8c9a"), 6.5, 0.68]]
 	var gardens: Array[Array] = [
 		[Vector3(-9.5, 0, 4), Vector3(9, 0, 4.5), Vector3(-8.5, 0, -10)],
-		[Vector3(-10, 0, -28), Vector3(-13, 0, -40), Vector3(12, 0, -50)],
+		[Vector3(-10, 0, -28), Vector3(-13, 0, -40), Vector3(12, 0, -53.5)],
 		[Vector3(-11, 1, -68), Vector3(7, 1, -69), Vector3(13, 1, -91)],
 		[Vector3(24, 1.5, -91), Vector3(35, 1.5, -92), Vector3(47, 1.5, -91)],
 		[Vector3(68, 2, -69), Vector3(69, 2, -93), Vector3(92, 2, -72)],
@@ -134,7 +158,9 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 		sources.append([spot, Color("238c87") if j != 1 else AMBER, 4.1, 0.28])
 		if j == 1:
 			var hue := Color("ae92ff") if index % 3 != 1 else Color("ffb566")
+			var first := bits.size()
 			CaveDecor.cluster_pieces(bits, sources, spot + Vector3(0, 0, -1.5), 2.3, hue, 400 + index, 4, 3.2, 0.3)
+			_solid_crystals(bits, first)
 	_batch(level, "Mine%d" % index, matt, glow)
 	var small := _batch(level, "MineBits%d" % index, bits, bits_glow)
 	# The existing pool painter also shades the shelf below each crystal.
@@ -152,7 +178,15 @@ func _room(level: Node3D, center: Vector3, yaw: float, index: int) -> void:
 func _mushrooms(matt: Array[Array], foot: Vector3, size: float, seed: int) -> void:
 	var tone := Color("38c8bd") if seed % 3 != 1 else Color("f6ad55")
 	var unused: Array[Array] = []
+	var first := matt.size()
 	CaveDecor.mushroom_group(matt, unused, foot, size, tone, 850 + seed, 2 + seed % 2, false)
+	# Stem and cap in turn: a stem that reaches to the chest stops the animal.
+	for i in range(first, matt.size(), 2):
+		var stem: Mesh = matt[i][0]
+		var box := stem.get_aabb()
+		if box.size.y >= 0.6:
+			_solid_drawn(stem, matt[i][2])
+			_solid_drawn(matt[i + 1][0], matt[i + 1][2])
 
 
 func _outcrops(level: Node3D) -> void:
@@ -167,6 +201,8 @@ func _outcrops(level: Node3D) -> void:
 	for i in points.size():
 		var foot: Vector3 = points[i]
 		CaveDecor._add_column(pillars, Vector2(foot.x, foot.z), 1.75, -17.0, foot.y, i)
+		# The flat top is drawn over 2 m round: a place to stand on, not a hole.
+		_solid_prism(Transform3D(Basis.IDENTITY, Vector3(foot.x, foot.y - 4.0, foot.z)), 2.2, 4.0)
 		var cap := Vector3(foot.x, foot.y + 0.01, foot.z)
 		for j in 8:
 			var a := TAU * j / 8.0
@@ -192,6 +228,12 @@ func _place(matt: Array[Array], glow: Array[Array], id: String, frame: Transform
 	elif id == "lamp":
 		local.basis = local.basis.scaled(Vector3(1.15, 1.32, 1.15))
 	var pair := Batches.model_pair("cave_" + id)
+	_solid_for(id, frame * local)
+	# The ledge and the crystals are solid exactly as drawn: the lip overhangs, the spikes spread.
+	if id == "ledge":
+		_solid_drawn(pair[0], frame * local)
+	elif id in ["shards", "shards_big"]:
+		_solid_drawn(pair[1], frame * local)
 	if pair[0] != null:
 		if not _painted.has(id):
 			_painted[id] = _paint_model(pair[0], id)
@@ -201,6 +243,100 @@ func _place(matt: Array[Array], glow: Array[Array], id: String, frame: Transform
 		if id == "lamp":
 			lit = Batches.painted(lit, Color("fff3ae"))
 		glow.append([lit, &"", frame * local])
+
+
+## Collision of one drawn rock. `place` is the transform of the drawing.
+func _solid_for(id: String, place: Transform3D) -> void:
+	match id:
+		"wall_a", "wall_b", "wall_c":
+			# Seen from above: the drawn rock falls back towards both of its ends.
+			var back := _wall_back(place)
+			var plan: Array[Vector2] = [Vector2(3.5, back), Vector2(3.6, -0.5), Vector2(3.6, 0.3),
+				Vector2(2.9, 1.3), Vector2(2.1, WALL_FRONT)]
+			var points := PackedVector3Array()
+			for side: float in [-1.0, 1.0]:
+				for spot in plan:
+					points.append(Vector3(spot.x * side, 0, spot.y))
+					points.append(Vector3(spot.x * side, WALL_TALL, spot.y))
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = points
+			_add_solid(shape, place, &"wall")
+		"frame":
+			# The two posts; a widened frame keeps the shape unscaled.
+			var wide := place.basis.get_scale()
+			for side: float in [-1.0, 1.0]:
+				var post := BoxShape3D.new()
+				post.size = Vector3(0.75 * wide.x, 4.0, 0.75)
+				_add_solid(post, Transform3D(place.basis.orthonormalized(), place * Vector3(side * 3.65, 0, 0) + Vector3.UP * 2.0))
+		"cart":
+			var cart := BoxShape3D.new()
+			cart.size = Vector3(1.1, 1.1, 1.5)
+			_add_solid(cart, place.translated_local(Vector3.UP * 0.55))
+
+
+## Collision in the very shape of a drawn mesh.
+func _solid_drawn(mesh: Mesh, place: Transform3D) -> void:
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(mesh.get_faces())
+	_add_solid(shape, place)
+
+
+## The crystals of a cluster from `first` on that are taller than a knee.
+func _solid_crystals(pieces: Array[Array], first: int) -> void:
+	for i in range(first, pieces.size()):
+		var crystal: Mesh = pieces[i][0]
+		if crystal.get_aabb().size.y >= 0.6:
+			_solid_drawn(crystal, pieces[i][2])
+
+
+## How far behind its own middle a wall has to reach so that it ends 0.5 m past the floor.
+func _wall_back(place: Transform3D) -> float:
+	var back := WALL_BACK
+	for x: float in [-3.6, 0.0, 3.6]:
+		var z := WALL_FRONT
+		while z > -6.0 and _on_floor(place * Vector3(x, 0, z)):
+			z -= 0.05
+		if z < WALL_FRONT:
+			back = minf(back, z - 0.05)
+	return back
+
+
+func _crosses_way(place: Transform3D) -> bool:
+	var inverse := place.affine_inverse()
+	for way in _ways:
+		var steps := ceili(way[0].distance_to(way[1]) * 2.0) + 1
+		for i in steps + 1:
+			var spot := inverse * way[0].lerp(way[1], float(i) / steps)
+			if absf(spot.x) < 3.6 and spot.z > -1.2 and spot.z < 1.75 and spot.y > -2.0 and spot.y < 4.0:
+				return true
+	return false
+
+
+func _on_floor(spot: Vector3) -> bool:
+	return _floors.any(func(rect: Rect2) -> bool: return rect.has_point(Vector2(spot.x, spot.z)))
+
+
+## An upright prism standing on the foot of `place`.
+func _solid_prism(place: Transform3D, radius: float, height: float) -> void:
+	var points := PackedVector3Array()
+	for i in 10:
+		var angle := TAU * i / 10.0
+		var rim := Vector3(sin(angle) * radius, 0, cos(angle) * radius)
+		points.append(rim)
+		points.append(rim + Vector3.UP * height)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_add_solid(shape, place)
+
+
+func _add_solid(shape: Shape3D, place: Transform3D, kind := &"") -> void:
+	var node := CollisionShape3D.new()
+	if kind != &"":
+		node.set_meta(&"kind", kind)
+	node.shape = shape
+	node.transform = place
+	_solids.add_child(node)
 
 
 func _paint_model(mesh: ArrayMesh, id: String) -> ArrayMesh:
@@ -279,7 +415,9 @@ func _geode(level: Node3D) -> void:
 				glow.append([shard, &"", Transform3D(basis, foot)])
 		var base := Vector3(10 + side * 5.7, 2.6, -139)
 		var sources: Array[Array] = []
+		var first := glow.size()
 		CaveDecor.cluster_pieces(glow, sources, base, 3.1, Color("48ddd8"), 914 + side, 5, 0.0, 0.0)
+		_solid_crystals(glow, first)
 		_place(matt, glow, "rubble", Transform3D.IDENTITY, base + Vector3(0, 0, 0.9), 23.0 * side)
 		_place(matt, glow, "rubble", Transform3D.IDENTITY, base + Vector3(-side * 2.2, 0, 0.6), -30.0 * side)
 		_place(matt, glow, "wall_c", Transform3D.IDENTITY, Vector3(10 + side * 10, 1.4, -142), -28.0 * side)
@@ -312,6 +450,8 @@ func _geode(level: Node3D) -> void:
 		light.triangle(upper, a, b, Color("fff0ff"), hue, hue)
 		light.triangle(lower, b, a, Color("a735c9"), hue, hue)
 	glow.append([light.mesh(), &"", Transform3D.IDENTITY])
+	# The lips and the foot of the bowl stand in the room as they are drawn.
+	_solid_drawn(shell.mesh(), Transform3D.IDENTITY)
 	var node := _batch(level, "GreatGeode", matt, glow)
 	_core = Batches.glow_material().duplicate() as StandardMaterial3D
 	node.set_surface_override_material(node.mesh.get_surface_count() - 1, _core)
@@ -365,6 +505,11 @@ func _lamps(level: Node3D, kit: bool) -> void:
 			bulb.radial_segments = 8
 			bulb.rings = 4
 			glow.append([Batches.painted(bulb, AMBER), &"", frame.translated(Vector3.UP * 2.8)])
+		# A thin post: the player stops at it, the camera takes no notice of a mesh of its own.
+		var post_shape := CylinderShape3D.new()
+		post_shape.radius = 0.22
+		post_shape.height = 3.9
+		_add_solid(post_shape, Transform3D(Basis.IDENTITY, foot + Vector3.UP * 1.95))
 		var center := foot + Vector3.UP * 0.032
 		for i in 16:
 			surface.set_color(Color(AMBER, 0.55))

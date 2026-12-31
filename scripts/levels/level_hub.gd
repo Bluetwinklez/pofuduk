@@ -840,7 +840,11 @@ func _build_stall(batch: HubParts) -> void:
 	if new_stand:
 		# Short at the palm gate end: its last corner pulled the camera in at that gate's ring.
 		Parts.camera_box(self, place * Vector3(0.2, 2.36, 1.13), Vector3(3.7, 0.47, 0.18), turn.y)
-	parts.solid_turned(place * Vector3(0, 1.3, 0.2), Vector3(4.1, 2.6, 2.1), turn)
+	if new_stand:
+		# The counter, the back wall and the posts: the ends of this stand are open.
+		parts.solid_hulls(mesh, place, 0.5)
+	else:
+		parts.solid_turned(place * Vector3(0, 1.3, 0.2), Vector3(4.1, 2.6, 2.1), turn)
 	parts.solid_turned(place * Vector3(0, 2.86, 0), Vector3(4.2, 0.2, 2.5), Vector3(deg_to_rad(16), turn.y, 0))
 	parts._cast(Parts.box(Vector3(4.1, 0.08, 2.4)), place * Parts.at(Vector3(0, 2.84, 0), Vector3.ONE, Vector3(deg_to_rad(16), 0, 0)))
 	parts._cast(Parts.box(Vector3(3.8, 0.9, 0.6)), place * Parts.at(Vector3(0, 0.45, 0.55)))

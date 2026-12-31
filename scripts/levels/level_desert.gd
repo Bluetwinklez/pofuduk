@@ -631,9 +631,37 @@ func _build_temple(parts: DesertParts) -> void:
 	look.position = TEMPLE
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(look)
+	if temple != null:
+		_temple_solids(parts)
+		return
 	parts.solid_box(TEMPLE + Vector3(0, 6, -3.2), Vector3(16, 12, 3.4))
 	for side: float in [-1.0, 1.0]:
 		parts.solid_box(TEMPLE + Vector3(side * 11.5, 10, -4), Vector3(10, 20, 8.4))
+
+
+## The drawn temple as boxes: [from, to] corners in its own space.
+func _temple_solids(parts: DesertParts) -> void:
+	var boxes: Array[Array] = [
+		# Five tiers. The dark doorway in the lowest stays closed.
+		[Vector3(-16.5, 0, -8), Vector3(16.5, 4.9, 0)],
+		[Vector3(-14.8, 4.8, -7.8), Vector3(14.8, 9.5, -0.8)],
+		[Vector3(-12.6, 9.4, -7.6), Vector3(12.6, 14, -1.6)],
+		[Vector3(-9.8, 13.9, -7.4), Vector3(9.8, 18.5, -2.4)],
+		[Vector3(-6.8, 20.8, -7.4), Vector3(6.8, 23.4, -2.4)],
+	]
+	# Five steps up to the doorway.
+	var tops: Array[float] = [0.52, 1.06, 1.6, 2.14, 2.68]
+	var fronts: Array[float] = [2.4, 1.95, 1.5, 1.05, 0.7]
+	for i in 5:
+		boxes.append([Vector3(-3.6, 0, 0), Vector3(3.6, tops[i], fronts[i])])
+	for side: float in [-1.0, 1.0]:
+		# The cheeks of the stair and the pilasters.
+		boxes.append([Vector3(side * 2.4, 0, -1.9), Vector3(side * 4.8, 8.72, 0.3)])
+		boxes.append([Vector3(side * 9.2, 0, -2.8), Vector3(side * 12.4, 10.94, 0.2)])
+	for box: Array in boxes:
+		var from: Vector3 = box[0]
+		var to: Vector3 = box[1]
+		parts.solid_box(TEMPLE + (from + to) * 0.5, (to - from).abs())
 
 
 ## Climbable block with a coloured band and a light top that can be read from afar.
