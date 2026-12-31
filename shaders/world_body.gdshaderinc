@@ -129,7 +129,7 @@ vec3 terrain_tone(vec3 rgb, float up) {
 
 void fragment() {
 #ifdef CUT
-	world_cut(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, VERTEX, NORMAL, INV_VIEW_MATRIX);
+	world_cut(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, VERTEX, NORMAL, INV_VIEW_MATRIX, IN_SHADOW_PASS);
 #endif
 #ifdef WORLD_GRASS
 	vec3 n = normalize(facing);

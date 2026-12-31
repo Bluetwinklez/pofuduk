@@ -4,6 +4,8 @@ extends RefCounted
 const Parts := preload("res://scripts/level_parts.gd")
 const Motion := preload("res://scripts/motion.gd")
 const LIGHTS := preload("res://shaders/night_lights.gdshader")
+## Swapped in only while the opening is on: a shader with discard is slow on phones.
+const LIGHTS_CUT := preload("res://shaders/night_lights_cut.gdshader")
 const VEIL := preload("res://shaders/veil_cut.gdshader")
 const Gate := preload("res://scripts/things/gate.gd")
 const GRASS_CUT := preload("res://shaders/world_grass_cut.gdshader")
@@ -27,13 +29,15 @@ static var _lights: Array[ShaderMaterial] = []
 static var _veils: Array[Array] = []
 static var _amount := 0.0
 static var _radius := RADIUS
+## The amount photo mode has put aside.
+static var _kept := 0.0
 
 
 static func reset() -> void:
 	_amount = 0.0
 	_radius = RADIUS
-	for light in _lights:
-		light.set_shader_parameter("cut_amount", 0.0)
+	_kept = 0.0
+	_show_lights()
 	_lights.clear()
 	_show_veils(0.0)
 	_veils.clear()
@@ -49,6 +53,24 @@ static func set_quality(low: bool) -> void:
 	if world.shader != shader:
 		world.shader = shader
 	world.set_shader_parameter("cut_amount", _amount)
+
+
+## Photo mode closes the opening and gets it back as it was: the paused rig cannot.
+static func set_aside(away: bool) -> void:
+	var amount := 0.0 if away else _kept
+	_kept = _amount if away else 0.0
+	_amount = amount
+	set_quality(int(Game.setting("quality")) == 0)
+	_show_lights()
+	_show_veils(_amount)
+
+
+static func _show_lights() -> void:
+	var shader: Shader = LIGHTS_CUT if _amount > 0.0 else LIGHTS
+	for light in _lights:
+		if light.shader != shader:
+			light.shader = shader
+		light.set_shader_parameter("cut_amount", _amount)
 
 
 ## The glowing windows, gate trim and lamps are separate surfaces. Keep
@@ -72,7 +94,7 @@ static func _find_lights(camera: Camera3D) -> void:
 			continue
 		for i in node.mesh.get_surface_count():
 			var mat := node.get_active_material(i)
-			if mat is ShaderMaterial and mat.shader == LIGHTS:
+			if mat is ShaderMaterial and (mat.shader == LIGHTS or mat.shader == LIGHTS_CUT):
 				if not _lights.has(mat):
 					_lights.append(mat)
 			elif mat is StandardMaterial3D and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and mat.vertex_color_use_as_albedo and mat.albedo_color == Color.WHITE and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and mat.albedo_texture == null:
@@ -103,11 +125,11 @@ static func update(camera: Camera3D, chest: Vector3, wanted: bool, delta: float,
 		_amount = goal
 	set_quality(int(Game.setting("quality")) == 0)
 	if _amount == 0.0:
-		for light in _lights:
-			light.set_shader_parameter("cut_amount", 0.0)
+		_show_lights()
 		_show_veils(0.0)
 		return
 	_find_lights(camera)
+	_show_lights()
 	var view := camera.get_camera_transform()
 	var size := camera.get_viewport().get_visible_rect().size
 	cam21_centre = camera.unproject_position(chest) / size

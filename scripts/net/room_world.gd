@@ -171,6 +171,12 @@ func _present(delta: float) -> void:
 		var on_screen := view != null and not sample.is_empty() and view.is_position_in_frustum(point + Vector3.UP * 0.55)
 		var allowed := show and ready and on_screen and cost > 0 and cost <= Remote.MAX_TRIANGLES \
 			and capacity.x >= cost and capacity.y > 0
+		# A friend between the lens and the animal fades as the ghost does; one beside or behind stays.
+		if view != null and not sample.is_empty() and is_instance_valid(player) and player.is_inside_tree():
+			var eye := view.global_position
+			var at := player.global_position
+			var before := smoothstep(0.0, 0.6, eye.distance_to(at) - eye.distance_to(point))
+			sample.opacity *= lerpf(1.0, Client.Ghost.clearness(point, at, eye), before)
 		remote.present(sample, delta, calm, allowed)
 		if remote.visible:
 			capacity -= Vector2i(cost, 1)

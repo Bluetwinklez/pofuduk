@@ -7,6 +7,7 @@ extends Control
 const Atlas := preload("res://scripts/ui/ui_atlas.gd")
 const Anim := preload("res://scripts/ui/ui_anim.gd")
 const Calm := preload("res://scripts/motion.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const DanceIcon := preload("res://scripts/ui/dance_icon.gd")
 const Dances := preload("res://scripts/things/dance_list.gd")
 const Looks := preload("res://scripts/ui/photo_looks.gd")
@@ -210,6 +211,7 @@ func _enter() -> void:
 	Game.player.get_parent().add_child(camera)
 	camera.begin(Game.player, _old_camera)
 	camera.make_current()
+	Cutout.set_aside(true)
 	_hidden.assign([_hud.top_bar] if _hud.top_bar.visible else [])
 	for layer in _hud.get_parent().find_children("*", "CanvasLayer", true, false):
 		if layer != _hud and layer.visible:
@@ -243,6 +245,7 @@ func _leave() -> void:
 		camera.queue_free()
 	camera = null
 	_flash.modulate.a = 0.0
+	Cutout.set_aside(false)
 
 
 func _moves() -> RefCounted:

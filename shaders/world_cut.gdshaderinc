@@ -15,8 +15,9 @@ float bayer4(vec2 pixel) {
 	return (4.0 * bayer2(mod(cell, 2.0)) + bayer2(floor(cell * 0.5))) / 16.0;
 }
 
-void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to_world) {
-	if (cut_amount <= 0.0 || -point.z >= cut_depth) {
+void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to_world, bool shadow) {
+	// The sun has its own picture: a hole in it would be a hole in the shadow.
+	if (shadow || cut_amount <= 0.0 || -point.z >= cut_depth) {
 		return;
 	}
 	vec2 scale = vec2(wide, 1.0);
@@ -36,7 +37,7 @@ void world_cut(vec2 pixel, vec2 at, float wide, vec3 point, vec3 normal, mat4 to
 	}
 	// Keep the floor even when the camera looks down along it.
 	float up = (mat3(to_world) * normal).y;
-	if (up > 0.7 && (to_world * vec4(point, 1.0)).y <= cut_feet + 0.01) {
+	if (up > 0.7 && (to_world * vec4(point, 1.0)).y <= cut_feet + 0.03) {
 		return;
 	}
 	discard;

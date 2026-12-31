@@ -323,7 +323,7 @@ func _ready() -> void:
 	Cutout.reset()
 	# Perf draws a quad for each material, even on a hidden mesh with no faces.
 	var empty := ArrayMesh.new()
-	for shader: Shader in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT]:
+	for shader: Shader in [Cutout.GRASS_CUT, Cutout.PLAIN_CUT, Cutout.LIGHTS_CUT]:
 		var paint := ShaderMaterial.new()
 		paint.shader = shader
 		var sample := MeshInstance3D.new()

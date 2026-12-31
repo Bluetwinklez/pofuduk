@@ -476,7 +476,9 @@ func _update_view(delta: float) -> void:
 	_update_shake(delta)
 	if camera.global_position.y < ground:
 		camera.global_position.y = ground
-	_update_cut(feet, delta, playing)
+	# The pause screen keeps the opening as it is (in a room this rig runs on behind it).
+	if Game.state != Game.State.PAUSED:
+		_update_cut(feet, delta, playing and Game.is_playing())
 
 
 func _hit(from: Vector3, to: Vector3, mask := Game.WORLD) -> Dictionary:
