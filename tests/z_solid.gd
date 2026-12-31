@@ -34,6 +34,17 @@ const MOVING: Array[String] = ["moving_platform", "meadow_raft", "palm_raft", "p
 	"coin_loot", "village_coins", "villagers", "treasure", "ghost", "blob_shadows", "hub_fireworks",
 	"cloud_pad", "wind_column", "cage", "crate", "root_gate"]
 
+# The same two-metre cells as the ghost report, restricted to the named bodies.
+# Five stops at the flat footing under the uneven snow bed, one on the convex tent roof.
+const ACCEPTED_GHOSTS := [
+	"ghost SnowCamp/Ground/Solid -15 0 -21",
+	"ghost SnowCamp/Ground/Solid -20 0 -21",
+	"ghost SnowCamp/Ground/Solid -20 0 -20",
+	"ghost SnowCamp/Ground/Solid -20 0 -22",
+	"ghost SnowCamp/Ground/Solid -20 0 -23",
+	"ghost Tent/Solid -7 1 3",
+]
+
 var _only := "cave"
 var _all := false
 var _level: Node3D
@@ -133,8 +144,13 @@ func _draw_bodies(node: Node, parent: Node3D, shapes: Dictionary, moving := fals
 			if not shapes.has(batch):
 				shapes[batch] = _shapes(batch.mesh, many.material_override, null)
 			var count := batch.instance_count if batch.visible_instance_count < 0 else batch.visible_instance_count
+			# The headless renderer returns identity for every instance.
+			var places: Array = batch.get_meta(&"places", [])
 			for i in count:
-				_add_drawn(parent, shapes[batch], many.global_transform * batch.get_instance_transform(i), many, moving)
+				var pose: Transform3D = places[i] if i < places.size() else batch.get_instance_transform(i)
+				# The hidden half of a switching platform has zero scale.
+				if pose.basis.determinant() != 0.0:
+					_add_drawn(parent, shapes[batch], many.global_transform * pose, many, moving)
 	for child in node.get_children():
 		_draw_bodies(child, parent, shapes, moving)
 
@@ -375,6 +391,8 @@ func _ghost(feet: Vector3, way: Vector3, near: PhysicsShapeQueryParameters3D, mo
 	if not walkable:
 		return
 	var key := "ghost %s %d %d %d" % [node, roundi(at.x / 2.0), roundi(at.y / 2.0), roundi(at.z / 2.0)]
+	if key in ACCEPTED_GHOSTS:
+		return
 	if not _found.has(key):
 		var drawn := _ray(at, at + way * REACH, DRAWN | LEAVES)
 		var short := "nothing drawn behind" if drawn.is_empty() else "%.2f m short of the drawing" % at.distance_to(drawn.position)

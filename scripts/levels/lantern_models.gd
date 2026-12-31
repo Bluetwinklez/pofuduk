@@ -13,6 +13,7 @@ const SWAY_WEIGHTS := {
 	"night_reeds": 0.40,
 }
 
+const AMBER_SCALE := Vector3(1.15, 0.80, 1.38)
 ## Exact 10-point pebble footprints from art/v3/night_river_{a,b}.sculta mapped to Godot XZ (x, -y).
 static var RIVER_A_RIM := PackedVector2Array([
 	Vector2(1.28, -0.06), Vector2(1.06, -0.68), Vector2(0.44, -1.04), Vector2(-0.36, -1.08), Vector2(-1.04, -0.74),
@@ -146,6 +147,15 @@ static func _apply_sway(mesh: ArrayMesh, sway: float) -> ArrayMesh:
 	return Parts._colored_mesh(verts, arrays[Mesh.ARRAY_NORMAL], colors, arrays[Mesh.ARRAY_INDEX])
 
 
+## Use the same footprint as the stone and its outline, in platform metres.
+static func amber_rim() -> PackedVector2Array:
+	var rim := PackedVector2Array()
+	if model_pair("night_river_a")[0] != null:
+		for point in RIVER_A_RIM:
+			rim.append(point * Vector2(AMBER_SCALE.x, AMBER_SCALE.z))
+	return rim
+
+
 ## Populates LanternLooks._shared with the warm river-stone solids, cold outline ghosts,
 ## and night_post meshes before LanternField._ready() runs.
 static func prepare_swap_looks() -> void:
@@ -156,9 +166,9 @@ static func prepare_swap_looks() -> void:
 
 
 static func _build_swap_meshes() -> void:
-	_swap_meshes["tray_amber"] = _solid_river_stone("night_river_a", Vector3(1.15, 0.80, 1.38), 0.0, 1.48)
+	_swap_meshes["tray_amber"] = _solid_river_stone("night_river_a", AMBER_SCALE, 0.0, 1.48)
 	_swap_meshes["tray_moon"] = _solid_river_stone("night_river_b", Vector3(1.65, 0.80, 1.94), 0.42, 1.65)
-	_swap_meshes["trace_amber"] = _ghost_outline(RIVER_A_RIM, Vector2(1.15, 1.38), 0.0)
+	_swap_meshes["trace_amber"] = _ghost_outline(RIVER_A_RIM, Vector2(AMBER_SCALE.x, AMBER_SCALE.z), 0.0)
 	_swap_meshes["trace_moon"] = _ghost_outline(RIVER_B_RIM, Vector2(1.65, 1.94), 0.42)
 	var post_parts := _extract_post_parts()
 	_swap_meshes["post"] = post_parts["post"]

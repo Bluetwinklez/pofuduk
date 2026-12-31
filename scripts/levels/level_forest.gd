@@ -194,7 +194,7 @@ const TALLS: Array[Array] = [
 	[Vector3(-6.8, 0, 4), 1.25, ForestParts.RED], [Vector3(7.6, 0, -2), 1.0, ForestParts.VIOLET],
 	[Vector3(-7.4, 0, -4), 0.9, ForestParts.ORANGE], [Vector3(-6, 2, -16.6), 0.9, ForestParts.VIOLET],
 	[Vector3(23.4, 6.8, -34.5), 0.9, ForestParts.RED], [Vector3(13.4, 6.8, -43), 0.8, ForestParts.ORANGE],
-	[Vector3(26.5, 4.9, -40.5), 0.7, ForestParts.VIOLET],
+	[Vector3(27.4, 4.9, -36.7), 0.7, ForestParts.VIOLET],
 	[Vector3(51, 6.8, -32.9), 1.1, ForestParts.ORANGE], [Vector3(42.6, 6.8, -41.2), 0.9, ForestParts.VIOLET],
 	[Vector3(47, 8, -84.4), 1.1, ForestParts.RED], [Vector3(53, 8, -77.4), 0.9, ForestParts.VIOLET],
 	[Vector3(-15, 15.6, -82.6), 1.2, ForestParts.VIOLET], [Vector3(1, 15.6, -85.5), 1.0, ForestParts.RED],

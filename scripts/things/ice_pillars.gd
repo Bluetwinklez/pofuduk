@@ -96,11 +96,18 @@ func _physics_process(delta: float) -> void:
 
 func _update_looks() -> void:
 	var visible_count := 0
+	var headless := DisplayServer.get_name() == "headless"
+	var places: Array[Transform3D] = []
 	for i in count():
 		if stands(i):
-			_copies.set_instance_transform(visible_count, Parts.at(_places[i], Vector3.ONE, Vector3(0, i * 1.3, 0)))
+			var pose := Parts.at(_places[i], Vector3.ONE, Vector3(0, i * 1.3, 0))
+			_copies.set_instance_transform(visible_count, pose)
+			if headless:
+				places.append(pose)
 			visible_count += 1
 	_copies.visible_instance_count = visible_count
+	if headless:
+		_copies.set_meta(&"places", places)
 
 
 func _taken(spot: Vector3) -> bool:
