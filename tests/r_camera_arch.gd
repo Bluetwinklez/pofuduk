@@ -12,8 +12,7 @@ const RigScript := preload("res://scripts/camera_rig.gd")
 const Parts := preload("res://scripts/level_parts.gd")
 const SnowDecor := preload("res://scripts/levels/snow_decor.gd")
 const Forest := preload("res://scripts/levels/parts_forest.gd")
-const HubParts := preload("res://scripts/levels/parts_hub.gd")
-const Portal := preload("res://scripts/things/level_portal.gd")
+const Market := preload("res://scripts/levels/village_market.gd")
 const LanternModels := preload("res://scripts/levels/lantern_models.gd")
 const MOVES := ["move_left", "move_right", "move_forward", "move_back", "jump"]
 
@@ -77,17 +76,15 @@ func _arches(id: String) -> Array[Dictionary]:
 		# Open: the veil and the wall behind it are gone, the two posts stay.
 		if not gate.opened:
 			gate._open()
-		var posts: MeshInstance3D = gate._posts
+		var posts: MeshInstance3D = gate.get("_posts")
 		out.append(_arch("gate_posts", posts.mesh, posts.global_transform, gate.global_position, gate.global_basis.z))
 	match id:
 		"hub":
 			# The drawn arches are merged into one mesh of the village: built again from their models.
 			for portal: Node3D in level.portals:
-				var name := "village_gate_%s" % portal.entry.id
-				var mesh: ArrayMesh = Parts.model(name) if HubParts.VILLAGE_NEW["gates"] and Portal.THEMES.has(portal.entry.id) else null
-				if mesh == null:
-					mesh = Portal._cave_arch() if portal.entry.id == "cave" else Parts.model(portal._theme().arch)
-				var arch := _arch(portal.entry.id, mesh, portal.global_transform, portal.global_position, portal.global_basis.z)
+				var door: Array = Forest.model_pair("village3_door_" + portal.entry.id)
+				var frame := Parts.at(Market.DOOR_OFFSET, Market.DOOR_SCALE)
+				var arch := _arch(portal.entry.id, door[0], portal.global_transform * frame, portal.global_position, portal.global_basis.z)
 				var front: Vector3 = arch.way
 				var side := front.cross(Vector3.UP)
 				var foot: Vector3 = arch.foot

@@ -65,6 +65,16 @@ func _hits() -> void:
 	await _ticks(30)
 
 
+## The body (0.3 m of it) reaches into the drawn stone.
+func _near_stone(rim: PackedVector2Array, point: Vector2) -> bool:
+	if Geometry2D.is_point_in_polygon(point, rim):
+		return true
+	for i in rim.size():
+		if point.distance_to(Geometry2D.get_closest_point_to_segment(point, rim[i - 1], rim[i])) < 0.3:
+			return true
+	return false
+
+
 ## Players at many heights and offsets while the platforms come: he is never caught in one.
 func _never_inside() -> void:
 	var field: Node3D = _level.field
@@ -95,8 +105,10 @@ func _never_inside() -> void:
 					if not field.is_solid(index):
 						continue
 					var offset: Vector3 = _p.global_position - top
-					var near := maxf(absf(offset.x), absf(offset.z)) < 1.5 + 0.3 if kind == &"amber" else Vector2(offset.x, offset.z).length() < 1.7 + 0.3
-					if near and offset.y < -0.08 and offset.y > -0.4 - 1.0:
+					var near := _near_stone(field._amber_outline, Vector2(offset.x, offset.z)) if kind == &"amber" else Vector2(offset.x, offset.z).length() < 1.7 + 0.3
+					# On the very rim the round foot rests up to 0.15 m lower: he stands on the stone, not in it.
+					var on_rim := kind == &"amber" and not Geometry2D.is_point_in_polygon(Vector2(offset.x, offset.z), field._amber_outline)
+					if near and offset.y < (-0.2 if on_rim else -0.08) and offset.y > -0.4 - 1.0:
 						caught += 1
 						print("  caught: platform %d side %s high %.1f at %s" % [index, side, high, offset])
 						break

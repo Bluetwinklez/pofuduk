@@ -595,6 +595,8 @@ func _multimesh(node_name: String, mesh: Mesh, places: Array[Transform3D]) -> vo
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = multi
+	if DisplayServer.get_name() == "headless":
+		multi.set_meta(&"places", places)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 

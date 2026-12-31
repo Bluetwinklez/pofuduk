@@ -165,10 +165,10 @@ static func checkpoint_cabins() -> Array[Array]:
 
 
 ## Clusters whose rocks and trunks reach over the edge of walkable land, by their base.
-const IN_REACH: Array[Vector3] = [Vector3(-59.8, 4.2, -83.5), Vector3(-47.0, 10.4, -101.8),
+const IN_REACH: Array[Vector3] = [Vector3(-59.8, 4.2, -83.5), Vector3(-47.0, 8.6, -101.8),
 	Vector3(39.0, 22.6, -122.0), Vector3(3.2, 23.4, -148.5)]
 ## The one crag that stands against a ledge.
-const CRAG_IN_REACH := Vector3(-47.0, 10.4, -101.8)
+const CRAG_IN_REACH := Vector3(-47.0, 8.6, -101.8)
 
 
 ## Dresses a section with edge pine/rock/drift clusters, wind markers, flags, fences, and edge cabins.
@@ -309,7 +309,7 @@ static func _section_clusters(section_name: String) -> Array:
 					["pass_rock_a", Vector3(0.8, 0.0, 0.9), Vector3.ONE * 0.85, 0.1],
 					["pass_drift_b", Vector3(-0.6, 0.0, 1.2), Vector3.ONE * 0.95, 0.0],
 				]],
-				[Vector3(-47.0, 10.4, -101.8), 3.0, 2.7, 5.2, [
+				[Vector3(-47.0, 8.6, -101.8), 3.0, 2.7, 5.2, [
 					["pass_rock_a", Vector3(-0.5, 0.0, 0.0), Vector3.ONE * 0.9, -0.1],
 					["pass_rock_b", Vector3(1.1, 0.0, 0.6), Vector3.ONE * 1.0, 0.12],
 					["pass_drift_a", Vector3(0.2, 0.0, -1.0), Vector3.ONE * 0.80, 0.0],
@@ -380,7 +380,7 @@ static func _section_flags(section_name: String) -> Array[Array]:
 		"Perch":
 			return [
 				[Vector3(-40.5, 4.2, -82.5), deg_to_rad(18.0), 0.82],
-				[Vector3(-47.0, 10.4, -101.8), deg_to_rad(-12.0), 0.85],
+				[Vector3(-47.0, 8.6, -101.8), deg_to_rad(-12.0), 0.85],
 			]
 		"High":
 			return [

@@ -69,6 +69,7 @@ var shadows: Array[Array] = []
 var _open := true
 ## The two solids of the old arch's sides, and the body they are on.
 var _sides: Array[Node] = []
+var _across: Node
 
 
 func _ready() -> void:
@@ -107,6 +108,7 @@ func _ready() -> void:
 		_sides.append(parts._body.get_child(-1))
 		parts._cast(Parts.box(Vector3(1.0, 3.4, 0.8)), Parts.at(Vector3(side * 1.05, 1.7, 0)))
 	parts.solid_box(Vector3(0, 1.9, -0.35) * SIZE, Vector3(PICTURE_WIDTH, 3.8, 0.5) * SIZE)
+	_across = parts._body.get_child(-1)
 	# The sign too, so that the camera does not slip into it.
 	parts.solid_box(Vector3(0, SIGN_HEIGHT, 0.1) * SIZE, Vector3(5.8, 2.1, 0.5) * SIZE)
 	parts._cast(Parts.box(Vector3(4.4, 1.2, 0.5)), Parts.at(Vector3(0, 3.0, -0.1)))
@@ -130,12 +132,15 @@ func _ready() -> void:
 
 ## Another door is drawn in this arch's place (`frame` in the space of the gate): its own posts and
 ## what stands against them are the solid sides. The old, wider ones stopped the animal in the open.
-## The wall across the opening stays: a village gate is entered from the ring, not walked through.
+## An open gate has nothing in its opening, so the animal walks through; the ring still enters the level.
 func fit_sides(door: Mesh, frame: Transform3D) -> void:
 	var body := _sides[0].get_parent()
 	for node in _sides:
 		node.free()
 	_sides.clear()
+	if _open:
+		_across.free()
+		_across = null
 	# The snow door's posts are the slimmest against its crown: there the camera keeps to the old sides.
 	if entry.id == "snow":
 		for side: float in [-1.0, 1.0]:

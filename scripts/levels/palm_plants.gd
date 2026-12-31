@@ -868,24 +868,28 @@ static func landmark(parts: LevelParts, foot: Vector3, factor: float, keep_west 
 ## Where the islands run into the foot of the middle volcano, its flank stops the body. Only up to
 ## SKIRT over its foot: the camera passes above.
 static func _solid_skirt(parts: LevelParts, cone: Mesh, pose: Transform3D, top: float) -> void:
-	# Points all over the faces, not the corners alone: a face may reach across two sectors.
 	var faces: PackedVector3Array = pose * cone.get_faces()
-	var placed := PackedVector3Array()
-	for i in range(0, faces.size(), 3):
-		if minf(faces[i].y, minf(faces[i + 1].y, faces[i + 2].y)) > top:
-			continue
-		for u in 9:
-			for v in 9 - u:
-				placed.append(faces[i] + (faces[i + 1] - faces[i]) * u / 8.0 + (faces[i + 2] - faces[i]) * v / 8.0)
 	var axis := pose.origin
+	var triangles: Array[PackedVector3Array] = []
+	for i in range(0, faces.size(), 3):
+		var face := faces.slice(i, i + 3)
+		var clipped := _clip_skirt(face, Plane(Vector3.UP, top))
+		if not clipped.is_empty():
+			triangles.append(clipped)
 	# A hull for each 30 degrees of the sides toward the islands (+z and -z): one hull round
 	# the whole cone would bridge its gullies.
 	for turn: int in [-2, -1, 0, 1, 4, 5, 6, 7]:
+		var start := TAU * turn / 12.0
+		var end := start + TAU / 12.0
+		var left := Plane(Vector3(-cos(start), 0, sin(start)), axis)
+		var right := Plane(Vector3(cos(end), 0, -sin(end)), axis)
 		var points := PackedVector3Array()
 		var low := INF
-		for point in placed:
-			var angle := fposmod(atan2(point.x - axis.x, point.z - axis.z) - TAU * turn / 12.0, TAU)
-			if point.y <= top and angle <= TAU / 12.0:
+		for triangle in triangles:
+			var piece := _clip_skirt(triangle, left)
+			if piece.is_empty():
+				continue
+			for point in _clip_skirt(piece, right):
 				points.append(point)
 				low = minf(low, point.y)
 		points.append(Vector3(axis.x, low, axis.z))
@@ -893,6 +897,22 @@ static func _solid_skirt(parts: LevelParts, cone: Mesh, pose: Transform3D, top: 
 		var shape := ConvexPolygonShape3D.new()
 		shape.points = points
 		parts._add_shape(shape, Vector3.ZERO)
+
+
+## Keep the corners below the plane and the cuts where a face crosses it.
+static func _clip_skirt(face: PackedVector3Array, plane: Plane) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var previous := face[-1]
+	var before := plane.distance_to(previous)
+	for current in face:
+		var after := plane.distance_to(current)
+		if (before < 0.0) != (after < 0.0):
+			out.append(previous.lerp(current, before / (before - after)))
+		if after <= 0.0:
+			out.append(current)
+		previous = current
+		before = after
+	return out
 
 
 ## The same cone, broader to the east, its western flank drawn in so that the raft lane stays open.
@@ -903,7 +923,8 @@ static func _drawn_in(source: ArrayMesh, keep: float) -> ArrayMesh:
 		if vertices[i].x > 0.0:
 			vertices[i].x *= 1.18
 		elif vertices[i].x < -keep:
-			vertices[i].x = -keep + (vertices[i].x + keep) * 0.25
+			# Nothing over the deck of the raft that passes by.
+			vertices[i].x = maxf(-keep + (vertices[i].x + keep) * 0.25, -keep - 0.2)
 	return Parts._colored_mesh(vertices, arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_COLOR], arrays[Mesh.ARRAY_INDEX])
 
 
