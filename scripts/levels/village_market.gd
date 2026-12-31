@@ -33,6 +33,7 @@ func door(parts: Hub, gate: Node3D) -> bool:
 	var frame := Parts.at(DOOR_OFFSET, DOOR_SCALE)
 	var pose := gate.transform * frame
 	parts._look(pair[0], &"", pose)
+	gate.fit_sides(pair[0], frame)
 	if pair[1] != null:
 		glow.append([pair[1], &"", pose])
 	var ring: Vector3 = gate.spot.position
