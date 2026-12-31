@@ -46,6 +46,21 @@ for place in meadow snow forest desert sky lantern cave palm; do
   bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/e_roam.tscn -- $place > build/t_e_roam_$place.log 2>&1
   record_result "build/t_e_roam_$place.log" "$?"
 done
+for place in meadow snow forest desert sky lantern cave palm hub; do
+  echo "=== z_solid $place" >> $out
+  bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/z_solid.tscn -- only=$place > build/t_z_solid_$place.log 2>&1
+  record_result "build/t_z_solid_$place.log" "$?"
+done
+for place in meadow snow forest desert sky lantern cave palm; do
+  echo "=== j_gaps $place" >> $out
+  bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/j_gaps.tscn -- $place > build/t_j_gaps_$place.log 2>&1
+  record_result "build/t_j_gaps_$place.log" "$?"
+done
+for place in meadow snow forest desert sky lantern cave palm; do
+  echo "=== z_lanes $place" >> $out
+  bash tools_g.sh --headless --fixed-fps 60 --quit-after 200000 res://tests/z_lanes.tscn -- only=$place > build/t_z_lanes_$place.log 2>&1
+  record_result "build/t_z_lanes_$place.log" "$?"
+done
 if [[ ${NO_WINDOW:-0} == 1 ]]; then
   echo "SKIP windowed (no display)" | tee -a "$out"
 else
