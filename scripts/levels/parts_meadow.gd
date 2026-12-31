@@ -164,7 +164,8 @@ func boulder(foot: Vector3, radius: float, height: float) -> void:
 		super(foot, radius, height)
 		return
 	boulder_visual(foot, radius, height)
-	solid_hulls(mesh, at(foot, Vector3(radius / 1.23, height / 0.88, radius / 0.73)))
+	# A little inside the drawing, as the sloping sides lean away from a body beside them.
+	solid_hulls(mesh, at(foot, Vector3(radius * 0.94 / 1.23, height / 0.88, radius * 0.94 / 0.73)))
 
 
 func boulder_visual(foot: Vector3, radius: float, height: float) -> void:
