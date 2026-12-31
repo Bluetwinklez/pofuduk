@@ -182,8 +182,9 @@ func _hole_shows() -> bool:
 		var drawn := node as GeometryInstance3D
 		if not drawn.is_visible_in_tree() or _p.is_ancestor_of(drawn) or _rig.is_ancestor_of(drawn):
 			continue
-		# Writing in the air and the faint light shafts (alpha 0.06) hide nobody.
-		if drawn is Label3D or drawn.name == &"Sunshafts":
+		# Writing in the air and the faint light shafts (alpha 0.06) hide nobody. The boss walks: he may pass
+		# before the animal for a moment.
+		if drawn is Label3D or drawn.name == &"Sunshafts" or "/Level/Boss/" in str(drawn.get_path()):
 			continue
 		var to_local := drawn.global_transform.affine_inverse()
 		var a: Vector3 = to_local * chest
@@ -420,8 +421,8 @@ func _level(entry: Dictionary) -> void:
 			streak = streak + 1 if _is_hidden(true) else 0
 			hidden += int(streak > 0)
 			var walled := _is_inside()
-			if walled or streak > 18:  # 0.3 s: the opening takes 9 of them
-				bad.append("%s turning: %s" % [feet.snapped(Vector3.ONE * 0.1), _rule.why if walled else "hidden %d frames" % streak])
+			if walled or streak > 12:
+				bad.append("%s turning: %s" % [feet.snapped(Vector3.ONE * 0.1), _rule.why if walled else "hidden %d frames%s" % [streak, _cover]])
 				break
 	_check(tries > 40 and bad.is_empty(), "%s: %d views (%d spots skipped), nearest %.2f m, arm under 2 m in %d; turning: hidden %.1f %% of the frames %s" % [id, tries, skipped, nearest, short, hidden * 100.0 / maxi(frames, 1), bad.slice(0, 8)])
 	_drop_player()
