@@ -229,7 +229,9 @@ func _night_lights() -> void:
 	holder.free()
 	perf.free()
 	level.free()
-	var code := FileAccess.get_file_as_string("res://shaders/night_lights.gdshader")
+	var code := FileAccess.get_file_as_string("res://shaders/night_lights_body.gdshaderinc")
+	for file: String in ["night_lights", "night_lights_cut"]:
+		_check(file + " draws with the shared night code", "night_lights_body.gdshaderinc" in FileAccess.get_file_as_string("res://shaders/%s.gdshader" % file))
 	_check("night shader animates lantern height and star colour", "VERTEX.y += lantern_travel * sin(TIME" in code
 		and "TIME * 1.8" in code and "COLOR.rgb *= 1.0 - star_twinkle" in code)
 

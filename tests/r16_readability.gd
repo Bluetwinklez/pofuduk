@@ -2,6 +2,7 @@ extends Node3D
 
 const Parts := preload("res://scripts/level_parts.gd")
 const Rig := preload("res://scripts/camera_rig.gd")
+const Cutout := preload("res://scripts/cutout.gd")
 const Snow := preload("res://scripts/levels/level_snow.gd")
 const Field := preload("res://scripts/things/lantern_field.gd")
 const LanternSwitch := preload("res://scripts/things/lantern_switch.gd")
@@ -39,7 +40,10 @@ func _camera_obstacle() -> void:
 	var from := Vector3(0, 2, 0)
 	var to := Vector3(0, 2, 6)
 	_check(is_equal_approx(rig._free_fraction(from, to, Game.WORLD), 1.0), "world queries pass through camera scenery")
-	_check(rig.camera.global_position.z > 0.5 and rig.camera.global_position.z < 2.5, "play camera stays in front of the obstacle")
+	# The camera is not pulled in: it keeps its distance and looks through the opening.
+	for i in 60:
+		await get_tree().process_frame
+	_check(rig.camera.global_position.z > 4.0 and Cutout._amount >= 0.9, "play camera keeps its distance and opens the obstacle: %.2f m, opening %.2f" % [rig.camera.global_position.z, Cutout._amount])
 	world.free()
 
 
