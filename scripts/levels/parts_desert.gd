@@ -876,7 +876,13 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 					var angle := TAU * i / 7.0
 					_cast(box(Vector3(1.5, 0.06, 0.45)), place * at(Vector3(0.7 + cos(angle) * 0.85, 3.42, -sin(angle) * 0.85), Vector3.ONE, Vector3(0, angle, 0)))
 		"cactus":
-			solid_prism(foot + Vector3.UP * 1.7 * size, 0.36 * size, 0.36 * size, 1.7 * size)
+			# Drawn as an agave it stops the body in the shape of its stiff leaves.
+			if replacement == "agave" and custom != null:
+				var shape := ConvexPolygonShape3D.new()
+				shape.points = place * custom.get_faces()
+				_add_shape(shape, Vector3.ZERO)
+			else:
+				solid_prism(foot + Vector3.UP * 1.7 * size, 0.36 * size, 0.36 * size, 1.7 * size)
 			_cast(cylinder(0.24, 0.28, 1.6, 6), place * at(Vector3.UP * 0.8))
 			_cast(box(Vector3(1.4, 0.2, 0.2)), place * at(Vector3.UP * 0.66))
 		"column":
@@ -893,8 +899,10 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 		"arch":
 			if custom != null:
 				_arch_feet(place.orthonormalized(), size / 1.3)
+			# The drawn posts of the new arch go on to its lintel: nothing to stand on below that.
+			var post := 5.15 if custom != null else 4.0
 			for side: float in [-1.0, 1.0]:
-				solid_box(place * Vector3(side * 3.15, 2.0, 0), Vector3(1.1, 4.0, 1.1) * size)
+				solid_box(place * Vector3(side * 3.15, post * 0.5, 0), Vector3(1.1, post, 1.1) * size)
 				(_body.get_child(-1) as Node3D).rotation.y = yaw
 				_cast(box(Vector3(1.0, 4.0, 1.0)), place * at(Vector3(side * 3.15, 2.0, 0)))
 			if not DESERT_NEW.ruins or visual == null:
@@ -911,7 +919,9 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 		"stall":
 			solid_box(place * Vector3(0, 2.4, 0), Vector3(4.2, 0.2, 2.9) * size)
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
-			solid_box(place * Vector3(0, 0.47, 0.55), Vector3(4.0, 0.94, 1.0) * size)
+			# The counter of the awning stall is deeper than the old one.
+			var deep := 1.55 if custom != null else 1.0
+			solid_box(place * Vector3(0, 0.47, 0.05 + deep * 0.5), Vector3(3.8 if custom != null else 4.0, 0.94, deep) * size)
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
 			_cast(box(Vector3(4.2, 0.15, 2.9)), place * at(Vector3.UP * 2.4))
 			_cast(box(Vector3(3.7, 0.9, 0.8)), place * at(Vector3(0, 0.45, 0.55)))
@@ -920,8 +930,7 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
 			_cast(box(Vector3(5.0, 3.5, 4.0)), place * at(Vector3.UP * 1.75))
 		"fennec":
-			solid_box(place * Vector3(0, 2.6, -0.4), Vector3(5.0, 5.2, 6.0) * size)
-			(_body.get_child(-1) as Node3D).rotation.y = yaw
+			_statue_solids(visual if visual != null else model("desert_fennec"), place)
 			_cast(cylinder(1.2, 2.0, 6.0, 8), place * at(Vector3(0, 3.0, -0.4)))
 			_cast(ball(1.5, 8), place * at(Vector3(0, 6.4, 0.3)))
 		"sun":
@@ -929,6 +938,27 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			(_body.get_child(-1) as Node3D).rotation.y = yaw
 			_cast(cylinder(1.65, 1.65, 0.5, 10), place * at(Vector3.UP * 4.6, Vector3.ONE, Vector3(PI / 2, 0, 0)))
 			_cast(box(Vector3(5.2, 0.55, 1.6)), place * at(Vector3.UP * 0.3))
+
+
+## A sitting statue: one hull round its body and legs, one round its head and ears, both as drawn.
+## The wide plinth under it is a low step and stays passable.
+func _statue_solids(mesh: Mesh, place: Transform3D) -> void:
+	var body := PackedVector3Array()
+	var head := PackedVector3Array()
+	for piece: PackedVector3Array in mesh_parts(mesh):
+		var bounds := AABB(piece[0], Vector3.ZERO)
+		for point in piece:
+			bounds = bounds.expand(point)
+		if bounds.end.y < 1.0:
+			continue
+		if bounds.position.y < 4.0:
+			body.append_array(piece)
+		else:
+			head.append_array(piece)
+	for points: PackedVector3Array in [body, head]:
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = place * points
+		_add_shape(shape, Vector3.ZERO)
 
 
 func _desert_column(place: Transform3D, height: float) -> void:
