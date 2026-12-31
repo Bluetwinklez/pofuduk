@@ -251,4 +251,4 @@ func _on_near(_body: Node3D) -> void:
 	if opened or Time.get_ticks_msec() < _next_toast:
 		return
 	_next_toast = Time.get_ticks_msec() + 3000
-	Game.toast.emit(tr("Kapı için %d arkadaş gerek") % Game.friends_needed)
+	Game.toast.emit(tr("Kapı için %d dost gerek") % Game.friends_needed)

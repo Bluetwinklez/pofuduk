@@ -127,7 +127,7 @@ func _on_body_entered(_body: Node3D) -> void:
 		if other.used and other.order > order:
 			return
 	Game.set_checkpoint(Transform3D(global_basis.orthonormalized(), global_position + Vector3.UP * 0.1))
-	Game.toast.emit("Kayıt noktası")
+	Game.toast.emit("Dönüş noktası")
 	Sfx.play(&"checkpoint")
 	Haptics.tap(&"checkpoint")
 

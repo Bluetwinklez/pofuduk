@@ -118,7 +118,7 @@ func _village_screens() -> void:
 	Game.save.button_size = 1
 	Game.settings_changed.emit()
 	_check(_hud.gate_card.is_visible_in_tree() and _hud.gate_name.text == "Mantar Ormanı" and _hud.gate_treasure_label.text == "0/3"
-			and _hud.gate_best.text == "En iyi süre: 03:20  •  Gümüş", "card: %s, %s" % [_hud.gate_name.text, _hud.gate_best.text])
+			and _hud.gate_best.text == "En iyi süre: 03:20.0  •  Gümüş", "card: %s, %s" % [_hud.gate_name.text, _hud.gate_best.text])
 	Game.gate_near.emit("desert")
 	_check(_hud.gate_best.text == "Henüz bitmedi" and not _hud.gate_stars[0].filled, "card of a level not played yet")
 	Game.gate_near.emit("")

@@ -8,7 +8,7 @@ const Haptics := preload("res://scripts/haptics.gd")
 const CHOICES := {
 	"quality": {"name": "Kalite", "values": ["Düşük", "Orta", "Yüksek"]},
 	"button_size": {"name": "Düğme boyutu", "values": ["Küçük", "Normal", "Büyük"]},
-	"button_opacity": {"name": "Düğme netliği", "values": ["Soluk", "Normal", "Net"]},
+	"button_opacity": {"name": "Düğme görünürlüğü", "values": ["Soluk", "Normal", "Net"]},
 	"game_speed": {"name": "Oyun hızı", "values": ["%100", "%85", "%70"]},
 	"stick_size": {"name": "Kumanda boyu", "values": ["Küçük", "Normal", "Büyük"]},
 	"haptic_strength": {"name": "Titreşim gücü", "values": ["Hafif", "Normal", "Güçlü"]},
@@ -17,7 +17,7 @@ const CHOICES := {
 	"particles": {"name": "Parçacıklar", "values": ["Az", "Normal"]},
 }
 const TOGGLES := {"shake": "Sarsıntı", "cam_assist": "Kamera yardımı", "left_handed": "Sol el",
-	"haptics": "Titreşim", "fall_assist": "Düşünce yardım", "fixed_stick": "Sabit kumanda kolu",
+	"haptics": "Titreşim", "fall_assist": "Düşüş yardımı", "fixed_stick": "Sabit kumanda kolu",
 	"invert_x": "Yatay ters kamera", "invert_y": "Dikey ters kamera", "reduce_motion": "Hareketi azalt",
 	"ghost": "Hayalet", "landing_ring": "İniş halkası", "show_clock": "Bölüm saati",
 	"auto_quality": "Otomatik kalite", "shadows": "Gölgeler", "show_fps": "Kare sayacı",
@@ -31,10 +31,10 @@ const STEPS := {
 	"music": {"name": "Müzik", "step": 0.1, "min": 0.0, "max": 1.0},
 	"sound": {"name": "Sesler", "step": 0.1, "min": 0.0, "max": 1.0},
 	"ui_sound": {"name": "Menü sesleri", "step": 0.1, "min": 0.0, "max": 1.0},
-	"pad_rest": {"name": "Kol boşluğu", "step": 0.05, "min": 0.1, "max": 0.4},
+	"pad_rest": {"name": "Oyun kolu boşluğu", "step": 0.05, "min": 0.1, "max": 0.4},
 }
 const COMFORT_STEPS := {
-	"pad_sensitivity": {"name": "Kol kamerası", "step": 0.2, "min": 0.4, "max": 2.0},
+	"pad_sensitivity": {"name": "Oyun kolu kamerası", "step": 0.2, "min": 0.4, "max": 2.0},
 }
 ## Rows that do something when they are pressed: name and icon.
 const ACTIONS := {
@@ -42,7 +42,7 @@ const ACTIONS := {
 	"licences": {"name": "Lisanslar", "icon": &"data"},
 	"show_code": {"name": "Kodu göster", "icon": &"data"},
 	"enter_code": {"name": "Kod gir", "icon": &"data"},
-	"undo_code": {"name": "Geri al", "icon": &"restart"},
+	"undo_code": {"name": "Kayıt aktarımını geri al", "icon": &"restart"},
 	"place_buttons": {"name": "Düğmelerin yerini değiştir", "icon": &"move"},
 	"reset_all": {"name": "Bütün ayarları sıfırla", "icon": &"restart"},
 	"erase_progress": {"name": "İlerlemeyi sil", "icon": &"trash"},
@@ -107,8 +107,8 @@ const NOTES := {
 	"haptic_strength": "Titreşimlerin gücü ve uzunluğu.",
 	"pad_rest": "Oyun kolu kendiliğinden yürütüyorsa artır: ortadaki bu kadarı sayılmaz.",
 	"place_buttons": "Zıpla, Vur, Yuvarlan ve kumanda kolunu istediğin yere sürükle.",
-	"pad_sensitivity": "Kol kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.",
-	"fall_assist": "Düşünce yardım: 3 düşüşten sonra bir kalkan, 5 düşüşten sonra yer atlama önerilir.",
+	"pad_sensitivity": "Oyun kolu kamerası: oyun kolunun sağ çubuğu. Dokunmatik için Kamera hızı ayarını kullan.",
+	"fall_assist": "Düşüş yardımı: 3 düşüşten sonra bir kalkan, 5 düşüşten sonra yer atlama önerilir.",
 	"landing_ring": "Havadayken nereye ineceğini gösteren halka.",
 	"show_clock": "Oynarken geçen süreyi yukarıda gösterir. Süre kapalıyken de tutulur.",
 	"reduce_motion": "Sarsıntı, zıplayan menüler ve parlamalar yerine yumuşak geçişler.",
