@@ -387,10 +387,11 @@ func _frame_court(parts: SkyParts, key: String) -> void:
 ## Merge the keep into the top court without a distance cutoff.
 func _build_castle(parts: SkyParts) -> void:
 	var center := CASTLE + Vector3(0, 0, -3.6)
-	parts.solid_box(center + Vector3.UP * 4.2, Vector3(14.6, 8.4, 8.4))
 	var keep := Noon.model("keep")
 	var pose := Parts.at(center, Vector3(0.93, 0.93, 0.74))
 	parts._look(keep, &"", pose)
+	# Its walls, doors, ledges and the towers on the roof, each as drawn.
+	parts.solid_hulls(keep, pose, 0.35)
 	Parts.camera_mesh(parts._root, keep, pose, CASTLE.y + 8.4)
 	for side: float in [-9.0, 9.0]:
 		var roof := CASTLE + Vector3(side, 16, -3.24)

@@ -293,6 +293,14 @@ func arch(foot: Vector3, width: float, height: float) -> void:
 	var pose := at(foot, Vector3(width, height, 1))
 	_place("gate", pose, true)
 	for side: float in [-1.0, 1.0]:
+		# The pier and what it carries, as drawn; the way between the two stays open.
+		var points := PackedVector3Array()
+		for point in Noon.model("gate").get_faces():
+			if point.x * side > 2.69 and point.y < 7.4:
+				points.append(pose * point)
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		_add_shape(shape, Vector3.ZERO)
 		var base := foot + Vector3(3.8 * width * side, 0, 0)
 		var pier := painted(cylinder(1.14, 1.38, 3.0, 10), Color(MARBLE_SHADE, MODEL_ALPHA))
 		var support := at(base + Vector3.DOWN * 1.48)
@@ -524,6 +532,8 @@ func thing(kind: String, foot: Vector3, size := 1.0, yaw := 0.0) -> void:
 			var offset := -0.35 if turn > 0.0 else 0.35
 			var planter := place * at(Vector3(offset, 0, 0), Vector3(0.76, 2.4 / 2.6, 0.80), Vector3(0, turn, 0))
 			_place("topiary", planter)
+			# The stone box of the planter is wider than the trunk's square.
+			solid_hulls(Noon.model("topiary"), planter, 0.3, 0.7)
 			# The clipped crown covers the original square landing.
 			paint(cylinder(0.64, 0.36, 0.25, 8), Color(Color("4fa06a"), MODEL_ALPHA),
 				place * at(Vector3.UP * 2.275))
