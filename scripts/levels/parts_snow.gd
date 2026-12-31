@@ -70,6 +70,8 @@ static var _shiny: StandardMaterial3D
 ## Islands with free shapes (see parts_meadow.gd) in warm snow and faceted blue ice.
 class Land extends "res://scripts/levels/parts_meadow.gd":
 	const LIP_SOLID := 0.45
+	## Lobes of a low ground the player climbs out of; an island beside it keeps its wall flush.
+	var low_ground: Array = []
 	func _init(parent: Node3D, section_name: String) -> void:
 		super(parent, section_name)
 		earth = Color(0.54, 0.78, 0.92)
@@ -147,10 +149,13 @@ class Land extends "res://scripts/levels/parts_meadow.gd":
 		# Full width only under the walking edge; further down the cliff stops as it is drawn.
 		var drawn := cliff_mesh.get_surface_count() > 0
 		for one: Array in lobes:
+			var flush := not drawn
+			for low: Array in low_ground:
+				flush = flush or (low[0] != one[0] and not Geometry2D.intersect_polygons(lobe(one), lobe(low)).is_empty())
 			var hull := PackedVector3Array()
 			for point in lobe(one):
 				hull.append(Vector3(point.x - one[0], 0, point.y - one[1]))
-				hull.append(Vector3(point.x - one[0], -(LIP_SOLID if drawn else depth), point.y - one[1]))
+				hull.append(Vector3(point.x - one[0], -(depth if flush else LIP_SOLID), point.y - one[1]))
 			var shape := ConvexPolygonShape3D.new()
 			shape.points = hull
 			_add_shape(shape, Vector3(one[0], y, one[1]))

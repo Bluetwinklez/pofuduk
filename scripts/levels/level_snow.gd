@@ -359,6 +359,7 @@ func _route() -> Array[PackedVector3Array]:
 
 func _section(section_name: String, islands: Array, slabs: Array, legs: Array[PackedVector3Array], openings: Array[PackedVector3Array]) -> void:
 	var parts := SnowParts.new(self, "Snow" + section_name)
+	parts._solid.low_ground = ISLANDS["bed"][1]
 	for key: String in islands:
 		parts.land(ISLANDS[key], legs, key, openings, POND)
 		_dress(parts, key)
