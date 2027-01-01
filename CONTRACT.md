@@ -281,9 +281,9 @@ Owners:
 - Maps A: `scripts/level.gd` (meadow), `scripts/levels/level_snow.gd`, `parts_snow.gd`, their level-only things, their art, tests `b_*`, `l_*`, `t_meadow`, `t_snow`.
 - Maps B: `scripts/levels/level_forest.gd`, `parts_forest.gd`, `level_desert.gd`, `parts_desert.gd`, their level-only things (bounce_cap, spin_caps, grow_cap, root_gate, wind_column, sun_switch, rising_slab, stone_door, ball_lane, crumble_plate), their art, tests `f_*`, `d_*`, `t_forest`.
 - Main session: `game.gd`, `hud.gd`, `main.gd` (except Look's hook), hub files, `build/all_tests.sh`, `pack.py`, `tests/q_budget.gd` numbers.
-- Audio (agy, writes only, the main session runs and checks): `scripts/sfx.gd`, `tests/s_audio.gd`, `tests/s_audio.tscn`.
+- Audio (writes only, the main session runs and checks): `scripts/sfx.gd`, `tests/s_audio.gd`, `tests/s_audio.tscn`.
 - UI (round 7): `scripts/hud.gd`, `scripts/touch_controls.gd`, settings and save fields in `scripts/game.gd`, hub files except `villagers.gd` visuals (`scripts/levels/level_hub.gd`, `parts_hub.gd`, `scripts/things/hub_spot.gd`, `level_portal.gd`), tests `u_*`, and the existing `c_*`, `t_menus`, `h_*` tests.
-- Web shell (agy, writes only): `pack.py`.
+- Web shell (writes only): `pack.py`.
 
 ## State after round 11 (2026-12-26)
 
